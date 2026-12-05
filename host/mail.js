@@ -253,4 +253,8 @@ async function handle(method, p, body, note) {
   return [404, { error: "Unknown mail request" }];
 }
 
-module.exports = { handle, imapList: list, imapRead: readOne, smtpSend, bodyText, words };
+// a message from the main account (the first one set up), for the host's own notices (notify.js); null when there's no account that
+// can send. Its address too, as the default receiver.
+function mainAccount() { const c = loadAll()[0]; return c && c.smtpHost ? c : null; }
+async function sendMain(msg) { const c = mainAccount(); if (!c) throw new Error("Mail isn't set up (the Mail page)"); return smtpSend(c, msg); }
+module.exports = { handle, imapList: list, imapRead: readOne, smtpSend, bodyText, words, sendMain, mainAddress: () => { const c = mainAccount(); return c ? c.from || c.user : ""; } };

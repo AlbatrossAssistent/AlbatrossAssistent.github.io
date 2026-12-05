@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Albatross">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='o' cx='.36' cy='.3' r='.85'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.6' stop-color='%23e9ecf2'/%3E%3Cstop offset='1' stop-color='%23b4bccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='%230A0A0A'/%3E%3Cg transform='translate(3.92 3.92) scale(0.72)'%3E%3Ccircle cx='14' cy='14' r='12' fill='url(%23o)'/%3E%3Cpath d='M9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z' fill='%230A0A0A'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=2026-11-28.6">
+<link rel="stylesheet" href="app.css?v=2026-12-05.1">
 </head>
 <body class="intro">
 <div id="orbs" aria-hidden="true"></div>
@@ -353,7 +353,7 @@
             <div class="field"><label for="ollamaUrl">Ollama URL</label><input id="ollamaUrl" placeholder="http://localhost:11434"><small>Default is http://localhost:11434</small></div>
           </div>
           <div id="connRemote" class="pane" style="padding:0">
-            <div class="field"><label for="codeInput">Device code</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="codeInput" class="code-input" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn" id="codeInputShow" type="button">Show</button></div><small>Enter a guest code or admin code shown in the Control Center on the PC. The second half is the encryption key: it never leaves this device, so the server can't read your chats.</small></div>
+            <div class="field"><label for="codeInput">Device code</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="codeInput" class="code-input" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn" id="codeInputShow" type="button">Show</button><button class="btn" id="codeScan" type="button" title="Scan the QR code another device shows">Scan QR</button></div><small>Enter a guest code or admin code shown in the Control Center on the PC. The second half is the encryption key: it never leaves this device, so the server can't read your chats.</small></div>
             <div class="field"><label for="relayUrl">Albatross server</label><input id="relayUrl" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="https://burrow-uu7e.onrender.com"><small>Default: https://burrow-uu7e.onrender.com</small></div>
           </div>
           <div class="row"><button class="btn primary" id="connectBtn">Connect</button><span id="connResult" style="align-self:center;font-size:14px;color:var(--muted)"></span></div>
@@ -379,6 +379,11 @@
                 <button class="btn small" id="connResetAdminCode" type="button">Reset admin code</button>
               </div>
             </div>
+          </div>
+          <div class="note" id="notifyBox" style="margin:10px 0 0">
+            <label class="check" style="margin:0"><span><strong style="color:var(--fg)">E-mail me when a new device connects</strong><small>A short message from your own mail account (the Mail page) the first time a device connects with the admin code, or as a guest.</small></span><input type="checkbox" class="switch" id="notifyOn"></label>
+            <div class="row" style="gap:8px;margin-top:8px;align-items:center"><input id="notifyTo" type="email" placeholder="To (your own address if empty)" autocomplete="off" style="flex:1 1 200px;min-width:0"><label class="check" style="margin:0;gap:6px"><input type="checkbox" id="notifyGuests" checked> also guests</label><button class="btn small" id="notifyTest" type="button">Send a test</button></div>
+            <small id="notifyNote" style="color:var(--muted);font-size:12.5px"></small>
           </div>
           <div class="pc-PowerAndSaved" id="connOwnerOnly">
           <label class="check"><span>No 10-minute block for my PC's codes<small>The server blocks a device for 10 minutes after 30 tries to reach a code with no PC online (so nobody can guess codes). Your own devices can trip it while this PC is asleep or restarting. On: tries to this PC's codes are never blocked, but guessing other codes still is. Saved on your PC.</small></span><input type="checkbox" class="switch" id="noBanOn" disabled></label>
@@ -851,7 +856,7 @@
   <div class="jvf-bottom"><div class="jvf-log" id="jvFullLog"></div>
     <form class="jvf-ask" id="jvFullAsk"><input id="jvFullInput" placeholder="Tell Jarvis what to do…" autocomplete="off"><button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form></div>
 </div>
-<script src="starfield.js?v=2026-11-28.6"></script>
+<script src="starfield.js?v=2026-12-05.1"></script>
 <script src="scenes.js"></script>
 <script src="liquid-glass.js"></script>
 <script src="network.js"></script>
@@ -860,17 +865,17 @@
 <script src="sound.js?v=2026-11-14.17"></script>
 <script src="music.js"></script>
 <script src="tour.js"></script>
-<script src="hub.js?v=2026-11-28.6"></script>
+<script src="hub.js?v=2026-12-05.1"></script>
 <script src="monitor.js"></script>
-<script src="remote.js?v=2026-11-28.6"></script>
-<script src="shortcuts.js?v=2026-11-28.6"></script>
-<script src="aigames.js?v=2026-11-28.6"></script>
+<script src="remote.js?v=2026-12-05.1"></script>
+<script src="shortcuts.js?v=2026-12-05.1"></script>
+<script src="aigames.js?v=2026-12-05.1"></script>
 <script src="xfer.js"></script>
 <script src="puzzle.js"></script>
 <script src="qr.js"></script>
-<script src="app.js?v=2026-11-28.6"></script>
-<script type="module" src="account.js?v=2026-11-28.6"></script>
-<script src="agent.js?v=2026-11-28.6"></script>
+<script src="app.js?v=2026-12-05.1"></script>
+<script type="module" src="account.js?v=2026-12-05.1"></script>
+<script src="agent.js?v=2026-12-05.1"></script>
 <script src="voice.js"></script>
 <script src="browser.js"></script>
 <script src="list.js"></script>

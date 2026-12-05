@@ -145,6 +145,59 @@ public class AlbDesk {
     for (int i = 0; i < 128; i++) and[i] = 0xFF;                               // 32x32, every pixel see-through
     foreach (uint id in POINTERS) SetSystemCursor(CreateCursor(IntPtr.Zero, 0, 0, 32, 32, and, xor), id);
   }
+  // ---------- fit: the PC's monitor switches to the resolution closest to the other device's screen shape (no black bars) ----------
+  // Only for the session: the change is temporary (CDS_FULLSCREEN, Windows' own setting stays), and "back" returns the monitor to
+  // its own resolution. Which monitors were changed is kept in a file, so a copy of this ended by force puts them back next time.
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields;
+    public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency, dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DISPDEV { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString; public int StateFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string dev, uint i, ref DISPDEV dd, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int mode, ref DEVMODE dm);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr param);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsEx")] static extern int ChangeDisplaySettingsBack(string dev, IntPtr dm, IntPtr hwnd, uint flags, IntPtr param);
+  static readonly string FitFile = System.IO.Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "Albatross", "fit-changed.txt");
+  static System.Collections.Generic.List<string> fitted = new System.Collections.Generic.List<string>();
+  public static int DevModeSize() { return Marshal.SizeOf(typeof(DEVMODE)); }
+  static DEVMODE NewMode() { var m = new DEVMODE(); m.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return m; }
+  // the monitor whose top left corner is at (x, y), switched to the mode nearest in shape to w:h (the biggest of those, never above
+  // its own size); "W,H" of what it is now, or "" when nothing changed
+  public static string Fit(int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return "";
+    double want = Math.Log((double)Math.Max(w, h) / Math.Min(w, h));         // landscape: a phone held either way
+    var dd = new DISPDEV(); dd.cb = Marshal.SizeOf(typeof(DISPDEV));
+    for (uint i = 0; EnumDisplayDevices(null, i, ref dd, 0); i++, dd.cb = Marshal.SizeOf(typeof(DISPDEV))) {
+      if ((dd.StateFlags & 1) == 0) continue;                                  // attached to the desktop
+      var cur = NewMode(); if (!EnumDisplaySettings(dd.DeviceName, -1, ref cur)) continue;
+      if (cur.dmPositionX != x || cur.dmPositionY != y) continue;
+      DEVMODE best = cur; double bestScore = double.MaxValue;
+      var m = NewMode();
+      for (int k = 0; EnumDisplaySettings(dd.DeviceName, k, ref m); k++, m = NewMode()) {
+        if (m.dmBitsPerPel != 32 || m.dmPelsWidth > cur.dmPelsWidth || m.dmPelsHeight > cur.dmPelsHeight || m.dmPelsHeight < 600 || m.dmPelsWidth < m.dmPelsHeight) continue;
+        double diff = Math.Abs(Math.Log((double)m.dmPelsWidth / m.dmPelsHeight) - want);
+        double score = Math.Round(diff * 40) - (double)m.dmPelsWidth * m.dmPelsHeight / ((double)cur.dmPelsWidth * cur.dmPelsHeight) - (m.dmDisplayFrequency == cur.dmDisplayFrequency ? 0.05 : 0);
+        if (score < bestScore) { bestScore = score; best = m; }
+      }
+      if (best.dmPelsWidth == cur.dmPelsWidth && best.dmPelsHeight == cur.dmPelsHeight) return "";
+      best.dmFields = 0x80000 | 0x100000 | 0x400000;                         // width, height, refresh rate
+      if (ChangeDisplaySettingsEx(dd.DeviceName, ref best, IntPtr.Zero, 0x4, IntPtr.Zero) != 0) return "";   // CDS_FULLSCREEN: temporary
+      if (!fitted.Contains(dd.DeviceName)) fitted.Add(dd.DeviceName);
+      try { System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FitFile)); System.IO.File.WriteAllLines(FitFile, fitted.ToArray()); } catch { }
+      return best.dmPelsWidth + "," + best.dmPelsHeight;
+    }
+    return "";
+  }
+  public static int FitBack() {
+    if (fitted.Count == 0) try { fitted.AddRange(System.IO.File.ReadAllLines(FitFile)); } catch { }
+    int n = 0; foreach (var d in fitted) if (ChangeDisplaySettingsBack(d, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero) == 0) n++;
+    fitted.Clear(); try { System.IO.File.Delete(FitFile); } catch { }
+    return n;
+  }
   // ---------- HDR: off while the screen goes out as video (an HDR desktop comes out washed out and blooming in the video) ----------
   // Every monitor that has HDR on gets it switched off (Windows' own setting, as in Settings → Display), and back on afterwards.
   // Which ones is also kept in a file, so a copy of this that was ended by force still gets them back the next time it starts.
@@ -190,6 +243,7 @@ public class AlbDesk {
 # a pointer left hidden by a copy of this that was ended by force comes back now
 [AlbDesk]::Pointer($false)
 [void][AlbDesk]::Hdr($false)
+[void][AlbDesk]::FitBack()
 [Console]::Out.WriteLine("@@ready")
 function Num($v, $d = 0) { if ($null -eq $v) { return $d }; return [int]$v }
 while ($true) {
@@ -218,6 +272,7 @@ while ($true) {
       "text" { [AlbDesk]::Text([string]$a.text) }
       "pointer" { [AlbDesk]::Pointer([bool]$a.hide) }
       "hdr" { $out = '{"changed":' + [AlbDesk]::Hdr([bool]$a.off) + '}' }
+      "fit" { if ($a.back) { $out = '{"back":' + [AlbDesk]::FitBack() + '}' } else { $r = [AlbDesk]::Fit((Num $a.x), (Num $a.y), (Num $a.w), (Num $a.h)); if ($r) { $p = $r.Split(","); $out = '{"w":' + $p[0] + ',"h":' + $p[1] + '}' } else { $out = '{}' } } }
       default { throw "Unknown remote desktop command" }
     }
     [Console]::Out.WriteLine("@@" + $id + " " + $out)
@@ -226,3 +281,4 @@ while ($true) {
 # the app closed this (or went away): the pointer comes back
 [AlbDesk]::Pointer($false)
 [void][AlbDesk]::Hdr($false)
+[void][AlbDesk]::FitBack()

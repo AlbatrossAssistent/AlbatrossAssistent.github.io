@@ -7,6 +7,8 @@ host/comfyui.log
 host/schedule.json
 host/shortcuts.json
 host/holidays-*.json
+host/notify.json
+host/notify-guests.json
 extension.pem
 extension.crx
 *.pem

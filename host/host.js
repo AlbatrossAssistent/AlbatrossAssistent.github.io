@@ -81,7 +81,8 @@ function isLocked() {
 }
 // ---------- devices that talk to this PC with the code (kept on disk by drops.js, which also passes files between them) ----------
 const drops = require("./drops");
-function seeDevice(d) { const n = drops.see(d); if (n) note(`A device connected: ${n.name}`); }
+function seeDevice(d) { const n = drops.see(d); if (n) { note(`A device connected: ${n.name}`); notify.newDevice(n); } }
+const notify = require("./notify");      // an e-mail when a new device or guest connects (notify.js)
 // ---------- the PC's own power: what Wake-on-LAN needs to know, and shutting down ----------
 const pcPower = {
   publicIp: "",
@@ -123,6 +124,8 @@ const pcPower = {
       return [200, { ok: true }];
     }
     if (method === "GET" && p === "/pc/schedule") return [200, schedule.get()];
+    // e-mail notices when a new device connects
+    if (p === "/pc/notify") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method !== "POST" ? notify.get() : j.action === "test" ? await notify.test() : notify.set(j)]; }
     // shortcuts: steps this PC runs by itself at a time, on a date, at a place, from Alexa or a link (see shortcuts.js)
     if (p === "/pc/shortcuts") return shortcuts.handle(method, body);
     // the Monitor: a picture or video full screen on this PC's screen (see monitor.js)
@@ -316,7 +319,7 @@ function openRequest(msg, isGuestSocket = false) {
   if (typeof r.id !== "string" || !(Math.abs(Date.now() - r.t) < 10 * 60e3)) throw new Error("Request expired. Check that the clock on your device is right.");
   if (seen.has(r.id)) throw new Error("Repeated request rejected");
   seen.set(r.id, Date.now());
-  if (!guest) seeDevice(r.dev);
+  if (!guest) seeDevice(r.dev); else notify.guest(r.dev);
   return { rid: r.id, method: r.method, path: r.path, body: r.body, guest, key: usedKey };
 }
 
@@ -1160,6 +1163,7 @@ panel = startPanel({
     if (!args.includes("--no-panel")) openWindow(url);
     keepAwake();
     schedule.start(note);
+    notify.start({ note, mail: mailTools, name: NAME });
     shortcuts.start({ note, hookBase: () => `${SERVER}/hook/${state.code}/`, desk: (cmd, arg) => pcDesk.call(cmd, arg), sleepNow: () => schedule.sleepNow(),
       jarvis: (t) => jarvis.handle("POST", "/jarvis/ask", JSON.stringify({ text: t }), note, freeImageModels) });
     monitor.setNote(note);

@@ -15,7 +15,7 @@
 (() => {
 const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), moveT: 0, lastMove: null, down: null, keysDown: new Set(), frames: 0, fpsT: 0,
   pc: null, dc: null, video: false, rtcBadUntil: 0, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
-  canPointer: false, ptrSent: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
+  canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
 const QUAL = { auto: null, sharp: { max: 1920, q: 70, fps: 8 }, normal: { max: 1280, q: 50, fps: 12 }, fast: { max: 960, q: 40, fps: 15 } };
 const settings = () => QUAL[R.quality] || (remotePC() ? QUAL.normal : QUAL.sharp);
@@ -59,6 +59,7 @@ function shell() {
       <span class="rd-sp"></span>
       <select id="rdScreen" class="rd-sel" title="Which screen" hidden></select>
       <select id="rdQual" class="rd-sel" title="Picture quality"><option value="auto">Auto</option><option value="sharp">Sharp</option><option value="normal">Normal</option><option value="fast">Fast</option></select>
+      <button class="icon-btn rd-fit" type="button" data-rd="fit" aria-pressed="false" hidden>${I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9H6v2M16 9h2v2M8 15H6v-2M16 15h2v-2"/>')}</button>
       <button class="icon-btn rd-cover" type="button" data-rd="cover" aria-pressed="false" hidden>${I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M3 3l18 18"/>')}</button>
       <button class="icon-btn" type="button" data-rd="kbd" title="Keyboard (type on the PC)" aria-label="Keyboard">${I('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>')}</button>
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
@@ -81,6 +82,11 @@ function shell() {
     const ch = R.dc || R.dcHello; try { if (ch && ch.readyState === "open") ch.send(JSON.stringify({ t: "cover", on: R.coverWant })); } catch {}
     coverBtn(); toast(R.coverWant ? "The PC's monitor shows a cover screen now. You still see everything." : "The PC's monitor shows the desktop again.");
     $("#rdStage").focus({ preventScroll: true });
+  };
+  // fit: the PC's monitor switches to the resolution nearest this screen's shape (a new session, so it happens before the capture)
+  page().querySelector('[data-rd="fit"]').onclick = () => {
+    R.fitWant = !R.fitWant; try { localStorage.setItem("burrow.rdFit", JSON.stringify(R.fitWant)); } catch {}
+    fitBtn(); toast(R.fitWant ? "The PC's screen changes to fit this one (it goes back when you leave)" : "The PC's screen goes back to its own size"); watch();
   };
   page().querySelector('[data-rd="kbd"]').onclick = () => { const t = $("#rdType"); t.value = ""; t.focus(); };
   page().querySelectorAll("[data-combo]").forEach((b) => (b.onclick = () => { send({ t: "combo", combo: b.dataset.combo }); $("#rdStage").focus({ preventScroll: true }); }));
@@ -115,7 +121,7 @@ const within = (ms, why, pr) => Promise.race([pr, new Promise((_, no) => setTime
 function rtcStop() {
   fingersLift();
   const { pc, dc } = R; R.pc = null; R.dc = null; R.video = false; R.lastBytes = null; R.touch = false; R.tuned = false; R.pcStat = null; R.canCover = false; R.dcHello = null; coverBtn();
-  R.canPointer = false; R.ptrSent = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
+  R.canPointer = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
   try { if (dc && dc.readyState === "open") dc.send(JSON.stringify({ t: "bye" })); } catch {}
   try { if (pc) pc.close(); } catch {}
   const v = $("#rdVid"); if (v) { v.srcObject = null; v.hidden = true; }
@@ -138,7 +144,8 @@ async function rtcStart(seq) {
       if (o.t === "hello") {
         R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
         R.pcFps = Number(o.fps) || 0;
-        R.canPointer = !!o.pointer;              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
+        R.canPointer = !!o.pointer;
+        R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
         if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
       }
       if (o.t === "pc") R.pcStat = o;
@@ -159,7 +166,8 @@ async function rtcStart(seq) {
     const q = vq(); R.fpsWant = q.fps;
     // no bigger than this device can show (a phone gets fewer pixels to decode)
     const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1)))) : q.maxW;
-    const r = await pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate });
+    const fit = R.fitWant ? { w: Math.round(screen.width * (devicePixelRatio || 1)), h: Math.round(screen.height * (devicePixelRatio || 1)) } : null;
+    const r = await pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate, fit });
     if (seq !== R.seq) throw new Error("replaced");
     if (r.screens && r.screens.length) screensList(r.screens, r.screen);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
@@ -182,6 +190,12 @@ async function rtcStart(seq) {
     if (seq === R.seq && e.message !== "replaced") { R.rtcBadUntil = Date.now() + 2 * 60e3; R.rtcWhy = e.message || "it didn't connect"; }     // not again for a while: the pictures
     return false;
   }
+}
+function fitBtn() {
+  const b = page() && page().querySelector('[data-rd="fit"]'); if (!b) return;
+  b.hidden = !R.canFit && !R.fitWant; b.classList.toggle("on", R.fitWant); b.setAttribute("aria-pressed", String(R.fitWant));
+  b.title = R.fitWant ? "The PC's screen fits this one. Click to give it back its own size." : "Fit the PC's screen to this one: the PC switches to the resolution nearest this screen's shape (no black bars) while you use it";
+  b.setAttribute("aria-label", b.title);
 }
 // "Hide the PC's monitor": only with live video from an app that can do it; on, the PC's monitors show a cover screen
 function coverBtn() {
@@ -466,6 +480,7 @@ window.remoteOpen = function () {
   R.open = true;
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
+  try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
   shell();
   if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
   R.fpsT = Date.now(); R.frames = 0;

@@ -98,7 +98,7 @@ async function rtc(body) {
   const s = pick(list, j.screen);
   const r = await fetch("http://127.0.0.1:" + info.port + "/offer", {
     method: "POST", headers: { "Content-Type": "application/json", "x-token": info.token }, signal: AbortSignal.timeout(25000),
-    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), screen: s ? s.i : 0, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate }),
+    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), screen: s ? s.i : 0, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate, fit: j.fit && typeof j.fit === "object" ? { w: Number(j.fit.w) || 0, h: Number(j.fit.h) || 0 } : null }),
   }).catch(() => null);
   if (!r) return [503, { error: "The Albatross app on the PC doesn't answer (live video needs it open, also in the tray)." }];
   const out = await r.json().catch(() => ({}));

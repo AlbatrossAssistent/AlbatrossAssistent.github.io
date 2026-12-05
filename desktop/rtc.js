@@ -52,6 +52,12 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   }
   async function offer(o) {
     stop("a new one");
+    // "fit to my screen": the monitor switches to the resolution nearest the other device's screen shape before the capture starts
+    if (o.fit && o.rect && psStart()) {
+      clearTimeout(restoreT); restoreT = 0;
+      const r = await psAsk("fit", { x: o.rect.x, y: o.rect.y, w: Number(o.fit.w) || 0, h: Number(o.fit.h) || 0 }, 6000).catch(() => null);
+      if (r && r.w) { fitted = true; o.rect = { ...o.rect, w: r.w, h: r.h }; log("remote desktop: the monitor shows " + r.w + "x" + r.h + " to fit the other screen"); await new Promise((ok) => setTimeout(ok, 1500)); }
+    } else if (!o.fit && fitted) { fitted = false; psWrite("fit", { back: true }); await new Promise((ok) => setTimeout(ok, 1500)); }
     const d = displayFor(o.rect);
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
     const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
@@ -84,7 +90,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   // after changing the quality or the screen doesn't uncover it in between), or with Ctrl+Alt+Shift+U on the PC.
   // Windows forgets the exclusion when a window is first shown (measured: set before showing, the window was in the capture), so it's
   // set after showing, and again every second along with putting the cover back on top of windows that came up since.
-  let hdrOff = false, ptrHidden = false, restoreT = 0;
+  let hdrOff = false, ptrHidden = false, restoreT = 0, fitted = false;
   // while the pointer is hidden, Ctrl+Alt+Shift+U at the PC always brings it back (and closes the cover, if it's on)
   const keysBack = () => { if (cur) cur.mouse = false; coverDrop(); pointer(false); };
   function pointer(hide) {
@@ -96,6 +102,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     clearTimeout(restoreT); restoreT = 0;
     if (ptrHidden && !covers.length) pointer(false);
     if (hdrOff && ps) { hdrOff = false; psWrite("hdr", { off: false }); log("remote desktop: HDR back on"); }
+    if (fitted && ps) { fitted = false; psWrite("fit", { back: true }); log("remote desktop: the monitor's own resolution again"); }
   }
   function restoreLater() { clearTimeout(restoreT); restoreT = setTimeout(restoreNow, 5000); }
   let covers = [], coverOff = 0, coverTick = 0;
@@ -173,7 +180,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     win.webContents.executeJavaScript('say({ t: "hello", touch: false })').catch(() => {});
   }
   // unused for 5 minutes: closed
-  function psKeep() { clearTimeout(psIdle); psIdle = setTimeout(() => (cur || covers.length || hdrOff || ptrHidden ? psKeep() : psEnd()), 5 * 60e3); }
+  function psKeep() { clearTimeout(psIdle); psIdle = setTimeout(() => (cur || covers.length || hdrOff || ptrHidden || fitted ? psKeep() : psEnd()), 5 * 60e3); }
   // ended by closing its input: then it shows the pointer and switches HDR back on before it goes (killed, it couldn't)
   function psEnd() { const p = ps; if (!p) return; try { p.stdin.end(); } catch {} setTimeout(() => { try { if (p.exitCode === null) p.kill(); } catch {} }, 4000); }
   // a place in the picture (0..1) -> the screen's pixel

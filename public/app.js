@@ -1019,7 +1019,7 @@ async function loadSchedule() {
     $("#schedWakeOn").checked = j.wake.on; $("#schedWakeTime").value = j.wake.time;
     $("#schedNote").textContent = "Runs on your PC, even when no browser is open.";
   } catch { $("#schedNote").textContent = "Connect to your PC to change its schedule."; }
-  loadNoBan();
+  loadNoBan(); loadNotify();
 }
 // the relay's 10-minute block after many tries to an offline code: the PC can switch it off for its own codes
 async function loadNoBan() {
@@ -5416,6 +5416,48 @@ function formatCode(v) {
 $$("#settings .tabs button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
 $$(".mode-card[data-conn]").forEach(c => (c.onclick = () => setConnCards(c.dataset.conn)));
 $("#codeInput").addEventListener("input", e => { e.target.value = formatCode(e.target.value); });
+// Scan QR: the camera reads another device's QR code (a link with #code=…), fills in the code and connects. The browser's own
+// barcode reader where there is one (Chrome, Edge, Android), else jsQR (iPhone, iPad, Firefox).
+if ($("#codeScan")) $("#codeScan").onclick = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the camera here (it needs https)");
+  const box = document.createElement("div"); box.className = "qr-scan";
+  box.innerHTML = '<div class="qr-scan-card"><video playsinline muted autoplay></video><i class="qr-frame"></i><p>Point the camera at the QR code</p><button class="btn small" type="button">Cancel</button></div>';
+  document.body.appendChild(box);
+  const v = box.querySelector("video"); let stream = null, done = false;
+  const close = () => { done = true; if (stream) stream.getTracks().forEach((t) => t.stop()); box.remove(); };
+  box.querySelector("button").onclick = close;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    v.srcObject = stream; await v.play();
+    let read;
+    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); read = async () => ((await bd.detect(v))[0] || {}).rawValue; }
+    else {
+      if (!window.jsQR) await loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js");
+      const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+      read = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width) return null; g.drawImage(v, 0, 0); const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && r.data; };
+    }
+    while (!done) {
+      const t = await read().catch(() => null);
+      const m = t && /(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (t && /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t.trim()) ? [0, t.trim()] : null);
+      if (m) { close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); toast("Code read from the QR code: connecting…"); $("#connectBtn").click(); return; }
+      if (t) box.querySelector("p").textContent = "That QR code isn't an Albatross code";
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  } catch (e) { close(); toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
+};
+// E-mail when a new device connects (the PC sends it with the Mail page's account: notify.js)
+async function loadNotify() {
+  if (!$("#notifyOn")) return;
+  try {
+    const j = await pcCall("/pc/notify", null, "GET");
+    $("#notifyBox").hidden = false; $("#notifyOn").checked = !!j.on; $("#notifyTo").value = j.to || ""; $("#notifyGuests").checked = j.guests !== false;
+    $("#notifyTo").placeholder = j.defaultTo ? "To: " + j.defaultTo + " if empty" : "To (your own address)";
+    $("#notifyNote").textContent = j.mailReady ? "" : "Set up a mail account on the Mail page first: the PC sends it from there.";
+  } catch { $("#notifyBox").hidden = true; }
+}
+async function saveNotify() { try { await pcCall("/pc/notify", { on: $("#notifyOn").checked, to: $("#notifyTo").value.trim(), guests: $("#notifyGuests").checked }); toast($("#notifyOn").checked ? "You'll get an e-mail when a new device connects" : "No e-mails about new devices"); } catch (e) { toast("Couldn't save: " + e.message); } }
+if ($("#notifyOn")) { $("#notifyOn").onchange = saveNotify; $("#notifyGuests").onchange = saveNotify; $("#notifyTo").onchange = saveNotify;
+  $("#notifyTest").onclick = async () => { try { await saveNotify(); await pcCall("/pc/notify", { action: "test" }); toast("Test message sent: check your inbox"); } catch (e) { toast("Couldn't send: " + e.message); } }; }
 if ($("#codeInputShow")) $("#codeInputShow").onclick = () => {
   const m = $("#codeInput").classList.toggle("masked");
   $("#codeInputShow").textContent = m ? "Show" : "Hide";
@@ -7481,8 +7523,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-11-28.6";
+const APP_VERSION = "2026-12-05.1";
 const WHATS_NEW = [
+  ["2026-12-05.1", ["Connect by scanning a QR code with the camera (Settings → Connection)","E-mail when a new device or guest connects, from your own mail account","Remote desktop: Fit to my screen, the PC switches to the resolution nearest your device's screen shape while you use it"]],
   ["2026-11-28.6", ["AI games: Teach it finds the objects in a picture and labels each with your own things (probably a banana, probably an apple)","AI games: teach it whole folders of pictures, also a folder with one subfolder per thing"]],
   ["2026-11-28.5", ["AI games: Teach it, show it a few pictures of your own things and it recognises them in new pictures, the camera or the screen"]],
   ["2026-11-28.4", ["AI games: no more stale copies after an update"]],
