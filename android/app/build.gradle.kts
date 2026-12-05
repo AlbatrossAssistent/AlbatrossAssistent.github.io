@@ -1,10 +1,12 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
 // The version is in version.properties (bump it to release: the workflow builds and publishes the APK when it changes).
-val ver = java.util.Properties().apply { file("../version.properties").inputStream().use { load(it) } }
+val ver = Properties().apply { file("../version.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "io.github.albatrossassistent.app"
