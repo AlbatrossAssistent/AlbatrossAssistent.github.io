@@ -158,6 +158,17 @@ window.albatrossSelfTest = async function (w) {
     d.getElementById("pvClose").click();
     return !dlg.open && src === px || "close " + dlg.open;
   });
+  await tryIt("shopping list sorts by aisle and hands the lists to the Android app", async () => {
+    const S = w.eval("S"), keep = S.notes;
+    S.notes = [{ id: "nshop", title: "Shopping", kind: "shopping", items: [{ t: "2 milk" }, { t: "Äpfel" }, { t: "soap", done: true }, { t: "batteries" }], paper: "yellow", updated: 1 }];
+    try {
+      const l = w.notesLists()[0], aisle = Object.fromEntries(l.items.map((x) => [x.t, x.aisle]));
+      if (aisle["2 milk"] !== "Milk, cheese & eggs" || aisle["Äpfel"] !== "Fruit & vegetables" || aisle["batteries"] !== "Household & care") return JSON.stringify(aisle);
+      w.setView("notes"); await sleep(120);
+      const heads = [...d.querySelectorAll("#notesPage .shop-aisle")].map((h) => h.firstChild.textContent);
+      return heads.includes("Fruit & vegetables") && heads.some((h) => /In the basket \(1\)/.test(h)) || heads.join("|");
+    } finally { S.notes = keep; }
+  });
   await tryIt("hub draws its tiles", async () => { w.setView("hub"); await sleep(150); return d.querySelectorAll("#hubPage .hub-tile").length > 0; });
   await tryIt("notes page draws", async () => { w.setView("notes"); await sleep(150); return !!d.querySelector("#notesPage .notes-grid"); });
   await tryIt("tool router word lists compile", () => Object.values(ev("TOOLISH")).every((re) => Object.prototype.toString.call(re) === "[object RegExp]"));   // another window's RegExp: no instanceof

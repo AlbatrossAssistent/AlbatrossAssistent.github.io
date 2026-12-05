@@ -7623,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.7";
+const APP_VERSION = "2026-12-05.8";
 const WHATS_NEW = [
+  ["2026-12-05.8", ["Shopping lists in Notes, sorted by aisle. Shortcuts: areas of any shape drawn on the map, triggers for any supermarket, pharmacy, gym and more, and phone steps (a list or notification, ring mode, Do not disturb, volume, brightness), done by the new Albatross app for Android."]],
   ["2026-12-05.7", ["Settings → Installed models: drop a model file in (or paste a Hugging Face link) and the PC sets it up by itself. GGUF chat models go into Ollama; picture models (FLUX, Z-Image, Stable Diffusion) and Wan video models go into the picture engine, with the extra files they need downloaded. A video model makes a short clip for each message."]],
   ["2026-12-05.6", ["PC files: a recycle bin in the app. What you delete, and pictures from chats you deleted, go there and aren't shown anywhere else; put them back or delete them for good. Pictures open full screen, and the arrows go through them."]],
   ["2026-12-05.5", ["Shortcuts: a Disable screen step (on or off)","Disable screen always fills the whole monitor, also after a resolution change or with several monitors"]],
@@ -7840,6 +7841,9 @@ $("#appVer").onclick = () => updatePop("What changed lately", WHATS_NEW.slice(0,
 // Links look like …/#code=K7QM-4XPT-9F2C-HW3D: the part after # is never sent to any server, so the key stays private.
 if (S.conn.code === "UNDE-FINE-D") { S.conn.code = ""; saveSettings(); }
 const urlCode = new URLSearchParams(location.hash.slice(1)).get("code") || new URLSearchParams(location.search).get("code");
+// #notes opens Notes (the Android app's list notifications open the app there)
+const hashView = () => { if (location.hash === "#notes") setTimeout(() => setView("notes"), 600); };
+addEventListener("load", hashView); addEventListener("hashchange", hashView);
 if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
 if (window.LiquidGlass) {
