@@ -2760,9 +2760,9 @@ body.aigames-view #typeBadge, body.aigames-view #model { display: none !importan
 .clone-read { font-style: italic; padding: 6px 10px; border-left: 3px solid var(--line); }
 /* shopping lists: plain blue, and full screen on plain blue for the shop */
 article.note.kind-shopping { background: var(--np); }
-.notes-full.shop-full { background: #2F6FD6; color: #fff; }
+.notes-full.shop-full { background: #0B2554; color: #fff; }
 .shop-full .nf-btn { background: rgba(255,255,255,.22); color: #fff; } .shop-full .nf-btn:hover { background: rgba(255,255,255,.35); }
-.shop-full .nf-btn.nf-go { background: #fff; color: #2F6FD6; }
+.shop-full .nf-btn.nf-go { background: #fff; color: #0B2554; }
 .shop-full .sf-body { width: 100%; max-width: 720px; margin: 0 auto; }
 .shop-full article.note { transform: none; background: #D3E8FF; border-radius: 18px; padding: 18px 20px; box-shadow: none; }
 .shop-full article.note .note-title { font-size: 26px; font-weight: 700; }
@@ -2781,3 +2781,6 @@ article.note.kind-shopping { background: var(--np); }
 .glu-axis { display: flex; justify-content: space-between; color: var(--mute); margin-top: -4px; }
 .glu-checks { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--mute); } .glu-checks li.on { color: var(--fg); }
 .glu-would { margin: 0; font-size: 13px; font-weight: 650; } .glu-would.yes { color: #d93025; }
+.shop-full article.note.mini { padding: 18px 20px; } .shop-full article.note.mini .note-title { font-size: 26px; }
+.shop-full article.note.mini .note-items li { min-height: 48px; } .shop-full article.note.mini .note-items .tx { font-size: 20px; }
+.note-items li.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }

@@ -64,7 +64,7 @@ function shoppingBody(n, el, edit, changed, onChange) {
       inp.oninput = () => { it.t = inp.value; changed(); };
       inp.onblur = () => { if (!inp.value.trim()) { n.items.splice(n.items.indexOf(it), 1); changed(); redrawNote(el, n, onChange); } };
       li.appendChild(inp);
-    } else { const sp = document.createElement("span"); sp.className = "tx"; sp.textContent = it.t; li.appendChild(sp); }
+    } else { const sp = document.createElement("span"); sp.className = "tx"; sp.textContent = it.t; li.appendChild(sp); li.classList.add("tap"); li.onclick = (e) => { if (e.target !== mk) mk.onclick(); }; }
     return li;
   };
   for (const a of order) {
@@ -177,14 +177,15 @@ function renderPage() {
   page.innerHTML = `<div class="home-inner notes-inner">
     <div class="home-hero notes-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8 9h8M8 13h5"/></svg><h1>Notes</h1><p>Lists and thoughts, kept with your settings. Ask the AI too: “put milk on my shopping list”.</p></div>
     <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><button class="btn" id="noteShop" type="button">+ Shopping list</button><span style="flex:1"></span>
-      <label class="notes-open"><input type="checkbox" class="switch" id="notesOnOpen"> Show my notes full screen when Albatross opens</label></div>
+      <label class="notes-open">When Albatross opens: <select id="notesOnOpen" class="hub-in"><option value="notes">show my notes full screen</option><option value="shop">show only the shopping list full screen</option><option value="off">show nothing</option></select></label></div>
     <div class="notes-grid"></div></div>`;
   const grid = page.querySelector(".notes-grid");
   if (!list.length) grid.innerHTML = '<div class="empty-note">No notes yet. Make one with “New note”, or ask the AI to write one.</div>';
   for (const n of list) grid.appendChild(noteEl(n));
   $("#noteNew").onclick = () => { const n = make("", "bullets", [""]); notes().unshift(n); saveSettings(); renderPage(); page.querySelector(".note .note-title")?.focus(); };
   $("#noteShop").onclick = () => { const n = make("Shopping list", "shopping", []); n.paper = "blue"; notes().unshift(n); saveSettings(); synced(); renderPage(); page.querySelector(".note .shop-add")?.focus(); };
-  const sw = $("#notesOnOpen"); sw.checked = S.notesOnOpen !== false; sw.onchange = () => { S.notesOnOpen = sw.checked; saveSettings(); };
+  const sw = $("#notesOnOpen"); sw.value = S.notesOnOpen === false ? "off" : S.notesOnOpen === "shop" ? "shop" : "notes";
+  sw.onchange = () => { S.notesOnOpen = sw.value === "off" ? false : sw.value === "shop" ? "shop" : true; saveSettings(); };
 }
 window.notesOpen = renderPage;
 
@@ -192,6 +193,7 @@ window.notesOpen = renderPage;
 // The pinned notes, or all of them when none is pinned; you can write in them right there.
 window.notesOnStart = function () {
   const list = notes(), show = list.some((n) => n.pinned) ? list.filter((n) => n.pinned) : list;
+  if (S.notesOnOpen === "shop") { const sh = shopList(); if (sh) setTimeout(() => window.listFull(sh.id), S.intro ? 3300 : 50); return; }
   if (S.notesOnOpen === false || !show.length) return;
   const full = document.createElement("div"); full.className = "notes-full"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "Your notes");
   full.innerHTML = `<div class="nf-head"><h1>Your notes</h1><span style="flex:1"></span><button class="nf-btn" type="button" data-a="new">+ New note</button><button class="nf-btn" type="button" data-a="open">All notes</button><button class="nf-btn nf-go" type="button" data-a="x">Continue</button></div><div class="nf-grid"></div>`;
@@ -208,15 +210,20 @@ window.notesOnStart = function () {
 };
 
 // ---------- one list full screen, on plain blue: for the shop (the Android app's list notifications open it, #list/<id>) ----------
+// the shopping list that opens: a pinned one first, else the newest
+const shopList = () => notes().filter((x) => x.kind === "shopping").sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated))[0];
 window.listFull = function (id) {
-  const n = notes().find((x) => x.id === id) || notes().find((x) => x.kind === "shopping");
+  const n = notes().find((x) => x.id === id) || shopList();
   if (!n) { toast("That list isn't here (any more)"); return; }
   document.querySelector(".shop-full")?.remove();
   const full = document.createElement("div"); full.className = "notes-full shop-full"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", n.title || "List");
-  full.innerHTML = `<div class="nf-head"><span style="flex:1"></span><button class="nf-btn" type="button" data-a="open">All notes</button><button class="nf-btn nf-go" type="button" data-a="x">Close</button></div><div class="sf-body"></div>`;
+  // ticking things off is the default (tap a line); Edit adds, renames and removes
+  let editing = false;
+  full.innerHTML = `<div class="nf-head"><span style="flex:1"></span><button class="nf-btn" type="button" data-a="edit">Edit</button><button class="nf-btn" type="button" data-a="open">All notes</button><button class="nf-btn nf-go" type="button" data-a="x">Close</button></div><div class="sf-body"></div>`;
   const body = full.querySelector(".sf-body");
-  const draw = () => { body.innerHTML = ""; const el = noteEl(n, { onChange: () => {} }); el.querySelectorAll(".note-btn").forEach((b) => { if (/Full screen/.test(b.title)) b.remove(); }); body.appendChild(el); };
+  const draw = () => { body.innerHTML = ""; const el = noteEl(n, { edit: editing, onChange: () => {} }); el.querySelectorAll(".note-btn").forEach((b) => { if (/Full screen/.test(b.title)) b.remove(); }); body.appendChild(el); };
   draw();
+  full.querySelector('[data-a="edit"]').onclick = (e) => { editing = !editing; e.currentTarget.textContent = editing ? "Done" : "Edit"; draw(); if (editing) body.querySelector(".shop-add")?.focus(); };
   const close = () => { removeEventListener("keydown", key); full.classList.remove("in"); setTimeout(() => full.remove(), 450); if (location.hash.startsWith("#list/")) history.replaceState(null, "", location.pathname + location.search); if (document.body.classList.contains("notes-view")) renderPage(); };
   const key = (e) => { if (e.key === "Escape" && !e.target.closest("input, textarea, select")) close(); };
   addEventListener("keydown", key);

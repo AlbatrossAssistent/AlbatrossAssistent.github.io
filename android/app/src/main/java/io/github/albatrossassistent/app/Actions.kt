@@ -30,6 +30,7 @@ object Actions {
                 when (s.optString("k")) {
                     "pnotify" -> notify(c, name, a, 100 + i + rule.optString("id").hashCode() % 1000)
                     "plist" -> showList(c, name, a, lists)
+                    "pshop" -> openFull(c, name, a, lists)
                     "pring" -> ring(c, a)
                     "pdnd" -> dnd(c, a != "off")
                     "pvol" -> { val am = c.getSystemService(AudioManager::class.java); val mx = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); am.setStreamVolume(AudioManager.STREAM_MUSIC, (pct(a) * mx + 50) / 100, 0) }
@@ -77,6 +78,21 @@ object Actions {
             .setSubText(title).setStyle(style).setAutoCancel(true).setContentIntent(openApp(c, MainActivity.SITE + "#list/" + id))
             .addAction(0, "Full screen", openApp(c, MainActivity.SITE + "#list/" + id)).addAction(0, "In Notes", openApp(c, MainActivity.SITE + "#notes")).build()
         try { NotificationManagerCompat.from(c).notify(id.hashCode(), n) } catch (_: SecurityException) {}
+    }
+
+    // a list full screen (Shortcuts → "Phone: open a list full screen"): the app opens on it when the screen is off or locked (a
+    // full-screen notification, like an alarm clock); while the phone is in use Android shows it at the top, one tap opens it
+    private fun openFull(c: Context, title: String, id: String, lists: JSONArray) {
+        if (!canNotify(c)) return
+        var head = "Your list"
+        for (i in 0 until lists.length()) if (lists.getJSONObject(i).optString("id") == id) head = lists.getJSONObject(i).optString("title", head)
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel("lists_full") == null) nm.createNotificationChannel(NotificationChannel("lists_full", "Lists full screen", NotificationManager.IMPORTANCE_HIGH).apply { description = "Shortcuts that open a list full screen" })
+        val open = openApp(c, MainActivity.SITE + "#list/" + id)
+        val n = NotificationCompat.Builder(c, "lists_full").setSmallIcon(R.drawable.ic_stat).setContentTitle(head).setContentText("Tap to open it full screen").setSubText(title)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true)
+            .setContentIntent(open).setFullScreenIntent(open, true).build()
+        try { NotificationManagerCompat.from(c).notify(("full" + id).hashCode(), n) } catch (_: SecurityException) {}
     }
 
     private fun policy(c: Context) = c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted

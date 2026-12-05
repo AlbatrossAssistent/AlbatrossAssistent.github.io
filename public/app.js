@@ -7623,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.12";
+const APP_VERSION = "2026-12-05.13";
 const WHATS_NEW = [
+  ["2026-12-05.13", ["Shopping list full screen when Albatross opens; Shortcuts step to open a list full screen"]],
   ["2026-12-05.12", ["Diabetes alarm: live glucose preview"]],
   ["2026-12-05.11", ["Android: camera for QR codes, Google sign-in through the browser"]],
   ["2026-12-05.10", ["Shopping lists plain blue and full screen; Android diabetes alarm (CamAPS FX)"]],
