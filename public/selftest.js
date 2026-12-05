@@ -142,15 +142,15 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("list panel parses and adds steps", async () => { d.querySelector("#goList").click(); await sleep(80); const t = d.querySelector("#spList textarea"); if (d.querySelector("#sidePanel").hidden || d.querySelector("#sidePanel").dataset.tab !== "list") return "List tab not open in the side panel"; t.value = "image 3x: a red fox\ntext: a story about it"; t.dispatchEvent(new Event("input")); t.dispatchEvent(new Event("blur")); await sleep(80); const st = ev("S.listDraft"); const into = d.querySelector("#lpInto") && d.querySelector("#lpTarget").textContent; d.querySelector("#goList").click(); if (!into) return "no Into choice"; return st.length === 2 && st[0].kind === "image" && st[0].times === 3 && st[1].kind === "text" && st[0].prompt === "a red fox" || JSON.stringify(st); });
   await tryIt("voice recording becomes a trimmed 24 kHz WAV", async () => {
     if (typeof w.toCloneWav !== "function") return "no toCloneWav";
-    // 1 s silence, 8 s of a tone, 1 s silence, at 48 kHz
-    const r = 48000, n = r * 10, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    // half a second of silence, 2 s of a tone, half a second of silence, at 16 kHz
+    const r = 16000, n = r * 3, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
     s(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); s(8, "WAVE"); s(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
     v.setUint32(24, r, true); v.setUint32(28, r * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 2, true);
-    for (let i = r; i < r * 9; i++) v.setInt16(44 + i * 2, Math.sin(i / 20) * 12000, true);
+    for (let i = r / 2; i < r * 2.5; i++) v.setInt16(44 + i * 2, Math.sin(i / 7) * 12000, true);
     const out = await w.toCloneWav(new Blob([b], { type: "audio/wav" }));
     const bin = atob(out.wav), rate = bin.charCodeAt(24) | bin.charCodeAt(25) << 8 | bin.charCodeAt(26) << 16;
     if (bin.slice(0, 4) !== "RIFF" || rate !== 24000) return "header " + bin.slice(0, 4) + " " + rate;
-    if (out.seconds < 7.9 || out.seconds > 8.6) return "trim " + out.seconds;
+    if (out.seconds < 1.9 || out.seconds > 2.6) return "trim " + out.seconds;
   });
   await tryIt("picture viewer goes through pictures", async () => {
     const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
