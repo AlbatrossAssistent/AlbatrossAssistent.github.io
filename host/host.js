@@ -205,7 +205,10 @@ const myToolsTool = require("./mytools");
 const spaces = require("./spaces");
 // the PC files window, the AI's folder, sharper pictures and the like run inside the space of the signed-in account (if any)
 const agentHandle = async (method, p, body) => { const [uid, b] = await account.fromBody(body); return spaces.run(spaces.spaceOf(uid), () => agentHandleIn(method, p, b)); };
-const agentHandleIn = (method, p, body) => (p.startsWith("/agent/mytools/") ? myToolsTool.handle(method, p, body, note) : p.startsWith("/agent/mail/") ? mailTools.handle(method, p, body, note) : p.startsWith("/agent/voice/") ? voiceTool.handle(method, p, body, note) : p.startsWith("/agent/soundfont/") ? soundfontTool.handle(method, p, body, note) : p.startsWith("/agent/music/") ? comfy.songHandle(p, body) : p.startsWith("/agent/upscale/") ? comfy.upscaleHandle(p, body) : p.startsWith("/agent/searxng/") ? require("./searxng").handle(method, p, body, note) : p.startsWith("/agent/kokoro/") ? require("./kokoro").handle(method, p, body, note) : p.startsWith("/agent/health/") ? healthTool.handle(method, p, body, note, { comfy, ollama: OLLAMA }) : p.startsWith("/agent/docs/") ? docsTool.handle(method, p, body, note, { ollama: OLLAMA }) : agentTools.handle(method, p, body, note));
+// a model file dropped into Settings → Models (modelsetup.js)
+const modelSetup = require("./modelsetup");
+setImmediate(() => modelSetup.init({ comfy, ollama: OLLAMA, note: (t) => note(t) }));
+const agentHandleIn = (method, p, body) => (p.startsWith("/agent/models/") ? modelSetup.handle(p, body) : p.startsWith("/agent/mytools/") ? myToolsTool.handle(method, p, body, note) : p.startsWith("/agent/mail/") ? mailTools.handle(method, p, body, note) : p.startsWith("/agent/voice/") ? voiceTool.handle(method, p, body, note) : p.startsWith("/agent/soundfont/") ? soundfontTool.handle(method, p, body, note) : p.startsWith("/agent/music/") ? comfy.songHandle(p, body) : p.startsWith("/agent/upscale/") ? comfy.upscaleHandle(p, body) : p.startsWith("/agent/searxng/") ? require("./searxng").handle(method, p, body, note) : p.startsWith("/agent/kokoro/") ? require("./kokoro").handle(method, p, body, note) : p.startsWith("/agent/health/") ? healthTool.handle(method, p, body, note, { comfy, ollama: OLLAMA }) : p.startsWith("/agent/docs/") ? docsTool.handle(method, p, body, note, { ollama: OLLAMA }) : agentTools.handle(method, p, body, note));
 
 const STATE_FILE = path.join(process.env.ALBATROSS_DATA || __dirname, "host-code.json");
 function readState() { try { return JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return null; } }
@@ -1116,6 +1119,7 @@ panel = startPanel({
   code: (method, p, body) => codeTool.handle(method, p, body, note),
   chats: async (method, p, body) => { const [uid, b] = await account.fromBody(body); return chatStore.handle(method, p, b, note, uid); },
   agent: (method, p, body) => agentHandle(method, p, body),
+  modelUpload: (req, res, cors) => modelSetup.streamUpload(req, res, cors),
   browser: (method, p, body) => browserTool.handle(method, p, body, note),
   deskStream: (body, write, signal, busy) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return remoteDesk.stream(j, write, signal, busy, note); },
   browserStream: (body, write, signal, busy) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return browserTool.stream(j, write, signal, busy); },

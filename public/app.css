@@ -2397,6 +2397,10 @@ html.effort-max #sky { display: block; }
 /* Settings → Installed models → Install a model */
 .model-get { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 .model-get h3 { margin: 0; }
+.model-drop { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 2px dashed var(--line); border-radius: 16px; text-align: center; transition: border-color .15s, background .15s; }
+.model-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.model-drop small { color: var(--muted); line-height: 1.45; }
+.model-drop .row { justify-content: center; flex-wrap: wrap; }
 .pull-sugg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .pull-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--soft); color: var(--fg); text-align: left; font: inherit; cursor: pointer; }
 .pull-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

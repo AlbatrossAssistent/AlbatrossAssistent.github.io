@@ -37,7 +37,9 @@ function start({ body, chatId, upstream, note, uid, space, onGuestDone, path = "
           try {
             const o = JSON.parse(line);
             if (o.message?.content) job.content += o.message.content;
-            if (o.image || o.images?.[0]) job.image = o.image || o.images[0];   // a picture: kept for a device that comes back later
+            if (o.image || o.images?.[0]) job.image = o.image || o.images[0];
+            if (o.image && o.mime && o.mime !== "image/png") job.mime = o.mime;
+            if (o.video) job.video = true;          // a video model: an animated WEBP   // a picture: kept for a device that comes back later
             if (o.pcFile) job.pcFile = o.pcFile;
             if (o.done && o.eval_count && o.eval_duration) job.stats = `${job.model} · ${(o.eval_count / (o.eval_duration / 1e9)).toFixed(1)} tok/s · ${o.eval_count} tokens`;
           } catch {}
@@ -72,7 +74,7 @@ function saveOrphan(job, note) {
     if (st !== 200) return;
     const chat = r.chat;
     chat.messages.push(job.kind === "image"
-      ? { role: "assistant", content: "", genImage: job.image, prompt: job.prompt, model: job.model, genAt: Date.now(), stats: job.model + " · made on the PC while you were away" }
+      ? { role: "assistant", content: "", genImage: job.image, ...(job.mime ? { genMime: job.mime } : {}), ...(job.video ? { video: true } : {}), prompt: job.prompt, model: job.model, genAt: Date.now(), stats: job.model + " · made on the PC while you were away" }
       : { role: "assistant", content: job.content, model: job.model, stats: job.stats + " · finished on the PC while you were away" });
     chat.updated = Date.now();
     chatStore.handle("POST", "/chats/put", JSON.stringify({ chat, force: true }), () => {}, job.uid);

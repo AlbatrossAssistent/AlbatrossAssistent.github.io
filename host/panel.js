@@ -13,7 +13,7 @@ const APP_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript
 // Websites allowed to use the local doorway to Ollama (/ollama/...): the Albatross pages and this PC.
 const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-function startPanel({ port, getState, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
+function startPanel({ port, getState, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
   const clients = new Set();
   const signins = new Map();          // one-time code → { at, cred }   (see /signin below)
   function signin(req, res, host) {
@@ -186,6 +186,19 @@ function startPanel({ port, getState, actions, files, guestFile, load, proxy, ja
         res.end(JSON.stringify(out));
       });
       return;
+    }
+    // A model file dropped into Settings → Models on this PC: its bytes in one request, straight to disk (modelsetup.js).
+    // The job it belongs to was made first with /agent/models/start, which checked the name and the free space.
+    if (modelUpload && /^\/models\/upload\?id=[0-9a-f]{16}$/.test(req.url)) {
+      const origin = req.headers.origin || "";
+      if (origin && !ORIGINS.test(origin)) { res.writeHead(403); return res.end(); }
+      const cors = origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, { ...cors, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Private-Network": "true", "Access-Control-Max-Age": "600" });
+        return res.end();
+      }
+      if (req.method !== "POST") { res.writeHead(405); return res.end(); }
+      return modelUpload(req, res, cors);
     }
     // PC files and the Agent's tools (see agent.js and mail.js), for the website on this PC.
     const ax = req.url.match(/^(\/(?:pcfiles|agent)\/[a-z]+(?:\/[a-z]+)?)$/);

@@ -55,6 +55,13 @@ const MODELS = {
     details: { family: "omnigen2", parameter_size: "4B", format: "comfyui", edit: true },   // edit: takes reference pictures
   },
 };
+// plus the picture and video models added by dropping a file into Settings → Models (comfyflows.js, modelsetup.js)
+const flows = require("./comfyflows");
+function syncCustom() {
+  for (const k of Object.keys(MODELS)) if (MODELS[k].custom) delete MODELS[k];
+  try { Object.assign(MODELS, flows.asModels(M)); } catch {}
+}
+syncCustom();
 const QWEN = "qwen-image-2.1:comfyui", ZIMAGE = "z-image-turbo:comfyui";
 // the default when a request names no (or an unknown) picture model: Z-Image Turbo when it is installed (it fits the graphics card whole, so it is
 // much quicker), else Qwen-Image. Pictures that edit a picture are sent to a model that can edit by the website.
@@ -62,12 +69,13 @@ const defaultModel = () => (hasFiles(ZIMAGE) ? ZIMAGE : QWEN);
 const hasPython = () => fs.existsSync(path.join(COMFY_DIR, "python_embeded", "python.exe"));
 const hasFiles = (name) => Object.values(MODELS[name].files).every(([dir, f]) => fs.existsSync(M(dir, f)));
 const installed = () => hasPython() && Object.keys(MODELS).some(hasFiles);
-const isComfy = (model) => Object.prototype.hasOwnProperty.call(MODELS, model);
+const isComfy = (model) => { syncCustom(); return Object.prototype.hasOwnProperty.call(MODELS, model); };
 const up = () => fetch(COMFY + "/system_stats", { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 
 // Shown in the model list like Ollama models; the ":comfyui" names make the website treat them as image models.
 function models() {
   if (!hasPython()) return [];
+  syncCustom();
   return Object.keys(MODELS).filter(hasFiles).map((name) => ({ name, model: name, size: 0, details: MODELS[name].details }));
 }
 
@@ -301,8 +309,9 @@ async function generateOnce(body, emit, signal, log) {
     prompt: String(body.prompt || ""),
     width: clamp(body.width, 256, 2048, 1024) & ~15,
     height: clamp(body.height, 256, 2048, 1024) & ~15,
-    steps: clamp(body.steps, 1, 50, name.startsWith("qwen-image") ? 25 : name.startsWith("omnigen2") ? 20 : name.startsWith("flux2") ? 4 : 8),
+    steps: MODELS[name].custom && !body.steps ? undefined : clamp(body.steps, 1, 50, name.startsWith("qwen-image") ? 25 : name.startsWith("omnigen2") ? 20 : name.startsWith("flux2") ? 4 : 8),
     seed: body.seed === undefined ? undefined : Number(body.seed),
+    frames: body.frames ? clamp(body.frames, 5, 161, 73) : undefined,
   };
   const clientId = crypto.randomUUID();
   const ws = new WebSocket(COMFY.replace(/^http/, "ws") + "/ws?clientId=" + clientId);
@@ -311,7 +320,7 @@ async function generateOnce(body, emit, signal, log) {
     loaded = true; lastModel = name;
     const refs = MODELS[name].details.edit ? await uploadRefs(body.images) : [];
     if (refs.length) log(`${name.split(":")[0]}: editing with ${refs.length} reference picture${refs.length > 1 ? "s" : ""}`);
-    const wf = name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts);
+    const wf = MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts);
     const r = await fetch(COMFY + "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: wf, client_id: clientId }) });
     const j = await r.json();
     if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
@@ -351,15 +360,19 @@ async function generateOnce(body, emit, signal, log) {
       });
     } finally { signal?.removeEventListener("abort", onAbort); clearInterval(beat); clearInterval(dog); }
     // ComfyUI says "finished" a moment before it files the result in its history: ask again for a few seconds
-    let img = null;
+    // a video model gives an animated picture (for the chat) and a WebM video (kept on the PC)
+    let img = null, vid = null;
     for (let i = 0; i < 40 && !img; i++) {
       const hist = (await (await fetch(COMFY + "/history/" + id)).json())[id];
-      img = Object.values(hist?.outputs || {}).flatMap((o) => o.images || [])[0];
+      const outs = Object.values(hist?.outputs || {}).flatMap((o) => Object.values(o).flat()).filter((x) => x && typeof x.filename === "string");
+      img = outs.find((x) => /\.webp$/i.test(x.filename)) || outs.find((x) => /\.(png|jpe?g)$/i.test(x.filename));
+      vid = outs.find((x) => /\.(webm|mp4)$/i.test(x.filename)) || null;
       if (!img) await new Promise((r) => setTimeout(r, 250));
     }
     if (!img) throw new Error("ComfyUI didn't return an image");
-    const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || "", type: img.type || "temp" });
-    const png = Buffer.from(await (await fetch(COMFY + "/view?" + q)).arrayBuffer());
+    const view = async (f) => Buffer.from(await (await fetch(COMFY + "/view?" + new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || "", type: f.type || "temp" }))).arrayBuffer());
+    const png = await view(img), ext = path.extname(img.filename).toLowerCase() || ".png";
+    const video = vid && !body.warm ? await view(vid).catch(() => null) : null;
     // keep a copy on this PC too (Downloads\Albatross\Pictures), so the PC files menu and the Agent can use it
     let pcFile = null;
     try {
@@ -367,11 +380,12 @@ async function generateOnce(body, emit, signal, log) {
       const dir = path.join(sp.baseOf(space), "Pictures");
       fs.mkdirSync(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19), tag = String(name).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 24);
-      const fname = `${stamp}-${tag}.png`, fullPath = path.join(dir, fname);
-      fs.writeFileSync(fullPath, png);
-      pcFile = { kind: "image", name: fname, path: fullPath, rel: "Pictures/" + fname, size: png.length, prompt: String(opts?.prompt || "").slice(0, 240), model: name };
+      const keep = video || png, kext = video ? path.extname(vid.filename).toLowerCase() : ext;
+      const fname = `${stamp}-${tag}${kext}`, fullPath = path.join(dir, fname);
+      if (!body.warm) fs.writeFileSync(fullPath, keep);
+      pcFile = body.warm ? null : { kind: video ? "video" : "image", name: fname, path: fullPath, rel: "Pictures/" + fname, size: keep.length, prompt: String(opts?.prompt || "").slice(0, 240), model: name };
     } catch {}
-    emit({ model: name, image: png.toString("base64"), pcFile, done: true });
+    emit({ model: name, image: png.toString("base64"), mime: ext === ".webp" ? "image/webp" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png", video: !!MODELS[name].details.video, pcFile, done: true });
   } finally { ws.close(); }
 }
 
@@ -417,7 +431,7 @@ let warmingUp = null;
 function warm(model, log) {
   if (warmingUp || (loaded && lastModel === model)) return;
   log(`Getting ${model} ready`);
-  warmingUp = generate({ model, prompt: "a plain grey background", width: 256, height: 256, steps: 1, warm: true }, () => {}, null, log)
+  warmingUp = generate({ model, prompt: "a plain grey background", width: 256, height: 256, steps: 1, frames: 5, warm: true }, () => {}, null, log)
     .then(() => log(`${model} is ready`), (e) => log(`Couldn't get ${model} ready: ${e.message}`))
     .finally(() => { warmingUp = null; });
 }
@@ -672,4 +686,4 @@ async function upscaleHandle(p, body) {
   return [404, { error: "Unknown sharpen request" }];
 }
 
-module.exports = { upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };
+module.exports = { M, COMFY_DIR, hasPython, syncCustom, upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };

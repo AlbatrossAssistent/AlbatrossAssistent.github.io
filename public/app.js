@@ -308,16 +308,18 @@ async function pickupJobs() {
     pickingUp.add(j.id);    // never twice, even if this goes wrong
     try {
       const res = await pcStream("/jobs/stream", { id: j.id, from: 0 });
-      let img = "", pcFile = null, text = "";
+      let img = "", pcFile = null, text = "", mime = "", isVideo = false;
       await readNdjson(res, o => {
         if (o._ka || o._end) return;
         if (o.error) throw new Error(o.error);
         if (o.image || o.images?.[0]) img = o.image || o.images[0];
+        if (o.image && o.mime && o.mime !== "image/png") mime = o.mime;
+        if (o.video) isVideo = true;
         if (o.pcFile) pcFile = o.pcFile;
         if (o.message?.content) text += o.message.content;
       });
       const msg = j.kind === "image"
-        ? img && { role: "assistant", content: "", genImage: img, genAt: Date.now(), prompt: j.prompt || "", model: j.model, stats: j.model + " · made on the PC while you were away" }
+        ? img && { role: "assistant", content: "", genImage: img, ...(mime ? { genMime: mime } : {}), ...(isVideo ? { video: true } : {}), genAt: Date.now(), prompt: j.prompt || "", model: j.model, stats: j.model + " · made on the PC while you were away" }
         : text && { role: "assistant", content: text, model: j.model, stats: j.model + " · finished on the PC while you were away" };
       if (!msg) continue;
       const into = chats.find(c => c.id === j.chatId) || conv;     // the list may have been reloaded meanwhile
@@ -673,7 +675,7 @@ function fillModelSelect() {
   const opt = (m, parent) => {
     const o = document.createElement("option");
     o.value = m.name;
-    o.textContent = (m.running ? "● " : "") + m.name + (m.kind === "vision" ? " (vision)" : "") + (m.cloud ? " (cloud)" : "");
+    o.textContent = (m.running ? "● " : "") + m.name + (m.kind === "vision" ? " (vision)" : "") + (m.details?.video ? " (video)" : "") + (m.cloud ? " (cloud)" : "");
     parent.appendChild(o);
   };
   if (pics.length) {
@@ -694,7 +696,7 @@ function fillImgModels() {
   // for new pictures; edits still go to a model that can edit. Change it any time in Settings → Image.
   if (!S.zImageDefault && l.some(m => m.name === "z-image-turbo:comfyui")) { S.zImageDefault = true; S.imageModel = "z-image-turbo:comfyui"; if (S.pickedImage) S.pickedImage = ""; saveSettings(); toast("Z-Image Turbo is now your picture model: quicker, and it fits your graphics card."); }
   sel.innerHTML = l.length ? "" : '<option value="">No image model on the connected PC</option>';
-  for (const m of l) { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name; sel.appendChild(o); }
+  for (const m of l) { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name + (m.details?.video ? " (video)" : ""); sel.appendChild(o); }
   sel.value = pickImageModel();
 }
 function fillCtxModels() {
@@ -713,7 +715,7 @@ function renderModelTable() {
   for (const m of models) {
     const tr = document.createElement("tr");
     const size = m.size ? (m.size / 1e9).toFixed(1) + " GB" : "—";
-    const kind = ({ text: "Text", vision: "Text + images", image: "Image generation", embed: "Embeddings" }[m.kind]) + (m.cloud ? " · cloud" : "");
+    const kind = (m.details?.video ? "Video generation" : { text: "Text", vision: "Text + images", image: "Image generation", embed: "Embeddings" }[m.kind]) + (m.cloud ? " · cloud" : "");
     tr.innerHTML = `<td><strong></strong><span class="pill"></span></td><td>${size}</td><td>${kind}</td><td>${m.running ? '● Loaded <button class="btn unload" style="min-height:28px;padding:0 10px;margin-left:6px">Unload</button>' : "—"}</td>`;
     tr.querySelector("strong").textContent = m.name;
     tr.querySelector(".pill").textContent = m.details?.parameter_size || "";
@@ -791,6 +793,87 @@ async function watchPulls() {
 }
 $("#pullGo").onclick = startPull;
 $("#pullName").onkeydown = (e) => { if (e.key === "Enter") startPull(); };
+// ---------- dropping a model file in (Settings → Installed models; host/modelsetup.js) ----------
+// The PC looks at what the file is and sets it up: GGUF chat models go into Ollama, picture and video models into the picture
+// engine (with the text encoder and VAE they need, downloaded by the PC). From this PC the file goes straight over 127.0.0.1;
+// from another device it is sent in 4 MB pieces through the encrypted connection (slow for big files). A link is downloaded by the PC.
+let dropTimer = 0;
+const MODEL_EXT = /\.(gguf|safetensors|sft)$/i;
+async function modelFiles(files) {
+  if (!connected || guestMode) return toast("Connect to your PC first");
+  for (const f of files) {
+    if (!MODEL_EXT.test(f.name) && !/\.(ckpt|pt|pth|bin)$/i.test(f.name)) { toast(f.name + ": drop a .gguf or .safetensors model file"); continue; }
+    let id; try { id = (await pcCall("/agent/models/start", { name: f.name, size: f.size })).id; } catch (e) { toast(f.name + ": " + e.message); continue; }
+    watchDrops();
+    if (!remotePC()) sendLocal(f, id).catch((e) => toast(f.name + ": " + e.message));
+    else {
+      if (f.size > 2e9) toast("Big file over the internet: this takes long. Dropping it in Albatross on the PC itself is much quicker.");
+      sendPieces(f, id).catch((e) => toast(f.name + ": " + e.message));
+    }
+  }
+}
+// this PC: the whole file in one request (XMLHttpRequest streams it from disk and tells how far it is)
+function sendLocal(f, id) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "http://127.0.0.1:4747/models/upload?id=" + id);
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.onload = () => (x.status < 300 ? ok() : no(new Error((() => { try { return JSON.parse(x.responseText).error; } catch { return "HTTP " + x.status; } })())));
+    x.onerror = () => no(new Error("The PC didn't take the file"));
+    x.send(f);
+  });
+}
+async function sendPieces(f, id) {
+  const PIECE = 4 * 1024 * 1024;
+  for (let off = 0; off < f.size; ) {
+    const buf = new Uint8Array(await f.slice(off, off + PIECE).arrayBuffer());
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await pcCall("/agent/models/chunk", { id, offset: off, data: btoa(bin) });
+    off = r.got;
+  }
+}
+async function modelLink() {
+  const url = $("#mdLink").value.trim(); if (!url) return $("#mdLink").focus();
+  if (!connected || guestMode) return toast("Connect to your PC first");
+  try { await pcCall("/agent/models/link", { url }); $("#mdLink").value = ""; watchDrops(); } catch (e) { toast(e.message); }
+}
+function paintDrops(list) {
+  const box = $("#mdJobs"); if (!box) return;
+  box.innerHTML = "";
+  for (const j of list) {
+    const row = document.createElement("div"); row.className = "pull-row" + (j.error ? " bad" : j.done ? " done" : "");
+    row.innerHTML = `<div class="pull-top"><b></b><span class="pull-st"></span><button class="btn small" type="button"></button></div><div class="progress"><div></div></div>`;
+    row.querySelector("b").textContent = j.name;
+    const recv = j.state === "receiving" && j.size ? ` · ${(j.got / 1e9).toFixed(1)} of ${(j.size / 1e9).toFixed(1)} GB` : "";
+    row.querySelector(".pull-st").textContent = (j.done ? "✓ " : "") + j.text + (j.done || j.error ? "" : (j.pct ? ` ${j.pct}%` : "") + recv);
+    row.querySelector(".progress div").style.width = (j.done ? 100 : j.pct || 0) + "%";
+    const b = row.querySelector("button"); b.textContent = j.done || j.error ? "OK" : "Stop";
+    b.onclick = async () => { try { await pcCall("/agent/models/dismiss", { id: j.id }); } catch {} watchDrops(); };
+    box.appendChild(row);
+  }
+}
+let dropSeen = new Set();
+async function watchDrops() {
+  clearTimeout(dropTimer);
+  if (!connected || guestMode) return;
+  let j; try { j = await pcCall("/agent/models/jobs", {}); } catch { return; }
+  paintDrops(j.jobs);
+  // a model became ready: the lists get it
+  const ready = j.jobs.filter((x) => x.done && x.result && x.result.model && !dropSeen.has(x.id));
+  if (ready.length) { ready.forEach((x) => dropSeen.add(x.id)); await connect(true); renderModelTable(); fillImgModels(); }
+  if (j.jobs.some((x) => !x.done && !x.error) && $("#settings").open) dropTimer = setTimeout(watchDrops, 1200);
+}
+{
+  const zone = $("#modelDrop");
+  zone.ondragover = (e) => { e.preventDefault(); zone.classList.add("over"); };
+  zone.ondragleave = () => zone.classList.remove("over");
+  zone.ondrop = (e) => { e.preventDefault(); zone.classList.remove("over"); modelFiles([...e.dataTransfer.files]); };
+  $("#mdPick").onclick = () => $("#mdFile").click();
+  $("#mdFile").onchange = (e) => { modelFiles([...e.target.files]); e.target.value = ""; };
+  $("#mdLinkGo").onclick = modelLink;
+  $("#mdLink").onkeydown = (e) => { if (e.key === "Enter") modelLink(); };
+}
+
 
 // ---------- free GPU memory ----------
 // keep_alive: 0 tells Ollama to drop a model from GPU/RAM right away.
@@ -1576,7 +1659,7 @@ function fillBot(d, m, idx, live) {
   c.innerHTML = ""; c._live = null;
   if (m.genImage !== undefined) {
     if (m.genImage) {
-      const im = document.createElement("img"); im.className = "gen-img" + (Date.now() - (m.genAt || 0) < 4000 ? " fresh" : ""); im.alt = m.prompt || "Generated image"; im.src = "data:image/png;base64," + m.genImage; c.appendChild(im);
+      const im = document.createElement("img"); im.className = "gen-img" + (Date.now() - (m.genAt || 0) < 4000 ? " fresh" : ""); im.alt = m.prompt || "Generated image"; im.src = "data:" + (m.genMime || "image/png") + ";base64," + m.genImage; c.appendChild(im);
       if (guestMode) {
         const gw = document.createElement("div"); gw.className = "guest-img-note";
         gw.textContent = "⚠ Saved on the host PC · can be seen by the PC's owner";
@@ -1607,8 +1690,8 @@ function fillBot(d, m, idx, live) {
   const a = d.querySelector(".actions");
   a.innerHTML = "";
   if (live) return;
-  if (m.genImage) a.appendChild(actBtn(ICON.dl, "Download image", () => download("burrow-image.png", b64ToBlob(m.genImage, "image/png"))));
-  if (m.genImage && window.upscaleOk && !m.sharper && !guestMode) a.appendChild(actBtn(ICON_SHARP, "Make it sharper (2× larger, Real-ESRGAN)", (e) => sharpen(m, e.currentTarget)));
+  if (m.genImage) a.appendChild(actBtn(ICON.dl, m.video ? "Download video (animated WEBP; the WebM video is on the PC in Pictures)" : "Download image", () => download(m.video ? "albatross-video.webp" : "burrow-image.png", b64ToBlob(m.genImage, m.genMime || "image/png"))));
+  if (m.genImage && window.upscaleOk && !m.sharper && !guestMode && !m.video) a.appendChild(actBtn(ICON_SHARP, "Make it sharper (2× larger, Real-ESRGAN)", (e) => sharpen(m, e.currentTarget)));
   else {
     a.appendChild(actBtn(ICON.copy, "Copy", () => copy(m.content)));
     if ("speechSynthesis" in window) a.appendChild(actBtn(ICON.speak, "Read aloud", () => speak(m.content)));
@@ -4968,6 +5051,7 @@ async function generateImage(model, prompt, refs = []) {
   if (seed) body.seed = Number(seed);
   const t0 = performance.now();
   let genPcFile = null;
+  const isVid = !!models.find(m => m.name === model)?.details?.video;     // a video model (Settings → Models → Add a model file)
   try {
     let drawing = false;
     let label = "Starting " + model + "…", lastPct = 0;
@@ -4992,12 +5076,12 @@ async function generateImage(model, prompt, refs = []) {
       if (j.total) {
         if (!drawing && sawLoad) recordLoad(model, sawLoad);
         drawing = true; stopWatch(); ph(reply, "drawing"); delete reply.loadPct;
-        show("Drawing…", Math.round((j.completed || 0) / j.total * 100));
+        show(isVid ? "Making the video…" : "Drawing…", Math.round((j.completed || 0) / j.total * 100));
       }
       if (j.preview) { reply.prev = { b64: j.preview, mime: j.mime || "image/jpeg" }; setPreview(bubble.querySelector(".gen-wait"), reply.prev); }
       if (j.pcFile) genPcFile = j.pcFile;
       const img = j.image || j.images?.[0];
-      if (img) { reply.genImage = img; reply.genAt = Date.now(); }
+      if (img) { reply.genImage = img; reply.genAt = Date.now(); if (j.mime && j.mime !== "image/png") reply.genMime = j.mime; if (j.video) reply.video = true; }
     });
     if (!reply.genImage) throw new Error("The model didn't return an image. Is this an image-generation model, and does your Ollama version support image generation on this OS?");
   } catch (e) {
@@ -5005,7 +5089,7 @@ async function generateImage(model, prompt, refs = []) {
   } finally {
     controller = null; setBusy(false); delete reply.phase; delete reply.loadPct; delete reply.prev;
     if (reply.genImage) {
-      reply.stats = `${model} · ${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      reply.stats = `${model} · ${reply.video ? "video · " : ""}${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
       current.messages.push(reply); current.updated = Date.now(); saveChats();
       if (guestMode) sendGuestRecap(current, model, genPcFile ? [genPcFile] : []);
     }
@@ -5398,7 +5482,7 @@ function openSettings(tab) {
   d.showModal();
 }
 function switchTab(name) {
-  if (name === "models") { paintPullSugg(); watchPulls(); $("#modelGet").hidden = guestMode; }
+  if (name === "models") { paintPullSugg(); watchPulls(); watchDrops(); $("#modelGet").hidden = guestMode; $("#modelDropBox").hidden = guestMode; }
   $$("#settings .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
   $$("#settings .pane[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
 }
@@ -7539,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.6";
+const APP_VERSION = "2026-12-05.7";
 const WHATS_NEW = [
+  ["2026-12-05.7", ["Settings → Installed models: drop a model file in (or paste a Hugging Face link) and the PC sets it up by itself. GGUF chat models go into Ollama; picture models (FLUX, Z-Image, Stable Diffusion) and Wan video models go into the picture engine, with the extra files they need downloaded. A video model makes a short clip for each message."]],
   ["2026-12-05.6", ["PC files: a recycle bin in the app. What you delete, and pictures from chats you deleted, go there and aren't shown anywhere else; put them back or delete them for good. Pictures open full screen, and the arrows go through them."]],
   ["2026-12-05.5", ["Shortcuts: a Disable screen step (on or off)","Disable screen always fills the whole monitor, also after a resolution change or with several monitors"]],
   ["2026-12-05.4", ["Hub: a Disable screen tile"]],
