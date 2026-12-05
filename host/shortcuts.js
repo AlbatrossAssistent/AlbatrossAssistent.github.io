@@ -18,7 +18,16 @@ const { execFile } = require("child_process");
 const holidays = require("./holidays");
 
 const FILE = path.join(process.env.ALBATROSS_DATA || __dirname, "shortcuts.json");
-const STEPS = ["app", "url", "key", "volume", "bright", "lock", "sleep", "shutdown", "link", "say", "notify", "cover", "jarvis", "shortcut", "wait"];
+const STEPS = ["app", "url", "key", "volume", "bright", "lock", "sleep", "shutdown", "link", "say", "notify", "cover", "jarvis", "shortcut", "wait",
+  // on the phone (the Albatross Android app runs these itself when it notices the place; the PC skips them): a notification, a
+  // list from Notes as a notification, ring mode, Do not disturb, media volume, screen brightness
+  "pnotify", "plist", "pring", "pdnd", "pvol", "pbright"];
+const PHONE = new Set(["pnotify", "plist", "pring", "pdnd", "pvol", "pbright"]);
+// kinds of places (from OpenStreetMap, which the Android app asks where the phone is): "arriving at any supermarket"
+const KINDS = { supermarket: "Supermarket", bakery: "Bakery", convenience: "Corner shop", pharmacy: "Pharmacy", doctor: "Doctor", hospital: "Hospital",
+  gym: "Gym", restaurant: "Restaurant", cafe: "Café", fastfood: "Fast food", bar: "Bar or pub", fuel: "Petrol station", station: "Train station", airport: "Airport",
+  school: "School", university: "University", library: "Library", cinema: "Cinema", bank: "Bank", post: "Post office", hardware: "DIY store",
+  clothes: "Clothes shop", electronics: "Electronics shop", mall: "Shopping centre", park: "Park", parking: "Car park", church: "Place of worship", hotel: "Hotel" };
 const KEYS = ["playpause", "next", "prev", "mute", "volup", "voldown"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const newId = () => crypto.randomBytes(6).toString("hex");
@@ -60,6 +69,7 @@ function cleanWhen(w) {
   }
   if (w.t === "date" && okDate(w.date) && okTime(w.at)) return { t: "date", date: w.date, at: w.at, yearly: !!w.yearly };
   if (w.t === "place" && okId(w.place)) return { t: "place", place: w.place, on: w.on === "leave" ? "leave" : "arrive" };
+  if (w.t === "kind" && Object.prototype.hasOwnProperty.call(KINDS, w.kind)) return { t: "kind", kind: w.kind, on: w.on === "leave" ? "leave" : "arrive" };
   // sunrise or sunset at a place (your first place if none is picked), up to 3 hours before or after
   if (w.t === "sun") {
     const days = [...new Set((Array.isArray(w.days) ? w.days : [0, 1, 2, 3, 4, 5, 6]).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort();
@@ -92,11 +102,33 @@ function clean(it) {
     only: (Array.isArray(it.only) ? it.only : []).slice(0, 6).map(cleanOnly).filter(Boolean),
   };
 }
+// a place: a circle around a spot, or an area of any shape (shape: its corners as [lat, lon], 3 to 80 of them; then lat/lon is its
+// middle and r reaches its farthest corner)
 function cleanPlace(p) {
   if (!p) return null;
+  const shape = Array.isArray(p.shape) ? p.shape.map((x) => [Number(x && x[0]), Number(x && x[1])]).filter(([a, b]) => Math.abs(a) <= 90 && Math.abs(b) <= 180).slice(0, 80) : [];
+  if (shape.length >= 3) {
+    const lat = shape.reduce((n, x) => n + x[0], 0) / shape.length, lon = shape.reduce((n, x) => n + x[1], 0) / shape.length;
+    const r = Math.max(20, ...shape.map(([a, b]) => meters(lat, lon, a, b)));
+    return { id: okId(p.id) ? p.id : newId(), name: text(p.name, 40) || "Area", lat, lon, r: Math.round(r), shape: shape.map(([a, b]) => [Math.round(a * 1e6) / 1e6, Math.round(b * 1e6) / 1e6]) };
+  }
   const lat = Number(p.lat), lon = Number(p.lon);
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
   return { id: okId(p.id) ? p.id : newId(), name: text(p.name, 40) || "Place", lat, lon, r: Math.max(50, Math.min(5000, Math.round(Number(p.r) || 150))) };
+}
+// how far outside an area a point is, in meters (0 inside); flat-earth math, fine for areas a few km across
+function outside(lat, lon, shape) {
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, P = shape.map(([a, b]) => [(b - lon) * kx, (a - lat) * ky]);
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > 0) !== (yj > 0) && 0 < (xj - xi) * (0 - yi) / (yj - yi) + xi) inside = !inside; }
+  if (inside) return 0;
+  let best = Infinity;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, ay] = P[j], [bx, by] = P[i], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
 }
 function cleanHolidays(h) {
   return {
@@ -138,6 +170,7 @@ async function step(s, depth) {
     case "lock": return deps.desk("lock");
     case "say": return deps.desk("say", a);
     case "notify": return deps.desk("notify", a);
+    case "pnotify": case "plist": case "pring": case "pdnd": case "pvol": case "pbright": return;     // the phone's own steps
     // Disable screen: "on" (or anything but "off") covers the PC's monitors with "Under operation of Albatross", "off" takes it away
     case "cover": { if (!deps.cover) throw new Error("Disable screen isn't available here"); const [st, j] = await deps.cover(a !== "off"); if (st !== 200) throw new Error((j && j.error) || "The screen couldn't be switched"); return; }
     // another shortcut, as a step (at most 3 inside each other, and never itself)
@@ -238,7 +271,7 @@ function tick(now = new Date()) {
 }
 
 // ---------- places ----------
-const meters = (a, b, c, d) => { const R = 6371e3, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+function meters(a, b, c, d) { const R = 6371e3, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
 const lastPlaceRun = new Map();       // "<place>|<arrive|leave>" -> when (two phones arriving together run it once)
 function placeEvent(pid, ev, via) {
   const p = db.places.find((x) => x.id === pid); if (!p) return [];
@@ -249,6 +282,16 @@ function placeEvent(pid, ev, via) {
   for (const it of hit) run(it, `${ev === "arrive" ? "arrived at" : "left"} ${p.name}`, true);
   return hit.map((x) => x.name);
 }
+// a phone with the Android app went into (or out of) a kind of place, e.g. any supermarket
+function kindEvent(kind, ev, via) {
+  if (!KINDS[kind]) return [];
+  const k = "kind:" + kind + "|" + ev; if (Date.now() - (lastPlaceRun.get(k) || 0) < 5 * 60e3) return [];
+  lastPlaceRun.set(k, Date.now());
+  const hit = db.items.filter((it) => it.on && it.when.some((w) => w.t === "kind" && w.kind === kind && w.on === ev));
+  deps.note(`${ev === "arrive" ? "At a" : "Left a"} ${KINDS[kind].toLowerCase()} (${via})${hit.length ? "" : ": no shortcut for that"}`);
+  for (const it of hit) run(it, `${ev === "arrive" ? "at a" : "left a"} ${KINDS[kind].toLowerCase()}`, true);
+  return hit.map((x) => x.name);
+}
 // a device says where it is: inside a place's circle, or more than its accuracy (at least 50 m) outside it; in between nothing
 // changes, so standing at the edge doesn't go back and forth. The first report only learns where the device is.
 function where(dev, lat, lon, acc) {
@@ -257,8 +300,9 @@ function where(dev, lat, lon, acc) {
   const d = db.where[dev] || (db.where[dev] = { in: {} });
   const ran = [];
   for (const p of db.places) {
-    const dist = meters(lat, lon, p.lat, p.lon), was = d.in[p.id];
-    const now = dist <= p.r ? true : dist > p.r + Math.max(50, acc) ? false : was;
+    const was = d.in[p.id];
+    const off = p.shape ? outside(lat, lon, p.shape) : Math.max(0, meters(lat, lon, p.lat, p.lon) - p.r);
+    const now = off === 0 ? true : off > Math.max(50, acc) ? false : was;
     if (now === undefined) continue;
     d.in[p.id] = now;
     if (was !== undefined && was !== now) ran.push(...placeEvent(p.id, now ? "arrive" : "leave", "this device's location"));
@@ -327,6 +371,10 @@ function hook(rest, method, body) {
     if (!db.places.some((p) => p.id === a)) return [404, { error: "That place is gone." }];
     return [200, { ok: true, started: placeEvent(a, b === "leave" ? "leave" : "arrive", "a link") }];
   }
+  if (kind === "kind") {
+    if (!KINDS[a]) return [404, { error: "Unknown kind of place." }];
+    return [200, { ok: true, started: kindEvent(a, b === "leave" ? "leave" : "arrive", "the phone") }];
+  }
   return [404, { error: "Unknown link." }];
 }
 
@@ -338,6 +386,7 @@ function view() {
     places: db.places.map((p) => ({ ...p, arrive: `${base}/place/${p.id}/arrive`, leave: `${base}/place/${p.id}/leave` })),
     holidays: { ...db.holidays, regions: holidays.regions(db.holidays.country), today: holidays.on(holidays.ymd(new Date()), db.holidays), next: holidays.upcoming(db.holidays, 8) },
     alexa: { endpoint: `${base}/alexa`, linked: !!db.alexa.app },
+    kinds: KINDS, hook: base,                          // for the Android app: kinds of places, and where its links start
     sun: db.places[0] ? (() => { const t = sunTimes(new Date(), db.places[0].lat, db.places[0].lon); return t ? { place: db.places[0].name, sunrise: t.sunrise.toTimeString().slice(0, 5), sunset: t.sunset.toTimeString().slice(0, 5) } : null; })() : null,
     now: new Date().toString().slice(0, 21), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
@@ -386,4 +435,4 @@ function start(d) {
   setTimeout(() => { for (const it of db.items) if (it.on && it.when.some((w) => w.t === "start")) run(it, "the PC started", true); }, 60e3).unref();
 }
 
-module.exports = { start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };
+module.exports = { KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };

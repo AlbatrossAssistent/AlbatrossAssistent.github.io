@@ -4,7 +4,7 @@
 // ("put milk on my shopping list"). They live in the settings (S.notes), so a signed-in account carries them to other devices.
 // Uses the main page's helpers: $, esc, S, saveSettings, toast, setView, toolAnswer, current.
 (() => {
-const KINDS = [["bullets", "• Bullets"], ["numbers", "1. Numbered"], ["checklist", "☑ Checklist"], ["letters", "a) Letters"], ["roman", "I. Roman"], ["priority", "● Priority"], ["text", "¶ Text"]];
+const KINDS = [["shopping", "🛒 Shopping list"], ["bullets", "• Bullets"], ["numbers", "1. Numbered"], ["checklist", "☑ Checklist"], ["letters", "a) Letters"], ["roman", "I. Roman"], ["priority", "● Priority"], ["text", "¶ Text"]];
 const PAPERS = ["yellow", "orange", "pink", "green", "blue"];
 const notes = () => (S.notes = Array.isArray(S.notes) ? S.notes : []);
 const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -16,12 +16,71 @@ function marker(kind, i, it) {
   if (kind === "numbers") return (i + 1) + ".";
   if (kind === "letters") return letter(i) + ")";
   if (kind === "roman") return roman(i + 1) + ".";
-  if (kind === "checklist") return it.done ? "☑" : "☐";
+  if (kind === "checklist" || kind === "shopping") return it.done ? "☑" : "☐";
   if (kind === "priority") return "●";
   return "•";
 }
 let saveTimer = 0;
-const save = (n) => { if (n) n.updated = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(saveSettings, 350); };
+// the Android app keeps a copy of the lists, for the notifications it shows when you arrive somewhere (shortcuts.js)
+const synced = () => { try { window.androidSync && window.androidSync(); } catch {} };
+const save = (n) => { if (n) n.updated = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveSettings(); synced(); }, 350); };
+
+// ---------- shopping lists: what you need, sorted by where it is in the shop; ticked off things go to "In the basket" ----------
+const AISLES = [
+  ["veg", "Fruit & vegetables", "apple banana orange lemon lime tomato potato onion garlic salad lettuce cucumber carrot pepper fruit vegetable avocado berries strawberr grape mushroom zucchini courgette broccoli spinach herb ginger apfel äpfel banane zitrone tomate kartoffel zwiebel knoblauch gurke karotte möhre paprika obst gemüse beere traube pilz champignon brokkoli spinat kräuter ingwer"],
+  ["bakery", "Bread & bakery", "bread roll bun toast croissant cake bagel baguette brot brötchen semmel kuchen brezel"],
+  ["dairy", "Milk, cheese & eggs", "milk cheese butter yogurt yoghurt cream egg quark mozzarella feta milch käse joghurt sahne eier frischkäse"],
+  ["meat", "Meat & fish", "meat chicken beef pork ham sausage salami fish salmon tuna bacon mince fleisch hähnchen huhn rind schwein schinken wurst würstchen fisch lachs thunfisch speck hack"],
+  ["dry", "Pasta, rice & pantry", "pasta noodle spaghetti rice flour sugar salt oil vinegar cereal muesli oats bean lentil sauce ketchup mustard spice coffee tea honey jam tin can nudel reis mehl zucker salz öl essig müsli haferflocken bohne linse soße gewürz kaffee tee honig marmelade senf dose"],
+  ["frozen", "Frozen", "frozen ice cream pizza tiefkühl eiscreme"],
+  ["drinks", "Drinks", "water juice beer wine soda cola lemonade wasser saft bier wein limo sprudel"],
+  ["snacks", "Snacks & sweets", "chocolate chips crisps cookie biscuit nut candy sweets schokolade keks nüsse süßigkeit gummibär"],
+  ["home", "Household & care", "toilet paper towel detergent soap shampoo toothpaste dish sponge bin bag batter tissue shower deodorant razor klopapier toilettenpapier küchenrolle waschmittel seife zahnpasta spülmittel schwamm müllbeutel batterie taschentuch duschgel deo"],
+];
+const AISLE_WORDS = AISLES.map(([id, , w]) => [id, w.split(" ")]);
+function aisleOf(t) {
+  const x = String(t || "").toLowerCase();
+  for (const [id, words] of AISLE_WORDS) if (words.some((w) => w && x.includes(w))) return id;
+  return "other";
+}
+const aisleName = (id) => (AISLES.find((a) => a[0] === id) || [0, "Other"])[1];
+function shoppingBody(n, el, edit, changed, onChange) {
+  const box = document.createElement("div"); box.className = "shop";
+  if (edit) {
+    const add = document.createElement("input"); add.className = "shop-add"; add.placeholder = "Add something (Enter), e.g. 2 milk";
+    add.onkeydown = (e) => { if (e.key === "Enter" && add.value.trim()) { e.preventDefault(); n.items.push({ t: add.value.trim() }); changed(); const f = redrawNote(el, n, onChange); f.querySelector(".shop-add")?.focus(); } };
+    box.appendChild(add);
+  }
+  const need = n.items.filter((x) => !x.done && x.t), got = n.items.filter((x) => x.done && x.t);
+  const groups = new Map(); for (const it of need) { const a = aisleOf(it.t); if (!groups.has(a)) groups.set(a, []); groups.get(a).push(it); }
+  const order = [...AISLES.map((a) => a[0]), "other"].filter((a) => groups.has(a));
+  const row = (it) => {
+    const li = document.createElement("li"); li.className = it.done ? "done" : "";
+    const mk = document.createElement("button"); mk.type = "button"; mk.className = "mk"; mk.textContent = it.done ? "☑" : "☐"; mk.title = it.done ? "Put it back on the list" : "In the basket";
+    mk.onclick = () => { it.done = !it.done; changed(); redrawNote(el, n, onChange); };
+    li.appendChild(mk);
+    if (edit) {
+      const inp = document.createElement("input"); inp.value = it.t;
+      inp.oninput = () => { it.t = inp.value; changed(); };
+      inp.onblur = () => { if (!inp.value.trim()) { n.items.splice(n.items.indexOf(it), 1); changed(); redrawNote(el, n, onChange); } };
+      li.appendChild(inp);
+    } else { const sp = document.createElement("span"); sp.className = "tx"; sp.textContent = it.t; li.appendChild(sp); }
+    return li;
+  };
+  for (const a of order) {
+    const h = document.createElement("div"); h.className = "shop-aisle"; h.textContent = aisleName(a); box.appendChild(h);
+    const ol = document.createElement("ol"); ol.className = "note-items kind-checklist"; groups.get(a).forEach((it) => ol.appendChild(row(it))); box.appendChild(ol);
+  }
+  if (!need.length) { const e = document.createElement("div"); e.className = "shop-empty"; e.textContent = got.length ? "Everything is in the basket." : "Nothing on the list yet."; box.appendChild(e); }
+  if (got.length && edit) {
+    const h = document.createElement("div"); h.className = "shop-aisle got"; h.textContent = `In the basket (${got.length})`;
+    const clear = document.createElement("button"); clear.type = "button"; clear.className = "note-add"; clear.textContent = "Clear the basket";
+    clear.onclick = () => { n.items = n.items.filter((x) => !x.done); changed(); redrawNote(el, n, onChange); };
+    h.appendChild(clear); box.appendChild(h);
+    const ol = document.createElement("ol"); ol.className = "note-items kind-checklist"; got.forEach((it) => ol.appendChild(row(it))); box.appendChild(ol);
+  } else if (got.length) { const e = document.createElement("div"); e.className = "shop-empty"; e.textContent = `${got.length} in the basket`; box.appendChild(e); }
+  return box;
+}
 const make = (title, kind, items, text) => ({ id: nid(), title: title || "", kind: kind || "bullets", items: (items || []).map((t) => (typeof t === "string" ? { t } : t)), text: text || "", paper: "yellow", pinned: false, updated: Date.now() });
 
 // ---------- one note, editable (the Notes page) or as a small card (the chat, the opening card) ----------
@@ -51,7 +110,7 @@ function noteEl(n, { edit = true, onChange } = {}) {
     del.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>';
     del.onclick = () => {
       const list = notes(), i = list.indexOf(n); if (i < 0) return;
-      list.splice(i, 1); saveSettings(); renderPage();
+      list.splice(i, 1); saveSettings(); synced(); renderPage();
       toast("Note deleted", { action: "Undo", onAction: () => { notes().splice(i, 0, n); saveSettings(); renderPage(); } });
     };
     head.append(kind, pin, paper, del);
@@ -67,6 +126,7 @@ function noteEl(n, { edit = true, onChange } = {}) {
     } else { const p = document.createElement("p"); p.className = "note-text"; p.textContent = n.text || "(empty)"; el.appendChild(p); }
     return el;
   }
+  if (n.kind === "shopping") { el.appendChild(shoppingBody(n, el, edit, changed, onChange)); return el; }
   const ol = document.createElement("ol"); ol.className = "note-items kind-" + n.kind;
   const rows = edit ? n.items.concat([]) : n.items;
   rows.forEach((it, i) => ol.appendChild(itemEl(n, it, i, edit, changed, el, onChange)));
@@ -109,13 +169,14 @@ function renderPage() {
   const list = notes().slice().sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated));
   page.innerHTML = `<div class="home-inner notes-inner">
     <div class="home-hero notes-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8 9h8M8 13h5"/></svg><h1>Notes</h1><p>Lists and thoughts, kept with your settings. Ask the AI too: “put milk on my shopping list”.</p></div>
-    <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><span style="flex:1"></span>
+    <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><button class="btn" id="noteShop" type="button">+ Shopping list</button><span style="flex:1"></span>
       <label class="notes-open"><input type="checkbox" class="switch" id="notesOnOpen"> Show my notes full screen when Albatross opens</label></div>
     <div class="notes-grid"></div></div>`;
   const grid = page.querySelector(".notes-grid");
   if (!list.length) grid.innerHTML = '<div class="empty-note">No notes yet. Make one with “New note”, or ask the AI to write one.</div>';
   for (const n of list) grid.appendChild(noteEl(n));
   $("#noteNew").onclick = () => { const n = make("", "bullets", [""]); notes().unshift(n); saveSettings(); renderPage(); page.querySelector(".note .note-title")?.focus(); };
+  $("#noteShop").onclick = () => { const n = make("Shopping list", "shopping", []); notes().unshift(n); saveSettings(); synced(); renderPage(); page.querySelector(".note .shop-add")?.focus(); };
   const sw = $("#notesOnOpen"); sw.checked = S.notesOnOpen !== false; sw.onchange = () => { S.notesOnOpen = sw.checked; saveSettings(); };
 }
 window.notesOpen = renderPage;
@@ -147,7 +208,7 @@ function findNote(title) {
 }
 const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 function notesNow() {
-  return notes().map((n) => `- "${n.title || "(untitled)"}" (${n.kind}${n.pinned ? ", pinned" : ""}): ${n.kind === "text" ? JSON.stringify(n.text.slice(0, 400)) : n.items.map((x) => (n.kind === "checklist" ? (x.done ? "[x] " : "[ ] ") : "") + x.t).join("; ").slice(0, 600)}`).join("\n") || "(no notes yet)";
+  return notes().map((n) => `- "${n.title || "(untitled)"}" (${n.kind}${n.pinned ? ", pinned" : ""}): ${n.kind === "text" ? JSON.stringify(n.text.slice(0, 400)) : n.items.map((x) => (n.kind === "checklist" || n.kind === "shopping" ? (x.done ? "[x] " : "[ ] ") : "") + x.t).join("; ").slice(0, 600)}`).join("\n") || "(no notes yet)";
 }
 function applyNoteChanges(changes) {
   const touched = [];
@@ -170,7 +231,9 @@ function applyNoteChanges(changes) {
   return touched;
 }
 window.notesNow = notesNow;
-window.notesApply = (changes) => { const ids = applyNoteChanges(changes); saveSettings(); if (document.body.classList.contains("notes-view")) renderPage(); return ids; };
+// the lists, for the Android app's notifications: [{ id, title, kind, items: [{ t, done }] }]
+window.notesLists = () => notes().map((n) => ({ id: n.id, title: n.title || "Note", kind: n.kind, items: n.kind === "text" ? String(n.text || "").split("\n").filter(Boolean).map((t) => ({ t })) : n.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done, aisle: n.kind === "shopping" ? aisleName(aisleOf(x.t)) : undefined })) }));
+window.notesApply = (changes) => { const ids = applyNoteChanges(changes); saveSettings(); synced(); if (document.body.classList.contains("notes-view")) renderPage(); return ids; };
 window.runNotesTool = async function (model, text) {
   const block = { type: "notes", active: true, thinkLabel: "Looking at your notes…", ids: [] };
   await toolAnswer(model, text, block, async ({ ask, history, today }) => {
@@ -183,8 +246,8 @@ window.runNotesTool = async function (model, text) {
     const now = notesNow();
     const sys = `You keep the user's notes. Reply only with JSON. Today is ${today}.
 "changes": what to do, in order. Each has "action", "note" (the note's title, exactly as it is for an existing note), "kind" and "items":
-- create: a new note with that title, of that "kind" (bullets, numbers, checklist, letters, roman, priority, or text) and "items" as its lines (for text: the paragraphs). Shopping lists and to-dos are "checklist", steps are "numbers", ranked things "priority".
-- add: add "items" to an existing note (create it as a checklist if it doesn't exist yet).
+- create: a new note with that title, of that "kind" (shopping, bullets, numbers, checklist, letters, roman, priority, or text) and "items" as its lines (for text: the paragraphs). Shopping and grocery lists are "shopping", to-dos are "checklist", steps are "numbers", ranked things "priority".
+- add: add "items" to an existing note (create it if it doesn't exist yet: as "shopping" for things to buy, else "checklist").
 - check / uncheck: tick off or un-tick the lines in "items" (the text of each line). remove: delete those lines. replace: the note's lines become "items".
 - delete_note: delete the whole note (only when the user clearly asks). show: just show that note.
 For an existing note "kind" can stay as it is. Asking what is on a note is "show". Never invent notes that don't exist except with create or add.
@@ -194,7 +257,7 @@ ${now}`;
     const user = [history && `The conversation so far:\n${history}`, `Request: ${text}`].filter(Boolean).join("\n\n");
     const r = await ask([{ role: "system", content: sys }, { role: "user", content: user }], schema);
     const touched = applyNoteChanges(r.changes);
-    block.ids = touched; saveSettings();
+    block.ids = touched; saveSettings(); synced();
     if (document.body.classList.contains("notes-view")) renderPage();
     return String(r.reply || "").trim() || (touched.length ? "Done." : "I couldn't find that note.");
   });

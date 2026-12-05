@@ -16,7 +16,13 @@ const STEP = {
   bright: ["Set the brightness (%)", "70"], say: ["Say out loud", "Good morning!"], link: ["Call a link", "https://… (Voice Monkey for Alexa, a smart plug…)"],
   notify: ["Show a notification on the PC", "The washing machine is done"], cover: ["Disable screen", ""], shortcut: ["Run another shortcut", ""],
   jarvis: ["Tell Jarvis", "open my mail"], wait: ["Wait", "10s, 5m or 1h"], lock: ["Lock the PC", ""], sleep: ["Put the PC to sleep", ""], shutdown: ["Shut the PC down", ""],
+  // done by the Albatross Android app on the phone that arrived (or left); the PC skips them
+  pnotify: ["Phone: show a notification", "Don't forget the keys"], plist: ["Phone: show a list from Notes", ""], pring: ["Phone: ring mode", ""],
+  pdnd: ["Phone: Do not disturb", ""], pvol: ["Phone: media volume (%)", "30"], pbright: ["Phone: screen brightness (%)", "50"],
 };
+const PHONE = new Set(["pnotify", "plist", "pring", "pdnd", "pvol", "pbright"]);
+const RING = { normal: "Ring", vibrate: "Vibrate", silent: "Silent" };
+const lists = () => (window.notesLists ? window.notesLists() : []);
 const NOARG = new Set(["lock", "sleep", "shutdown"]);
 const KEYS = { playpause: "Play / pause", next: "Next track", prev: "Previous track", mute: "Mute", volup: "Volume up", voldown: "Volume down" };
 const COUNTRIES = { DE: "Germany", AT: "Austria", CH: "Switzerland", NL: "Netherlands", BE: "Belgium", LU: "Luxembourg", FR: "France", IT: "Italy", ES: "Spain",
@@ -43,6 +49,7 @@ function whenWords(w) {
   if (w.t === "every") return `Every ${w.mins >= 60 && w.mins % 60 === 0 ? w.mins / 60 + " h" : w.mins + " min"}${w.from && w.to ? ` (${w.from}–${w.to})` : ""}`;
   if (w.t === "time") return `${daysText(w.days)} at ${w.at}${w.hol === "skip" ? ", not on holidays" : w.hol === "only" ? ", only on holidays" : ""}`;
   if (w.t === "date") return `${w.yearly ? "Every " + fmtDay(w.date, false) : fmtDay(w.date, true)} at ${w.at}`;
+  if (w.t === "kind") return (w.on === "arrive" ? "At any " : "Leaving any ") + String((SC.data.kinds || {})[w.kind] || w.kind).toLowerCase() + " (phone)";
   const p = SC.data.places.find((x) => x.id === w.place);
   return (w.on === "arrive" ? "Arriving at " : "Leaving ") + (p ? p.name : "a deleted place");
 }
@@ -51,7 +58,9 @@ function stepWords(s) {
   return { app: "Open " + a, url: "Open " + a.replace(/^https?:\/\/(www\.)?/, "").split("/")[0], key: KEYS[a] || a, volume: "Volume " + a + "%", bright: "Brightness " + a + "%",
     say: "Say “" + (a.length > 40 ? a.slice(0, 40) + "…" : a) + "”", link: "Call " + (a.replace(/^(GET|POST|PUT)\s+/i, "").replace(/^https?:\/\/(www\.)?/, "").split(/[/?]/)[0]),
     cover: a === "off" ? "Screen back on" : "Disable screen", notify: "Notify “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", shortcut: "Run " + (((SC.data && SC.data.items.find((x) => x.id === a)) || {}).name || "a deleted shortcut"),
-    jarvis: "Jarvis: " + a, wait: "Wait " + a, lock: "Lock", sleep: "Sleep", shutdown: "Shut down" }[s.kind] || s.kind;
+    jarvis: "Jarvis: " + a, wait: "Wait " + a, lock: "Lock", sleep: "Sleep", shutdown: "Shut down",
+    pnotify: "Phone: “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", plist: "Phone: show " + ((lists().find((x) => x.id === a) || {}).title || "a deleted list"),
+    pring: "Phone: " + (RING[a] || a).toLowerCase(), pdnd: "Phone: Do not disturb " + (a === "off" ? "off" : "on"), pvol: "Phone volume " + a + "%", pbright: "Phone brightness " + a + "%" }[s.kind] || s.kind;
 }
 function ago(t) {
   const d = new Date(t), now = new Date(), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -77,10 +86,11 @@ function render() {
     <div class="sc-head"><h1>Shortcuts</h1><span class="sc-sp"></span><button class="btn small primary" data-a="new" type="button">New shortcut</button></div>
     <p class="sc-sub">Your PC does these by itself: at a time, on a date, when you arrive somewhere or leave, or when you ask Alexa. They run on the PC, so nothing has to stay open here. The PC's time: ${esc(d.now)}.</p>
     <div class="sc-list">${d.items.length ? d.items.map(card).join("") : `<div class="empty-note">No shortcuts yet. <b>New shortcut</b> starts with an example: weekdays at 7:00, not on holidays, the PC says “Good morning!”. Add steps like opening the news or setting the volume.</div>`}</div>
-    ${holSec(d)}${placeSec(d)}${alexaSec(d)}${linkSec()}
+    ${phoneSec()}${holSec(d)}${placeSec(d)}${alexaSec(d)}${linkSec()}
   </div>`;
   page().querySelectorAll("details[data-sec]").forEach((el) => { if (SC.secs.has(el.dataset.sec)) el.open = true; el.ontoggle = () => { el.open ? SC.secs.add(el.dataset.sec) : SC.secs.delete(el.dataset.sec); if (el.open && el.dataset.sec === "places") mapUp(); }; });
   if (SC.secs.has("places")) mapUp();
+  paintPhone(); androidSync();
   paintWhere();
 }
 const card = (it) => `<article class="sc-card${it.on ? "" : " off"}" data-id="${esc(it.id)}">
@@ -110,15 +120,58 @@ function holSec(d) {
 }
 const extraRow = (x) => `<div class="sc-x-row"><input type="date" class="hub-in" data-e="from" value="${esc(x.from || "")}" aria-label="From"><span>to</span><input type="date" class="hub-in" data-e="to" value="${esc(x.to || "")}" aria-label="To (optional)"><input class="hub-in" data-e="name" value="${esc(x.name || "")}" placeholder="Vacation" maxlength="40" aria-label="Name"><button class="sc-x" data-a="extra-del" type="button" aria-label="Remove">×</button></div>`;
 
+// ---------- the Albatross Android app ----------
+// In the app (window.AlbatrossAndroid, android/): which permissions it has, and everything it needs to work on its own in the
+// background: the places and areas, the kinds of places your shortcuts use, the phone steps, the lists from Notes, and the links
+// that tell the PC (its own steps then run there). In a phone's browser: where to get the app.
+const APK = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/albatross.apk";
+const PERMS = [["location", "Location while in use"], ["background", "Location all the time"], ["notifications", "Notifications"], ["dnd", "Change ring mode and Do not disturb"], ["settings", "Change the brightness"], ["battery", "Run in the background (battery)"]];
+function phoneSec() {
+  const A = window.AlbatrossAndroid;
+  if (!A) {
+    if (!/Android/i.test(navigator.userAgent)) return "";
+    return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>get the Albatross app</small></summary><div class="sc-secb">
+      <p class="sc-tip">With the Albatross app for Android, this phone notices your places and areas, and kinds of places like any supermarket, even while Albatross is closed. Then it shows a list, a notification or changes a phone setting, and tells your PC.</p>
+      <p><a class="btn small primary" href="${APK}">Download the app</a></p>
+      <p class="sc-tip">Open the downloaded file and allow installing from your browser when Android asks. The app isn't in the Play Store.</p></div></details>`;
+  }
+  return `<details class="sc-sec" data-sec="phone" open><summary>This phone <small>Albatross app</small></summary><div class="sc-secb">
+    <p class="sc-tip">This phone watches your places, areas and kinds of places in the background, runs the phone steps itself, and tells your PC so its steps run there.</p>
+    <div class="sc-perms" id="scPerms"></div>
+    <p class="sc-tip" id="scPhoneState"></p>
+    <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div></div></details>`;
+}
+function paintPhone() {
+  const A = window.AlbatrossAndroid, box = $("#scPerms"); if (!A || !box) return;
+  let st = {}; try { st = JSON.parse(A.permissions()); } catch {}
+  box.innerHTML = PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("");
+  let info = {}; try { info = JSON.parse(A.state()); } catch {}
+  const el = $("#scPhoneState"); if (el) el.textContent = info.text || "";
+}
+function androidSync() {
+  const A = window.AlbatrossAndroid; if (!A || !SC.data) return;
+  const d = SC.data, rules = [];
+  for (const it of d.items) {
+    if (!it.on) continue;
+    const steps = it.steps.filter((s) => PHONE.has(s.kind)).map((s) => ({ k: s.kind, a: s.arg || "" }));
+    for (const w of it.when) if (w.t === "place" || w.t === "kind") rules.push({ id: it.id, name: it.name, t: w.t, place: w.place || "", kind: w.kind || "", on: w.on, steps });
+  }
+  const payload = { hook: d.hook || "", places: d.places.map(({ id, name, lat, lon, r, shape }) => ({ id, name, lat, lon, r, shape: shape || null })), kinds: [...new Set(rules.filter((r) => r.t === "kind").map((r) => r.kind))], rules, lists: lists() };
+  try { A.setRules(JSON.stringify(payload)); } catch {}
+}
+window.androidSync = () => { if (!window.AlbatrossAndroid) return; if (SC.data) androidSync(); else fetchAll().then((x) => { SC.data = x; androidSync(); }).catch(() => {}); };
+setTimeout(() => window.androidSync(), 6000);
+setInterval(() => window.androidSync(), 15 * 60e3);
 function placeSec(d) {
   const radius = (p) => [100, 150, 300, 500, 1000, 2000].map((r) => `<option value="${r}" ${r === p.r ? "selected" : ""}>${r < 1000 ? r + " m" : r / 1000 + " km"}</option>`).join("");
   return `<details class="sc-sec" data-sec="places"><summary>Places <small>${d.places.length ? esc(d.places.map((p) => p.name).join(", ")) : "none yet"}</small></summary><div class="sc-secb">
-    <p class="sc-tip">A place is a circle around a spot. A shortcut can run when one of your devices arrives there or leaves.</p>
-    ${d.places.map((p) => `<div class="sc-place" data-pid="${esc(p.id)}"><input class="hub-in" data-p="name" value="${esc(p.name)}" maxlength="40" aria-label="Name"><select class="hub-in" data-p="r" aria-label="Size">${radius(p)}</select><small>${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</small><span class="sc-sp"></span><button class="btn small" data-copy="${esc(p.arrive)}" type="button">Arrive link</button><button class="btn small" data-copy="${esc(p.leave)}" type="button">Leave link</button><button class="sc-x" data-a="place-del" type="button" aria-label="Remove">×</button></div>`).join("")}
+    <p class="sc-tip">A place is a circle around a spot, or an area of any shape you draw on the map. A shortcut can run when one of your devices arrives there or leaves.</p>
+    ${d.places.map((p) => `<div class="sc-place" data-pid="${esc(p.id)}"><input class="hub-in" data-p="name" value="${esc(p.name)}" maxlength="40" aria-label="Name">${p.shape ? `<small>Area · ${p.shape.length} corners</small>` : `<select class="hub-in" data-p="r" aria-label="Size">${radius(p)}</select><small>${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</small>`}<span class="sc-sp"></span><button class="btn small" data-copy="${esc(p.arrive)}" type="button">Arrive link</button><button class="btn small" data-copy="${esc(p.leave)}" type="button">Leave link</button><button class="sc-x" data-a="place-del" type="button" aria-label="Remove">×</button></div>`).join("")}
     <div class="sc-map-bar"><input class="hub-in" id="scAddr" placeholder="Find an address or a town" autocomplete="off"><button class="btn small" data-a="addr" type="button">Find</button></div>
     <div class="sc-map" id="scMap"><div class="sc-tip" style="padding:12px">Loading the map…</div></div>
     <p class="sc-tip">Each place is its circle. Drag a pin to move a place; click the map (or find an address) to set the red pin for a new one.${d.sun ? ` Today at ${esc(d.sun.place)}: sunrise ${esc(d.sun.sunrise)}, sunset ${esc(d.sun.sunset)}.` : ""}</p>
-    <div class="sc-adds"><input class="hub-in" id="scNewPlace" placeholder="${d.places.length ? "Name, e.g. Work" : "Name, e.g. Home"}" maxlength="40" autocomplete="off"><button class="btn small" data-a="place-pin" type="button" id="scPinAdd" disabled>+ Add at the red pin</button><button class="btn small" data-a="place-here" type="button">+ Add where I am now</button></div>
+    <div class="sc-adds"><input class="hub-in" id="scNewPlace" placeholder="${d.places.length ? "Name, e.g. Work" : "Name, e.g. Home"}" maxlength="40" autocomplete="off"><button class="btn small" data-a="place-pin" type="button" id="scPinAdd" disabled>+ Add at the red pin</button><button class="btn small" data-a="place-here" type="button">+ Add where I am now</button><button class="btn small" data-a="draw" type="button" id="scDraw">${SC.drawing ? "Cancel drawing" : "+ Draw an area"}</button><button class="btn small primary" data-a="draw-done" type="button" id="scDrawDone" ${SC.drawing && SC.drawing.length >= 3 ? "" : "hidden"}>Save the area</button></div>
+    <p class="sc-tip" id="scDrawTip" ${SC.drawing ? "" : "hidden"}>Click the map at each corner of the area (at least 3), then <b>Save the area</b>. Its name comes from the box on the left.</p>
     <h4>How the PC knows where you are</h4>
     <label class="sc-check"><input type="checkbox" class="switch" data-a="where" ${whereOn() ? "checked" : ""}> Report where this device is while Albatross is open on it</label>
     <p class="sc-tip" id="scWhere"></p>
@@ -183,6 +236,14 @@ document.addEventListener("click", async (e) => {
     if (a === "place-here") return addPlaceHere(b);
     if (a === "place-pin" && SC.pin) { const name = ($("#scNewPlace").value || "").trim() || (SC.data.places.length ? "Place " + (SC.data.places.length + 1) : "Home"); const pin = SC.pin; SC.pin = null; return savePlaces([...SC.data.places, { name, lat: pin.lat, lon: pin.lng, r: 150 }]).then(() => toast(name + " added")); }
     if (a === "addr") return findAddress();
+    if (a === "draw") { SC.drawing = SC.drawing ? null : []; drawPreview(); return paintDraw(); }
+    if (a === "draw-done" && SC.drawing && SC.drawing.length >= 3) {
+      const name = ($("#scNewPlace").value || "").trim() || "Area " + (SC.data.places.length + 1), shape = SC.drawing.map((ll) => [ll.lat, ll.lng]);
+      SC.drawing = null; if (SC.drawM) { SC.drawM.remove(); SC.drawM = null; }
+      return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
+    }
+    if (a === "phone-perm") { try { window.AlbatrossAndroid.askPermission(b.dataset.perm); } catch (err) { toast(err.message); } setTimeout(paintPhone, 1500); return; }
+    if (a === "phone-test") { try { window.AlbatrossAndroid.test(); } catch (err) { toast(err.message); } return; }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {
@@ -207,7 +268,7 @@ async function saveHolidays() {
   try { SC.data = await call({ action: "holidays", holidays: { country, region, extra } }); toast("Holidays saved on your PC"); render(); } catch (err) { toast(err.message); }
 }
 async function savePlaces(list) {
-  try { SC.data = await call({ action: "places", places: list.map(({ id, name, lat, lon, r }) => ({ id, name, lat, lon, r })) }); render(); } catch (err) { toast(err.message); }
+  try { SC.data = await call({ action: "places", places: list.map(({ id, name, lat, lon, r, shape }) => ({ id, name, lat, lon, r, shape })) }); render(); } catch (err) { toast(err.message); }
 }
 // ---------- the map (Leaflet with OpenStreetMap's map tiles; loaded the first time Places opens) ----------
 const LEAF = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/";
@@ -226,6 +287,10 @@ async function mapUp() {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
   const all = [];
   for (const p of SC.data.places) {
+    if (p.shape) {       // an area: its outline, with its name in the middle (move it by drawing it again)
+      const g = L.polygon(p.shape, { color: "#0A84FF", weight: 2, fillOpacity: 0.15 }).addTo(map).bindTooltip(p.name, { permanent: true, direction: "center" });
+      all.push(g); continue;
+    }
     const c = L.circle([p.lat, p.lon], { radius: p.r, color: "#0A84FF", weight: 2, fillOpacity: 0.15 }).addTo(map);
     const m = L.marker([p.lat, p.lon], { draggable: true, title: p.name }).addTo(map).bindTooltip(p.name, { permanent: true, direction: "top", offset: [0, -34] });
     m.on("drag", (e) => c.setLatLng(e.target.getLatLng()));
@@ -234,9 +299,21 @@ async function mapUp() {
   }
   if (all.length) map.fitBounds(L.featureGroup(all).getBounds().pad(0.6), { maxZoom: 16 });
   const red = L.divIcon({ className: "sc-pin", html: "<i></i>", iconSize: [18, 18], iconAnchor: [9, 9] });
-  map.on("click", (e) => setPin(e.latlng, red));
+  map.on("click", (e) => { if (SC.drawing) { SC.drawing.push(e.latlng); drawPreview(); paintDraw(); } else setPin(e.latlng, red); });
   SC.redIcon = red;
   setTimeout(() => map.invalidateSize(), 50);
+}
+// the area being drawn: its corners so far
+function drawPreview() {
+  const L = window.L; if (!SC.map || !L) return;
+  if (SC.drawM) { SC.drawM.remove(); SC.drawM = null; }
+  if (SC.drawing && SC.drawing.length) SC.drawM = (SC.drawing.length >= 3 ? L.polygon(SC.drawing, { color: "#FF453A", weight: 2, dashArray: "6 4", fillOpacity: 0.12 }) : L.polyline(SC.drawing, { color: "#FF453A", weight: 2, dashArray: "6 4" })).addTo(SC.map);
+}
+function paintDraw() {
+  const b = $("#scDraw"), ok = $("#scDrawDone"), tip = $("#scDrawTip");
+  if (b) b.textContent = SC.drawing ? "Cancel drawing" : "+ Draw an area";
+  if (ok) ok.hidden = !(SC.drawing && SC.drawing.length >= 3);
+  if (tip) tip.hidden = !SC.drawing;
 }
 function setPin(ll, icon) {
   const L = window.L; if (!SC.map || !L) return;
@@ -275,7 +352,7 @@ function editor(it) {
     <h3>${it ? "Edit shortcut" : "New shortcut"}</h3>
     <input class="hub-in" data-f="name" placeholder="Name, e.g. Good morning (Alexa listens for it)" maxlength="60" autocomplete="off">
     <h4>When</h4><div class="sc-whens"></div>
-    <div class="sc-adds"><button class="btn small" data-add="time" type="button">+ Time</button><button class="btn small" data-add="date" type="button">+ Date</button><button class="btn small" data-add="place" type="button">+ Arrive / leave</button><button class="btn small" data-add="sun" type="button">+ Sunrise / sunset</button><button class="btn small" data-add="every" type="button">+ Every…</button><button class="btn small" data-add="start" type="button">+ When the PC starts</button></div>
+    <div class="sc-adds"><button class="btn small" data-add="time" type="button">+ Time</button><button class="btn small" data-add="date" type="button">+ Date</button><button class="btn small" data-add="place" type="button">+ Arrive / leave</button><button class="btn small" data-add="kind" type="button">+ Kind of place</button><button class="btn small" data-add="sun" type="button">+ Sunrise / sunset</button><button class="btn small" data-add="every" type="button">+ Every…</button><button class="btn small" data-add="start" type="button">+ When the PC starts</button></div>
     <label class="sc-check"><input type="checkbox" data-f="alexa"> Alexa can start it by its name</label>
     ${it ? `<div class="sc-linkrow"><span class="sc-tip">Its own link runs it from anywhere.</span><button class="btn small" data-copy="${esc(it.link)}" type="button">Copy link</button></div>` : ""}
     <h4>Only if</h4><div class="sc-onlys"></div>
@@ -294,6 +371,7 @@ function editor(it) {
       if (w.t === "date") return `<div class="sc-w" data-i="${i}"><input type="date" class="hub-in" data-k="date" value="${esc(w.date || "")}" aria-label="Date"><input type="time" class="hub-in" data-k="at" value="${esc(w.at)}" aria-label="Time"><label class="sc-check"><input type="checkbox" data-k="yearly" ${w.yearly ? "checked" : ""}> every year</label>${x}</div>`;
       if (w.t === "start") return `<div class="sc-w" data-i="${i}"><span>When the PC starts</span><span class="sc-tip">(a minute after Albatross is up)</span>${x}</div>`;
       if (w.t === "every") return `<div class="sc-w" data-i="${i}"><span>Every</span><select class="hub-in" data-k="mins" aria-label="How often">${[5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].map((m) => `<option value="${m}">${m >= 60 ? m / 60 + " h" : m + " min"}</option>`).join("")}</select><span>between</span><input type="time" class="hub-in" data-k="from" value="${esc(w.from || "")}" aria-label="From"><span>and</span><input type="time" class="hub-in" data-k="to" value="${esc(w.to || "")}" aria-label="To"><span class="sc-tip">(empty: all day)</span>${x}</div>`;
+      if (w.t === "kind") return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="on" aria-label="Arrive or leave"><option value="arrive">Arriving at any</option><option value="leave">Leaving any</option></select><select class="hub-in" data-k="kind" aria-label="Kind of place">${Object.entries(SC.data.kinds || {}).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select><span class="sc-tip">(noticed by the Albatross Android app)</span>${x}</div>`;
       if (!places.length) return `<div class="sc-w" data-i="${i}"><span class="sc-tip">Add a place first (<b>Places</b> on the Shortcuts page)${w.t === "sun" ? ": sunrise and sunset need to know where" : ""}.</span>${x}</div>`;
       if (w.t === "sun") return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="ev" aria-label="Sunrise or sunset"><option value="sunrise">At sunrise</option><option value="sunset">At sunset</option></select><select class="hub-in" data-k="off" aria-label="Before or after">${[-120, -60, -45, -30, -15, 0, 15, 30, 45, 60, 120].map((o) => `<option value="${o}">${o ? (o > 0 ? Math.abs(o) + " min after" : Math.abs(o) + " min before") : "exactly"}</option>`).join("")}</select>${places.length > 1 ? `<select class="hub-in" data-k="place" aria-label="Where">${places.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>` : ""}<div class="sc-days" role="group" aria-label="Days">${DAYS.map(([n, l]) => `<button type="button" data-day="${n}" aria-pressed="${w.days.includes(n)}">${l}</button>`).join("")}</div><select class="hub-in" data-k="hol" aria-label="Holidays"><option value="also">also on holidays</option><option value="skip">not on holidays</option><option value="only">only on holidays</option></select>${x}</div>`;
       return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="on" aria-label="Arrive or leave"><option value="arrive">Arriving at</option><option value="leave">Leaving</option></select><select class="hub-in" data-k="place" aria-label="Place">${places.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>${x}</div>`;
@@ -315,7 +393,7 @@ function editor(it) {
   }
   function drawSteps() {
     $$(".sc-stepl").innerHTML = d.steps.map((s, i) => `<div class="sc-s" data-i="${i}"><select class="hub-in" data-k="kind" aria-label="What">${Object.entries(STEP).map(([k, [l]]) => `<option value="${k}" ${k === s.kind ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${
-      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "cover" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On: "Under operation of Albatross"</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off: the screen comes back</option></select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
+      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "cover" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On: "Under operation of Albatross"</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off: the screen comes back</option></select>` : s.kind === "plist" ? `<select class="hub-in" data-k="arg" aria-label="Which list">${lists().map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.title)}${x.kind === "shopping" ? " 🛒" : ""}</option>`).join("") || '<option value="">(no notes yet: make a shopping list in Notes)</option>'}</select>` : s.kind === "pring" ? `<select class="hub-in" data-k="arg" aria-label="Ring mode">${Object.entries(RING).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${l}</option>`).join("")}</select>` : s.kind === "pdnd" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off</option></select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
     }<button class="sc-mv" data-up="${i}" type="button" aria-label="Up" ${i ? "" : "disabled"}>↑</button><button class="sc-mv" data-down="${i}" type="button" aria-label="Down" ${i < d.steps.length - 1 ? "" : "disabled"}>↓</button><button class="sc-x" data-sdel="${i}" type="button" aria-label="Remove">×</button></div>`).join("") || '<p class="sc-tip">No steps yet.</p>';
     box.querySelectorAll('.sc-s select[data-k="arg"]').forEach((s) => { d.steps[s.closest(".sc-s").dataset.i].arg = s.value; });
   }
@@ -324,7 +402,7 @@ function editor(it) {
     const t = e.target, k = t.dataset.k, o = t.closest(".sc-o"), w = !o && t.closest(".sc-w"), s = t.closest(".sc-s");
     if (o && k) { d.only[o.dataset.oi][k] = t.value; return; }
     if (w && k) d.when[w.dataset.i][k] = t.type === "checkbox" ? t.checked : t.value;
-    if (s && k === "kind") { const st = d.steps[s.dataset.i]; st.kind = t.value; st.arg = t.value === "key" ? "playpause" : t.value === "cover" ? "on" : ""; drawSteps(); return; }
+    if (s && k === "kind") { const st = d.steps[s.dataset.i]; st.kind = t.value; st.arg = t.value === "key" ? "playpause" : t.value === "cover" ? "on" : t.value === "pring" ? "silent" : t.value === "pdnd" ? "on" : t.value === "plist" ? ((lists().find((x) => x.kind === "shopping") || lists()[0] || {}).id || "") : ""; drawSteps(); return; }
     if (s && k === "arg") d.steps[s.dataset.i].arg = t.value;
   });
   const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
@@ -343,6 +421,7 @@ function editor(it) {
     if (add === "time") { d.when.push({ t: "time", at: "08:00", days: [0, 1, 2, 3, 4, 5, 6], hol: "also" }); return drawWhen(); }
     if (add === "date") { const t = new Date(Date.now() + 864e5); d.when.push({ t: "date", date: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`, at: "09:00", yearly: false }); return drawWhen(); }
     if (add === "place") { d.when.push({ t: "place", place: places[0] ? places[0].id : "", on: "arrive" }); return drawWhen(); }
+    if (add === "kind") { if (!SC.data.kinds) return toast("Update Albatross on your PC first"); d.when.push({ t: "kind", kind: "supermarket", on: "arrive" }); return drawWhen(); }
     if (add === "sun") { d.when.push({ t: "sun", ev: "sunset", off: 0, place: places[0] ? places[0].id : "", days: [0, 1, 2, 3, 4, 5, 6], hol: "also" }); return drawWhen(); }
     if (add === "every") { d.when.push({ t: "every", mins: 60, from: "", to: "" }); return drawWhen(); }
     if (add === "start") { if (!d.when.some((w) => w.t === "start")) d.when.push({ t: "start" }); return drawWhen(); }
@@ -359,6 +438,7 @@ function editor(it) {
       d.name = $$('[data-f="name"]').value.trim(); d.alexa = $$('[data-f="alexa"]').checked;
       d.steps = d.steps.filter((s) => NOARG.has(s.kind) || String(s.arg || "").trim());
       d.when = d.when.filter((w) => (w.t !== "place" && w.t !== "sun") || places.length);
+      if (d.steps.some((s) => PHONE.has(s.kind)) && !d.when.some((w) => w.t === "place" || w.t === "kind")) toast("Phone steps run when the Android app notices a place: add “Arrive / leave” or “Kind of place”");
       d.only = d.only.filter((c) => (c.c === "between" ? c.from && c.to : c.place));
       if (!d.name) { toast("Give it a name"); $$('[data-f="name"]').focus(); return; }
       if (!d.steps.length) { toast("Add at least one step (and fill it in)"); drawSteps(); return; }

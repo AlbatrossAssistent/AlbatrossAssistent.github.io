@@ -16,3 +16,10 @@ desktop/node_modules/
 desktop/dist/
 desktop/bundle/
 host/my-tools/
+
+# the Android app's build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.p12

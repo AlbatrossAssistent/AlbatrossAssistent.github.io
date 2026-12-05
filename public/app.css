@@ -816,6 +816,13 @@ article.note::before { content: ""; position: absolute; top: -7px; left: 50%; wi
 .note-text { width: 100%; font: inherit; font-size: 14.5px; line-height: 1.5; color: var(--ink); background: none; border: 0; outline: none; resize: none; padding: 0; margin: 0; white-space: pre-wrap; overflow: hidden; }
 .note-add { margin-top: 6px; border: 0; background: none; color: var(--mute); font: inherit; font-size: 13px; cursor: pointer; padding: 2px 0; }
 .note-add:hover { color: var(--ink); }
+/* shopping lists: grouped by where things are in the shop */
+.shop { display: flex; flex-direction: column; gap: 2px; }
+.shop-add { width: 100%; font: inherit; font-size: 14.5px; color: var(--ink); background: rgba(255,255,255,.4); border: 1px solid rgba(0,0,0,.08); border-radius: 10px; padding: 7px 10px; outline: none; margin-bottom: 4px; }
+.shop-add:focus { border-color: rgba(0,0,0,.25); }
+.shop-aisle { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.shop-aisle.got .note-add { margin: 0 0 0 auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.shop-empty { color: var(--mute); font-size: 13px; padding: 4px 0; }
 article.note.mini { transform: none; margin: 0; padding: 10px 12px; box-shadow: 0 6px 16px -8px rgba(90,70,0,.35); }
 article.note.mini .note-title { font-size: 14.5px; }
 article.note.mini .note-items li { min-height: 22px; } article.note.mini .note-items .tx { font-size: 13.5px; }
@@ -2736,3 +2743,7 @@ body.aigames-view #typeBadge, body.aigames-view #model { display: none !importan
 .qr-zoom video { display: block; width: 100%; }
 .qr-zoom canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .qr-scan p { margin: 0; font-size: 14px; color: #fff; }
+
+/* Shortcuts → This phone (the Android app's permissions) */
+.sc-perms { display: flex; flex-direction: column; gap: 6px; }
+.sc-perm { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
