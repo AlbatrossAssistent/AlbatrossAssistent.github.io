@@ -105,28 +105,45 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     if (fitted && ps) { fitted = false; psWrite("fit", { back: true }); log("remote desktop: the monitor's own resolution again"); }
   }
   function restoreLater() { clearTimeout(restoreT); restoreT = setTimeout(restoreNow, 5000); }
-  let covers = [], coverOff = 0, coverTick = 0;
+  let covers = [], coverOff = 0, coverTick = 0, coverWatch = false;
+  function addCover(d) {
+    const b = d.bounds;
+    const w = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, show: false, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true,
+      alwaysOnTop: true, hasShadow: false, backgroundColor: "#000000", title: "Under operation of Albatross", webPreferences: { sandbox: true, contextIsolation: true } });
+    w.setAlwaysOnTop(true, "screen-saver");
+    w.setIgnoreMouseEvents(true, { forward: false });
+    w.loadFile(path.join(assetsDir, "cover.html")).catch(() => {});
+    w.showInactive(); w.setBounds(b); w.setBounds(b);      // twice: a monitor with another scaling gets the right size the second time
+    w.displayId = d.id;
+    w.setContentProtection(true);
+    setTimeout(() => { if (!w.isDestroyed()) w.setContentProtection(true); }, 100);
+    covers.push(w);
+  }
   const COVER_KEY = "CommandOrControl+Alt+Shift+U";
   function coverOn() {
     clearTimeout(coverOff); coverOff = 0;
     if (covers.length) return;
-    for (const d of screen.getAllDisplays()) {
-      const b = d.bounds;
-      const w = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, show: false, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true,
-        alwaysOnTop: true, hasShadow: false, backgroundColor: "#000000", title: "Under operation of Albatross", webPreferences: { sandbox: true, contextIsolation: true } });
-      w.setAlwaysOnTop(true, "screen-saver");
-      w.setIgnoreMouseEvents(true, { forward: false });
-      w.loadFile(path.join(assetsDir, "cover.html")).catch(() => {});
-      w.showInactive(); w.setBounds(b);
-      w.setContentProtection(true);
-      setTimeout(() => { if (!w.isDestroyed()) w.setContentProtection(true); }, 100);
-      covers.push(w);
-    }
-    coverTick = setInterval(() => covers.forEach((w) => { if (!w.isDestroyed()) { w.setContentProtection(true); w.moveTop(); } }), 1000);
+    for (const d of screen.getAllDisplays()) addCover(d);
+    coverTick = setInterval(coverFit, 1000);
+    if (!coverWatch) { coverWatch = true; for (const ev of ["display-metrics-changed", "display-added", "display-removed"]) screen.on(ev, () => { if (covers.length) setTimeout(coverFit, 300); }); }
     // the keys at the PC: the cover goes, and the pointer comes back for whoever sits there (even while the other device uses a mouse)
     try { if (globalShortcut && !globalShortcut.isRegistered(COVER_KEY)) globalShortcut.register(COVER_KEY, keysBack); } catch {}
     pointer(true);         // the pointer would show on top of the cover
     log("remote desktop: the PC's monitors show the cover");
+  }
+  // every second (and right after Windows changes a display): each cover exactly over its whole monitor, a new monitor covered too,
+  // one that's gone uncovered; still out of the capture and on top
+  function coverFit() {
+    const ds = screen.getAllDisplays();
+    for (const w of [...covers]) {
+      if (w.isDestroyed()) continue;
+      const d = ds.find((x) => x.id === w.displayId);
+      if (!d) { w.destroy(); covers = covers.filter((x) => x !== w); continue; }
+      const b = d.bounds, n = w.getBounds();
+      if (n.x !== b.x || n.y !== b.y || n.width !== b.width || n.height !== b.height) { w.setBounds(b); w.setBounds(b); }
+      w.setContentProtection(true); w.moveTop();
+    }
+    for (const d of ds) if (!covers.some((w) => !w.isDestroyed() && w.displayId === d.id)) addCover(d);
   }
   function coverDrop() {
     clearTimeout(coverOff); coverOff = 0; clearInterval(coverTick); coverTick = 0;

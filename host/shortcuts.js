@@ -18,7 +18,7 @@ const { execFile } = require("child_process");
 const holidays = require("./holidays");
 
 const FILE = path.join(process.env.ALBATROSS_DATA || __dirname, "shortcuts.json");
-const STEPS = ["app", "url", "key", "volume", "bright", "lock", "sleep", "shutdown", "link", "say", "notify", "jarvis", "shortcut", "wait"];
+const STEPS = ["app", "url", "key", "volume", "bright", "lock", "sleep", "shutdown", "link", "say", "notify", "cover", "jarvis", "shortcut", "wait"];
 const KEYS = ["playpause", "next", "prev", "mute", "volup", "voldown"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const newId = () => crypto.randomBytes(6).toString("hex");
@@ -138,6 +138,8 @@ async function step(s, depth) {
     case "lock": return deps.desk("lock");
     case "say": return deps.desk("say", a);
     case "notify": return deps.desk("notify", a);
+    // Disable screen: "on" (or anything but "off") covers the PC's monitors with "Under operation of Albatross", "off" takes it away
+    case "cover": { if (!deps.cover) throw new Error("Disable screen isn't available here"); const [st, j] = await deps.cover(a !== "off"); if (st !== 200) throw new Error((j && j.error) || "The screen couldn't be switched"); return; }
     // another shortcut, as a step (at most 3 inside each other, and never itself)
     case "shortcut": {
       const other = db.items.find((x) => x.id === a); if (!other) throw new Error("The shortcut to run is gone");

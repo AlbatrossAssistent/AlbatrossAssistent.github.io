@@ -14,7 +14,7 @@ const DAYNAME = { 0: "Sun", 1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6:
 const STEP = {
   app: ["Open a program", "Spotify"], url: ["Open a website", "https://…"], key: ["Media key", ""], volume: ["Set the volume (%)", "30"],
   bright: ["Set the brightness (%)", "70"], say: ["Say out loud", "Good morning!"], link: ["Call a link", "https://… (Voice Monkey for Alexa, a smart plug…)"],
-  notify: ["Show a notification on the PC", "The washing machine is done"], shortcut: ["Run another shortcut", ""],
+  notify: ["Show a notification on the PC", "The washing machine is done"], cover: ["Disable screen", ""], shortcut: ["Run another shortcut", ""],
   jarvis: ["Tell Jarvis", "open my mail"], wait: ["Wait", "10s, 5m or 1h"], lock: ["Lock the PC", ""], sleep: ["Put the PC to sleep", ""], shutdown: ["Shut the PC down", ""],
 };
 const NOARG = new Set(["lock", "sleep", "shutdown"]);
@@ -50,7 +50,7 @@ function stepWords(s) {
   const a = s.arg || "";
   return { app: "Open " + a, url: "Open " + a.replace(/^https?:\/\/(www\.)?/, "").split("/")[0], key: KEYS[a] || a, volume: "Volume " + a + "%", bright: "Brightness " + a + "%",
     say: "Say “" + (a.length > 40 ? a.slice(0, 40) + "…" : a) + "”", link: "Call " + (a.replace(/^(GET|POST|PUT)\s+/i, "").replace(/^https?:\/\/(www\.)?/, "").split(/[/?]/)[0]),
-    notify: "Notify “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", shortcut: "Run " + (((SC.data && SC.data.items.find((x) => x.id === a)) || {}).name || "a deleted shortcut"),
+    cover: a === "off" ? "Screen back on" : "Disable screen", notify: "Notify “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", shortcut: "Run " + (((SC.data && SC.data.items.find((x) => x.id === a)) || {}).name || "a deleted shortcut"),
     jarvis: "Jarvis: " + a, wait: "Wait " + a, lock: "Lock", sleep: "Sleep", shutdown: "Shut down" }[s.kind] || s.kind;
 }
 function ago(t) {
@@ -315,7 +315,7 @@ function editor(it) {
   }
   function drawSteps() {
     $$(".sc-stepl").innerHTML = d.steps.map((s, i) => `<div class="sc-s" data-i="${i}"><select class="hub-in" data-k="kind" aria-label="What">${Object.entries(STEP).map(([k, [l]]) => `<option value="${k}" ${k === s.kind ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${
-      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
+      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "cover" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On: "Under operation of Albatross"</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off: the screen comes back</option></select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
     }<button class="sc-mv" data-up="${i}" type="button" aria-label="Up" ${i ? "" : "disabled"}>↑</button><button class="sc-mv" data-down="${i}" type="button" aria-label="Down" ${i < d.steps.length - 1 ? "" : "disabled"}>↓</button><button class="sc-x" data-sdel="${i}" type="button" aria-label="Remove">×</button></div>`).join("") || '<p class="sc-tip">No steps yet.</p>';
     box.querySelectorAll('.sc-s select[data-k="arg"]').forEach((s) => { d.steps[s.closest(".sc-s").dataset.i].arg = s.value; });
   }
@@ -324,7 +324,7 @@ function editor(it) {
     const t = e.target, k = t.dataset.k, o = t.closest(".sc-o"), w = !o && t.closest(".sc-w"), s = t.closest(".sc-s");
     if (o && k) { d.only[o.dataset.oi][k] = t.value; return; }
     if (w && k) d.when[w.dataset.i][k] = t.type === "checkbox" ? t.checked : t.value;
-    if (s && k === "kind") { const st = d.steps[s.dataset.i]; st.kind = t.value; st.arg = t.value === "key" ? "playpause" : ""; drawSteps(); return; }
+    if (s && k === "kind") { const st = d.steps[s.dataset.i]; st.kind = t.value; st.arg = t.value === "key" ? "playpause" : t.value === "cover" ? "on" : ""; drawSteps(); return; }
     if (s && k === "arg") d.steps[s.dataset.i].arg = t.value;
   });
   const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };

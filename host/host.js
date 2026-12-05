@@ -1165,7 +1165,7 @@ panel = startPanel({
     keepAwake();
     schedule.start(note);
     notify.start({ note, mail: mailTools, name: NAME });
-    shortcuts.start({ note, hookBase: () => `${SERVER}/hook/${state.code}/`, desk: (cmd, arg) => pcDesk.call(cmd, arg), sleepNow: () => schedule.sleepNow(),
+    shortcuts.start({ note, hookBase: () => `${SERVER}/hook/${state.code}/`, desk: (cmd, arg) => pcDesk.call(cmd, arg), sleepNow: () => schedule.sleepNow(), cover: (on) => remoteDesk.cover(JSON.stringify({ on })),
       jarvis: (t) => jarvis.handle("POST", "/jarvis/ask", JSON.stringify({ text: t }), note, freeImageModels) });
     monitor.setNote(note);
     comfy.retireOutdated(note);
