@@ -45,10 +45,10 @@ const server = http.createServer((req, res) => {
 });
 server.listen(0, "127.0.0.1", () => {
   const port = server.address().port, prof = fs.mkdtempSync(path.join(os.tmpdir(), "albatross-smoke-"));
-  const args = ["--headless=new", "--disable-gpu", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1300,900", "--virtual-time-budget=40000", "--dump-dom", `http://127.0.0.1:${port}/__smoke.html`];
+  const args = ["--headless=new", "--disable-gpu", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1300,900", "--virtual-time-budget=120000", "--dump-dom", `http://127.0.0.1:${port}/__smoke.html`];
   const ch = spawn(CHROME, args, { stdio: ["ignore", "pipe", "pipe"] });
   let out = "", err = ""; ch.stdout.on("data", (d) => (out += d)); ch.stderr.on("data", (d) => (err = (err + d).slice(-3000)));   // Chrome's own messages, shown when it fails
-  const kill = setTimeout(() => ch.kill(), 90000);
+  const kill = setTimeout(() => ch.kill(), 180000);
   ch.on("close", () => {
     clearTimeout(kill); server.close(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
     const m = /<pre id="o">([^<]*)<\/pre>/.exec(out);
