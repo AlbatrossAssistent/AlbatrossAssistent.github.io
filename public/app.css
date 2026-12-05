@@ -2747,3 +2747,14 @@ body.aigames-view #typeBadge, body.aigames-view #model { display: none !importan
 /* Shortcuts → This phone (the Android app's permissions) */
 .sc-perms { display: flex; flex-direction: column; gap: 6px; }
 .sc-perm { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+/* your own voice (Settings → Tools → Add-ons) */
+.clone-box { margin-top: 6px; display: grid; gap: 8px; }
+.clone-box input[type="radio"], .clone-box input[type="checkbox"], .clone-box input[type="range"] { flex: none; padding: 0; border: 0; background: none; }
+.clone-box input[type="range"] { flex: 1; min-width: 80px; }
+.clone-v { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.clone-slider { display: flex; align-items: center; gap: 8px; margin: 0; }
+.clone-add { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 12px; }
+.clone-consent { display: flex; align-items: flex-start; gap: 6px; margin: 0; cursor: pointer; }
+.clone-help { font-size: 13px; } .clone-help summary { cursor: pointer; font-weight: 600; }
+.clone-help ul { margin: 6px 0; padding-left: 18px; } .clone-help li { margin: 3px 0; } .clone-help p { margin: 6px 0; }
+.clone-read { font-style: italic; padding: 6px 10px; border-left: 3px solid var(--line); }

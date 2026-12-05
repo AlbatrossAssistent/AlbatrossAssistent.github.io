@@ -139,7 +139,8 @@ function phoneSec() {
     <p class="sc-tip">This phone watches your places, areas and kinds of places in the background, runs the phone steps itself, and tells your PC so its steps run there.</p>
     <div class="sc-perms" id="scPerms"></div>
     <p class="sc-tip" id="scPhoneState"></p>
-    <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div></div></details>`;
+    <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div>
+    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}</div></details>`;
 }
 function paintPhone() {
   const A = window.AlbatrossAndroid, box = $("#scPerms"); if (!A || !box) return;
@@ -147,6 +148,17 @@ function paintPhone() {
   box.innerHTML = PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("");
   let info = {}; try { info = JSON.parse(A.state()); } catch {}
   const el = $("#scPhoneState"); if (el) el.textContent = info.text || "";
+  paintUpdate();
+}
+// the app updates itself (android/.../Updater.kt): which version this is, whether a newer one is out, and a button to get it
+function paintUpdate() {
+  const A = window.AlbatrossAndroid, box = $("#scUpd"); if (!A || !A.update || !box) return;
+  let u = {}; try { u = JSON.parse(A.update()); } catch {}
+  const says = { checking: "looking for updates…", latest: "the newest version", available: `version ${u.latest} is out`, downloading: "downloading the update…", installing: "installing: confirm it in Android's window", error: "couldn't update" }[u.state] || "";
+  box.innerHTML = `<span>App ${esc(u.current || "")}${says ? " · " + esc(says) : ""}${u.note ? `<br><small>${esc(u.note)}</small>` : ""}</span>` +
+    (u.state === "available" || (u.state === "error" && u.latest && u.latest !== u.current) ? '<button class="btn small primary" data-a="phone-install" type="button">Update</button>' : u.state === "checking" || u.state === "downloading" || u.state === "installing" ? "" : '<button class="btn small" data-a="phone-check" type="button">Look for updates</button>');
+  const auto = $("#scUpdAuto"); if (auto) { auto.checked = u.auto !== false; auto.onchange = () => { try { A.autoUpdate(auto.checked); } catch {} }; }
+  if (/checking|downloading|installing/.test(u.state)) setTimeout(paintUpdate, 1200);
 }
 function androidSync() {
   const A = window.AlbatrossAndroid; if (!A || !SC.data) return;
@@ -243,6 +255,7 @@ document.addEventListener("click", async (e) => {
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
     if (a === "phone-perm") { try { window.AlbatrossAndroid.askPermission(b.dataset.perm); } catch (err) { toast(err.message); } setTimeout(paintPhone, 1500); return; }
+    if (a === "phone-check" || a === "phone-install") { try { window.AlbatrossAndroid[a === "phone-check" ? "checkUpdate" : "installUpdate"](); } catch (err) { toast(err.message); } setTimeout(paintUpdate, 400); return; }
     if (a === "phone-test") { try { window.AlbatrossAndroid.test(); } catch (err) { toast(err.message); } return; }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }

@@ -2,7 +2,7 @@
 # Every push that changes android/ builds it (the build is the check that the code compiles). When android/version.properties has
 # a version that isn't released yet, the APK is signed with the release key (the ANDROID_KEYSTORE_B64 and ANDROID_KEY_PASS secrets)
 # and published twice: as release android-v<version>, and as the asset of the "android-app" release, whose download address never
-# changes (the website links to it). Without the key nothing is published: an APK signed with another key couldn't update later.
+# changes (the website links to it), next to version.json ({code, name}), which the app reads to update itself (Updater.kt). Without the key nothing is published: an APK signed with another key couldn't update later.
 name: Android app
 on:
   push:
@@ -50,8 +50,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(grep '^name=' android/version.properties | cut -d= -f2)
+          c=$(grep '^code=' android/version.properties | cut -d= -f2)
+          echo "{\"code\":$c,\"name\":\"$v\"}" > version.json
           cp android/app/build/outputs/apk/release/app-release.apk albatross.apk
           if gh release view "android-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Android $v is released already."; exit 0; fi
           gh release create "android-v$v" albatross.apk -R "$GITHUB_REPOSITORY" --title "Albatross for Android $v" --notes "The Albatross app for Android. Install: open albatross.apk on the phone." --latest=false
           gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
-          gh release upload android-app albatross.apk --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload android-app albatross.apk version.json --clobber -R "$GITHUB_REPOSITORY"

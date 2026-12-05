@@ -1069,7 +1069,7 @@ window.moveSharedChats = async () => {
 // shared: without the account (only for moving the shared chats into it)
 // How long a request to the PC may take before we give up (so nothing keeps "loading" forever when the PC is busy, asleep or
 // offline). Jobs that are slow by nature get longer.
-const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|run|print|upload|mail\/send)|^\/browser\/(open|act|start)|^\/pc\/(shutdown|sleep)/;
+const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|clone\/try|run|print|upload|mail\/send)|^\/browser\/(open|act|start)|^\/pc\/(shutdown|sleep)/;
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
     const t = await acctToken();
@@ -7623,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.8";
+const APP_VERSION = "2026-12-05.9";
 const WHATS_NEW = [
+  ["2026-12-05.9", ["Voice cloning add-on (your own voice) with recording help; Android app updates itself"]],
   ["2026-12-05.8", ["Shopping lists in Notes, sorted by aisle. Shortcuts: areas of any shape drawn on the map, triggers for any supermarket, pharmacy, gym and more, and phone steps (a list or notification, ring mode, Do not disturb, volume, brightness), done by the new Albatross app for Android."]],
   ["2026-12-05.7", ["Settings → Installed models: drop a model file in (or paste a Hugging Face link) and the PC sets it up by itself. GGUF chat models go into Ollama; picture models (FLUX, Z-Image, Stable Diffusion) and Wan video models go into the picture engine, with the extra files they need downloaded. A video model makes a short clip for each message."]],
   ["2026-12-05.6", ["PC files: a recycle bin in the app. What you delete, and pictures from chats you deleted, go there and aren't shown anywhere else; put them back or delete them for good. Pictures open full screen, and the arrows go through them."]],
@@ -7939,11 +7940,113 @@ async function sharpen(m, btn) {
     toast(`Sharper: ${r.width}×${r.height}` + (r.pcFile ? " · saved in Downloads → Albatross → " + r.pcFile.rel : ""));
   } catch (e) { toast("Couldn't make it sharper: " + e.message); if (btn) { btn.disabled = false; btn.classList.remove("busy"); } }
 }
+// ---------- your own voice (host/clone.js): voices, recording, and how to make a good recording ----------
+const CLONE_READ = {
+  en: "The quick brown fox jumps over the lazy dog. I usually wake up around seven, make a cup of coffee and read the news. On weekends I like to go for a long walk, call a friend, or just stay at home with a good book.",
+  de: "Heute ist ein schöner Tag. Normalerweise stehe ich gegen sieben auf, koche mir einen Kaffee und lese die Nachrichten. Am Wochenende gehe ich gern lange spazieren, rufe Freunde an oder bleibe einfach mit einem guten Buch zu Hause.",
+};
+const CLONE_HELP = `<details class="clone-help"><summary>How to make a good voice recording</summary>
+  <ul>
+    <li><b>10 to 20 seconds</b> of one person speaking is best (5 at least, 60 at most). Longer doesn't make it better.</li>
+    <li><b>A quiet room</b>: no music, TV, fan or other voices. Rooms with curtains, carpet or a sofa sound better than a bathroom or kitchen, which echo.</li>
+    <li><b>The microphone about a hand's width away</b> (a phone or headset is fine). Speak at your normal volume: no whispering, no shouting.</li>
+    <li><b>Speak the way it should sound.</b> The copy takes over the tone, speed and mood: read calmly for a calm voice, cheerfully for a cheerful one. Whole sentences work better than single words.</li>
+    <li><b>Same language helps</b>: a voice speaks every language, but sounds most like the person in the language of the recording.</li>
+    <li><b>Uploading instead</b>: any sound file the browser can play (WAV, MP3, M4A, OGG, a voice message). Cut it to a clean part with only that person first. Silence at the start and end is cut off here.</li>
+  </ul>
+  <p><b>Something to read</b> (or just talk about your day):</p>
+  <p class="clone-read">${esc(CLONE_READ.en)}</p><p class="clone-read">${esc(CLONE_READ.de)}</p>
+  <p><b>If it doesn't sound right</b>: noise or echo in the recording comes back as a strange or metallic voice: record again somewhere quieter. Too fast or too dramatic: turn Expressive down. Flat: turn it up. Wrong accent: choose the language of the text in Listen. The first sentence after a break takes longer: the model loads into the graphics card (about half a minute).</p>
+  <p><b>Only use voices you may use</b>: your own, or one whose owner agreed to it. Don't use a voice to pretend to be someone, to trick people, or for anything the person wouldn't want. Everything it says carries an inaudible watermark (Resemble AI's Perth) that marks it as made by an AI.</p>
+  <p><b>Private</b>: recordings stay on your PC (in the add-on's folder, voiceclone → voices) and are only used there. Removing the add-on keeps them; delete a voice with × to remove its recording.</p>
+</details>`;
+// any sound the browser can play → a 24 kHz mono 16-bit WAV without the silence at the ends, at most 60 seconds
+async function toCloneWav(blob) {
+  const raw = await blob.arrayBuffer();
+  // an offline context decodes without a click first (a live one may wait for one)
+  let a; try { a = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(raw); } catch { throw new Error("That sound file can't be read: try WAV or MP3"); }
+  const rate = 24000, len = Math.ceil(a.duration * rate);
+  const off = new OfflineAudioContext(1, Math.max(1, len), rate), src = off.createBufferSource();
+  src.buffer = a; src.connect(off.destination); src.start();
+  const d = (await off.startRendering()).getChannelData(0);
+  let peak = 0; for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+  if (peak < 0.01) throw new Error("The recording is silent: check the microphone");
+  const th = peak * 0.06; let s = 0, e = d.length - 1;
+  while (s < e && Math.abs(d[s]) < th) s++; while (e > s && Math.abs(d[e]) < th) e--;
+  s = Math.max(0, s - rate * 0.15 | 0); e = Math.min(d.length, e + rate * 0.25 | 0, s + rate * 60);
+  const pcm = d.subarray(s, e), gain = Math.min(4, 0.9 / peak), buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i] * gain)) * 32767, true);
+  const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { wav: btoa(bin), seconds: pcm.length / rate };
+}
+let cloneRec = null;
+function cloneUi(box, cl) {
+  if (!cl.installed) { box.innerHTML = CLONE_HELP; return; }
+  const voices = cl.voices || [], LN = { en: "English", de: "Deutsch", fr: "Français", es: "Español", it: "Italiano", nl: "Nederlands", pl: "Polski", pt: "Português", tr: "Türkçe", ru: "Русский", ja: "日本語", zh: "中文" };
+  box.innerHTML = `<div class="clone-voices">${voices.length ? voices.map((v) => `<div class="clone-v" data-v="${esc(v.id)}"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1;min-width:0"><input type="radio" name="cloneVoice" value="${esc(v.id)}"${v.id === cl.voice ? " checked" : ""}><span>${esc(v.name)} <small>${v.seconds ? v.seconds + " s" : ""}</small></span></label><button class="btn small" data-c="sample" type="button" title="Play the recording">▶</button><button class="sc-x" data-c="del" type="button" aria-label="Remove this voice">×</button></div>`).join("") : "<small>No voice yet: record or upload one below.</small>"}</div>
+    ${voices.length ? `<span class="row" style="margin-top:6px;gap:6px;align-items:center;flex-wrap:wrap"><select class="cl-lang">${Object.entries(LN).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><button class="btn small cl-try" type="button">Listen</button><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="cl-on"><small>Read answers with it</small></label></span>
+    <label class="clone-slider"><small>Expressive</small><input type="range" class="cl-ex" min="0.25" max="1.2" step="0.05"><small class="cl-exv"></small></label>` : ""}
+    <div class="clone-add"><b>Add a voice</b>
+      <input class="cl-name" maxlength="40" placeholder="Name, e.g. My voice">
+      <label class="clone-consent"><input type="checkbox" class="cl-ok"><small>This is my voice, or its owner agreed that I copy it.</small></label>
+      <span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small primary cl-rec" type="button">● Record</button><button class="btn small cl-up" type="button">Upload a sound file</button><input type="file" class="cl-file" accept="audio/*,video/*" hidden><small class="cl-msg"></small></span>
+    </div>${CLONE_HELP}`;
+  const lang = box.querySelector(".cl-lang"); if (lang) lang.value = /^de/i.test(navigator.language) ? "de" : "en";
+  box.querySelectorAll('input[name="cloneVoice"]').forEach((r) => r.onchange = () => pcCall("/agent/clone/use", { voice: r.value }).catch((e) => toast(e.message)));
+  box.querySelectorAll(".clone-v").forEach((row) => {
+    const id = row.dataset.v;
+    row.querySelector('[data-c="sample"]').onclick = async () => { try { new Audio("data:audio/wav;base64," + (await pcCall("/agent/clone/sample", { id })).wav).play(); } catch (e) { toast(e.message); } };
+    row.querySelector('[data-c="del"]').onclick = async () => { if (!confirm("Remove this voice and delete its recording from your PC?")) return; try { await pcCall("/agent/clone/delvoice", { id }); } catch (e) { toast(e.message); } paintAddons(); };
+  });
+  const on = box.querySelector(".cl-on");
+  if (on) { on.checked = cl.on !== false; on.onchange = () => pcCall("/agent/clone/use", { on: on.checked }).then(() => toast(on.checked ? "Answers are read in your chosen voice" : "Answers are read with the other voices again")).catch((e) => toast(e.message)); }
+  const ex = box.querySelector(".cl-ex"), exv = box.querySelector(".cl-exv");
+  if (ex) { ex.value = cl.exaggeration ?? 0.5; const show = () => exv.textContent = +ex.value < 0.4 ? "calm" : +ex.value > 0.75 ? "lively" : "natural"; show(); ex.oninput = show; ex.onchange = () => pcCall("/agent/clone/use", { exaggeration: +ex.value }).catch((e) => toast(e.message)); }
+  const tryB = box.querySelector(".cl-try");
+  if (tryB) tryB.onclick = async () => {
+    const v = box.querySelector('input[name="cloneVoice"]:checked'); if (!v) return toast("Pick a voice first");
+    tryB.disabled = true; tryB.textContent = "Speaking…";
+    try { new Audio("data:audio/wav;base64," + (await pcCall("/agent/clone/try", { voice: v.value, lang: lang.value })).wav).play(); } catch (e) { toast(e.message); }
+    tryB.disabled = false; tryB.textContent = "Listen";
+  };
+  const msg = box.querySelector(".cl-msg"), rec = box.querySelector(".cl-rec"), file = box.querySelector(".cl-file");
+  const ready = () => {
+    if (!box.querySelector(".cl-name").value.trim()) { toast("Give the voice a name first"); box.querySelector(".cl-name").focus(); return false; }
+    if (!box.querySelector(".cl-ok").checked) { toast("Tick the box: only copy your own voice, or one whose owner agreed"); return false; }
+    return true;
+  };
+  const send = async (blob) => {
+    msg.textContent = "Preparing…";
+    try {
+      const w = await toCloneWav(blob);
+      if (w.seconds < 5) throw new Error(`Only ${w.seconds.toFixed(1)} seconds of speech: speak for 10 to 20 seconds`);
+      msg.textContent = "Saving on your PC…";
+      await pcCall("/agent/clone/addvoice", { name: box.querySelector(".cl-name").value.trim(), wav: w.wav, consent: true });
+      toast("Voice added. Press Listen to hear it."); paintAddons();
+    } catch (e) { msg.textContent = ""; toast(e.message); }
+  };
+  box.querySelector(".cl-up").onclick = () => { if (ready()) file.click(); };
+  file.onchange = () => { const f = file.files[0]; file.value = ""; if (f) send(f); };
+  rec.onclick = async () => {
+    if (cloneRec) { cloneRec.stop(); return; }
+    if (!ready()) return;
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch { return toast("The microphone isn't allowed: allow it for this page"); }
+    const mr = new MediaRecorder(stream), parts = [], t0 = Date.now(); cloneRec = mr;
+    const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; msg.textContent = `Recording… ${s.toFixed(0)} s ${s < 10 ? "(keep going)" : s < 20 ? "(good, stop any time)" : "(that's plenty)"}`; if (s >= 30) mr.stop(); }, 250);
+    mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    mr.onstop = () => { clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); cloneRec = null; rec.textContent = "● Record"; send(new Blob(parts, { type: mr.mimeType })); };
+    mr.start(); rec.textContent = "■ Stop"; msg.textContent = "Recording… read the text below, or just talk";
+    box.querySelector(".clone-help").open = true;
+  };
+}
 async function paintAddons() {
   const box = $("#addonsBox"); if (!box) return;
   if (guestMode) { box.innerHTML = ""; return; }
-  let up, kk, sx, docs;
-  try { [up, kk, sx, docs] = await Promise.all([pcCall("/agent/upscale/status", {}), pcCall("/agent/kokoro/status", {}), pcCall("/agent/searxng/status", {}), pcCall("/agent/docs/status", {}).catch(() => ({}))]); }
+  let up, kk, sx, docs, cl;
+  try { [up, kk, sx, docs, cl] = await Promise.all([pcCall("/agent/upscale/status", {}), pcCall("/agent/kokoro/status", {}), pcCall("/agent/searxng/status", {}), pcCall("/agent/docs/status", {}).catch(() => ({})), pcCall("/agent/clone/status", {}).catch(() => ({ old: true }))]); }
   catch { box.innerHTML = '<small>Add-ons</small><div class="note" style="margin:0">Connect to your PC (with the Albatross host running, updated) to add open-source tools.</div>'; return; }
   window.upscaleOk = !!up.installed; window.searxOk = !!sx.installed;
   const mb = (n) => n >= 1e9 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB", pct = (d) => Math.round((d.got || 0) / Math.max(1, d.total || 1) * 100);
@@ -7952,10 +8055,12 @@ async function paintAddons() {
       state: up.installed ? "ok" : up.download?.running ? "run" : !up.hasComfy ? "no" : "get", note: up.download?.running ? `Downloading… ${pct(up.download)}%` : !up.installed && !up.hasComfy ? "Needs the picture engine (ComfyUI), which isn't on this PC" : up.download?.error || (up.installed ? "Installed" : ""), size: mb(up.sizeBytes || 67e6) },
     { id: "kokoro", title: "Natural voice · Kokoro", about: "Reads answers aloud like a person instead of a voice assistant, in English, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese (German stays with the classic voice). Apache-2.0. On the processor.",
       state: kk.installed ? "ok" : kk.install?.running ? "run" : "get", note: kk.install?.running ? `${kk.install.step} ${kk.install.total && /Download/.test(kk.install.step) ? pct(kk.install) + "%" : ""}` : kk.install?.error || (kk.installed ? "Installed" : ""), size: mb(kk.sizeBytes || 560e6) },
+    ...(cl.old ? [] : [{ id: "clone", title: "Your own voice · Chatterbox", about: `Reads answers aloud in a voice you record or upload: yours, or someone's who agreed. 23 languages, German included. MIT, by Resemble AI. ${cl.gpu ? "Runs on your NVIDIA graphics card." : "No NVIDIA card found: it runs on the processor, which is slow (half a minute or more per sentence)."}`,
+      state: cl.installed ? "ok" : cl.install?.running ? "run" : "get", note: cl.install?.running ? `${cl.install.step} ${cl.install.total ? pct(cl.install) + "%" : ""}` : cl.install?.error || (cl.installed ? "Installed" : ""), size: mb(cl.sizeBytes || 7e9) }]),
     { id: "searxng", title: "Better web search · SearXNG", about: "The AI's web searches ask Google, Brave, Bing, Wikipedia and more at once, on your PC: free, private, and no captchas. AGPL-3.0. Starts with the first search.",
       state: sx.installed ? "ok" : sx.install?.running ? "run" : "get", note: sx.install?.running ? sx.install.step : sx.install?.error || (sx.installed ? "Installed" : ""), size: mb(sx.sizeBytes || 60e6) },
   ];
-  box.innerHTML = '<small>Add-ons (open source, on your PC)</small>' + items.map((x) => `<div class="mem-item" data-id="${x.id}"><span style="flex:1;min-width:0"><b>${esc(x.title)}</b><br><small>${esc(x.about)}</small>${x.note ? `<br><small class="mu-snote">${esc(x.note)}</small>` : ""}${x.id === "kokoro" && x.state === "ok" ? '<span class="row addon-voice" style="margin-top:6px;gap:6px;align-items:center"><select class="kk-voice"></select><button class="btn small kk-try" type="button">Listen</button><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="kk-on"><small>Use it</small></label></span>' : ""}</span>${x.state === "ok" ? '<button class="btn small" data-a="rm" type="button">Remove</button>' : x.state === "get" ? `<button class="btn small primary" data-a="get" type="button">Download (${esc(x.size)})</button>` : x.state === "run" ? '<button class="btn small" disabled type="button">Installing…</button>' : ""}</div>`).join("") +
+  box.innerHTML = '<small>Add-ons (open source, on your PC)</small>' + items.map((x) => `<div class="mem-item" data-id="${x.id}"><span style="flex:1;min-width:0"><b>${esc(x.title)}</b><br><small>${esc(x.about)}</small>${x.note ? `<br><small class="mu-snote">${esc(x.note)}</small>` : ""}${x.id === "kokoro" && x.state === "ok" ? '<span class="row addon-voice" style="margin-top:6px;gap:6px;align-items:center"><select class="kk-voice"></select><button class="btn small kk-try" type="button">Listen</button><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="kk-on"><small>Use it</small></label></span>' : ""}${x.id === "clone" ? '<div class="clone-box"></div>' : ""}</span>${x.state === "ok" ? '<button class="btn small" data-a="rm" type="button">Remove</button>' : x.state === "get" ? `<button class="btn small primary" data-a="get" type="button">Download (${esc(x.size)})</button>` : x.state === "run" ? '<button class="btn small" disabled type="button">Installing…</button>' : ""}</div>`).join("") +
     (docs && docs.scans ? '<div class="mem-item"><span style="flex:1;min-width:0"><b>Reading scans · built into Windows</b><br><small>Documents can now be photos of pages and scanned PDFs: Windows\' own text reader reads them on your PC. Nothing to download.</small></span></div>' : "");
   box.querySelectorAll(".mem-item[data-id]").forEach((row) => {
     const id = row.dataset.id, g = row.querySelector('[data-a="get"]'), r = row.querySelector('[data-a="rm"]');
@@ -7974,6 +8079,7 @@ async function paintAddons() {
       b.disabled = false;
     };
   }
+  const cb = box.querySelector(".clone-box"); if (cb) cloneUi(cb, cl);
   clearTimeout(addonsPoll);
-  if ((up.download?.running || kk.install?.running || sx.install?.running) && $("#settings").open) addonsPoll = setTimeout(paintAddons, 1500);
+  if ((up.download?.running || kk.install?.running || sx.install?.running || cl.install?.running) && $("#settings").open) addonsPoll = setTimeout(paintAddons, 1500);
 }

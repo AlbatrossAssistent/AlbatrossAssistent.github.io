@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Engine.start(this) }
+    override fun onResume() { super.onResume(); Engine.start(this); Updater.check(this, false) }
 
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -120,6 +120,12 @@ class MainActivity : Activity() {
             Store.saveRules(this@MainActivity, json)
             runOnUiThread { Engine.start(this@MainActivity) }
         }
+
+        // updates (Updater.kt): the state as JSON, look now, install the newer version, and automatic checks on/off
+        @JavascriptInterface fun update(): String = Updater.json(this@MainActivity)
+        @JavascriptInterface fun checkUpdate() { if (ours()) runOnUiThread { Updater.check(this@MainActivity, true) } }
+        @JavascriptInterface fun installUpdate() { if (ours()) runOnUiThread { Updater.install(this@MainActivity) } }
+        @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
         @JavascriptInterface fun test() { Actions.notify(this@MainActivity, "Albatross", "Notifications from Albatross arrive like this.", 1) }
 
