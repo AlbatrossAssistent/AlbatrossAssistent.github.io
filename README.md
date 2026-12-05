@@ -140,7 +140,7 @@ Only one model is kept in GPU memory at a time: before a chat or image, the host
 - **Layout:** fit, fill, stretch or original size; black, blurred, gray or white background; turn 0/90/180/270°; mirror; zoom.
 - **Options:** sound and volume, loop, speed, a clock in a corner, a caption, and an info corner (name, size, display, time).
 - **Videos:** play/pause, back/forward 10 s, from the start, and a position bar that follows the video.
-- **Disable screen** (a switch at the top): the PC's monitors show "Under operation of Albatross", white on black and drifting slowly, without remote desktop; the pointer hides too. Off with the switch or Ctrl+Alt+Shift+U on the PC. Shown by the Windows app (`/pc/cover` → `desktop/rtc.js`).
+- **Disable screen** (a switch at the top): the PC's monitors show "Under operation of Albatross", white on black and drifting slowly, without remote desktop; the pointer hides too. Off with the switch or Ctrl+Alt+Shift+U on the PC. The Hub has it as a tile too (PC → Disable screen: a tap switches it on or off). Shown by the Windows app (`/pc/cover` → `desktop/rtc.js`).
 - **Monitor data:** the PC's displays with resolution, refresh rate, colour depth, scaling, position, monitor and graphics card. Tap a display to show it there.
 
 The window is Chrome or Edge in kiosk mode (no bars, own profile in `%LOCALAPPDATA%\Albatross\monitor-window`), started on the signed-in desktop by the desktop helper, so someone has to be signed in. **Close window** in the website closes it; on the PC, Alt+F4 does too. Videos play with sound by themselves. MP4 and WebM files work best; some YouTube videos don't allow being shown outside YouTube, and the Monitor then says so.

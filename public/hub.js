@@ -13,7 +13,7 @@ const ICON = {
   voldown: I('<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9a4 4 0 0 1 0 6"/>'), mute: I('<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/>'),
   app: I('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
   pcurl: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'), lock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
-  sleep: I('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'), jarvis: I('<circle cx="12" cy="12" r="9"/><path d="M9 10.5v2M15 10.5v2" stroke-width="2.4"/>'),
+  sleep: I('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'), cover: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M3 3l18 18"/>'), jarvis: I('<circle cx="12" cy="12" r="9"/><path d="M9 10.5v2M15 10.5v2" stroke-width="2.4"/>'),
   ask: I('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'), page: I('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/>'),
   link: I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), stats: I('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
@@ -28,7 +28,7 @@ const KINDS = [
   ["playing", "Now playing", "playing", "", "Media", [4, 2]],
   ["volknob", "Volume knob", "knob", "", "Knobs & bars", [2, 2]], ["volbar", "Volume bar", "bar", "", "Knobs & bars", [4, 1]],
   ["brightknob", "Brightness knob", "sun", "", "Knobs & bars", [2, 2]], ["brightbar", "Brightness bar", "bar", "", "Knobs & bars", [4, 1]],
-  ["app", "Program", "app", "app", "PC", [2, 2]], ["pcurl", "Website on the PC", "pcurl", "url", "PC", [2, 2]], ["lock", "Lock PC", "lock", "", "PC", [2, 2]], ["sleep", "Sleep", "sleep", "", "PC", [2, 2]],
+  ["app", "Program", "app", "app", "PC", [2, 2]], ["pcurl", "Website on the PC", "pcurl", "url", "PC", [2, 2]], ["lock", "Lock PC", "lock", "", "PC", [2, 2]], ["sleep", "Sleep", "sleep", "", "PC", [2, 2]], ["cover", "Disable screen", "cover", "", "PC", [2, 2]],
   ["routine", "Routine", "routine", "routine", "PC", [2, 2]],
   ["jarvis", "Jarvis command", "jarvis", "text", "AI", [2, 2]], ["ask", "Ask the AI", "ask", "text", "AI", [2, 2]],
   ["page", "Albatross page", "page", "page", "Albatross", [2, 2]], ["link", "Link here", "link", "url", "Albatross", [2, 2]],
@@ -342,6 +342,12 @@ async function run(t, el) {
     else if (t.kind === "app") { await pcCall("/pc/launch", { id: t.arg }); toast("Opening " + (t.label || "the program") + " on your PC"); }
     else if (t.kind === "pcurl") { await pcCall("/pc/openurl", { url: t.arg }); toast("Opened on your PC"); }
     else if (t.kind === "lock") { await pcCall("/pc/lockpc"); toast("Your PC is locked"); }
+    // Disable screen: the PC's monitors show "Under operation of Albatross" (the Windows app); a tap switches it on or off
+    else if (t.kind === "cover") {
+      const now = await pcCall("/pc/cover", {}), r = await pcCall("/pc/cover", { on: !now.on });
+      if (el) el.querySelector(".ht-sub").textContent = r.on ? "On" : "";
+      toast(r.on ? "The PC's screen shows “Under operation of Albatross”" : "The PC's screen is back");
+    }
     else if (t.kind === "sleep") { if (!el || el.dataset.armed !== "1") { if (el) { el.dataset.armed = "1"; el.querySelector(".ht-sub").textContent = "Tap again to sleep"; setTimeout(() => { el.dataset.armed = ""; el.querySelector(".ht-sub").textContent = ""; }, 4000); } return; } await pcCall("/pc/sleep"); toast("Your PC is going to sleep"); }
     else if (t.kind === "routine") {
       const steps = t.steps || [];
