@@ -89,6 +89,9 @@ function classify(info) {
   if (info.format === "gguf") {
     if (arch === "clip" || /mmproj/i.test(String(kv["general.name"] || ""))) return { target: "no", why: "This is the vision part of a chat model (mmproj). Albatross can't add those on their own yet: use a model from ollama.com that sees pictures." };
     if (kv["general.type"] === "adapter") return { target: "no", why: "This is a LoRA for a chat model. Albatross can't add those yet." };
+    // speech and sound models (Qwen3-TTS, OuteTTS, Whisper, audio codecs) have a tokenizer too, but Ollama can't run them
+    if (/tts|whisper|audio|codec|vocoder|snac|wavtokenizer|talker/i.test(arch + " " + String(kv["general.name"] || "")))
+      return { target: "no", why: `This is a speech or sound model (${arch || "audio"}), not a chat model: Ollama can't run it. For answers read aloud in your own voice, use Settings → Tools → Add-ons → Your own voice.` };
     if (kv["tokenizer.ggml.model"]) return { target: "ollama", label: "Chat model (" + (arch || "GGUF") + ")" };
   }
   const all = Object.keys(info.shapes), has = (k) => Object.prototype.hasOwnProperty.call(info.shapes, k), pre = (p) => all.some((k) => k.startsWith(p));
