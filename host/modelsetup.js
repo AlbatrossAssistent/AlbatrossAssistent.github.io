@@ -89,6 +89,9 @@ function classify(info) {
   if (info.format === "gguf") {
     if (arch === "clip" || /mmproj/i.test(String(kv["general.name"] || ""))) return { target: "no", why: "This is the vision part of a chat model (mmproj). Albatross can't add those on their own yet: use a model from ollama.com that sees pictures." };
     if (kv["general.type"] === "adapter") return { target: "no", why: "This is a LoRA for a chat model. Albatross can't add those yet." };
+    // Qwen3-TTS (a talker or its sound tokenizer, from Serveurperso/Qwen3-TTS-GGUF): kept for the Designed voice add-on
+    if (/qwen3.?tts|qwen.?tts/i.test(arch) || /^qwen-(talker|tokenizer)-/i.test(String(info.fileName || "")))
+      return { target: "qwentts", label: /voicedesign/i.test(String(info.fileName || "") + " " + String(kv["general.name"] || "")) ? "Qwen3-TTS VoiceDesign voice model" : "Qwen3-TTS file" };
     // speech and sound models (Qwen3-TTS, OuteTTS, Whisper, audio codecs) have a tokenizer too, but Ollama can't run them
     if (/tts|whisper|audio|codec|vocoder|snac|wavtokenizer|talker/i.test(arch + " " + String(kv["general.name"] || "")))
       return { target: "no", why: `This is a speech or sound model (${arch || "audio"}), not a chat model: Ollama can't run it. For answers read aloud in your own voice, use Settings → Tools → Add-ons → Your own voice.` };
@@ -193,9 +196,17 @@ function link(j) {
 async function setup(job) {
   try {
     job.state = "checking"; job.text = "Looking at what kind of model it is…"; job.pct = 0;
-    const info = inspect(job.file), c = classify(info);
+    const info = inspect(job.file); info.fileName = job.name; const c = classify(info);
     if (c.target === "no") return fail(job, c.why);
     if (c.target === "ollama") return await toOllama(job, info, c);
+    if (c.target === "qwentts") {
+      const q = require("./qwentts"); fs.mkdirSync(q.MODELS, { recursive: true });
+      const dest = path.join(q.MODELS, job.name);
+      if (fs.existsSync(dest) && fs.statSync(dest).size === job.size) fs.unlinkSync(job.file); else move(job.file, dest);
+      job.done = true; job.state = "done"; job.pct = 100; job.result = { kind: "voice" };
+      job.text = c.label + ": kept for the Designed voice. " + (/voicedesign/i.test(job.name) ? "Turn it on in Settings → Tools → Add-ons → Designed voice." : "The Designed voice add-on uses the VoiceDesign talker; this one is kept in its folder.");
+      note(`Models: kept ${job.name} for the Designed voice add-on`); return;
+    }
     if (!comfy || !comfy.hasPython()) return fail(job, "This is a picture or video model, and the picture engine (ComfyUI) isn't on this PC.");
     // into ComfyUI's folder (the same name as dropped; if a different file has that name, a number is added)
     const fam = c.family && flows.FAMILIES[c.family];

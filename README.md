@@ -181,6 +181,14 @@ The window is Chrome or Edge in kiosk mode (no bars, own profile in `%LOCALAPPDA
 - **Using it:** pick a voice, **Listen** in a language, **Read answers with it**, and **Expressive** (calm to lively). `host/voice.js` tries the chosen voice first, then Kokoro, then Piper, so a language it can't speak or a failure still gets an answer. The model stays loaded for 15 minutes after the last sentence.
 - Everything it says carries Resemble AI's inaudible Perth watermark. Removing the add-on keeps the recordings; × on a voice deletes its recording.
 
+## Designed voice (Qwen3-TTS)
+
+**Settings → Tools → Add-ons → Designed voice · Qwen3-TTS** (`host/qwentts.js`): describe a voice ("a calm, deep male voice with a slight British accent") and answers are read in it, in English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean. Qwen3-TTS VoiceDesign (Qwen, Apache-2.0) runs through [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) (MIT), which reads the GGUF files from [Serveurperso/Qwen3-TTS-GGUF](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF).
+- **Install** into `%LOCALAPPDATA%\Albatross\qwentts`: qwentts.cpp for Windows (`bin\`, about 20 MB, Vulkan: NVIDIA, AMD and Intel cards, the processor otherwise), the sound decoder `qwen-tokenizer-12hz-Q8_0.gguf` (291 MB), and a VoiceDesign talker (`qwen-talker-1.7b-voicedesign-Q8_0.gguf`, 2 GB) unless one is already in `models\` or `Downloads\Albatross\Models` (the smallest one found is used). Dropping a Qwen3-TTS GGUF into Settings → Models puts it in `models\`.
+- **Windows build:** qwentts.cpp has no Windows downloads, so `.github/workflows/qwentts.yml` builds it (pinned commit `QT_REF`, Vulkan SDK, MSVC, with Microsoft's C++ runtime DLLs) and publishes `qwentts-win.zip` in the `qwentts-win` release.
+- **Voices:** a description makes a slightly different voice on every **Listen** (a new seed); **Keep this voice** saves the description and seed, so it always sounds the same. **How to describe a voice** in Settings explains it with examples. qwentts.cpp's own server (`tts-server.exe`, 127.0.0.1, a free port) runs while it is used and stops 15 minutes after the last sentence.
+- `host/voice.js` order: your own voice, then the designed voice, then Kokoro, then Piper.
+
 ## Android app
 
 `android/` is the Albatross app for Android: the website in a window of its own (`MainActivity.kt`), plus what a website can't do in the background (`Engine.kt`, `Actions.kt`):

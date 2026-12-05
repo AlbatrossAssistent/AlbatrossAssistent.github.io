@@ -44,6 +44,10 @@ jobs:
         run: |
           mkdir -p pack
           find qt/build -path '*Release*' \( -name '*.exe' -o -name '*.dll' \) -exec cp {} pack/ \;
+          rm -f pack/vulkan-shaders-gen.exe pack/test-*.exe
+          # Microsoft's C++ runtime (redistributable), so it also starts on PCs without the VC++ package
+          crt=$(find "$(cygpath -u "$VCToolsRedistDir")/x64" -maxdepth 1 -type d -name 'Microsoft.VC*.CRT' | head -1)
+          cp "$crt"/msvcp140.dll "$crt"/vcruntime140.dll "$crt"/vcruntime140_1.dll pack/
           ls -la pack
           test -f pack/tts-server.exe
           cp qt/LICENSE pack/LICENSE-qwentts.txt

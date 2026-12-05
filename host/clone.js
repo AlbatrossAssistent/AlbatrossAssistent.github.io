@@ -9,6 +9,8 @@
 //   /agent/clone/try {voice, text, lang}
 const fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
 const { spawn, execFile } = require("child_process");
+// Windows' own tar (it unpacks .zip); another tar earlier on PATH (Git's) can't handle C: paths
+const TAR = (() => { const t = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"); return fs.existsSync(t) ? t : "tar"; })();
 
 const DIR = process.env.ALB_CLONE_DIR || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Albatross", "voiceclone");
 const VPY = path.join(DIR, "venv", process.platform === "win32" ? "Scripts\\python.exe" : "bin/python");
@@ -43,7 +45,7 @@ async function findUv() {
   fs.mkdirSync(path.join(DIR, "uv"), { recursive: true });
   const zip = path.join(DIR, "uv", "uv.zip");
   await new Promise((ok, fail) => require("./comfy")._test.fetchResumable(UV_ZIP, zip, 5e6, {}, (e) => e ? fail(e) : ok()));
-  await run("tar", ["-xf", zip, "-C", path.join(DIR, "uv")]);
+  await run(TAR, ["-xf", zip, "-C", path.join(DIR, "uv")]);
   fs.rmSync(zip, { force: true });
   if (!fs.existsSync(own)) throw new Error("Couldn't unpack uv");
   return own;

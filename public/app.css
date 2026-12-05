@@ -2784,3 +2784,5 @@ article.note.kind-shopping { background: var(--np); }
 .shop-full article.note.mini { padding: 18px 20px; } .shop-full article.note.mini .note-title { font-size: 26px; }
 .shop-full article.note.mini .note-items li { min-height: 48px; } .shop-full article.note.mini .note-items .tx { font-size: 20px; }
 .note-items li.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.qt-box textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; resize: vertical; }
+.qt-ex { text-decoration: underline dotted; }

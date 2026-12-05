@@ -1069,7 +1069,7 @@ window.moveSharedChats = async () => {
 // shared: without the account (only for moving the shared chats into it)
 // How long a request to the PC may take before we give up (so nothing keeps "loading" forever when the PC is busy, asleep or
 // offline). Jobs that are slow by nature get longer.
-const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|clone\/try|run|print|upload|mail\/send)|^\/browser\/(open|act|start)|^\/pc\/(shutdown|sleep)/;
+const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|clone\/try|qwentts\/try|run|print|upload|mail\/send)|^\/browser\/(open|act|start)|^\/pc\/(shutdown|sleep)/;
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
     const t = await acctToken();
@@ -7623,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.13";
+const APP_VERSION = "2026-12-05.14";
 const WHATS_NEW = [
+  ["2026-12-05.14", ["Designed voice add-on (Qwen3-TTS through qwentts.cpp)"]],
   ["2026-12-05.13", ["Shopping list full screen when Albatross opens; Shortcuts step to open a list full screen"]],
   ["2026-12-05.12", ["Diabetes alarm: live glucose preview"]],
   ["2026-12-05.11", ["Android: camera for QR codes, Google sign-in through the browser"]],
@@ -8053,11 +8054,63 @@ function cloneUi(box, cl) {
     box.querySelector(".clone-help").open = true;
   };
 }
+// ---------- a designed voice (host/qwentts.js): describe it, listen, keep the one you like ----------
+const QT_HELP = `<details class="clone-help"><summary>How to describe a voice</summary>
+  <ul>
+    <li><b>Say who is speaking</b>: man or woman, and roughly how old (child, young adult, adult, older).</li>
+    <li><b>How it sounds</b>: high or low, deep, bright, soft, husky, clear, nasal, breathy.</li>
+    <li><b>How it speaks</b>: slow or fast, calm, cheerful, serious, warm, energetic, whispering, like a news reader or a storyteller.</li>
+    <li><b>An accent</b> if you like: British, American, Australian, a slight German accent…</li>
+    <li><b>Write it in English</b>, as a few words or a sentence: that works best, whatever language it then speaks.</li>
+  </ul>
+  <p><b>Examples</b>: <span class="qt-ex">a calm, deep male voice, middle-aged, slight British accent, speaks slowly</span> · <span class="qt-ex">a cheerful young woman, bright voice, speaks fast and friendly</span> · <span class="qt-ex">an older man, warm and husky, like a storyteller by the fire</span> · <span class="qt-ex">female, adult, soft and clear, like a news reader</span></p>
+  <p><b>Every Listen makes a slightly different voice</b> from the same description, like casting different people for the same role. Press Listen until you hear one you like, then <b>Keep</b> it: a kept voice always sounds the same.</p>
+  <p><b>Languages</b>: English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, Korean. For others, answers are read with the other voices.</p>
+  <p><b>Don't describe a real, specific person</b> to imitate them. It makes up new voices; for your own voice there's Your own voice.</p>
+  <p>The first sentence after a break takes a few seconds longer: the model loads into the graphics card.</p>
+</details>`;
+let qtLast = null;
+function qwenUi(box, q) {
+  if (!q.installed) { box.innerHTML = QT_HELP; return; }
+  const voices = q.voices || [], LN = { en: "English", de: "Deutsch", fr: "Français", es: "Español", it: "Italiano", pt: "Português", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
+  box.innerHTML = `<div class="clone-voices">${voices.length ? voices.map((v) => `<div class="clone-v" data-v="${esc(v.id)}"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1;min-width:0"><input type="radio" name="qtVoice" value="${esc(v.id)}"${v.id === q.voice ? " checked" : ""}><span>${esc(v.name)}<br><small>${esc(v.instruct)}</small></span></label><button class="btn small" data-c="play" type="button" title="Listen">▶</button><button class="sc-x" data-c="del" type="button" aria-label="Remove this voice">×</button></div>`).join("") : "<small>No voice kept yet: describe one below.</small>"}</div>
+    ${voices.length ? `<label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="qt-on"${q.on !== false ? " checked" : ""}><small>Read answers with it</small></label>` : ""}
+    <div class="clone-add"><b>Make a voice</b>
+      <textarea class="qt-desc" rows="2" maxlength="500" placeholder="e.g. a calm, deep male voice, middle-aged, slight British accent">${esc(qtLast?.instruct || "")}</textarea>
+      <span class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><select class="qt-lang">${Object.entries(LN).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><button class="btn small primary qt-try" type="button">Listen</button><small class="qt-msg"></small></span>
+      <span class="row qt-keep" style="gap:6px;flex-wrap:wrap;align-items:center" hidden><input class="qt-name" maxlength="40" placeholder="Name, e.g. Narrator"><button class="btn small qt-save" type="button">Keep this voice</button></span>
+    </div>${QT_HELP}`;
+  const lang = box.querySelector(".qt-lang"); lang.value = /^de/i.test(navigator.language) ? "de" : "en";
+  const play = (b64) => new Audio("data:audio/wav;base64," + b64).play();
+  box.querySelectorAll('input[name="qtVoice"]').forEach((r) => r.onchange = () => pcCall("/agent/qwentts/use", { voice: r.value }).catch((e) => toast(e.message)));
+  box.querySelectorAll(".clone-v").forEach((row) => {
+    const v = voices.find((x) => x.id === row.dataset.v);
+    row.querySelector('[data-c="play"]').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { play((await pcCall("/agent/qwentts/try", { instruct: v.instruct, seed: v.seed, lang: lang.value })).wav); } catch (err) { toast(err.message); } b.disabled = false; };
+    row.querySelector('[data-c="del"]').onclick = async () => { if (!confirm(`Remove the voice "${v.name}"?`)) return; try { await pcCall("/agent/qwentts/delvoice", { id: v.id }); } catch (err) { toast(err.message); } paintAddons(); };
+  });
+  const on = box.querySelector(".qt-on");
+  if (on) on.onchange = () => pcCall("/agent/qwentts/use", { on: on.checked }).then(() => toast(on.checked ? "Answers are read in your designed voice" : "Answers are read with the other voices again")).catch((e) => toast(e.message));
+  box.querySelectorAll(".qt-ex").forEach((x) => { x.style.cursor = "pointer"; x.title = "Use this description"; x.onclick = () => { box.querySelector(".qt-desc").value = x.textContent; box.querySelector(".qt-desc").focus(); }; });
+  const tryB = box.querySelector(".qt-try"), msg = box.querySelector(".qt-msg"), keep = box.querySelector(".qt-keep");
+  if (qtLast) keep.hidden = false;
+  tryB.onclick = async () => {
+    const instruct = box.querySelector(".qt-desc").value.trim(); if (!instruct) return toast("Describe the voice first");
+    tryB.disabled = true; tryB.textContent = "Making it…"; msg.textContent = "";
+    try { const r = await pcCall("/agent/qwentts/try", { instruct, lang: lang.value }); qtLast = { instruct, seed: r.seed }; play(r.wav); keep.hidden = false; msg.textContent = "Not quite? Press Listen again for another take."; }
+    catch (e) { toast(e.message); }
+    tryB.disabled = false; tryB.textContent = "Listen";
+  };
+  box.querySelector(".qt-save").onclick = async () => {
+    const name = box.querySelector(".qt-name").value.trim(); if (!name) return toast("Give the voice a name");
+    if (!qtLast) return toast("Listen to it first");
+    try { await pcCall("/agent/qwentts/addvoice", { name, instruct: qtLast.instruct, seed: qtLast.seed }); qtLast = null; toast(`Kept "${name}"`); paintAddons(); } catch (e) { toast(e.message); }
+  };
+}
 async function paintAddons() {
   const box = $("#addonsBox"); if (!box) return;
   if (guestMode) { box.innerHTML = ""; return; }
-  let up, kk, sx, docs, cl;
-  try { [up, kk, sx, docs, cl] = await Promise.all([pcCall("/agent/upscale/status", {}), pcCall("/agent/kokoro/status", {}), pcCall("/agent/searxng/status", {}), pcCall("/agent/docs/status", {}).catch(() => ({})), pcCall("/agent/clone/status", {}).catch(() => ({ old: true }))]); }
+  let up, kk, sx, docs, cl, qt;
+  try { [up, kk, sx, docs, cl, qt] = await Promise.all([pcCall("/agent/upscale/status", {}), pcCall("/agent/kokoro/status", {}), pcCall("/agent/searxng/status", {}), pcCall("/agent/docs/status", {}).catch(() => ({})), pcCall("/agent/clone/status", {}).catch(() => ({ old: true })), pcCall("/agent/qwentts/status", {}).catch(() => ({ old: true }))]); }
   catch { box.innerHTML = '<small>Add-ons</small><div class="note" style="margin:0">Connect to your PC (with the Albatross host running, updated) to add open-source tools.</div>'; return; }
   window.upscaleOk = !!up.installed; window.searxOk = !!sx.installed;
   const mb = (n) => n >= 1e9 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB", pct = (d) => Math.round((d.got || 0) / Math.max(1, d.total || 1) * 100);
@@ -8068,10 +8121,12 @@ async function paintAddons() {
       state: kk.installed ? "ok" : kk.install?.running ? "run" : "get", note: kk.install?.running ? `${kk.install.step} ${kk.install.total && /Download/.test(kk.install.step) ? pct(kk.install) + "%" : ""}` : kk.install?.error || (kk.installed ? "Installed" : ""), size: mb(kk.sizeBytes || 560e6) },
     ...(cl.old ? [] : [{ id: "clone", title: "Your own voice · Chatterbox", about: `Reads answers aloud in a voice you record or upload: yours, or someone's who agreed. 23 languages, German included. MIT, by Resemble AI. ${cl.gpu ? "Runs on your NVIDIA graphics card." : "No NVIDIA card found: it runs on the processor, which is slow (half a minute or more per sentence)."}`,
       state: cl.installed ? "ok" : cl.install?.running ? "run" : "get", note: cl.install?.running ? `${cl.install.step} ${cl.install.total ? pct(cl.install) + "%" : ""}` : cl.install?.error || (cl.installed ? "Installed" : ""), size: mb(cl.sizeBytes || 7e9) }]),
+    ...(qt.old ? [] : [{ id: "qwentts", title: "Designed voice · Qwen3-TTS", about: `Describe a voice ("a calm, deep male voice with a British accent") and answers are read in it. 10 languages, German included. Apache-2.0 (Qwen) and MIT (qwentts.cpp). Runs on the graphics card.${qt.talker ? ` Uses the voice model already on this PC (${qt.talker.name}).` : ""}`,
+      state: qt.installed ? "ok" : qt.install?.running ? "run" : "get", note: qt.install?.running ? `${qt.install.step} ${qt.install.total ? pct(qt.install) + "%" : ""}` : qt.install?.error || (qt.installed ? "Installed" : ""), size: mb(qt.sizeBytes || 316e6) }]),
     { id: "searxng", title: "Better web search · SearXNG", about: "The AI's web searches ask Google, Brave, Bing, Wikipedia and more at once, on your PC: free, private, and no captchas. AGPL-3.0. Starts with the first search.",
       state: sx.installed ? "ok" : sx.install?.running ? "run" : "get", note: sx.install?.running ? sx.install.step : sx.install?.error || (sx.installed ? "Installed" : ""), size: mb(sx.sizeBytes || 60e6) },
   ];
-  box.innerHTML = '<small>Add-ons (open source, on your PC)</small>' + items.map((x) => `<div class="mem-item" data-id="${x.id}"><span style="flex:1;min-width:0"><b>${esc(x.title)}</b><br><small>${esc(x.about)}</small>${x.note ? `<br><small class="mu-snote">${esc(x.note)}</small>` : ""}${x.id === "kokoro" && x.state === "ok" ? '<span class="row addon-voice" style="margin-top:6px;gap:6px;align-items:center"><select class="kk-voice"></select><button class="btn small kk-try" type="button">Listen</button><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="kk-on"><small>Use it</small></label></span>' : ""}${x.id === "clone" ? '<div class="clone-box"></div>' : ""}</span>${x.state === "ok" ? '<button class="btn small" data-a="rm" type="button">Remove</button>' : x.state === "get" ? `<button class="btn small primary" data-a="get" type="button">Download (${esc(x.size)})</button>` : x.state === "run" ? '<button class="btn small" disabled type="button">Installing…</button>' : ""}</div>`).join("") +
+  box.innerHTML = '<small>Add-ons (open source, on your PC)</small>' + items.map((x) => `<div class="mem-item" data-id="${x.id}"><span style="flex:1;min-width:0"><b>${esc(x.title)}</b><br><small>${esc(x.about)}</small>${x.note ? `<br><small class="mu-snote">${esc(x.note)}</small>` : ""}${x.id === "kokoro" && x.state === "ok" ? '<span class="row addon-voice" style="margin-top:6px;gap:6px;align-items:center"><select class="kk-voice"></select><button class="btn small kk-try" type="button">Listen</button><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="kk-on"><small>Use it</small></label></span>' : ""}${x.id === "clone" ? '<div class="clone-box"></div>' : ""}${x.id === "qwentts" ? '<div class="clone-box qt-box"></div>' : ""}</span>${x.state === "ok" ? '<button class="btn small" data-a="rm" type="button">Remove</button>' : x.state === "get" ? `<button class="btn small primary" data-a="get" type="button">Download (${esc(x.size)})</button>` : x.state === "run" ? '<button class="btn small" disabled type="button">Installing…</button>' : ""}</div>`).join("") +
     (docs && docs.scans ? '<div class="mem-item"><span style="flex:1;min-width:0"><b>Reading scans · built into Windows</b><br><small>Documents can now be photos of pages and scanned PDFs: Windows\' own text reader reads them on your PC. Nothing to download.</small></span></div>' : "");
   box.querySelectorAll(".mem-item[data-id]").forEach((row) => {
     const id = row.dataset.id, g = row.querySelector('[data-a="get"]'), r = row.querySelector('[data-a="rm"]');
@@ -8090,7 +8145,8 @@ async function paintAddons() {
       b.disabled = false;
     };
   }
-  const cb = box.querySelector(".clone-box"); if (cb) cloneUi(cb, cl);
+  const cb = box.querySelector(".clone-box:not(.qt-box)"); if (cb) cloneUi(cb, cl);
+  const qb = box.querySelector(".qt-box"); if (qb) qwenUi(qb, qt);
   clearTimeout(addonsPoll);
-  if ((up.download?.running || kk.install?.running || sx.install?.running || cl.install?.running) && $("#settings").open) addonsPoll = setTimeout(paintAddons, 1500);
+  if ((up.download?.running || kk.install?.running || sx.install?.running || cl.install?.running || qt.install?.running) && $("#settings").open) addonsPoll = setTimeout(paintAddons, 1500);
 }
