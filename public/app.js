@@ -7968,7 +7968,10 @@ async function toCloneWav(blob) {
   const rate = 24000, len = Math.ceil(a.duration * rate);
   const off = new OfflineAudioContext(1, Math.max(1, len), rate), src = off.createBufferSource();
   src.buffer = a; src.connect(off.destination); src.start();
-  const d = (await off.startRendering()).getChannelData(0);
+  return cloneWavFrom((await off.startRendering()).getChannelData(0), rate);
+}
+// 24 kHz mono samples → the WAV (silence at the ends cut off, at most 60 s, louder if quiet), as base64
+function cloneWavFrom(d, rate) {
   let peak = 0; for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
   if (peak < 0.01) throw new Error("The recording is silent: check the microphone");
   const th = peak * 0.06; let s = 0, e = d.length - 1;
