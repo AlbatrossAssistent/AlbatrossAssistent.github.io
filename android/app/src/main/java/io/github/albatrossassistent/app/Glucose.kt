@@ -98,7 +98,9 @@ object Glucose {
         return JSONObject().put("on", on(c)).put("alarming", alarming(c)).put("dnd", p.getBoolean("dnd", true))
             .put("last", if (p.contains("last")) p.getInt("last", 0) else JSONObject.NULL).put("lastAt", p.getLong("lastAt", 0))
             .put("highSince", highSince(l) ?: JSONObject.NULL).put("quietUntil", p.getLong("quietUntil", 0)).put("episode", p.getBoolean("episode", false))
-            .put("raw", p.getString("raw", "")).put("listening", GlucoseListener.allowed(c)).put("now", now)
+            .put("raw", p.getString("raw", "")).put("rawAt", p.getLong("rawAt", 0)).put("listening", GlucoseListener.allowed(c)).put("now", now)
+            .put("readings", JSONArray(l.filter { now - it.first < 5 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
+            .put("ago30", ago(l, now) ?: JSONObject.NULL)
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW))
     }
     fun set(c: Context, j: JSONObject) {

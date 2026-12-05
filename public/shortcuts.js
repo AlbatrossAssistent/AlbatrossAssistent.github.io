@@ -153,6 +153,40 @@ function paintPhone() {
 }
 // ---------- the diabetes alarm (android/.../Glucose.kt): reads CamAPS FX's notifications, rings on a long high ----------
 const GLU_PERMS = [["notifaccess", "Read CamAPS FX's notifications (notification access)"], ["notifications", "Notifications"], ["fullscreen", "Full-screen alarm on the lock screen"], ["exact", "Alarms on time"], ["dnd", "Ring through Do not disturb"], ["battery", "Run in the background (battery)"]];
+// the preview: the newest value, the last 5 hours as a line (250 and 180 marked), and how close it is to ringing
+function gluPreview(g, r) {
+  const rd = g.readings || [];
+  if (!rd.length) return `<div class="glu-prev empty"><b>—</b><small>${g.listening ? "No reading from CamAPS FX yet. Keep its notification on; the first one usually comes within 5 minutes." : "Allow notification access below first."}</small></div>`;
+  const [lt, lv] = rd[rd.length - 1], age = Math.round((g.now - lt) / 60000);
+  const col = lv > r.high ? "#d93025" : lv < 70 ? "#e37400" : lv > r.low ? "#f2a600" : "#188038";
+  const W = 300, H = 90, t0 = g.now - 5 * 3600e3, lo = 40, hi = Math.max(320, ...rd.map((x) => x[1]) ) + 10;
+  const X = (t) => ((t - t0) / (5 * 3600e3)) * W, Y = (v) => H - ((v - lo) / (hi - lo)) * H;
+  const pts = rd.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const highFor = g.highSince ? Math.round((g.now - g.highSince) / 60000) : 0;
+  const drop = g.ago30 != null ? g.ago30 - lv : null;
+  const longOk = g.episode || highFor >= r.hold, notDown = drop == null || drop < r.drop, quiet = g.quietUntil > g.now;
+  const checks = [
+    [lv > r.high, `Above ${r.high}: ${lv > r.high ? "yes" : "no"} (${lv} mg/dL)`],
+    [longOk, g.episode ? "Same high as before (hasn't been under " + r.low + " since)" : `High for ${Math.floor(highFor / 60)} h ${highFor % 60} min of ${r.hold / 60} h`],
+    [notDown, drop == null ? "No reading from 30 minutes ago to compare" : `Last 30 min: ${drop >= 0 ? "down " + drop : "up " + -drop} mg/dL (coming down means ${r.drop} or more)`],
+    [!quiet, quiet ? "Quiet after Stop until " + new Date(g.quietUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Not in the quiet hour"],
+  ];
+  const would = g.on && lv > r.high && longOk && notDown && !quiet;
+  return `<div class="glu-prev">
+    <div class="glu-now"><b style="color:${col}">${lv}</b><span>mg/dL<br><small>${age <= 0 ? "just now" : age + " min ago"}${age > 20 ? " · old" : ""}</small></span></div>
+    <svg class="glu-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Glucose, last 5 hours">
+      <rect x="0" y="${Y(r.high)}" width="${W}" height="${Math.max(0, Y(r.low) - Y(r.high))}" fill="rgba(242,166,0,.10)"/>
+      <line x1="0" x2="${W}" y1="${Y(r.high)}" y2="${Y(r.high)}" stroke="#d93025" stroke-dasharray="4 3" stroke-width="1"/>
+      <line x1="0" x2="${W}" y1="${Y(r.low)}" y2="${Y(r.low)}" stroke="#188038" stroke-dasharray="4 3" stroke-width="1"/>
+      <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      ${rd.length === 1 ? `<circle cx="${X(lt)}" cy="${Y(lv)}" r="3" fill="currentColor"/>` : ""}
+    </svg>
+    <div class="glu-axis"><small>5 h ago</small><small><span style="color:#d93025">— ${r.high}</span> <span style="color:#188038">— ${r.low}</span></small><small>now</small></div>
+    <ul class="glu-checks">${checks.map(([ok, t]) => `<li class="${ok ? "on" : ""}">${ok ? "●" : "○"} ${esc(t)}</li>`).join("")}</ul>
+    <p class="glu-would ${would ? "yes" : ""}">${g.alarming ? "Ringing now" : would ? "It would ring now" : g.on ? "It wouldn't ring now" : "Switched off: it would never ring"} · ${rd.length} reading${rd.length === 1 ? "" : "s"} in 5 h</p>
+  </div>`;
+}
+let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
@@ -164,6 +198,7 @@ function paintGlucose() {
   box.innerHTML = `<h4 class="sc-glu-h">Diabetes alarm <small>CamAPS FX</small></h4>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="gluOn"${g.on ? " checked" : ""}> Ring when glucose stays high</label>
     <p class="sc-tip">${esc(now)}</p>
+    ${gluPreview(g, r)}
     ${g.alarming ? '<div class="sc-adds"><button class="btn small primary" data-a="glu-stop" type="button">Stop alarm</button></div>' : ""}
     <details class="sc-glu-rules"><summary>When it rings</summary>
       <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${r.hold / 60} hours</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
@@ -175,6 +210,7 @@ function paintGlucose() {
     ${st.notifaccess ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button></div>`;
+  clearTimeout(gluTimer); gluTimer = setTimeout(() => { if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
   const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
 }
