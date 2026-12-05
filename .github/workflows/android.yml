@@ -51,7 +51,8 @@ jobs:
         run: |
           v=$(grep '^name=' android/version.properties | cut -d= -f2)
           c=$(grep '^code=' android/version.properties | cut -d= -f2)
-          echo "{\"code\":$c,\"name\":\"$v\"}" > version.json
+          imp=$(grep -q '^important=true' android/version.properties && echo true || echo false)
+          echo "{\"code\":$c,\"name\":\"$v\",\"important\":$imp}" > version.json
           cp android/app/build/outputs/apk/release/app-release.apk albatross.apk
           if gh release view "android-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Android $v is released already."; exit 0; fi
           gh release create "android-v$v" albatross.apk -R "$GITHUB_REPOSITORY" --title "Albatross for Android $v" --notes "The Albatross app for Android. Install: open albatross.apk on the phone." --latest=false

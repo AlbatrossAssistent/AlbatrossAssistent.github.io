@@ -85,7 +85,9 @@ const make = (title, kind, items, text) => ({ id: nid(), title: title || "", kin
 
 // ---------- one note, editable (the Notes page) or as a small card (the chat, the opening card) ----------
 function noteEl(n, { edit = true, onChange } = {}) {
-  const el = document.createElement("article"); el.className = "note paper-" + (PAPERS.includes(n.paper) ? n.paper : "yellow") + (edit ? "" : " mini"); el.dataset.id = n.id;
+  // shopping lists are plain blue (unless another colour was picked)
+  const paperOf = n.kind === "shopping" && (!n.paper || n.paper === "yellow") ? "blue" : PAPERS.includes(n.paper) ? n.paper : "yellow";
+  const el = document.createElement("article"); el.className = "note paper-" + paperOf + (n.kind === "shopping" ? " kind-shopping" : "") + (edit ? "" : " mini"); el.dataset.id = n.id;
   const changed = () => { save(n); onChange && onChange(); };
   const head = document.createElement("div"); head.className = "note-head";
   const title = document.createElement(edit ? "input" : "b"); title.className = "note-title";
@@ -113,7 +115,12 @@ function noteEl(n, { edit = true, onChange } = {}) {
       list.splice(i, 1); saveSettings(); synced(); renderPage();
       toast("Note deleted", { action: "Undo", onAction: () => { notes().splice(i, 0, n); saveSettings(); renderPage(); } });
     };
-    head.append(kind, pin, paper, del);
+    if (n.kind === "shopping" && !el.closest?.(".shop-full")) {
+      const fs = document.createElement("button"); fs.type = "button"; fs.className = "note-btn"; fs.title = "Full screen (for the shop)";
+      fs.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+      fs.onclick = () => window.listFull(n.id);
+      head.append(kind, pin, paper, fs, del);
+    } else head.append(kind, pin, paper, del);
   } else if (n.pinned) head.insertAdjacentHTML("beforeend", '<svg class="i note-pinmark" viewBox="0 0 24 24" aria-label="pinned"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg>');
   el.appendChild(head);
 
@@ -176,7 +183,7 @@ function renderPage() {
   if (!list.length) grid.innerHTML = '<div class="empty-note">No notes yet. Make one with “New note”, or ask the AI to write one.</div>';
   for (const n of list) grid.appendChild(noteEl(n));
   $("#noteNew").onclick = () => { const n = make("", "bullets", [""]); notes().unshift(n); saveSettings(); renderPage(); page.querySelector(".note .note-title")?.focus(); };
-  $("#noteShop").onclick = () => { const n = make("Shopping list", "shopping", []); notes().unshift(n); saveSettings(); synced(); renderPage(); page.querySelector(".note .shop-add")?.focus(); };
+  $("#noteShop").onclick = () => { const n = make("Shopping list", "shopping", []); n.paper = "blue"; notes().unshift(n); saveSettings(); synced(); renderPage(); page.querySelector(".note .shop-add")?.focus(); };
   const sw = $("#notesOnOpen"); sw.checked = S.notesOnOpen !== false; sw.onchange = () => { S.notesOnOpen = sw.checked; saveSettings(); };
 }
 window.notesOpen = renderPage;
@@ -198,6 +205,25 @@ window.notesOnStart = function () {
   full.querySelector('[data-a="open"]').onclick = () => { close(); setView("notes"); };
   full.querySelector('[data-a="new"]').onclick = () => { const n = make("", "bullets", [""]); n.pinned = true; notes().unshift(n); saveSettings(); draw(); grid.querySelector(".note .note-title")?.focus(); };
   document.body.appendChild(full); setTimeout(() => full.classList.add("in"), S.intro ? 3300 : 50);
+};
+
+// ---------- one list full screen, on plain blue: for the shop (the Android app's list notifications open it, #list/<id>) ----------
+window.listFull = function (id) {
+  const n = notes().find((x) => x.id === id) || notes().find((x) => x.kind === "shopping");
+  if (!n) { toast("That list isn't here (any more)"); return; }
+  document.querySelector(".shop-full")?.remove();
+  const full = document.createElement("div"); full.className = "notes-full shop-full"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", n.title || "List");
+  full.innerHTML = `<div class="nf-head"><span style="flex:1"></span><button class="nf-btn" type="button" data-a="open">All notes</button><button class="nf-btn nf-go" type="button" data-a="x">Close</button></div><div class="sf-body"></div>`;
+  const body = full.querySelector(".sf-body");
+  const draw = () => { body.innerHTML = ""; const el = noteEl(n, { onChange: () => {} }); el.querySelectorAll(".note-btn").forEach((b) => { if (/Full screen/.test(b.title)) b.remove(); }); body.appendChild(el); };
+  draw();
+  const close = () => { removeEventListener("keydown", key); full.classList.remove("in"); setTimeout(() => full.remove(), 450); if (location.hash.startsWith("#list/")) history.replaceState(null, "", location.pathname + location.search); if (document.body.classList.contains("notes-view")) renderPage(); };
+  const key = (e) => { if (e.key === "Escape" && !e.target.closest("input, textarea, select")) close(); };
+  addEventListener("keydown", key);
+  full.querySelector('[data-a="x"]').onclick = close;
+  full.querySelector('[data-a="open"]').onclick = () => { close(); setView("notes"); };
+  document.body.appendChild(full); setTimeout(() => full.classList.add("in"), 30);
+  try { navigator.wakeLock?.request("screen").catch(() => {}); } catch {}
 };
 
 // ---------- the chat tool: the AI reads and changes the notes ----------

@@ -56,7 +56,8 @@ object Actions {
         try { NotificationManagerCompat.from(c).notify(id, n) } catch (_: SecurityException) {}
     }
 
-    // a list from Notes: what isn't ticked off yet (a shopping list grouped by where it is in the shop); tapping it opens Notes
+    // a list from Notes: what isn't ticked off yet (a shopping list grouped by where it is in the shop); tapping it opens the list
+    // full screen (on plain blue, to tick things off in the shop), "In Notes" opens Notes
     private fun showList(c: Context, title: String, id: String, lists: JSONArray) {
         var list: JSONObject? = null
         for (i in 0 until lists.length()) if (lists.getJSONObject(i).optString("id") == id) list = lists.getJSONObject(i)
@@ -73,7 +74,8 @@ object Actions {
         if (lines.isEmpty()) style.addLine("Nothing left on it.")
         val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(head)
             .setContentText(if (open.isEmpty()) "Nothing left on it" else "${open.size} thing${if (open.size == 1) "" else "s"}: " + open.take(4).joinToString(", ") { it.optString("t") })
-            .setSubText(title).setStyle(style).setAutoCancel(true).setContentIntent(openApp(c, MainActivity.SITE + "#notes")).build()
+            .setSubText(title).setStyle(style).setAutoCancel(true).setContentIntent(openApp(c, MainActivity.SITE + "#list/" + id))
+            .addAction(0, "Full screen", openApp(c, MainActivity.SITE + "#list/" + id)).addAction(0, "In Notes", openApp(c, MainActivity.SITE + "#notes")).build()
         try { NotificationManagerCompat.from(c).notify(id.hashCode(), n) } catch (_: SecurityException) {}
     }
 
@@ -103,5 +105,8 @@ object Actions {
             .put("dnd", policy(c))
             .put("settings", Settings.System.canWrite(c))
             .put("battery", c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName))
+            .put("notifaccess", GlucoseListener.allowed(c))
+            .put("fullscreen", Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent())
+            .put("exact", Glucose.canExact(c))
     }
 }

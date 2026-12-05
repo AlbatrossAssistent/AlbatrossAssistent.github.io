@@ -140,6 +140,7 @@ function phoneSec() {
     <div class="sc-perms" id="scPerms"></div>
     <p class="sc-tip" id="scPhoneState"></p>
     <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div>
+    ${A.glucose ? `<div class="sc-glu" id="scGlu"></div>` : ""}
     ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}</div></details>`;
 }
 function paintPhone() {
@@ -148,13 +149,40 @@ function paintPhone() {
   box.innerHTML = PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("");
   let info = {}; try { info = JSON.parse(A.state()); } catch {}
   const el = $("#scPhoneState"); if (el) el.textContent = info.text || "";
-  paintUpdate();
+  paintUpdate(); paintGlucose();
+}
+// ---------- the diabetes alarm (android/.../Glucose.kt): reads CamAPS FX's notifications, rings on a long high ----------
+const GLU_PERMS = [["notifaccess", "Read CamAPS FX's notifications (notification access)"], ["notifications", "Notifications"], ["fullscreen", "Full-screen alarm on the lock screen"], ["exact", "Alarms on time"], ["dnd", "Ring through Do not disturb"], ["battery", "Run in the background (battery)"]];
+function paintGlucose() {
+  const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
+  let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
+  const r = g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 };
+  const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const mins = (ms) => Math.round((g.now - ms) / 60000);
+  const now = !g.on ? "Off." : g.alarming ? `🔴 Ringing: ${g.last} mg/dL.` : g.last == null ? (g.listening ? "Waiting for the first reading from CamAPS FX…" : "Allow notification access below, so it can read CamAPS FX.")
+    : `Last reading ${g.last} mg/dL at ${t(g.lastAt)} (${mins(g.lastAt)} min ago).` + (g.highSince ? ` Above ${r.high} since ${t(g.highSince)}.` : "") + (g.quietUntil > g.now ? ` Quiet until ${t(g.quietUntil)}.` : "");
+  box.innerHTML = `<h4 class="sc-glu-h">Diabetes alarm <small>CamAPS FX</small></h4>
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="gluOn"${g.on ? " checked" : ""}> Ring when glucose stays high</label>
+    <p class="sc-tip">${esc(now)}</p>
+    ${g.alarming ? '<div class="sc-adds"><button class="btn small primary" data-a="glu-stop" type="button">Stop alarm</button></div>' : ""}
+    <details class="sc-glu-rules"><summary>When it rings</summary>
+      <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${r.hold / 60} hours</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
+      <p class="sc-tip">After Stop it is quiet for <b>${r.quiet} minutes</b>. If glucose is still above ${r.high} then (and not coming down), it rings again. Once it has been <b>under ${r.low}</b>, a new high has to last ${r.hold / 60} hours again. Back under ${r.high} while it rings, it stops by itself. No reading for 20 minutes gives a silent warning.</p>
+      <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
+      ${g.raw ? `<p class="sc-tip">Last CamAPS notification it saw: “${esc(g.raw)}”</p>` : ""}
+    </details>
+    <div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
+    ${st.notifaccess ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
+    <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button></div>`;
+  const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
+  const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
 }
 // the app updates itself (android/.../Updater.kt): which version this is, whether a newer one is out, and a button to get it
 function paintUpdate() {
   const A = window.AlbatrossAndroid, box = $("#scUpd"); if (!A || !A.update || !box) return;
   let u = {}; try { u = JSON.parse(A.update()); } catch {}
-  const says = { checking: "looking for updates…", latest: "the newest version", available: `version ${u.latest} is out`, downloading: "downloading the update…", installing: "installing: confirm it in Android's window", error: "couldn't update" }[u.state] || "";
+  const says = { checking: "looking for updates…", latest: "the newest version", available: `version ${u.latest} is out${u.important ? " (important safety update)" : ""}`, downloading: "downloading the update…", installing: "installing: confirm it in Android's window", error: "couldn't update" }[u.state] || "";
   box.innerHTML = `<span>App ${esc(u.current || "")}${says ? " · " + esc(says) : ""}${u.note ? `<br><small>${esc(u.note)}</small>` : ""}</span>` +
     (u.state === "available" || (u.state === "error" && u.latest && u.latest !== u.current) ? '<button class="btn small primary" data-a="phone-install" type="button">Update</button>' : u.state === "checking" || u.state === "downloading" || u.state === "installing" ? "" : '<button class="btn small" data-a="phone-check" type="button">Look for updates</button>');
   const auto = $("#scUpdAuto"); if (auto) { auto.checked = u.auto !== false; auto.onchange = () => { try { A.autoUpdate(auto.checked); } catch {} }; }
@@ -171,6 +199,8 @@ function androidSync() {
   const payload = { hook: d.hook || "", places: d.places.map(({ id, name, lat, lon, r, shape }) => ({ id, name, lat, lon, r, shape: shape || null })), kinds: [...new Set(rules.filter((r) => r.t === "kind").map((r) => r.kind))], rules, lists: lists() };
   try { A.setRules(JSON.stringify(payload)); } catch {}
 }
+// back from Android's settings (a permission was allowed): show it right away
+document.addEventListener("visibilitychange", () => { if (!document.hidden && window.AlbatrossAndroid && $("#scPerms")) paintPhone(); });
 window.androidSync = () => { if (!window.AlbatrossAndroid) return; if (SC.data) androidSync(); else fetchAll().then((x) => { SC.data = x; androidSync(); }).catch(() => {}); };
 setTimeout(() => window.androidSync(), 6000);
 setInterval(() => window.androidSync(), 15 * 60e3);
@@ -255,6 +285,8 @@ document.addEventListener("click", async (e) => {
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
     if (a === "phone-perm") { try { window.AlbatrossAndroid.askPermission(b.dataset.perm); } catch (err) { toast(err.message); } setTimeout(paintPhone, 1500); return; }
+    if (a === "glu-test") { try { window.AlbatrossAndroid.glucoseTest(); } catch (err) { toast(err.message); } return; }
+    if (a === "glu-stop") { try { window.AlbatrossAndroid.glucoseStop(); } catch (err) { toast(err.message); } setTimeout(paintGlucose, 300); return; }
     if (a === "phone-check" || a === "phone-install") { try { window.AlbatrossAndroid[a === "phone-check" ? "checkUpdate" : "installUpdate"](); } catch (err) { toast(err.message); } setTimeout(paintUpdate, 400); return; }
     if (a === "phone-test") { try { window.AlbatrossAndroid.test(); } catch (err) { toast(err.message); } return; }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }

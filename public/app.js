@@ -7623,8 +7623,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.9";
+const APP_VERSION = "2026-12-05.10";
 const WHATS_NEW = [
+  ["2026-12-05.10", ["Shopping lists plain blue and full screen; Android diabetes alarm (CamAPS FX)"]],
   ["2026-12-05.9", ["Voice cloning add-on (your own voice) with recording help; Android app updates itself"]],
   ["2026-12-05.8", ["Shopping lists in Notes, sorted by aisle. Shortcuts: areas of any shape drawn on the map, triggers for any supermarket, pharmacy, gym and more, and phone steps (a list or notification, ring mode, Do not disturb, volume, brightness), done by the new Albatross app for Android."]],
   ["2026-12-05.7", ["Settings → Installed models: drop a model file in (or paste a Hugging Face link) and the PC sets it up by itself. GGUF chat models go into Ollama; picture models (FLUX, Z-Image, Stable Diffusion) and Wan video models go into the picture engine, with the extra files they need downloaded. A video model makes a short clip for each message."]],
@@ -7843,7 +7844,11 @@ $("#appVer").onclick = () => updatePop("What changed lately", WHATS_NEW.slice(0,
 if (S.conn.code === "UNDE-FINE-D") { S.conn.code = ""; saveSettings(); }
 const urlCode = new URLSearchParams(location.hash.slice(1)).get("code") || new URLSearchParams(location.search).get("code");
 // #notes opens Notes (the Android app's list notifications open the app there)
-const hashView = () => { if (location.hash === "#notes") setTimeout(() => setView("notes"), 600); };
+// #list/<id> opens that list full screen (the notification's tap); #notes opens Notes
+const hashView = () => {
+  if (location.hash === "#notes") setTimeout(() => setView("notes"), 600);
+  const m = /^#list\/([\w-]+)/.exec(location.hash); if (m) setTimeout(() => window.listFull && window.listFull(m[1]), 700);
+};
 addEventListener("load", hashView); addEventListener("hashchange", hashView);
 if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();

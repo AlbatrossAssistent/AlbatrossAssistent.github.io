@@ -94,7 +94,16 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Engine.start(this); Updater.check(this, false) }
+    override fun onResume() { super.onResume(); Engine.start(this); Updater.check(this, false); askStop() }
+
+    // the diabetes alarm rings: opening the app asks to stop it
+    private var stopAsk: android.app.AlertDialog? = null
+    private fun askStop() {
+        if (!Glucose.alarming(this) || stopAsk?.isShowing == true) return
+        val v = Glucose.prefs(this).getInt("last", 0)
+        stopAsk = android.app.AlertDialog.Builder(this).setTitle("Glucose alarm").setMessage("Glucose is $v mg/dL. Stop the alarm? It stays quiet for ${Glucose.QUIET_MIN} minutes.")
+            .setPositiveButton("Stop alarm") { _, _ -> Glucose.stop(this) }.setNegativeButton("Not yet", null).setCancelable(false).show()
+    }
 
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -127,6 +136,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun installUpdate() { if (ours()) runOnUiThread { Updater.install(this@MainActivity) } }
         @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
+        // the diabetes alarm (Glucose.kt): its state, switching it on and off, a test, and stopping it
+        @JavascriptInterface fun glucose(): String = Glucose.state(this@MainActivity).toString()
+        @JavascriptInterface fun glucoseSet(json: String) { if (ours()) try { Glucose.set(this@MainActivity, JSONObject(json)); Glucose.resume(this@MainActivity) } catch (_: Exception) {} }
+        @JavascriptInterface fun glucoseTest() { if (ours()) Glucose.test(this@MainActivity) }
+        @JavascriptInterface fun glucoseStop() { if (ours()) Glucose.stop(this@MainActivity) }
+
         @JavascriptInterface fun test() { Actions.notify(this@MainActivity, "Albatross", "Notifications from Albatross arrive like this.", 1) }
 
         @JavascriptInterface fun askPermission(what: String) {
@@ -144,6 +159,10 @@ class MainActivity : Activity() {
                         "dnd" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                         "settings" -> startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg))
                         "battery" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
+                        "notifaccess" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        "fullscreen" -> startActivity(if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                        "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                        "appinfo" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                     }
                 } catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
             }

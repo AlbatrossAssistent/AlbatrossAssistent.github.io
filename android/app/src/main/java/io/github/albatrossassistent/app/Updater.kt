@@ -25,6 +25,7 @@ object Updater {
     @Volatile var state = "idle"     // idle, checking, latest, available, downloading, installing, error
     @Volatile var latest = ""
     @Volatile var note = ""
+    @Volatile var important = false   // a safety update (version.json "important": true): no "Skip this version"
     @Volatile private var busy = false
 
     fun code(c: Context): Long = try {
@@ -33,7 +34,7 @@ object Updater {
     } catch (_: Exception) { 0 }
 
     fun json(c: Context): String = JSONObject().put("current", BuildConfigLite.version(c)).put("latest", latest)
-        .put("state", state).put("note", note).put("auto", prefs(c).getBoolean("auto", true)).toString()
+        .put("state", state).put("note", note).put("auto", prefs(c).getBoolean("auto", true)).put("important", important).toString()
 
     private fun prefs(c: Context) = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun setAuto(c: Context, on: Boolean) = prefs(c).edit().putBoolean("auto", on).apply()
@@ -62,22 +63,23 @@ object Updater {
             try {
                 val j = JSONObject(get(BASE + "version.json").inputStream.bufferedReader().use { it.readText() })
                 p.edit().putLong("at", System.currentTimeMillis()).apply()
-                latest = j.optString("name")
+                latest = j.optString("name"); important = j.optBoolean("important")
                 if (j.optLong("code") <= code(a)) { state = "latest"; busy = false; return@Thread }
                 state = "available"; busy = false
-                if (p.getString("skip", "") == latest && !force) return@Thread
+                if (p.getString("skip", "") == latest && !force && !important) return@Thread
                 a.runOnUiThread { if (!a.isFinishing) offer(a) }
             } catch (e: Exception) { state = "error"; note = e.message ?: "No connection"; busy = false }
         }.start()
     }
 
     private fun offer(a: Activity) {
-        AlertDialog.Builder(a).setTitle("Update Albatross")
-            .setMessage("Version $latest is out (this is ${BuildConfigLite.version(a)}). Update now? Android asks you to confirm it once more.")
+        val b = AlertDialog.Builder(a).setTitle(if (important) "Important safety update" else "Update Albatross")
+            .setMessage((if (important) "Please install this one: it changes how the app keeps you safe. " else "") +
+                "Version $latest is out (this is ${BuildConfigLite.version(a)}). Update now? Android asks you to confirm it once more.")
             .setPositiveButton("Update") { _, _ -> install(a) }
             .setNegativeButton("Later", null)
-            .setNeutralButton("Skip this version") { _, _ -> prefs(a).edit().putString("skip", latest).apply() }
-            .show()
+        if (!important) b.setNeutralButton("Skip this version") { _, _ -> prefs(a).edit().putString("skip", latest).apply() }
+        b.show()
     }
 
     fun install(a: Activity) {

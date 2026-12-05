@@ -227,5 +227,5 @@ class PlaceReceiver : BroadcastReceiver() {
 
 // after a restart (and an update) Android has forgotten the geofences
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, intent: Intent) { Engine.start(c) }
+    override fun onReceive(c: Context, intent: Intent) { Engine.start(c); Glucose.resume(c) }
 }
