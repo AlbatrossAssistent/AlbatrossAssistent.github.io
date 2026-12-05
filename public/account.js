@@ -156,7 +156,24 @@ async function googleViaBrowser() {
   }
   if (run === signinRun) msg("The sign-in took too long. Try again.", true);
 }
-$("#accGoogle").onclick = () => viaBrowser() ? googleViaBrowser() : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => msg(nice(e), true));
+// In the Android app: Google refuses its window too. The app opens public/signin-android.html in the phone's browser, which hands
+// Google's token back to the app (checked against the app's one-time code); the app passes it here (window.__albSignin).
+const androidApp = () => !!window.AlbatrossAndroid;
+window.albatrossAndroidSignin = async (c) => {
+  window.__albSignin = null;
+  if (!c || !c.idToken) return msg("Google didn't send a sign-in back. Try again.", true);
+  try { await signInWithCredential(auth, GoogleAuthProvider.credential(c.idToken, c.accessToken || null)); msg(""); toast("Signed in with Google"); }
+  catch (e) { msg(nice(e), true); }
+};
+if (window.__albSignin) window.albatrossAndroidSignin(window.__albSignin);
+$("#accGoogle").onclick = () => {
+  if (androidApp()) {
+    if (!window.AlbatrossAndroid.googleSignIn) return msg("Update the Albatross app (Shortcuts → This phone → Look for updates) to sign in with Google, or use email.", true);
+    window.AlbatrossAndroid.googleSignIn();
+    return msg("Continue in your browser: sign in with Google there, then tap Back to Albatross.");
+  }
+  return viaBrowser() ? googleViaBrowser() : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => msg(nice(e), true));
+};
 const creds = () => [$("#accEmail").value.trim(), $("#accPass").value];
 $("#accSignIn").onclick = () => signInWithEmailAndPassword(auth, ...creds()).catch(e => msg(nice(e), true));
 $("#accSignUp").onclick = () => createUserWithEmailAndPassword(auth, ...creds()).then(() => toast("Account created")).catch(e => msg(nice(e), true));

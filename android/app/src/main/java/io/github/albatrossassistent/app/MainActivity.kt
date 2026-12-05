@@ -30,6 +30,14 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var geoAsk: Pair<String, GeolocationPermissions.Callback>? = null
+    private var mediaAsk: PermissionRequest? = null
+    private fun grantMedia(r: PermissionRequest) {
+        val ok = r.resources.filter {
+            (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ||
+            (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        }
+        if (ok.isEmpty()) r.deny() else r.grant(ok.toTypedArray())
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
@@ -47,6 +55,7 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "AlbatrossAndroid")
         web.webViewClient = object : WebViewClient() {
             // the Albatross pages stay in here; anything else (a link in a chat) opens in the browser
+            override fun onPageFinished(view: WebView, url: String) { deliverSignin() }
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
                 if (u.host == HOST || u.host == "127.0.0.1" || u.host == "localhost") return false
@@ -59,13 +68,14 @@ class MainActivity : Activity() {
                 if (hasLocation()) callback.invoke(origin, true, false)
                 else { geoAsk = origin to callback; requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1) }
             }
+            // the microphone and the camera (QR codes, AI games): Android asks first, then the page gets them
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (Uri.parse(request.origin.toString()).host != HOST) return request.deny()
-                val audio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                if (audio && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2); request.deny(); return
-                }
-                request.grant(request.resources.filter { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE || it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }.toTypedArray())
+                val need = mutableListOf<String>()
+                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
+                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA)
+                if (need.isNotEmpty()) { mediaAsk?.deny(); mediaAsk = request; requestPermissions(need.toTypedArray(), 2); return }
+                grantMedia(request)
             }
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null); fileCb = cb
@@ -74,13 +84,37 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { if (web.canGoBack()) web.goBack() else finish() }
         web.loadUrl(intent?.getStringExtra("url") ?: SITE)
+        signinBack(intent)
         Engine.start(this)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed() }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("url")?.let { web.loadUrl(it) } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("url")?.let { web.loadUrl(it) }; signinBack(intent) }
+
+    // Google sign-in: Google refuses this window, so it happens in the phone's browser (public/signin-android.html) under a one-time
+    // code made here; the browser comes back with albatross://signin?s=…&id=…&at=…, and only the code we made is taken
+    // the one-time code survives Android closing the app while you are in the browser (15 minutes)
+    private var signinState: String
+        get() = getSharedPreferences("signin", MODE_PRIVATE).let { p -> if (System.currentTimeMillis() - p.getLong("at", 0) < 15 * 60_000) p.getString("s", "") ?: "" else "" }
+        set(v) { getSharedPreferences("signin", MODE_PRIVATE).edit().putString("s", v).putLong("at", System.currentTimeMillis()).apply() }
+    private var signinPending: String? = null
+    private fun signinBack(i: Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme != "albatross" || u.host != "signin") return
+        val s = u.getQueryParameter("s") ?: ""; val want = signinState
+        if (want.isEmpty() || s != want) return
+        signinState = ""
+        signinPending = JSONObject().put("idToken", u.getQueryParameter("id") ?: "").put("accessToken", u.getQueryParameter("at") ?: "").toString()
+        deliverSignin()
+    }
+    private fun deliverSignin() {
+        val c = signinPending ?: return
+        if (Uri.parse(web.url ?: "").host != HOST) return
+        signinPending = null
+        web.evaluateJavascript("window.__albSignin=$c;window.albatrossAndroidSignin&&window.albatrossAndroidSignin(window.__albSignin);", null)
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -91,6 +125,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(req: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(req, perms, results)
         geoAsk?.let { (o, cb) -> cb.invoke(o, hasLocation(), false); geoAsk = null }
+        if (req == 2) mediaAsk?.let { grantMedia(it); mediaAsk = null }
         Engine.start(this)
     }
 
@@ -141,6 +176,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun glucoseSet(json: String) { if (ours()) try { Glucose.set(this@MainActivity, JSONObject(json)); Glucose.resume(this@MainActivity) } catch (_: Exception) {} }
         @JavascriptInterface fun glucoseTest() { if (ours()) Glucose.test(this@MainActivity) }
         @JavascriptInterface fun glucoseStop() { if (ours()) Glucose.stop(this@MainActivity) }
+
+        @JavascriptInterface fun googleSignIn() {
+            if (!ours()) return
+            runOnUiThread {
+                signinState = java.security.SecureRandom().let { r -> ByteArray(24).also { r.nextBytes(it) } }.joinToString("") { "%02x".format(it) }
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "signin-android.html?s=" + signinState))) } catch (_: Exception) {}
+            }
+        }
 
         @JavascriptInterface fun test() { Actions.notify(this@MainActivity, "Albatross", "Notifications from Albatross arrive like this.", 1) }
 
