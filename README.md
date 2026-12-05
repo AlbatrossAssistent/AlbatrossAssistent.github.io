@@ -265,7 +265,7 @@ The PC files window and the AI only see the folder of whoever is asking. The own
 
 **Guest chat summaries look at the pictures.** When a guest chat made pictures, its summary is written by a model that can see them (the owner's chosen model if it can, otherwise a loaded one, otherwise any installed one), so it says what is really in them. The summary notes "looked at N pictures" when it did.
 
-**Scan QR** (next to the code field in Settings → Connection): the camera reads the QR code another device shows (the browser's own barcode reader, or jsQR on iPhone, iPad and Firefox), fills in the code and connects.
+**Scan QR** (next to the code field in Settings → Connection): the camera reads the QR code another device shows (the browser's own barcode reader, or jsQR on iPhone, iPad and Firefox), fills in the code and connects. It outlines the code it sees (green when it's an Albatross code) and zooms onto it before connecting. QR codes always link to a public address a phone can open (the website, or the installed app where the phone opens it), also when shown in the Windows app.
 
 **E-mail when a new device connects** (Settings → Connection): the PC sends a short message from your own mail account (the Mail page) the first time a device connects with the admin code (with a hint to make a new code if it wasn't you), and, if you want, the first time a guest's device does. To your own address, or another one; **Send a test** tries it. Settings in `host/notify.json`, guests' devices remembered in `notify-guests.json` (`host/notify.js`).
 

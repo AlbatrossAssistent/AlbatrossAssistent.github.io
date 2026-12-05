@@ -5420,28 +5420,41 @@ $("#codeInput").addEventListener("input", e => { e.target.value = formatCode(e.t
 // barcode reader where there is one (Chrome, Edge, Android), else jsQR (iPhone, iPad, Firefox).
 if ($("#codeScan")) $("#codeScan").onclick = async () => {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the camera here (it needs https)");
-  const box = document.createElement("div"); box.className = "qr-scan";
-  box.innerHTML = '<div class="qr-scan-card"><video playsinline muted autoplay></video><i class="qr-frame"></i><p>Point the camera at the QR code</p><button class="btn small" type="button">Cancel</button></div>';
-  document.body.appendChild(box);
-  const v = box.querySelector("video"); let stream = null, done = false;
-  const close = () => { done = true; if (stream) stream.getTracks().forEach((t) => t.stop()); box.remove(); };
-  box.querySelector("button").onclick = close;
+  // a <dialog> opened as modal: it lies above everything, Settings included
+  const box = document.createElement("dialog"); box.className = "qr-scan";
+  box.innerHTML = '<div class="qr-scan-card"><div class="qr-view"><div class="qr-zoom"><video playsinline muted autoplay></video><canvas></canvas></div></div><p>Point the camera at the QR code</p><button class="btn small" type="button">Cancel</button></div>';
+  document.body.appendChild(box); box.showModal();
+  const v = box.querySelector("video"), cv = box.querySelector("canvas"), g = cv.getContext("2d"), view = box.querySelector(".qr-zoom"), say = (t) => (box.querySelector("p").textContent = t);
+  let stream = null, done = false;
+  const close = () => { done = true; if (stream) stream.getTracks().forEach((t) => t.stop()); box.close(); box.remove(); };
+  box.querySelector("button").onclick = close; box.addEventListener("cancel", close);
+  // the code's outline on the picture (corners in the video's own pixels)
+  const outline = (pts, color) => { cv.width = v.videoWidth; cv.height = v.videoHeight; g.clearRect(0, 0, cv.width, cv.height); if (!pts) return; g.strokeStyle = color; g.lineWidth = Math.max(4, cv.width / 120); g.lineJoin = "round"; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.stroke(); g.fillStyle = color + "33"; g.fill(); };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
     v.srcObject = stream; await v.play();
     let read;
-    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); read = async () => ((await bd.detect(v))[0] || {}).rawValue; }
+    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); read = async () => { const r = (await bd.detect(v))[0]; return r && { text: r.rawValue, pts: r.cornerPoints }; }; }
     else {
       if (!window.jsQR) await loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js");
-      const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
-      read = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width) return null; g.drawImage(v, 0, 0); const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && r.data; };
+      const c = document.createElement("canvas"), cg = c.getContext("2d", { willReadFrequently: true });
+      read = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width) return null; cg.drawImage(v, 0, 0); const r = jsQR(cg.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && { text: r.data, pts: [r.location.topLeftCorner, r.location.topRightCorner, r.location.bottomRightCorner, r.location.bottomLeftCorner] }; };
     }
     while (!done) {
-      const t = await read().catch(() => null);
-      const m = t && /(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (t && /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t.trim()) ? [0, t.trim()] : null);
-      if (m) { close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); toast("Code read from the QR code: connecting…"); $("#connectBtn").click(); return; }
-      if (t) box.querySelector("p").textContent = "That QR code isn't an Albatross code";
-      await new Promise((r) => setTimeout(r, 150));
+      const r = await read().catch(() => null), t = r && r.text;
+      const m = t && (/(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t.trim()) ? [0, t.trim()] : null));
+      outline(r && r.pts, m ? "#30D158" : r ? "#FF9F0A" : null);
+      if (m) {
+        // found: zoom onto the code, then connect
+        const xs = r.pts.map((p) => p.x), ys = r.pts.map((p) => p.y), cx = (Math.min(...xs) + Math.max(...xs)) / 2 / v.videoWidth, cy = (Math.min(...ys) + Math.max(...ys)) / 2 / v.videoHeight;
+        const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / Math.max(v.videoWidth, v.videoHeight), k = Math.max(1.3, Math.min(3, 0.55 / Math.max(0.05, size)));
+        view.style.transformOrigin = `${cx * 100}% ${cy * 100}%`; view.classList.add("found"); view.style.transform = `scale(${k})`;
+        say("Found it: connecting…"); if (navigator.vibrate) navigator.vibrate(30);
+        await new Promise((ok) => setTimeout(ok, 800));
+        close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); $("#connectBtn").click(); return;
+      }
+      say(r ? "That QR code isn't an Albatross code" : "Point the camera at the QR code");
+      await new Promise((ok) => setTimeout(ok, 120));
     }
   } catch (e) { close(); toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
 };
@@ -6100,7 +6113,10 @@ const guestThumbCache = new Map();
 function guestShareLink(code) {
   const c = code || ownerGuestState.code || "";
   if (!c) return "";
-  return (typeof SITE_URL !== "undefined" ? SITE_URL : location.origin + location.pathname.replace(/index\.html$/, "")) + "#code=" + c;
+  // a link a phone can open: this page's address when it's a public one, else (the Windows app, a page on this PC) the public website
+  const here = typeof SITE_URL !== "undefined" ? SITE_URL : location.origin + location.pathname.replace(/index\.html$/, "");
+  const pub = location.protocol === "https:" && !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+  return (pub ? here : "https://albatrossassistent.github.io/public/") + "#code=" + c;
 }
 function paintOwnerAdminCode() {
   const shown = ownerGuestState.showAdmin;
@@ -7523,8 +7539,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.1";
+const APP_VERSION = "2026-12-05.2";
 const WHATS_NEW = [
+  ["2026-12-05.2", ["Scan QR opens above Settings, outlines the code and zooms onto it","QR codes from the Windows app now open the website on a phone"]],
   ["2026-12-05.1", ["Connect by scanning a QR code with the camera (Settings → Connection)","E-mail when a new device or guest connects, from your own mail account","Remote desktop: Fit to my screen, the PC switches to the resolution nearest your device's screen shape while you use it"]],
   ["2026-11-28.6", ["AI games: Teach it finds the objects in a picture and labels each with your own things (probably a banana, probably an apple)","AI games: teach it whole folders of pictures, also a folder with one subfolder per thing"]],
   ["2026-11-28.5", ["AI games: Teach it, show it a few pictures of your own things and it recognises them in new pictures, the camera or the screen"]],
