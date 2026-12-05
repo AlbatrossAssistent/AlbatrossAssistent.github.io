@@ -113,7 +113,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     for (const d of screen.getAllDisplays()) {
       const b = d.bounds;
       const w = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, show: false, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true,
-        alwaysOnTop: true, hasShadow: false, backgroundColor: "#000000", title: "Albatross: in use remotely", webPreferences: { sandbox: true, contextIsolation: true } });
+        alwaysOnTop: true, hasShadow: false, backgroundColor: "#000000", title: "Under operation of Albatross", webPreferences: { sandbox: true, contextIsolation: true } });
       w.setAlwaysOnTop(true, "screen-saver");
       w.setIgnoreMouseEvents(true, { forward: false });
       w.loadFile(path.join(assetsDir, "cover.html")).catch(() => {});
@@ -248,6 +248,8 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
       let o = {}; try { o = JSON.parse(body || "{}"); } catch {}
       try {
         if (req.url === "/offer") return done(200, await offer(o));
+        // "Disable screen" on the Monitor page: the cover on its own, without remote desktop (it stays until switched off or the keys)
+        if (req.url === "/cover") { if (o.on === true) { coverOn(); clearTimeout(coverOff); coverOff = 0; } else if (o.on === false) coverDrop(); return done(200, { on: covers.length > 0 }); }
         if (req.url === "/stop") { stop("stopped"); return done(200, { ok: true }); }
         done(404, { error: "unknown" });
       } catch (e) { stop("error"); done(500, { error: e.message || String(e) }); }

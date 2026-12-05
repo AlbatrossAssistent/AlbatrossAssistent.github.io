@@ -105,4 +105,13 @@ async function rtc(body) {
   if (!r.ok || !out.sdp) return [502, { error: out.error || "HTTP " + r.status }];
   return [200, { sdp: out.sdp, screens: list, screen: s ? s.i : 0 }];
 }
-module.exports = { handle, stream, rtc, vkOf };
+// POST /pc/cover { on: true | false } (or nothing: just ask): the Monitor page's "Disable screen", the cover on the PC's monitors,
+// done by the Windows app (desktop/rtc.js)
+async function cover(body) {
+  let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
+  let info; try { info = JSON.parse(fs.readFileSync(RTC_INFO, "utf8")); } catch { return [503, { error: "The Albatross app isn't open on the PC (it shows the cover)." }]; }
+  const r = await fetch("http://127.0.0.1:" + info.port + "/cover", { method: "POST", headers: { "Content-Type": "application/json", "x-token": info.token }, body: JSON.stringify({ on: typeof j.on === "boolean" ? j.on : undefined }), signal: AbortSignal.timeout(10000) }).catch(() => null);
+  if (!r || !r.ok) return [503, { error: r && r.status === 404 ? "Update the Albatross app on the PC for this." : "The Albatross app on the PC doesn't answer." }];
+  return [200, await r.json()];
+}
+module.exports = { handle, stream, rtc, cover, vkOf };

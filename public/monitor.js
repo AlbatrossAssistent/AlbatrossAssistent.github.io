@@ -30,6 +30,7 @@ function render() {
       <button class="btn small primary" id="monOpen" type="button">Open on screen</button></div>
     <div class="mon-grid">
       <div class="home-card mon-now"><h3>Now showing</h3><div id="monNow"></div></div>
+      <div class="home-card mon-cover"><label class="check" style="margin:0"><span><strong style="color:var(--fg)">Disable screen</strong><small>The PC's monitors show "Under operation of Albatross" (white on black, drifting slowly). Ctrl+Alt+Shift+U on the PC closes it.</small></span><input type="checkbox" class="switch" id="monCover"></label></div>
       <div class="home-card mon-src"><h3>What to show</h3>
         <div class="seg mon-tabs" id="monTabs" role="tablist">
           <button data-t="files">PC files</button><button data-t="latest">Newest picture</button><button data-t="youtube">YouTube</button><button data-t="url">Link</button><button data-t="device">From this device</button></div>
@@ -41,6 +42,10 @@ function render() {
   $("#monOpen").onclick = () => act({ action: "open", screen: st ? st.screen : -1 }, "Opening on the PC's screen…");
   $("#monClose").onclick = () => act({ action: "close" });
   $("#monRescan").onclick = () => act({ action: "screens" });
+  // Disable screen: the cover on the PC's monitors (the Windows app shows it); its switch shows whether it's on now
+  const cv = $("#monCover");
+  pcCall("/pc/cover", {}).then((r) => { cv.checked = !!r.on; }, () => { cv.disabled = true; cv.closest(".mon-cover").title = "Needs the Albatross app open on the PC"; });
+  cv.onchange = async () => { try { const r = await pcCall("/pc/cover", { on: cv.checked }); cv.checked = !!r.on; toast(r.on ? "The PC's screen shows “Under operation of Albatross”" : "The PC's screen is back"); } catch (e) { cv.checked = !cv.checked; toast(e.message); } };
   for (const b of $$("#monTabs button")) b.onclick = () => { tab = b.dataset.t; drawSrc(); };
   drawSrc(); drawLayout(); drawOpts();
   refresh();

@@ -7539,8 +7539,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.2";
+const APP_VERSION = "2026-12-05.3";
 const WHATS_NEW = [
+  ["2026-12-05.3", ["Monitor: Disable screen shows \"Under operation of Albatross\" on the PC's monitors","Remote desktop's cover now says \"Under operation of Albatross\""]],
   ["2026-12-05.2", ["Scan QR opens above Settings, outlines the code and zooms onto it","QR codes from the Windows app now open the website on a phone"]],
   ["2026-12-05.1", ["Connect by scanning a QR code with the camera (Settings → Connection)","E-mail when a new device or guest connects, from your own mail account","Remote desktop: Fit to my screen, the PC switches to the resolution nearest your device's screen shape while you use it"]],
   ["2026-11-28.6", ["AI games: Teach it finds the objects in a picture and labels each with your own things (probably a banana, probably an apple)","AI games: teach it whole folders of pictures, also a folder with one subfolder per thing"]],
