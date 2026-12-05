@@ -7539,8 +7539,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.5";
+const APP_VERSION = "2026-12-05.6";
 const WHATS_NEW = [
+  ["2026-12-05.6", ["PC files: a recycle bin in the app. What you delete, and pictures from chats you deleted, go there and aren't shown anywhere else; put them back or delete them for good. Pictures open full screen, and the arrows go through them."]],
   ["2026-12-05.5", ["Shortcuts: a Disable screen step (on or off)","Disable screen always fills the whole monitor, also after a resolution change or with several monitors"]],
   ["2026-12-05.4", ["Hub: a Disable screen tile"]],
   ["2026-12-05.3", ["Monitor: Disable screen shows \"Under operation of Albatross\" on the PC's monitors","Remote desktop's cover now says \"Under operation of Albatross\""]],

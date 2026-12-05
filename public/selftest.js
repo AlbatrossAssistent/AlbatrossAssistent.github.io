@@ -140,6 +140,24 @@ window.albatrossSelfTest = async function (w) {
   });
   await tryIt("monitor draws its cards", async () => { w.setView("monitor"); await sleep(150); return d.querySelectorAll("#monitorPage .home-card").length === 6 && !!d.querySelector("#mlFit button") && !!d.querySelector("#monCover"); });
   await tryIt("list panel parses and adds steps", async () => { d.querySelector("#goList").click(); await sleep(80); const t = d.querySelector("#spList textarea"); if (d.querySelector("#sidePanel").hidden || d.querySelector("#sidePanel").dataset.tab !== "list") return "List tab not open in the side panel"; t.value = "image 3x: a red fox\ntext: a story about it"; t.dispatchEvent(new Event("input")); t.dispatchEvent(new Event("blur")); await sleep(80); const st = ev("S.listDraft"); const into = d.querySelector("#lpInto") && d.querySelector("#lpTarget").textContent; d.querySelector("#goList").click(); if (!into) return "no Into choice"; return st.length === 2 && st[0].kind === "image" && st[0].times === 3 && st[1].kind === "text" && st[0].prompt === "a red fox" || JSON.stringify(st); });
+  await tryIt("picture viewer goes through pictures", async () => {
+    const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    const items = [{ n: "a.png" }, { n: "b.png" }, { n: "c.png" }];
+    let dropped = 0;
+    w.picViewer(items, 1, { name: (x) => x.n, load: async () => px, actions: (x, v) => [["Delete", () => { dropped++; v.drop(); }, "danger"]] });
+    await sleep(60);
+    const dlg = d.getElementById("picView"), cnt = () => d.getElementById("pvCount").textContent, nm = () => d.getElementById("pvName").textContent;
+    if (!dlg.open || cnt() !== "2 / 3" || nm() !== "b.png") return "open " + dlg.open + " " + cnt() + " " + nm();
+    d.getElementById("pvNext").click(); await sleep(30);
+    if (nm() !== "c.png") return "next: " + nm();
+    dlg.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); await sleep(30);
+    if (nm() !== "a.png") return "wraps: " + nm();
+    d.querySelector("#pvActs button").click(); await sleep(30);
+    if (dropped !== 1 || cnt() !== "1 / 2" || nm() !== "b.png") return "drop: " + cnt() + " " + nm();
+    const src = d.getElementById("pvImg").getAttribute("src");
+    d.getElementById("pvClose").click();
+    return !dlg.open && src === px || "close " + dlg.open;
+  });
   await tryIt("hub draws its tiles", async () => { w.setView("hub"); await sleep(150); return d.querySelectorAll("#hubPage .hub-tile").length > 0; });
   await tryIt("notes page draws", async () => { w.setView("notes"); await sleep(150); return !!d.querySelector("#notesPage .notes-grid"); });
   await tryIt("tool router word lists compile", () => Object.values(ev("TOOLISH")).every((re) => Object.prototype.toString.call(re) === "[object RegExp]"));   // another window's RegExp: no instanceof

@@ -60,12 +60,15 @@ async function pfOpen(mode) {
   $("#pcFilesDlg").showModal();
   $("#pfList").innerHTML = "";
   try { PF.roots = (await pfCall("/pcfiles/roots", {})).roots; } catch (e) { PF.roots = []; $("#pfList").innerHTML = `<div class="empty-note">Couldn't reach your PC: ${esc(e.message)}. If it runs an older Albatross host, restart it.</div>`; $("#pfRoots").innerHTML = ""; return; }
-  $("#pfRoots").innerHTML = PF.roots.map((r) => `<button data-r="${r.id}" class="${r.id === PF.root ? "on" : ""}">${esc(r.name)}</button>`).join("");
+  if (PF.mode === "pick" && PF.root === "bin") PF.root = "all";
+  $("#pfRoots").innerHTML = PF.roots.map((r) => `<button data-r="${r.id}" class="${r.id === PF.root ? "on" : ""}">${esc(r.name)}</button>`).join("")
+    + (PF.mode === "pick" ? "" : `<button data-r="bin" class="${PF.root === "bin" ? "on" : ""}">Recycle bin</button>`);
   $$("#pfRoots button").forEach((b) => (b.onclick = () => { PF.root = b.dataset.r; PF.path = ""; $$("#pfRoots button").forEach((x) => x.classList.toggle("on", x === b)); pfGo(); }));
   pfGo();
 }
 async function pfGo(path) {
   if (path != null) PF.path = path;
+  if (PF.root === "bin") return pfBin();
   const spec = PF.root + ":" + PF.path;
   $("#pfPrev").hidden = true;
   const crumbs = [`<button data-p="">${esc((PF.roots.find((r) => r.id === PF.root) || {}).name || PF.root)}</button>`];
@@ -76,22 +79,81 @@ async function pfGo(path) {
   let j; try { j = await pfCall("/pcfiles/list", { spec }); } catch (e) { box.innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return; }
   box.innerHTML = "";
   if (!j.entries.length) box.innerHTML = '<div class="empty-note">Nothing here yet.</div>';
+  const pics = j.entries.filter((f) => !f.dir && IMG.test(f.mime));
   for (const f of j.entries) {
     const row = fileRow(f.name, f.dir ? "Folder" : fsize(f.size) + " · " + new Date(f.mtime).toLocaleDateString(), PF.mode === "pick" ? null : pfTrashBtn(f), f.dir ? "dir" : "");
-    row.onclick = () => (f.dir ? pfGo((PF.path ? PF.path + "/" : "") + f.name) : pfSelect(f));
+    // a picture opens big, and the arrows go through the other pictures in this folder
+    row.onclick = () => (f.dir ? pfGo((PF.path ? PF.path + "/" : "") + f.name) : PF.mode !== "pick" && IMG.test(f.mime) ? pfViewPics(pics, pics.indexOf(f)) : pfSelect(f));
     box.appendChild(row);
   }
 }
-// Delete: asks twice (the button turns into "Sure?"), then the PC moves it to the Recycle Bin. Only the user can do this, the Agent can't.
+const pfSpecOf = (f) => PF.root + ":" + (PF.path ? PF.path + "/" : "") + f.name;
+function pfViewPics(pics, at) {
+  const dir = PF.root + ":" + PF.path;
+  picViewer(pics, at, {
+    name: (f) => f.name,
+    sub: (f) => fsize(f.size) + " · " + new Date(f.mtime).toLocaleString(),
+    load: async (f) => { const j = await pfCall("/pcfiles/read", { spec: pfSpecOf(f), b64: true }); return `data:${j.mime};base64,${j.b64}`; },
+    actions: (f, v) => [
+      ["Use in chat", async () => { PF.sel = { spec: pfSpecOf(f), f }; v.close(); await pfUse(); }, "primary"],
+      ["Download", async () => { try { const j = await pfCall("/pcfiles/read", { spec: pfSpecOf(f), b64: true }); download(f.name, new Blob([b64ToU8(j.b64)], { type: j.mime })); } catch (e) { toast(e.message); } }],
+      ["Delete", async () => { try { await pfCall("/pcfiles/trash", { spec: pfSpecOf(f) }); toast(f.name + " is in the recycle bin"); v.drop(); if (PF.root + ":" + PF.path === dir) pfGo(); } catch (e) { toast("Couldn't delete: " + e.message); } }, "danger"],
+    ],
+  });
+}
+// The app's own recycle bin (host/bin.js): what was deleted here, and pictures from deleted chats. None of it shows up anywhere
+// else (PC files, the AI, the Monitor page). Put back, or deleted for good (that goes to the Windows Recycle Bin).
+const binCall = (path, body) => pfCall(path, body || {});
+async function pfBin() {
+  $("#pfPrev").hidden = true;
+  $("#pfCrumb").innerHTML = '<small class="pf-bin-note">Pictures from deleted chats, and what you delete here. Nothing in it shows up anywhere else. “Delete for good” moves it to the Windows Recycle Bin.</small>';
+  const box = $("#pfList"); box.innerHTML = '<div class="empty-note">Loading…</div>';
+  let j; try { j = await binCall("/pcfiles/bin/list"); } catch (e) { box.innerHTML = `<div class="empty-note">${esc(/Unknown request/.test(e.message) ? "Your PC runs an older Albatross. Update the Windows app to get the recycle bin." : e.message)}</div>`; return; }
+  box.innerHTML = "";
+  if (!j.items.length) { box.innerHTML = '<div class="empty-note">The recycle bin is empty.</div>'; return; }
+  const from = (it) => { const [root, ...rest] = String(it.from || "").split(":"); const r = (PF.roots.find((x) => x.id === root) || {}).name || root; const dir = rest.join(":").split("/").slice(0, -1).join("/"); return r + (dir ? " › " + dir : ""); };
+  const sub = (it) => (it.why === "chat deleted" ? "From a deleted chat" : "Deleted") + " · " + new Date(it.at).toLocaleDateString() + " · from " + from(it) + (it.dir ? "" : " · " + fsize(it.size));
+  const restore = async (it) => { try { const r = await binCall("/pcfiles/bin/restore", { id: it.id }); toast(r.name + " is back in " + from(it)); return true; } catch (e) { toast("Couldn't put it back: " + e.message); } };
+  const forGood = async (it) => { try { await binCall("/pcfiles/bin/delete", { id: it.id }); toast(it.name + " is in the Windows Recycle Bin"); return true; } catch (e) { toast("Couldn't delete it: " + e.message); } };
+  const head = document.createElement("div"); head.className = "pf-bin-head";
+  head.innerHTML = `<span>${j.items.length} item${j.items.length === 1 ? "" : "s"}</span>`;
+  head.appendChild(armBtn("Empty the recycle bin", "Delete all for good?", async () => { try { const r = await binCall("/pcfiles/bin/empty"); toast(r.deleted + " moved to the Windows Recycle Bin"); } catch (e) { toast(e.message); } pfBin(); }));
+  box.appendChild(head);
+  const pics = j.items.filter((it) => !it.dir && IMG.test(it.mime));
+  for (const it of j.items) {
+    const back = document.createElement("button"); back.type = "button"; back.className = "btn small"; back.textContent = "Put back";
+    back.onclick = async (e) => { e.stopPropagation(); back.disabled = true; if (await restore(it)) pfBin(); else back.disabled = false; };
+    const del = armBtn("Delete for good", "Sure?", async () => { if (await forGood(it)) pfBin(); });
+    const row = fileRow(it.name, sub(it), [back, del], it.dir ? "dir" : "");
+    if (IMG.test(it.mime)) row.onclick = () => picViewer(pics, pics.indexOf(it), {
+      name: (x) => x.name, sub,
+      load: async (x) => { const r = await binCall("/pcfiles/bin/read", { id: x.id }); return `data:${r.mime};base64,${r.b64}`; },
+      actions: (x, v) => [["Put back", async () => { if (await restore(x)) { v.drop(); pfBin(); } }, "primary"], ["Delete for good", async () => { if (await forGood(x)) { v.drop(); pfBin(); } }, "danger"]],
+    });
+    box.appendChild(row);
+  }
+}
+// a button that asks once more before it acts
+function armBtn(label, sure, act) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn small pf-del-txt"; b.textContent = label;
+  let armed = 0;
+  b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!armed) { armed = setTimeout(() => { armed = 0; b.classList.remove("armed"); b.textContent = label; }, 3500); b.classList.add("armed"); b.textContent = sure; return; }
+    clearTimeout(armed); armed = 0; b.disabled = true; await act(); b.disabled = false;
+  };
+  return b;
+}
+// Delete: asks twice (the button turns into "Sure?"), then the PC moves it to the app's recycle bin. Only the user can do this, the Agent can't.
 function pfTrashBtn(f) {
-  const b = document.createElement("button"); b.type = "button"; b.className = "pf-del"; b.title = "Delete (to the Recycle Bin)"; b.setAttribute("aria-label", "Delete " + f.name);
+  const b = document.createElement("button"); b.type = "button"; b.className = "pf-del"; b.title = "Delete (to the recycle bin)"; b.setAttribute("aria-label", "Delete " + f.name);
   b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   let armed = 0;
   b.onclick = async (e) => {
     e.stopPropagation();
     if (!armed) { armed = setTimeout(() => { armed = 0; b.classList.remove("armed"); b.textContent = ""; b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'; }, 3500); b.classList.add("armed"); b.textContent = f.dir ? "Delete folder?" : "Sure?"; return; }
     clearTimeout(armed); b.disabled = true;
-    try { await pfCall("/pcfiles/trash", { spec: PF.root + ":" + (PF.path ? PF.path + "/" : "") + f.name }); toast(f.name + " is in the Recycle Bin"); pfGo(); }
+    try { await pfCall("/pcfiles/trash", { spec: PF.root + ":" + (PF.path ? PF.path + "/" : "") + f.name }); toast(f.name + " is in the recycle bin"); pfGo(); }
     catch (err) { toast("Couldn't delete: " + err.message); b.disabled = false; }
   };
   return b;
@@ -129,6 +191,44 @@ async function pfUse() {
   } catch (e) { toast("Couldn't open it: " + e.message); }
 }
 window.pcFilesOpen = pfOpen;
+
+// ---------- the picture viewer ----------
+// Big, one at a time: arrows (or the arrow keys, or a swipe) go to the previous and next one, Esc closes. list: the pictures;
+// o.load(item) gives a picture's address, o.name/o.sub its caption, o.actions(item, viewer) its buttons [label, fn, kind].
+// The neighbours are loaded ahead, so going through them doesn't wait.
+function picViewer(list, at, o) {
+  const dlg = $("#picView"), img = $("#pvImg"), cache = new Map();
+  list = list.slice(); let i = Math.max(0, at), seq = 0;
+  const get = (it) => { if (!cache.has(it)) cache.set(it, o.load(it).catch((e) => { cache.delete(it); throw e; })); return cache.get(it); };
+  const v = {
+    close: () => dlg.close(),
+    // the current one is gone (deleted, put back): on to the next
+    drop: () => { list.splice(i, 1); if (!list.length) return dlg.close(); if (i >= list.length) i = list.length - 1; show(); },
+  };
+  async function show() {
+    const it = list[i], my = ++seq;
+    $("#pvName").textContent = o.name(it); $("#pvSub").textContent = o.sub ? o.sub(it) : ""; $("#pvCount").textContent = list.length > 1 ? `${i + 1} / ${list.length}` : "";
+    $("#pvPrev").hidden = $("#pvNext").hidden = list.length < 2;
+    const acts = $("#pvActs"); acts.innerHTML = "";
+    for (const [label, fn, kind] of o.actions ? o.actions(it, v) : []) { const b = document.createElement("button"); b.type = "button"; b.className = "btn small" + (kind ? " " + kind : ""); b.textContent = label; b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } }; acts.appendChild(b); }
+    img.classList.add("loading"); $("#pvMsg").textContent = "";
+    try { const src = await get(it); if (my !== seq) return; img.src = src; img.alt = o.name(it); img.classList.remove("loading"); }
+    catch (e) { if (my === seq) { img.removeAttribute("src"); $("#pvMsg").textContent = "Couldn't load it: " + e.message; } }
+    for (const d of [1, -1, 2]) { const n = list[(i + d + list.length) % list.length]; if (n && n !== it) get(n).catch(() => {}); }
+  }
+  const go = (d) => { if (list.length < 2) return; i = (i + d + list.length) % list.length; show(); };
+  $("#pvPrev").onclick = () => go(-1); $("#pvNext").onclick = () => go(1); $("#pvClose").onclick = () => dlg.close();
+  dlg.onkeydown = (e) => { if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); } else if (e.key === "ArrowRight") { e.preventDefault(); go(1); } };
+  let sx = null;
+  img.onpointerdown = (e) => { sx = e.clientX; };
+  img.onpointerup = (e) => { if (sx != null && Math.abs(e.clientX - sx) > 50) go(e.clientX < sx ? 1 : -1); sx = null; };
+  img.ondragstart = (e) => e.preventDefault();
+  dlg.onclose = () => { seq++; cache.clear(); img.removeAttribute("src"); };
+  dlg.onclick = (e) => { if (e.target === dlg || e.target.classList.contains("pv-stage")) dlg.close(); };
+  if (!dlg.open) dlg.showModal();
+  show();
+}
+window.picViewer = picViewer;
 
 // ====================================================================== Agent ======================================================================
 const AG = { running: false, ctrl: null, created: new Set(), pendingResolvers: new Set(), plan: [] };

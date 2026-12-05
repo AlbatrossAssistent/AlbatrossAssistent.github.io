@@ -193,6 +193,8 @@ const loadTimes = require("./loadtimes");
 const browserTool = require("./browser");
 setImmediate(() => browserTool.listenExtension((t) => note(t)));   // the Albatross Agent extension in your own Chrome connects here (browserext.js)
 const agentTools = require("./agent");
+// pictures of chats deleted while the host was off go to the app's recycle bin a minute after start, then every 6 hours (bin.js)
+setTimeout(() => { const b = require("./bin"); b.sweepSoon(chatStore.ROOT, note, 0); setInterval(() => b.sweepSoon(chatStore.ROOT, note, 0), 6 * 3600e3).unref(); }, 60000).unref();
 const mailTools = require("./mail");
 const docsTool = require("./docs");
 const voiceTool = require("./voice");
@@ -750,6 +752,7 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
   if (typeof p === "string" && p.startsWith("/chats/")) {
     let status = 500, out;
     try { const [uid, b] = await account.fromBody(body); [status, out] = chatStore.handle(method, p, b, note, uid); } catch (e) { status = e.status || 500; out = { error: e.message }; }
+    if (p === "/chats/delete" && status === 200) require("./bin").sweepSoon(chatStore.ROOT, note);     // its pictures go to the app's recycle bin
     reply({ k: "m", s: status, c: "application/json" }); reply({ k: "d", d: JSON.stringify(out) }); reply({ k: "e" });
     return send({ type: "end", id });
   }

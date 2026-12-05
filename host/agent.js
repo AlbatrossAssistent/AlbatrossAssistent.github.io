@@ -7,7 +7,7 @@
 //   agent    <Downloads>\Albatross\AI          the chat's own folder (also "ai:")                   read, write, move
 //   pictures <Downloads>\Albatross\Pictures    pictures made on this PC                             read
 // Nothing outside these folders is ever touched, the Agent can't delete anything (only the user can, in the PC files window, and it
-// goes to the Recycle Bin), and nothing here runs a program.
+// goes to the app's own recycle bin, bin.js, which nothing else lists), and nothing here runs a program.
 
 const fs = require("fs");
 const os = require("os");
@@ -17,6 +17,7 @@ const dns = require("dns").promises;
 const net = require("net");
 
 const spaces = require("./spaces");
+const bin = require("./bin");
 const BASE = spaces.BASE;
 // the folders, inside the space of whoever is asking (spaces.js): a signed-in account only ever sees its own
 function rootsFor(space) {
@@ -49,6 +50,7 @@ function resolve(spec, { write = false } = {}) {
   if (rootId === "all" && parts.length && spaces.hidden(space, root.dir, parts[0])) throw new Error("That folder belongs to another account.");
   if (parts.length > 10 || rel.length > 260) throw new Error("That path is too long.");
   for (const seg of parts) {
+    if (seg.toLowerCase() === bin.NAME.toLowerCase()) throw new Error("That folder isn't shown here.");
     if (seg === ".." || /[<>:"|?*\u0000-\u001f]/.test(seg) || /[. ]$/.test(seg) || RESERVED.test(seg)) throw new Error(`"${seg}" isn't an allowed name.`);
   }
   if (write) {
@@ -122,16 +124,19 @@ function move(from, to, copy = false) {
   else fs.renameSync(a.full, b.full);
   return { from: a.spec, to: b.spec, copied: !!copy, folder: st.isDirectory() };
 }
-// The user's own "Delete" in the PC files window, never one of the Agent's tools. The Windows Recycle Bin gets the file or folder,
-// so it can be put back from there.
-async function trash(spec) {
+// The user's own "Delete" in the PC files window, never one of the Agent's tools: into the app's recycle bin (bin.js), where it can be
+// put back, and from where "Delete for good" hands it to the Windows Recycle Bin.
+function trash(spec) {
   const r = resolve(spec);
   if (!r.parts.length) throw new Error("Pick a file or folder, not a whole location.");
   let st; try { st = fs.lstatSync(r.full); } catch { throw new Error("That doesn't exist."); }
+  bin.put(spaces.current(), r.full, r.spec);
+  return { spec: r.spec, folder: st.isDirectory(), bin: true };
+}
+async function toWindowsBin(full) {
   if (process.platform !== "win32") throw new Error("The Recycle Bin is only set up for Windows.");
-  await ps("Add-Type -AssemblyName Microsoft.VisualBasic; $p = $env:ALB_TRASH; if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }", { ALB_TRASH: r.full });
-  if (fs.existsSync(r.full)) throw new Error("It couldn't be moved to the Recycle Bin.");
-  return { spec: r.spec, folder: st.isDirectory() };
+  await ps("Add-Type -AssemblyName Microsoft.VisualBasic; $p = $env:ALB_TRASH; if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }", { ALB_TRASH: full });
+  if (fs.existsSync(full)) throw new Error("It couldn't be moved to the Windows Recycle Bin.");
 }
 function mkdir(spec) { const r = resolve(spec + "/placeholder", { write: true }); fs.mkdirSync(path.dirname(r.full), { recursive: true }); return { spec: r.spec.replace(/\/placeholder$/, "") }; }
 
@@ -276,7 +281,12 @@ async function handle(method, p, body, note) {
     if (p === "/pcfiles/roots") { const sp = spaces.current(); return [200, { roots: Object.entries(rootsFor(sp)).map(([id, r]) => ({ id, name: r.name, write: r.write, exists: fs.existsSync(r.dir) })), base: spaces.baseOf(sp), account: !!sp }]; }
     if (p === "/pcfiles/list") return [200, list(j.spec)];
     if (p === "/pcfiles/read") return [200, read(j.spec, { b64: !!j.b64, max: j.max })];
-    if (p === "/pcfiles/trash") { const r = await trash(j.spec); note(`PC files: moved ${r.spec} to the Recycle Bin`); return [200, r]; }
+    if (p === "/pcfiles/trash") { const r = trash(j.spec); note(`PC files: moved ${r.spec} to the recycle bin`); return [200, r]; }
+    if (p === "/pcfiles/bin/list") return [200, { items: bin.list(spaces.current()).map((e) => ({ ...e, mime: e.dir ? "" : mimeOf(e.name) })) }];
+    if (p === "/pcfiles/bin/read") { const r = bin.read(spaces.current(), j.id); return [200, { ...r, mime: mimeOf(r.name) }]; }
+    if (p === "/pcfiles/bin/restore") { const r = bin.restore(spaces.current(), j.id); note(`PC files: put ${r.restored} back from the recycle bin`); return [200, r]; }
+    if (p === "/pcfiles/bin/delete") { const r = await bin.remove(spaces.current(), j.id, toWindowsBin); note(`PC files: deleted ${r.deleted} for good (Windows Recycle Bin)`); return [200, r]; }
+    if (p === "/pcfiles/bin/empty") { const r = await bin.empty(spaces.current(), toWindowsBin); note(`PC files: emptied the recycle bin (${r.deleted})`); return [200, r]; }
     if (p === "/agent/list") return [200, list(j.spec)];
     if (p === "/agent/read") return [200, read(j.spec, { max: 60 * 1024 })];
     if (p === "/agent/readfile") return [200, read(j.spec, { b64: true })];     // a file the AI attached to an answer (shown or downloaded)
