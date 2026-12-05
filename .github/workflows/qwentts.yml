@@ -1,0 +1,61 @@
+# Builds qwentts.cpp (github.com/ServeurpersoCom/qwentts.cpp, MIT: Qwen3-TTS in C++/GGML) for Windows and publishes it as the
+# asset qwentts-win.zip of the "qwentts-win" release, for the Designed voice add-on (host/qwentts.js). qwentts.cpp has no Windows
+# downloads of its own, and building it needs Visual Studio, CMake and a GPU SDK, which nobody should have to install for a voice.
+# The Vulkan build runs on NVIDIA, AMD and Intel graphics cards (the driver brings Vulkan) and falls back to the processor.
+# The source is pinned to one commit (QT_REF); change it to update, the release is replaced.
+name: qwentts for Windows
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/qwentts.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  QT_REF: 2edb35f87b709a070b2d5379f77e5c52a1daa585
+jobs:
+  build:
+    if: github.repository == 'AlbatrossAssistent/AlbatrossAssistent.github.io'
+    runs-on: windows-latest
+    steps:
+      - name: Get qwentts.cpp
+        shell: bash
+        run: |
+          git clone https://github.com/ServeurpersoCom/qwentts.cpp.git qt
+          cd qt && git checkout "$QT_REF" && git submodule update --init --recursive
+      - name: Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build (Vulkan + processor)
+        shell: cmd
+        working-directory: qt
+        run: |
+          cmake -S . -B build -G "Ninja Multi-Config" -DGGML_VULKAN=ON -DGGML_NATIVE=OFF
+          if errorlevel 1 exit /b 1
+          cmake --build build --config Release -j %NUMBER_OF_PROCESSORS% --target qwen-tts tts-server
+          if errorlevel 1 exit /b 1
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p pack
+          find qt/build -path '*Release*' \( -name '*.exe' -o -name '*.dll' \) -exec cp {} pack/ \;
+          ls -la pack
+          test -f pack/tts-server.exe
+          cp qt/LICENSE pack/LICENSE-qwentts.txt
+          echo "qwentts.cpp $QT_REF, Vulkan build, by the Albatross workflow (.github/workflows/qwentts.yml)" > pack/VERSION.txt
+          cd pack && 7z a ../qwentts-win.zip . > /dev/null
+      - name: Try it starts
+        shell: bash
+        run: ./pack/tts-server.exe --help 2>&1 | head -20 || true
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view qwentts-win -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create qwentts-win -R "$GITHUB_REPOSITORY" --title "qwentts.cpp for Windows (Designed voice add-on)" --notes "qwentts.cpp (MIT, github.com/ServeurpersoCom/qwentts.cpp) built for Windows with Vulkan, for Albatross' Designed voice add-on. Pinned source: $QT_REF" --latest=false
+          gh release upload qwentts-win qwentts-win.zip --clobber -R "$GITHUB_REPOSITORY"
