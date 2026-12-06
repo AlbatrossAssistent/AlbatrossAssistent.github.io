@@ -123,8 +123,12 @@ async function paintJarvis(ins, outs) {
     <label class="snd-row"><span>Microphone<small>For “Jarvis” and the mic button.</small></span><select id="jvIn">${opts(list(j.inputs), j.input, "Automatic (skips silent virtual ones)")}</select></label>
     <small class="snd-note" id="jvInNote"></small>
     <label class="snd-row"><span>Speakers<small>For Jarvis's voice.</small></span><select id="jvOut">${opts(list(j.outputs), j.output, "Automatic (the Windows default)")}</select></label>
-    <div class="row"><button class="btn small" type="button" id="jvSame" hidden>Use the same as Albatross</button></div>`;
+    <div class="row"><button class="btn small" type="button" id="jvSame" hidden>Use the same as Albatross</button></div>
+    <label class="snd-row"><span>Use this device<small>Jarvis listens on this device's microphone and talks through its speaker, wherever you are. Back to the PC by itself when you stop.</small></span><input type="checkbox" class="switch" id="jpOn"></label>
+    <small class="snd-note" id="jpNote"></small>`;
   const inSel = $("#jvIn"), outSel = $("#jvOut"), note = $("#jvInNote");
+  jpPaintToggle(); $("#jpOn").onchange = (e) => (e.target.checked ? jpStart() : jpStop());
+  if (window.albatrossDesktop) { $("#jpOn").closest("label").hidden = true; $("#jpNote").hidden = true; }   // on the PC itself: its own devices are the ones above
   const explain = () => {
     note.textContent = BT.test(inSel.value)
       ? "This looks like a Bluetooth headset: while Jarvis listens on it, it switches to hands-free mode and everything it plays sounds like a phone call. Automatic keeps the wake word off it and borrows it only while you hold the mic button."
@@ -146,6 +150,101 @@ async function paintJarvis(ins, outs) {
     same.onclick = async () => { const body = {}; if (mi) body.input = inSel.value = mi; if (mo) body.output = outSel.value = mo; explain(); await send(body, "Jarvis uses the same microphone and speakers"); same.hidden = true; };
   }
 }
+
+// ---------- this device as Jarvis's microphone and speaker ----------
+// (Jarvis: speech/phone.py) While it's on, what this device's microphone hears goes to Jarvis about four times a second, and what
+// Jarvis says comes back and plays here, one sentence after the other without gaps. Nothing has to be switched back: when it's
+// switched off, the page closes or the phone locks, Jarvis notices within a few seconds and uses the PC's microphone and speakers
+// again, and an answer this device didn't collect is played on the PC instead. A bar at the top shows while it's on.
+const JP = { on: false, busy: 0, after: 0, cut: null, next: 0, sources: [], parts: [], timer: 0, lock: null, fail: 0 };
+const jpName = () => (window.AlbatrossAndroid ? "the Albatross app on your phone" : /Android|iPhone|iPad/i.test(navigator.userAgent) ? "your phone" : "this device");
+function jpBar(on) {
+  let b = document.querySelector("#jpBar");
+  if (!on) { b && b.remove(); return; }
+  if (!b) {
+    b = document.createElement("div"); b.id = "jpBar"; b.setAttribute("role", "status");
+    b.innerHTML = '<span class="jp-dot"></span><span class="jp-t">Jarvis listens and talks through this device</span><button type="button" class="jp-x">Stop</button>';
+    b.querySelector(".jp-x").onclick = () => jpStop();
+    document.body.appendChild(b);
+  }
+}
+function jpPaintToggle() { const t = document.querySelector("#jpOn"); if (t) t.checked = JP.on; const n = document.querySelector("#jpNote"); if (n) n.textContent = JP.on ? "On: Jarvis hears this device's microphone and talks through its speaker. It goes back to the PC by itself when this is off, the page closes or the phone locks." : "Off: Jarvis uses the PC's microphone and speakers (above)."; }
+async function jpStart() {
+  if (JP.on) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { toast("The microphone isn't allowed: allow it for this page"); jpPaintToggle(); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), step = ctx.sampleRate / 16000;
+  let pos = 0;
+  node.onaudioprocess = (e) => {
+    // down to 16 kHz mono 16-bit: the average of each stretch (enough for speech, and cheap)
+    const inp = e.inputBuffer.getChannelData(0), out = new Int16Array(Math.floor((inp.length - pos) / step) + 1);
+    let n = 0;
+    for (; pos < inp.length; pos += step) {
+      const a = Math.floor(pos), b = Math.min(inp.length, Math.floor(pos + step)); let sum = 0;
+      for (let i = a; i < Math.max(a + 1, b); i++) sum += inp[i];
+      out[n++] = Math.max(-1, Math.min(1, sum / Math.max(1, b - a))) * 32767;
+    }
+    pos -= inp.length;
+    JP.parts.push(out.subarray(0, n));
+    e.outputBuffer.getChannelData(0).fill(0);
+  };
+  src.connect(node); node.connect(ctx.destination);
+  Object.assign(JP, { on: true, stream, ctx, node, after: 0, cut: null, next: 0, sources: [], parts: [], fail: 0 });
+  try { JP.lock = await navigator.wakeLock?.request("screen"); } catch {}   // the screen stays on: a locked phone stops the page
+  JP.timer = setInterval(jpTick, 250);
+  jpBar(true); jpPaintToggle();
+  toast("Jarvis now listens and talks through " + jpName());
+}
+function jpStop(quiet) {
+  if (!JP.on) return;
+  JP.on = false; clearInterval(JP.timer);
+  jarvisCall("POST", "/phone", { on: false }).catch(() => {});
+  try { JP.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  for (const s of JP.sources) try { s.stop(); } catch {}
+  try { JP.ctx.close(); } catch {}
+  try { JP.lock && JP.lock.release(); } catch {}
+  JP.lock = null; JP.sources = []; JP.parts = [];
+  jpBar(false); jpPaintToggle();
+  if (!quiet) toast("Jarvis uses the PC's microphone and speakers again");
+}
+function jpTake() {
+  const len = JP.parts.reduce((n, p) => n + p.length, 0); if (!len) return "";
+  const all = new Int16Array(len); let at = 0; for (const p of JP.parts) { all.set(p, at); at += p.length; } JP.parts = [];
+  const bytes = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function jpPlay(c) {
+  const bin = atob(c.pcm), n = bin.length >> 1; if (!n) return;
+  const buf = JP.ctx.createBuffer(1, n, c.rate || 22050), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const s = JP.ctx.createBufferSource(); s.buffer = buf; s.connect(JP.ctx.destination);
+  const at = Math.max(JP.ctx.currentTime + 0.06, JP.next); s.start(at); JP.next = at + buf.duration;   // back to back, no gaps
+  JP.sources.push(s); s.onended = () => { JP.sources = JP.sources.filter((x) => x !== s); };
+}
+async function jpTick() {
+  if (!JP.on || JP.busy >= 2) return;      // two calls on the way at most: a slow connection doesn't pile them up
+  if (JP.ctx.state === "suspended") JP.ctx.resume().catch(() => {});
+  const pcm = jpTake();
+  JP.busy++;
+  try {
+    const r = await jarvisCall("POST", "/phone", { pcm, after: JP.after, name: jpName() });
+    if (!JP.on) return;
+    if (r.status === 404) { jpStop(true); toast("Jarvis on your PC is an older version: update it to use this device as its microphone and speaker"); return; }
+    if (r.status !== 200) throw new Error(r.j.error || "HTTP " + r.status);
+    JP.fail = 0;
+    if (JP.cut !== null && r.j.cut !== JP.cut) { for (const s of JP.sources) try { s.stop(); } catch {} JP.sources = []; JP.next = 0; }   // Jarvis was stopped
+    JP.cut = r.j.cut;
+    for (const c of r.j.out || []) if (c.seq > JP.after) { JP.after = c.seq; jpPlay(c); }
+  } catch (e) {
+    if (++JP.fail >= 12) { jpStop(true); toast("Lost the connection to Jarvis: it uses the PC's microphone and speakers again"); }
+  } finally { JP.busy--; }
+}
+// a phone that locks or hides the page can't keep it going: say so and let Jarvis go back to the PC
+document.addEventListener("visibilitychange", () => { if (JP.on && document.visibilityState === "hidden" && /Android|iPhone|iPad/i.test(navigator.userAgent)) jpStop(true); });
+addEventListener("pagehide", () => { if (JP.on) jpStop(true); });
+window.jarvisPhone = { start: jpStart, stop: jpStop, on: () => JP.on };
 
 document.querySelector('#settings .tabs [data-tab="sound"]')?.addEventListener("click", paint);
 document.getElementById("settings")?.addEventListener("close", stopMeter);

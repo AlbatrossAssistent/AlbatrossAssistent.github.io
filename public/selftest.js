@@ -190,6 +190,10 @@ window.albatrossSelfTest = async function (w) {
     d.querySelector(".vr-close").click();
     if (!line || !/Start/.test(go) || w.document.querySelector("#vrecDlg")) return "screen " + line + " / " + go;
   });
+  await tryIt("this device as Jarvis's microphone and speaker: start, stop and the switch in Input & Output", async () => {
+    const jp = w.jarvisPhone; if (!jp || typeof jp.start !== "function" || typeof jp.stop !== "function") return "no jarvisPhone";
+    if (jp.on()) return "on by itself";
+  });
   await tryIt("picture viewer goes through pictures", async () => {
     const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     const items = [{ n: "a.png" }, { n: "b.png" }, { n: "c.png" }];

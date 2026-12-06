@@ -7650,8 +7650,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.7";
+const APP_VERSION = "2026-12-06.8";
 const WHATS_NEW = [
+  ["2026-12-06.8", ["Your phone as Jarvis's microphone and speaker: Settings → Input & Output → Use this device. Jarvis goes back to the PC's microphone and speakers by itself when you stop or the phone locks"]],
   ["2026-12-06.7", ["Adding your own voice opens a screen with four lines to read (telling, asking, excited, calm): the exact words are kept with the voice, and it checks they came through clearly"]],
   ["2026-12-06.6", ["Speech in the model list shows even before you have a voice: Design a voice and My own voice take you to where you make one"]],
   ["2026-12-06.5", ["Speech in the model list: pick a designed voice or your own voice, and every message is spoken in it, with a player and a download; make your own voice there by reading a few lines (you see what it heard)"]],
