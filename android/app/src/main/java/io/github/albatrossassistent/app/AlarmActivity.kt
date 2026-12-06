@@ -41,7 +41,7 @@ class AlarmActivity : Activity() {
         if (!test) {
             box.addView(text("$v mg/dL", 64f, true))
             if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
-                box.addView(text(if (low) "under ${Glucose.UNDER} for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.HIGH} for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
+                box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.URGENT}: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.UNDER} for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.HIGH} for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
         } else box.addView(text("This is how the diabetes alarm looks and sounds.", 18f))
         val stop = Button(this).apply {
             text = "Stop alarm"; textSize = 26f; setTextColor(Color.parseColor("#B3261E")); isAllCaps = false
@@ -50,7 +50,7 @@ class AlarmActivity : Activity() {
             setOnClickListener { if (test) sendBroadcast(Intent(this@AlarmActivity, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this@AlarmActivity); finish() }
         }
         box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
-        if (!test) box.addView(text("Quiet for ${Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
+        if (!test) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
         val open = Button(this).apply {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {

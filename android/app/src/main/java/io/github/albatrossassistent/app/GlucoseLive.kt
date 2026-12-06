@@ -1,0 +1,73 @@
+package io.github.albatrossassistent.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.Icon
+import android.os.Build
+
+// The glucose value on the lock screen and the always-on display: a quiet, ongoing notification whose status-bar icon IS the
+// number (drawn as a picture), so it shows wherever the phone shows notification icons, the always-on display included. The
+// big text has the value, the trend arrow and how old it is. On Android 16 it also asks to be a "Live Update", which phones
+// show as a chip in the status bar and on the always-on display. (The weather spot itself, Google's "At a Glance", is not
+// open to other apps.) Updated with every reading; after 20 minutes without one it says the value is old.
+object GlucoseLive {
+    private const val CH = "glucose_live"
+    const val NOTE = 7710
+
+    fun on(c: Context) = Glucose.prefs(c).getBoolean("live", true) && Glucose.on(c)
+
+    // the direction over the last 15 minutes: ↑ ↗ → ↘ ↓ (by mg/dL per minute, like CGM apps)
+    fun trend(l: List<Pair<Long, Int>>): String {
+        if (l.size < 2) return ""
+        val last = l.last(); val ref = l.lastOrNull { last.first - it.first >= 10 * 60_000L } ?: return ""
+        val perMin = (last.second - ref.second).toDouble() / ((last.first - ref.first) / 60_000.0)
+        return when { perMin >= 2 -> "↑"; perMin >= 1 -> "↗"; perMin <= -2 -> "↓"; perMin <= -1 -> "↘"; else -> "→" }
+    }
+
+    // the number as a white-on-transparent status-bar icon (Android tints it; the shape is what counts)
+    private fun icon(text: String): Icon {
+        val size = 96; val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); val cv = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+        p.textSize = size * 0.9f
+        while (p.measureText(text) > size * 0.98f && p.textSize > 20f) p.textSize -= 2f
+        val y = size / 2f - (p.descent() + p.ascent()) / 2f
+        cv.drawText(text, size / 2f, y, p)
+        return Icon.createWithBitmap(b)
+    }
+
+    fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
+        if (!on(c)) { hide(c); return }
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "The current glucose value on the lock screen and the always-on display"; setSound(null, null); enableVibration(false); setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
+        val old = System.currentTimeMillis() - at > Glucose.STALE_MIN * 60_000L
+        val arrow = if (old) "" else trend(l)
+        val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
+        val state = when { v < 55 -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
+        val title = "$v mg/dL $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
+        val text = (if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross"
+        val open = PendingIntent.getActivity(c, 11, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val b = Notification.Builder(c, CH).setSmallIcon(icon(if (old) "--" else v.toString())).setContentTitle(title).setContentText(text)
+            .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(open).setLocalOnly(true)
+        if (Build.VERSION.SDK_INT >= 36) {
+            // Android 16 Live Updates: a chip with the value (methods called by name: this app is built against Android 15)
+            try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, if (old) "--" else "$v$arrow") } catch (_: Exception) {}
+            try { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) } catch (_: Exception) {}
+        }
+        try { nm.notify(NOTE, b.build()) } catch (_: SecurityException) {}
+    }
+
+    fun hide(c: Context) { try { c.getSystemService(NotificationManager::class.java).cancel(NOTE) } catch (_: Exception) {} }
+}

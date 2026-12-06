@@ -32,10 +32,12 @@ import kotlin.math.sin
 // has to last 2 hours again. No reading for 20 minutes gives a (silent) warning. It is not a medical device.
 // Low too: under 70 mg/dL for an hour rings the same way, and the full-screen page blinks red over the lock screen. Back at 70 or
 // above it stops by itself; after Stop it is quiet for an hour, then rings again if it is still under 70.
+// Under 55 it rings at once (urgent low); after Stop that one is quiet for 15 minutes.
 object Glucose {
     const val HIGH = 250; const val DROP = 27; const val DROP_MIN = 30; const val HOLD_MIN = 120; const val QUIET_MIN = 60; const val LOW = 180
     const val STALE_MIN = 20; const val REPEAT_MIN = 5
     const val UNDER = 70; const val UNDER_MIN = 60          // the low alarm: under 70 mg/dL for an hour
+    const val URGENT = 55; const val URGENT_QUIET_MIN = 15  // urgent low: under 55 rings at once
     private const val CH = "glucose_alarm"; private const val CH_INFO = "glucose_info"
     const val NOTE_ALARM = 7701; private const val NOTE_STALE = 7702
     private const val MIN = 60_000L
@@ -44,6 +46,7 @@ object Glucose {
     fun on(c: Context) = prefs(c).getBoolean("on", false)
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
     fun low(c: Context) = prefs(c).getString("kind", "high") == "low"     // which alarm rings (or rang last)
+    fun urgent(c: Context) = low(c) && prefs(c).getBoolean("urgent", false)
 
     private fun readings(c: Context): MutableList<Pair<Long, Int>> {
         val out = mutableListOf<Pair<Long, Int>>()
@@ -64,6 +67,7 @@ object Glucose {
         prefs(c).edit().putLong("lastAt", now).putInt("last", v).putString("raw", raw.take(160)).apply()
         NotificationManagerCompat.from(c).cancel(NOTE_STALE)
         schedule(c, "stale", now + STALE_MIN * MIN)
+        GlucoseLive.show(c, v, l, now)
         evaluate(c, l, now)
     }
     // names (only) of apps with ongoing notifications that aren't CamAPS: shows CamAPS under another name if it has one
@@ -108,6 +112,8 @@ object Glucose {
             if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); Actions.notify(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
             return
         }
+        // urgent low: under 55 rings at once (after Stop, quiet for 15 minutes)
+        if (v < URGENT && now >= p.getLong("urgentQuietUntil", 0)) { start(c, v, lowSince(l) ?: now, low = true, urgent = true); return }
         // low: under 70 for an hour (after Stop, quiet for an hour)
         val under = lowSince(l)
         if (under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0)) { start(c, v, under, low = true); return }
@@ -131,19 +137,22 @@ object Glucose {
             .put("seen", try { JSONArray(p.getString("seen", "[]")) } catch (_: Exception) { JSONArray() })
             .put("connectedAt", p.getLong("connectedAt", 0))
             .put("others", JSONArray((p.getString("others", "") ?: "").split(",").filter { it.isNotEmpty() }))
-            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN))
+            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN))
+            .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
     }
     fun set(c: Context, j: JSONObject) {
         val e = prefs(c).edit()
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
+        if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
         e.apply()
+        if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
     }
 
     // ---------- ringing ----------
-    private fun start(c: Context, v: Int, since: Long, low: Boolean = false) {
-        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (low) "low" else "high").putInt("alarmV", v).putLong("alarmSince", since)
+    private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false) {
+        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
         if (!low) e.putBoolean("episode", true)
         e.apply()
         ringNow(c)
@@ -157,7 +166,11 @@ object Glucose {
     }
     fun stop(c: Context, quiet: Boolean = true) {
         val e = prefs(c).edit().putBoolean("alarming", false)
-        if (quiet) e.putLong(if (low(c)) "lowQuietUntil" else "quietUntil", System.currentTimeMillis() + QUIET_MIN * MIN)
+        if (quiet) {
+            val now = System.currentTimeMillis()
+            if (urgent(c)) { e.putLong("urgentQuietUntil", now + URGENT_QUIET_MIN * MIN); e.putLong("lowQuietUntil", maxOf(prefs(c).getLong("lowQuietUntil", 0), now + URGENT_QUIET_MIN * MIN)) }
+            else e.putLong(if (low(c)) "lowQuietUntil" else "quietUntil", now + QUIET_MIN * MIN)
+        }
         e.apply()
         cancel(c, "ring")
         NotificationManagerCompat.from(c).cancel(NOTE_ALARM)
@@ -166,6 +179,7 @@ object Glucose {
     // after a restart of the phone: keep ringing, keep watching for missing readings
     fun resume(c: Context) {
         if (alarming(c)) ringNow(c)
+        val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
     }
     fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c) } catch (_: Exception) {} }.start() }
@@ -174,6 +188,7 @@ object Glucose {
         if (!on(c)) return
         val at = prefs(c).getLong("lastAt", 0)
         if (System.currentTimeMillis() - at < STALE_MIN * MIN - MIN) return
+        if (at > 0) GlucoseLive.show(c, prefs(c).getInt("last", 0), readings(c), at)    // the lock screen says the value is old
         channels(c)
         val text = if (at == 0L) "No glucose reading from CamAPS FX yet. Is its notification on, and notification access allowed?"
             else "No glucose reading from CamAPS FX for ${(System.currentTimeMillis() - at) / MIN} minutes. The diabetes alarm can't watch until readings come again."
@@ -195,11 +210,11 @@ object Glucose {
     private fun showAlarm(c: Context, test: Boolean = false, testLow: Boolean = false) {
         channels(c)
         val v = prefs(c).getInt("alarmV", 0); val lo = if (test) testLow else low(c)
-        val text = if (test) "This is a test of the diabetes alarm." else if (lo) "Glucose $v mg/dL, under $UNDER for an hour." else "Glucose $v mg/dL, above $HIGH for 2 hours and not coming down."
+        val text = if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Glucose $v mg/dL: under $URGENT, urgent low." else if (lo) "Glucose $v mg/dL, under $UNDER for an hour." else "Glucose $v mg/dL, above $HIGH for 2 hours and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (test) "Test: glucose alarm" else if (lo) "Glucose low" else "Glucose high")
+        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Glucose urgent low" else if (lo) "Glucose low" else "Glucose high")
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)
