@@ -181,6 +181,15 @@ window.albatrossSelfTest = async function (w) {
     const card = w.speechCard({ type: "speech", name: "Narrator", lang: "en", text: "Hello there.", key: "k1" });
     if (!card.querySelector(".sp-text") || !/Speak it/.test(card.textContent)) return "card";
   });
+  await tryIt("adding a voice: a screen with lines to read, the words checked against what was heard", async () => {
+    if (typeof w.openVoiceRecorder !== "function" || typeof w.vrecMatch !== "function") return "missing";
+    if (w.vrecMatch("Hello there, how are you?", "hello there how are you") !== 1 || w.vrecMatch("one two three four", "one two") !== 0.5) return "match";
+    w.openVoiceRecorder();
+    const d = w.document.querySelector("#vrecDlg"); if (!d || !d.open) return "no screen";
+    const line = d.querySelector(".vr-line").textContent, go = d.querySelector(".vr-go").textContent;
+    d.querySelector(".vr-close").click();
+    if (!line || !/Start/.test(go) || w.document.querySelector("#vrecDlg")) return "screen " + line + " / " + go;
+  });
   await tryIt("picture viewer goes through pictures", async () => {
     const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     const items = [{ n: "a.png" }, { n: "b.png" }, { n: "c.png" }];

@@ -137,7 +137,7 @@ async function handle(method, p, body, note) {
   try {
     if (p === "/agent/clone/status") {
       const c = config();
-      return [200, { installed: installed(), on: c.on, voice: c.voice, exaggeration: c.exaggeration, cfg: c.cfg, voices: voiceList().map(({ id, name, seconds, added }) => ({ id, name, seconds, added })),
+      return [200, { installed: installed(), on: c.on, voice: c.voice, exaggeration: c.exaggeration, cfg: c.cfg, voices: voiceList().map(({ id, name, seconds, added, transcript, lang }) => ({ id, name, seconds, added, transcript: transcript || "", lang: lang || "" })),
         langs: LANGS, sizeBytes: SIZE, gpu: await hasNvidia(), install: { ...inst } }];
     }
     if (p === "/agent/clone/get") { install(note); return [200, { started: true }]; }
@@ -153,7 +153,10 @@ async function handle(method, p, body, note) {
       const list = voiceList(); if (list.length >= 30) throw new Error("There are 30 voices already: remove one first");
       const id = "v" + crypto.randomBytes(6).toString("hex");
       fs.mkdirSync(VOICES, { recursive: true }); fs.writeFileSync(path.join(VOICES, id + ".wav"), b);
-      list.push({ id, name, seconds: Math.round(w.seconds * 10) / 10, added: new Date().toISOString() }); saveVoices(list);
+      // the exact words that were read (the guided recording screen) and their language, kept with the voice
+      const transcript = typeof j.transcript === "string" ? j.transcript.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 2000) : "";
+      const lang = typeof j.lang === "string" && /^[a-z]{2}$/.test(j.lang) ? j.lang : "";
+      list.push({ id, name, seconds: Math.round(w.seconds * 10) / 10, added: new Date().toISOString(), ...(transcript ? { transcript, lang } : {}) }); saveVoices(list);
       const c = config(); if (!c.voice) { c.voice = id; saveConfig(c); }
       note && note(`Voice: added the voice "${name}"`);
       return [200, { id }];

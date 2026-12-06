@@ -3675,7 +3675,7 @@ async function chat(model, opts = {}) {
           catch (e) { if (e.name === "AbortError") throw e; block.error = e.message; out = "Error: " + e.message; }
         }
         block.active = false; block.done = true; redraw();
-        if (block.error || /^(Error|Unknown tool)/.test(String(out || "").trim())) out = String(out) + (window.TOOL_FAIL_HINT || "");   // it may try again
+        if (block.error || /^(Error\b|Unknown tool)/.test(String(out || "").trim())) out = String(out) + (window.TOOL_FAIL_HINT || "");   // it may try again
         msgs.push({ role: "tool", content: out, tool_name: name });
       }
       if (toolImages.length) {
@@ -7650,8 +7650,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.6";
+const APP_VERSION = "2026-12-06.7";
 const WHATS_NEW = [
+  ["2026-12-06.7", ["Adding your own voice opens a screen with four lines to read (telling, asking, excited, calm): the exact words are kept with the voice, and it checks they came through clearly"]],
   ["2026-12-06.6", ["Speech in the model list shows even before you have a voice: Design a voice and My own voice take you to where you make one"]],
   ["2026-12-06.5", ["Speech in the model list: pick a designed voice or your own voice, and every message is spoken in it, with a player and a download; make your own voice there by reading a few lines (you see what it heard)"]],
   ["2026-12-06.4", ["New in the Android and Windows apps: a scroll-through welcome before you sign up"]],
@@ -8113,63 +8114,122 @@ function openAddon(id) {
   setTimeout(look, 150);
   toast(id === "qwentts" ? "Describe a voice, press Listen, then Keep it: it shows up under Speech in the model list" : "Install Your own voice here, then come back to the model list to record your voice");
 }
-// read a few lines, see what Albatross heard, keep it as your own voice (host/clone.js)
-function openVoiceRecorder() {
+// Adding your own voice (host/clone.js): a screen shows a few lines one after the other and you read them out. So the recording
+// comes with its exact words (kept with the voice) and with the different ways you say things: telling, asking, excited, calm.
+// Whisper on the PC then checks that the lines came through clearly. Opened from the model list and from Settings → Add-ons.
+const VREC_LINES = {
+  en: ["Hello! This is my voice, and I'm recording it for Albatross.",
+    "I usually wake up around seven, make a cup of coffee and read the news.",
+    "Wait, are you serious? That's amazing, I can't believe it!",
+    "Let me think about it for a moment... okay, let's do it tomorrow."],
+  de: ["Hallo! Das ist meine Stimme, und ich nehme sie für Albatross auf.",
+    "Normalerweise stehe ich gegen sieben auf, koche mir einen Kaffee und lese die Nachrichten.",
+    "Moment, ist das dein Ernst? Das ist ja großartig, ich kann es kaum glauben!",
+    "Lass mich kurz darüber nachdenken... okay, machen wir es morgen."],
+};
+const VREC_HOW = ["normally, like saying hello", "calmly, like telling someone about your day", "excited and surprised", "slowly and thoughtfully"];
+// how many of the expected words were heard (0..1), in order-independent counts
+function vrecMatch(expected, heard) {
+  const words = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  const want = words(expected), got = new Map();
+  for (const w of words(heard)) got.set(w, (got.get(w) || 0) + 1);
+  let hit = 0; for (const w of want) if (got.get(w)) { hit++; got.set(w, got.get(w) - 1); }
+  return want.length ? hit / want.length : 0;
+}
+function openVoiceRecorder(opts = {}) {
   document.querySelector("#vrecDlg")?.remove();
-  const de = /^de/i.test(navigator.language || "");
+  let lang = /^de/i.test(navigator.language || "") ? "de" : "en";
   const d = document.createElement("dialog"); d.id = "vrecDlg"; d.className = "vrec";
-  d.innerHTML = `<h3>Make a voice from your recording</h3>
-    <p class="muted">Press Record and read this out at your normal pace (10 to 20 seconds, in a quiet room):</p>
-    <p class="clone-read"></p>
-    <div class="row" style="gap:8px;align-items:center"><button class="btn primary vr-rec" type="button">● Record</button><span class="vr-msg muted"></span></div>
+  d.innerHTML = `<div class="vr-top"><h3>Add your voice</h3><select class="vr-lang" aria-label="Language of the lines"><option value="en">English</option><option value="de">Deutsch</option></select></div>
+    <div class="vr-read">
+      <p class="muted vr-intro">Read the lines out one by one, at your normal pace, in a quiet room. Albatross keeps the exact words with your voice, and how you say them.</p>
+      <div class="vr-step muted"></div>
+      <p class="vr-line"></p>
+      <p class="vr-how muted"></p>
+      <div class="vr-dots" aria-hidden="true"></div>
+      <div class="row vr-btns"><button class="btn primary vr-go" type="button">● Start</button><button class="btn vr-back" type="button" hidden>Start over</button><span class="vr-msg muted"></span></div>
+    </div>
     <div class="vr-after" hidden>
       <audio class="vr-play" controls></audio>
-      <p class="muted" style="margin:8px 0 2px">What Albatross heard:</p><p class="vr-heard">…</p>
+      <p class="muted" style="margin:10px 0 2px">What Albatross heard:</p><p class="vr-heard">…</p>
+      <p class="vr-score"></p>
       <div class="field"><input class="vr-name" placeholder="Name, e.g. My voice" maxlength="40"></div>
       <label class="check"><span>This is my voice, or its owner agreed that I copy it.</span><input type="checkbox" class="switch vr-ok"></label>
+      <button class="btn vr-again" type="button">Record again</button>
     </div>
-    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn vr-close" type="button">Cancel</button><button class="btn primary vr-save" type="button" disabled>Keep this voice</button></div>`;
-  d.querySelector(".clone-read").textContent = de ? CLONE_READ.de : CLONE_READ.en;
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn vr-close" type="button">Cancel</button><button class="btn primary vr-save" type="button" disabled>Keep this voice</button></div>`;
   document.body.appendChild(d); d.showModal();
-  const msg = d.querySelector(".vr-msg"), rec = d.querySelector(".vr-rec"), save = d.querySelector(".vr-save");
-  let mr = null, wav = null;
-  const close = () => { if (mr && mr.state !== "inactive") mr.stop(); d.close(); d.remove(); };
-  d.querySelector(".vr-close").onclick = close; d.addEventListener("cancel", close);
-  rec.onclick = async () => {
-    if (mr && mr.state !== "inactive") { mr.stop(); return; }
-    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch { return toast("The microphone isn't allowed: allow it for this page"); }
-    const parts = [], t0 = Date.now(); mr = new MediaRecorder(stream);
-    const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; msg.textContent = `Recording… ${s.toFixed(0)} s ${s < 10 ? "(keep going)" : s < 20 ? "(good, stop any time)" : "(that's plenty)"}`; if (s >= 30) mr.stop(); }, 250);
+  const $d = (s) => d.querySelector(s), go = $d(".vr-go"), msg = $d(".vr-msg"), save = $d(".vr-save");
+  $d(".vr-lang").value = lang; if (opts.name) $d(".vr-name").value = opts.name;
+  let mr = null, stream = null, parts = [], line = 0, t0 = 0, tick = 0, wav = null, cancelled = false;
+  const lines = () => VREC_LINES[lang];
+  const show = () => {
+    const L = lines(), recording = !!(mr && mr.state === "recording");
+    $d(".vr-step").textContent = recording ? `Line ${line + 1} of ${L.length}` : `${L.length} short lines, about 20 seconds`;
+    $d(".vr-line").textContent = L[line];
+    $d(".vr-how").textContent = "Say it " + VREC_HOW[line];
+    $d(".vr-dots").innerHTML = L.map((_, i) => `<i class="${i < line ? "done" : i === line && recording ? "now" : ""}"></i>`).join("");
+    go.textContent = !recording ? "● Start" : line < L.length - 1 ? "Next line →" : "■ Done";
+    $d(".vr-back").hidden = !recording; $d(".vr-intro").hidden = recording; $d(".vr-lang").disabled = recording;
+  };
+  const stopAll = () => { clearInterval(tick); if (mr && mr.state !== "inactive") mr.stop(); stream && stream.getTracks().forEach((t) => t.stop()); };
+  const close = () => { cancelled = true; stopAll(); d.close(); d.remove(); };
+  $d(".vr-close").onclick = close; d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  $d(".vr-lang").onchange = (e) => { lang = e.target.value; line = 0; show(); };
+  const start = async () => {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+    catch { return toast("The microphone isn't allowed: allow it for this page"); }
+    parts = []; line = 0; cancelled = false; mr = new MediaRecorder(stream); t0 = Date.now();
     mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    mr.onstop = async () => {
-      clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); rec.textContent = "● Record again";
-      if (!d.open) return;
-      try {
-        msg.textContent = "Preparing…";
-        const w = await toCloneWav(new Blob(parts, { type: mr.mimeType }));
-        if (w.seconds < 5) throw new Error(`Only ${w.seconds.toFixed(1)} seconds of speech: speak for 10 to 20 seconds`);
-        wav = w.wav; save.disabled = false;
-        d.querySelector(".vr-after").hidden = false;
-        d.querySelector(".vr-play").src = "data:audio/wav;base64," + wav;
-        msg.textContent = w.seconds.toFixed(0) + " seconds recorded";
-        const heard = d.querySelector(".vr-heard"); heard.textContent = "Listening to it…";
-        pcCall("/agent/voice/stt", { audio: wav }).then((r) => { heard.textContent = (r.text || "").trim() || "(nothing understood: record again somewhere quieter)"; }).catch(() => { heard.textContent = "(the transcript isn't available right now)"; });
-      } catch (e) { msg.textContent = ""; toast(e.message); }
-    };
-    mr.start(); rec.textContent = "■ Stop"; msg.textContent = "Recording…";
+    mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); if (!cancelled) finish(new Blob(parts, { type: mr.mimeType })); };
+    mr.start();
+    tick = setInterval(() => { const s = (Date.now() - t0) / 1000; msg.textContent = s.toFixed(0) + " s"; if (s >= 58) { clearInterval(tick); mr.stop(); } }, 250);
+    show();
+  };
+  go.onclick = () => {
+    if (!mr || mr.state !== "recording") return start();
+    if (line < lines().length - 1) { line++; show(); return; }
+    clearInterval(tick); mr.stop();
+  };
+  // space or Enter goes to the next line while recording
+  d.addEventListener("keydown", (e) => { if (mr && mr.state === "recording" && (e.key === " " || e.key === "Enter") && e.target.tagName !== "INPUT") { e.preventDefault(); go.click(); } });
+  $d(".vr-back").onclick = () => { cancelled = true; stopAll(); mr = null; line = 0; msg.textContent = ""; show(); };
+  $d(".vr-again").onclick = () => { $d(".vr-after").hidden = true; $d(".vr-read").hidden = false; save.disabled = true; wav = null; mr = null; line = 0; msg.textContent = ""; show(); };
+  const finish = async (blob) => {
+    clearInterval(tick);
+    const said = line + 1, L = lines();
+    try {
+      if (said < L.length) throw new Error("The recording stopped early: read all the lines (it can be a minute at most)");
+      msg.textContent = "Preparing…";
+      const w = await toCloneWav(blob);
+      if (w.seconds < 5) throw new Error(`Only ${w.seconds.toFixed(1)} seconds of speech came through: read the lines out loud`);
+      wav = w.wav; save.disabled = false;
+      $d(".vr-read").hidden = true; $d(".vr-after").hidden = false;
+      $d(".vr-play").src = "data:audio/wav;base64," + wav;
+      const heard = $d(".vr-heard"), score = $d(".vr-score"); heard.textContent = "Listening to it…"; score.textContent = "";
+      pcCall("/agent/voice/stt", { audio: wav, lang }).then((r) => {
+        const text = (r.text || "").trim(), m = vrecMatch(L.join(" "), text);
+        heard.textContent = text || "(nothing understood)";
+        score.className = "vr-score " + (m >= 0.8 ? "good" : m >= 0.6 ? "ok" : "bad");
+        score.textContent = m >= 0.8 ? `✓ ${Math.round(m * 100)}% of the words came through clearly.` : m >= 0.6 ? `${Math.round(m * 100)}% of the words came through. It works; a quieter room makes it sound more like you.` : `Only ${Math.round(m * 100)}% of the words came through. Record again somewhere quieter, closer to the microphone.`;
+      }).catch(() => { heard.textContent = "(the check isn't available right now: the voice still works)"; });
+    } catch (e) { msg.textContent = ""; mr = null; line = 0; show(); toast(e.message); }
   };
   save.onclick = async () => {
-    const name = d.querySelector(".vr-name").value.trim();
-    if (!name) return toast("Give the voice a name first");
-    if (!d.querySelector(".vr-ok").checked) return toast("Tick the box: only copy your own voice, or one whose owner agreed");
+    const name = $d(".vr-name").value.trim();
+    if (!name) { $d(".vr-name").focus(); return toast("Give the voice a name first"); }
+    if (!$d(".vr-ok").checked) return toast("Tick the box: only copy your own voice, or one whose owner agreed");
     save.disabled = true; msg.textContent = "Saving on your PC…";
     try {
-      const r = await pcCall("/agent/clone/addvoice", { name, wav, consent: true });
+      const r = await pcCall("/agent/clone/addvoice", { name, wav, consent: true, transcript: lines().join(" "), lang });
+      close();
+      if (opts.after) { opts.after(r.id); toast("Voice added. Press Listen to hear it."); return; }
       S.pickedSpeech = "speech:c:" + r.id; saveSettings();
       await loadSpeechVoices(); fillModelSelect();
-      toast(`"${name}" is ready: every message is now spoken in it`); close();
+      toast(`"${name}" is ready: every message is now spoken in it`);
     } catch (e) { save.disabled = false; msg.textContent = ""; toast(e.message); }
   };
+  show();
 }
 // ---------- your own voice (host/clone.js): voices, recording, and how to make a good recording ----------
 const CLONE_READ = {
@@ -8264,17 +8324,7 @@ function cloneUi(box, cl) {
   };
   box.querySelector(".cl-up").onclick = () => { if (ready()) file.click(); };
   file.onchange = () => { const f = file.files[0]; file.value = ""; if (f) send(f); };
-  rec.onclick = async () => {
-    if (cloneRec) { cloneRec.stop(); return; }
-    if (!ready()) return;
-    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch { return toast("The microphone isn't allowed: allow it for this page"); }
-    const mr = new MediaRecorder(stream), parts = [], t0 = Date.now(); cloneRec = mr;
-    const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; msg.textContent = `Recording… ${s.toFixed(0)} s ${s < 10 ? "(keep going)" : s < 20 ? "(good, stop any time)" : "(that's plenty)"}`; if (s >= 30) mr.stop(); }, 250);
-    mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    mr.onstop = () => { clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); cloneRec = null; rec.textContent = "● Record"; send(new Blob(parts, { type: mr.mimeType })); };
-    mr.start(); rec.textContent = "■ Stop"; msg.textContent = "Recording… read the text below, or just talk";
-    box.querySelector(".clone-help").open = true;
-  };
+  rec.onclick = () => openVoiceRecorder({ name: box.querySelector(".cl-name").value.trim(), after: () => paintAddons() });   // the guided reading screen
 }
 // ---------- a designed voice (host/qwentts.js): describe it, listen, keep the one you like ----------
 const QT_HELP = `<details class="clone-help"><summary>How to describe a voice</summary>
