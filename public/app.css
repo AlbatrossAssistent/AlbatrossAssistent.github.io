@@ -2786,3 +2786,20 @@ article.note.kind-shopping { background: var(--np); }
 .note-items li.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .qt-box textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; resize: vertical; }
 .qt-ex { text-decoration: underline dotted; }
+/* Settings tabs on a phone: all of them visible, in rows */
+@media (max-width: 760px) { #settings .tabs { flex-wrap: wrap; overflow-x: visible; gap: 4px; padding: 8px; } #settings .tabs button { min-height: 34px; padding: 0 10px; font-size: 13.5px; } }
+/* the shopping list full screen (notes.js shopFull): plain blue, white circles, ticked things crossed out at the bottom */
+.shopx { position: fixed; inset: 0; z-index: 420; background: #3F48CC; color: #fff; overflow-y: auto; padding: calc(56px + var(--st)) calc(28px + var(--sr)) calc(28px + var(--sb)) calc(28px + var(--sl)); opacity: 0; transition: opacity .3s; font-size: 22px; }
+.shopx.in { opacity: 1; }
+.shopx-x { position: fixed; top: calc(10px + var(--st)); right: calc(14px + var(--sr)); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
+.shopx-list { list-style: none; margin: 0 auto; padding: 0; max-width: 640px; }
+.shopx-list li { position: relative; display: flex; align-items: center; gap: 18px; min-height: 58px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.shopx-list li.empty { cursor: default; font-size: 16px; opacity: .75; }
+.shopx-c { flex: none; width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; box-sizing: border-box; }
+.shopx-list li.done { opacity: .75; }
+.shopx-list li.done::after { content: ""; position: absolute; left: -6px; right: 10%; top: 50%; height: 3px; background: #fff; border-radius: 2px; transform: rotate(-1deg); }
+.shopx-add { display: flex; align-items: center; gap: 18px; max-width: 640px; margin: 18px auto 0; }
+.shopx-c.add { border-style: dashed; display: grid; place-items: center; font-size: 18px; font-weight: 700; line-height: 1; }
+.shopx-add input { flex: 1; min-width: 0; font: inherit; color: #fff; background: none; border: 0; border-bottom: 2px solid rgba(255,255,255,.35); padding: 8px 0; outline: none; }
+.shopx-add input::placeholder { color: rgba(255,255,255,.6); }
+.shopx-clear { display: block; margin: 26px auto 0; border: 0; background: rgba(255,255,255,.16); color: #fff; font: inherit; font-size: 15px; padding: 10px 18px; border-radius: 999px; cursor: pointer; }

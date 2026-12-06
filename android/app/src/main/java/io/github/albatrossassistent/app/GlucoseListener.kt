@@ -60,7 +60,7 @@ class GlucoseListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) = look(sbn)
 
     private fun look(sbn: StatusBarNotification) {
-        if (!isCamaps(sbn.packageName)) return
+        if (!isCamaps(sbn.packageName)) { if (sbn.isOngoing && sbn.packageName != packageName) Glucose.otherApp(this, sbn.packageName); return }
         val n = sbn.notification ?: return
         val x = n.extras
         val texts = mutableListOf<String>()

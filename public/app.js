@@ -7625,8 +7625,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.1";
+const APP_VERSION = "2026-12-06.2";
 const WHATS_NEW = [
+  ["2026-12-06.2", ["One shopping list, full screen on blue; app keeps clear of the status bar; faster alarm steps"]],
   ["2026-12-06.1", ["Settings → This phone (works without the PC); CamAPS reader opens CamAPS' own layout"]],
   ["2026-12-05.14", ["Designed voice add-on (Qwen3-TTS through qwentts.cpp)"]],
   ["2026-12-05.13", ["Shopping list full screen when Albatross opens; Shortcuts step to open a list full screen"]],
@@ -7854,6 +7855,7 @@ const urlCode = new URLSearchParams(location.hash.slice(1)).get("code") || new U
 // #list/<id> opens that list full screen (the notification's tap); #notes opens Notes
 const hashView = () => {
   if (location.hash === "#notes") setTimeout(() => setView("notes"), 600);
+  if (location.hash === "#shopping") setTimeout(() => window.shopFull && window.shopFull(), 700);
   const m = /^#list\/([\w-]+)/.exec(location.hash); if (m) setTimeout(() => window.listFull && window.listFull(m[1]), 700);
 };
 addEventListener("load", hashView); addEventListener("hashchange", hashView);

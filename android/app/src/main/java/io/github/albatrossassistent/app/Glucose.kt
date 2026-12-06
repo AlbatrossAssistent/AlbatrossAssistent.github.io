@@ -62,6 +62,11 @@ object Glucose {
         schedule(c, "stale", now + STALE_MIN * MIN)
         evaluate(c, l, now)
     }
+    // names (only) of apps with ongoing notifications that aren't CamAPS: shows CamAPS under another name if it has one
+    fun otherApp(c: Context, pkg: String) {
+        val l = (prefs(c).getString("others", "") ?: "").split(",").filter { it.isNotEmpty() && it != pkg }.toMutableList()
+        l.add(0, pkg); prefs(c).edit().putString("others", l.take(8).joinToString(",")).apply()
+    }
     // the last few CamAPS notifications as seen (for Settings → This phone: shows whether and what it reads)
     fun seen(c: Context, pkg: String, raw: String, v: Int?) {
         val a = try { JSONArray(prefs(c).getString("seen", "[]")) } catch (_: Exception) { JSONArray() }
@@ -110,6 +115,7 @@ object Glucose {
             .put("ago30", ago(l, now) ?: JSONObject.NULL)
             .put("seen", try { JSONArray(p.getString("seen", "[]")) } catch (_: Exception) { JSONArray() })
             .put("connectedAt", p.getLong("connectedAt", 0))
+            .put("others", JSONArray((p.getString("others", "") ?: "").split(",").filter { it.isNotEmpty() }))
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW))
     }
     fun set(c: Context, j: JSONObject) {
@@ -199,14 +205,14 @@ object Glucose {
             try { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: Exception) {}
             val rate = 44100
             val notes = doubleArrayOf(523.25, 587.33, 659.25, 698.46, 783.99)
-            val noteLen = (rate * 0.22).toInt(); val gap = (rate * 0.05).toInt(); val pause = (rate * 0.45).toInt()
+            val noteLen = (rate * 0.11).toInt(); val gap = (rate * 0.025).toInt(); val pause = (rate * 0.3).toInt()   // quick steps up
             val once = notes.size * (noteLen + gap)
             val pcm = ShortArray(once * 2 + pause)
             for (r in 0 until 2) for ((k, f) in notes.withIndex()) {
                 val off = r * (once + pause) + k * (noteLen + gap)
                 for (i in 0 until noteLen) {
                     val t = i.toDouble() / rate
-                    val env = min(1.0, i / (rate * 0.01)) * min(1.0, (noteLen - i) / (rate * 0.08))
+                    val env = min(1.0, i / (rate * 0.01)) * min(1.0, (noteLen - i) / (rate * 0.04))
                     val s = sin(2 * PI * f * t) * 0.7 + sin(4 * PI * f * t) * 0.2 + sin(6 * PI * f * t) * 0.1   // a soft bell-like tone
                     pcm[off + i] = (s * env * 0.9 * Short.MAX_VALUE).toInt().toShort()
                 }

@@ -4,7 +4,7 @@
 // ("put milk on my shopping list"). They live in the settings (S.notes), so a signed-in account carries them to other devices.
 // Uses the main page's helpers: $, esc, S, saveSettings, toast, setView, toolAnswer, current.
 (() => {
-const KINDS = [["shopping", "🛒 Shopping list"], ["bullets", "• Bullets"], ["numbers", "1. Numbered"], ["checklist", "☑ Checklist"], ["letters", "a) Letters"], ["roman", "I. Roman"], ["priority", "● Priority"], ["text", "¶ Text"]];
+const KINDS = [["bullets", "• Bullets"], ["numbers", "1. Numbered"], ["checklist", "☑ Checklist"], ["letters", "a) Letters"], ["roman", "I. Roman"], ["priority", "● Priority"], ["text", "¶ Text"]];
 const PAPERS = ["yellow", "orange", "pink", "green", "blue"];
 const notes = () => (S.notes = Array.isArray(S.notes) ? S.notes : []);
 const nid = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -22,6 +22,18 @@ function marker(kind, i, it) {
 }
 let saveTimer = 0;
 // the Android app keeps a copy of the lists, for the notifications it shows when you arrive somewhere (shortcuts.js)
+// ---------- the shopping list: one list, not a note (S.shop). It opens full screen on plain blue (shopFull). The shopping-list notes
+// from before are merged into it once; their ids stay as aliases, so shortcuts and phone notifications that named them still work.
+function shop() {
+  if (!S.shop || !Array.isArray(S.shop.items)) {
+    const old = notes().filter((n) => n.kind === "shopping"), items = [];
+    for (const n of old) for (const it of n.items) if (it.t && !items.some((x) => x.t.trim().toLowerCase() === it.t.trim().toLowerCase())) items.push({ t: it.t, done: !!it.done });
+    S.shop = { id: "shopping", title: "Shopping list", kind: "shopping", items, aliases: old.map((n) => n.id), updated: Date.now() };
+    if (old.length) { S.notes = notes().filter((n) => n.kind !== "shopping"); try { saveSettings(); } catch {} }
+  }
+  return S.shop;
+}
+window.shopList = shop;
 const synced = () => { try { window.androidSync && window.androidSync(); } catch {} };
 const save = (n) => { if (n) n.updated = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveSettings(); synced(); }, 350); };
 
@@ -176,14 +188,14 @@ function renderPage() {
   const list = notes().slice().sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated));
   page.innerHTML = `<div class="home-inner notes-inner">
     <div class="home-hero notes-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8 9h8M8 13h5"/></svg><h1>Notes</h1><p>Lists and thoughts, kept with your settings. Ask the AI too: “put milk on my shopping list”.</p></div>
-    <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><button class="btn" id="noteShop" type="button">+ Shopping list</button><span style="flex:1"></span>
+    <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><button class="btn" id="noteShop" type="button">🛒 Shopping list</button><span style="flex:1"></span>
       <label class="notes-open">When Albatross opens: <select id="notesOnOpen" class="hub-in"><option value="notes">show my notes full screen</option><option value="shop">show only the shopping list full screen</option><option value="off">show nothing</option></select></label></div>
     <div class="notes-grid"></div></div>`;
   const grid = page.querySelector(".notes-grid");
   if (!list.length) grid.innerHTML = '<div class="empty-note">No notes yet. Make one with “New note”, or ask the AI to write one.</div>';
   for (const n of list) grid.appendChild(noteEl(n));
   $("#noteNew").onclick = () => { const n = make("", "bullets", [""]); notes().unshift(n); saveSettings(); renderPage(); page.querySelector(".note .note-title")?.focus(); };
-  $("#noteShop").onclick = () => { const n = make("Shopping list", "shopping", []); n.paper = "blue"; notes().unshift(n); saveSettings(); synced(); renderPage(); page.querySelector(".note .shop-add")?.focus(); };
+  $("#noteShop").onclick = () => window.shopFull();
   const sw = $("#notesOnOpen"); sw.value = S.notesOnOpen === false ? "off" : S.notesOnOpen === "shop" ? "shop" : "notes";
   sw.onchange = () => { S.notesOnOpen = sw.value === "off" ? false : sw.value === "shop" ? "shop" : true; saveSettings(); };
 }
@@ -193,7 +205,7 @@ window.notesOpen = renderPage;
 // The pinned notes, or all of them when none is pinned; you can write in them right there.
 window.notesOnStart = function () {
   const list = notes(), show = list.some((n) => n.pinned) ? list.filter((n) => n.pinned) : list;
-  if (S.notesOnOpen === "shop") { const sh = shopList(); if (sh) setTimeout(() => window.listFull(sh.id), S.intro ? 3300 : 50); return; }
+  if (S.notesOnOpen === "shop") { setTimeout(() => window.shopFull(), S.intro ? 3300 : 50); return; }
   if (S.notesOnOpen === false || !show.length) return;
   const full = document.createElement("div"); full.className = "notes-full"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "Your notes");
   full.innerHTML = `<div class="nf-head"><h1>Your notes</h1><span style="flex:1"></span><button class="nf-btn" type="button" data-a="new">+ New note</button><button class="nf-btn" type="button" data-a="open">All notes</button><button class="nf-btn nf-go" type="button" data-a="x">Continue</button></div><div class="nf-grid"></div>`;
@@ -210,10 +222,9 @@ window.notesOnStart = function () {
 };
 
 // ---------- one list full screen, on plain blue: for the shop (the Android app's list notifications open it, #list/<id>) ----------
-// the shopping list that opens: a pinned one first, else the newest
-const shopList = () => notes().filter((x) => x.kind === "shopping").sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated))[0];
 window.listFull = function (id) {
-  const n = notes().find((x) => x.id === id) || shopList();
+  const n = notes().find((x) => x.id === id);
+  if (!n || n.kind === "shopping") return window.shopFull();
   if (!n) { toast("That list isn't here (any more)"); return; }
   document.querySelector(".shop-full")?.remove();
   const full = document.createElement("div"); full.className = "notes-full shop-full"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", n.title || "List");
@@ -233,22 +244,75 @@ window.listFull = function (id) {
   try { navigator.wakeLock?.request("screen").catch(() => {}); } catch {}
 };
 
+// ---------- the shopping list full screen: plain blue, a white circle per thing; tap ticks it off (it goes to the bottom, crossed
+// out), tap again puts it back; hold a line to remove it; "Add" at the bottom ----------
+window.shopFull = function () {
+  document.querySelector(".shopx")?.remove();
+  const sh = shop();
+  const full = document.createElement("div"); full.className = "shopx"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "Shopping list");
+  full.innerHTML = `<button class="shopx-x" type="button" aria-label="Close">×</button><ul class="shopx-list"></ul>
+    <form class="shopx-add"><span class="shopx-c add">+</span><input placeholder="Add" enterkeyhint="done" autocomplete="off" aria-label="Add to the shopping list"></form>
+    <button class="shopx-clear" type="button" hidden>Clear ticked</button>`;
+  const ul = full.querySelector(".shopx-list"), clear = full.querySelector(".shopx-clear");
+  const changed = () => { sh.updated = Date.now(); saveSettings(); synced(); draw(); };
+  const draw = () => {
+    ul.innerHTML = "";
+    const order = sh.items.filter((x) => x.t && !x.done).concat(sh.items.filter((x) => x.t && x.done));
+    for (const it of order) {
+      const li = document.createElement("li"); li.className = it.done ? "done" : "";
+      li.innerHTML = `<span class="shopx-c"></span><span class="shopx-t"></span>`; li.querySelector(".shopx-t").textContent = it.t;
+      let hold = 0, held = false;
+      li.onpointerdown = () => { held = false; hold = setTimeout(() => {
+        held = true; const i = sh.items.indexOf(it); sh.items.splice(i, 1); changed();
+        toast(`Removed “${it.t}”`, { action: "Undo", onAction: () => { sh.items.splice(i, 0, it); changed(); } });
+      }, 650); };
+      li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(hold);
+      li.onclick = () => { if (held) return; it.done = !it.done; changed(); };
+      ul.appendChild(li);
+    }
+    if (!order.length) ul.innerHTML = '<li class="empty">Nothing on the list. Add something below, or ask the AI: “put milk on my shopping list”.</li>';
+    clear.hidden = !sh.items.some((x) => x.done);
+  };
+  draw();
+  const inp = full.querySelector(".shopx-add input");
+  full.querySelector(".shopx-add").onsubmit = (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; if (!sh.items.some((x) => !x.done && sameText(x.t, t))) sh.items.push({ t }); inp.value = ""; changed(); };
+  clear.onclick = () => { const was = sh.items.slice(); sh.items = sh.items.filter((x) => !x.done); changed(); toast("Ticked things cleared", { action: "Undo", onAction: () => { sh.items = was; changed(); } }); };
+  const close = () => { removeEventListener("keydown", key); full.classList.remove("in"); setTimeout(() => full.remove(), 350); if (/^#(list\/|shopping)/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); };
+  const key = (e) => { if (e.key === "Escape" && e.target !== inp) close(); };
+  addEventListener("keydown", key);
+  full.querySelector(".shopx-x").onclick = close;
+  document.body.appendChild(full); setTimeout(() => full.classList.add("in"), 20);
+  try { navigator.wakeLock?.request("screen").catch(() => {}); } catch {}
+};
+
 // ---------- the chat tool: the AI reads and changes the notes ----------
 function findNote(title) {
   const t = String(title || "").trim().toLowerCase(); if (!t) return null;
+  if (/shopping|grocer|einkauf|besorg/i.test(t)) return shop();
   const list = notes();
   return list.find((n) => n.title.trim().toLowerCase() === t) || list.find((n) => n.title.toLowerCase().includes(t) || (n.title && t.includes(n.title.toLowerCase()))) || null;
 }
 const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 function notesNow() {
-  return notes().map((n) => `- "${n.title || "(untitled)"}" (${n.kind}${n.pinned ? ", pinned" : ""}): ${n.kind === "text" ? JSON.stringify(n.text.slice(0, 400)) : n.items.map((x) => (n.kind === "checklist" || n.kind === "shopping" ? (x.done ? "[x] " : "[ ] ") : "") + x.t).join("; ").slice(0, 600)}`).join("\n") || "(no notes yet)";
+  return [shop()].concat(notes()).map((n) => `- "${n.title || "(untitled)"}" (${n.kind}${n.pinned ? ", pinned" : ""}): ${n.kind === "text" ? JSON.stringify(n.text.slice(0, 400)) : n.items.map((x) => (n.kind === "checklist" || n.kind === "shopping" ? (x.done ? "[x] " : "[ ] ") : "") + x.t).join("; ").slice(0, 600)}`).join("\n") || "(no notes yet)";
 }
 function applyNoteChanges(changes) {
   const touched = [];
   for (const c of (Array.isArray(changes) ? changes : []).slice(0, 10)) {
     const items = (Array.isArray(c.items) ? c.items : []).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 60);
-    const kind = KINDS.some((k) => k[0] === c.kind) ? c.kind : "checklist";
+    const kind = c.kind === "shopping" ? "shopping" : KINDS.some((k) => k[0] === c.kind) ? c.kind : "checklist";
     let n = findNote(c.note);
+    if (kind === "shopping" && (c.action === "create" || c.action === "add")) n = shop();
+    if (n === shop()) {
+      const sh = shop();
+      if (c.action === "create" || c.action === "add") for (const t of items) { if (!sh.items.some((x) => !x.done && sameText(x.t, t))) sh.items.push({ t }); }
+      else if (c.action === "check" || c.action === "uncheck") { for (const t of items) { const it = sh.items.find((x) => sameText(x.t, t)) || sh.items.find((x) => x.t.toLowerCase().includes(t.toLowerCase())); if (it) it.done = c.action === "check"; } }
+      else if (c.action === "remove") sh.items = sh.items.filter((x) => !items.some((t) => sameText(x.t, t) || x.t.toLowerCase().includes(t.toLowerCase())));
+      else if (c.action === "replace") sh.items = items.map((t) => ({ t }));
+      else if (c.action === "delete_note") sh.items = [];
+      sh.updated = Date.now(); if (!touched.includes("shopping")) touched.push("shopping");
+      continue;
+    }
     if (c.action === "create" || (c.action === "add" && !n)) {
       n = make(String(c.note || "Note").trim().slice(0, 80), kind, kind === "text" ? [] : items, kind === "text" ? items.join("\n") : "");
       notes().unshift(n);
@@ -265,7 +329,11 @@ function applyNoteChanges(changes) {
 }
 window.notesNow = notesNow;
 // the lists, for the Android app's notifications: [{ id, title, kind, items: [{ t, done }] }]
-window.notesLists = () => notes().map((n) => ({ id: n.id, title: n.title || "Note", kind: n.kind, items: n.kind === "text" ? String(n.text || "").split("\n").filter(Boolean).map((t) => ({ t })) : n.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done, aisle: n.kind === "shopping" ? aisleName(aisleOf(x.t)) : undefined })) }));
+window.notesLists = () => shopEntries().concat(notes().map((n) => ({ id: n.id, title: n.title || "Note", kind: n.kind, items: n.kind === "text" ? String(n.text || "").split("\n").filter(Boolean).map((t) => ({ t })) : n.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done, aisle: n.kind === "shopping" ? aisleName(aisleOf(x.t)) : undefined })) })));
+function shopEntries() {
+  const sh = shop(), items = sh.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done }));
+  return ["shopping", ...(sh.aliases || [])].map((id) => ({ id, title: "Shopping list", kind: "shopping", items, alias: id !== "shopping" || undefined }));
+}
 window.notesApply = (changes) => { const ids = applyNoteChanges(changes); saveSettings(); synced(); if (document.body.classList.contains("notes-view")) renderPage(); return ids; };
 window.runNotesTool = async function (model, text) {
   const block = { type: "notes", active: true, thinkLabel: "Looking at your notes…", ids: [] };
@@ -274,7 +342,7 @@ window.runNotesTool = async function (model, text) {
     const schema = { type: "object", properties: {
       changes: { type: "array", items: { type: "object", properties: {
         action: { type: "string", enum: ["create", "add", "check", "uncheck", "remove", "replace", "delete_note", "show"] },
-        note: str, kind: { type: "string", enum: KINDS.map((k) => k[0]) }, items: { type: "array", items: str } }, required: ["action", "note", "kind", "items"] } },
+        note: str, kind: { type: "string", enum: ["shopping", ...KINDS.map((k) => k[0])] }, items: { type: "array", items: str } }, required: ["action", "note", "kind", "items"] } },
       reply: str }, required: ["changes", "reply"] };
     const now = notesNow();
     const sys = `You keep the user's notes. Reply only with JSON. Today is ${today}.
@@ -300,7 +368,7 @@ window.notesCard = function (b) {
   const w = document.createElement("div"); w.className = "tool-block notes-card";
   if (b.active) { w.innerHTML = '<div class="search-bar active"><span class="spin"></span><span class="q"></span></div>'; w.querySelector(".q").textContent = b.status || b.thinkLabel; return w; }
   if (b.error) { w.innerHTML = '<div class="tool-err"></div>'; w.firstChild.textContent = "Couldn't change the notes: " + b.error; return w; }
-  const list = (b.ids || []).map((id) => notes().find((n) => n.id === id)).filter(Boolean);
+  const list = (b.ids || []).map((id) => id === "shopping" ? shop() : notes().find((n) => n.id === id)).filter(Boolean);
   for (const n of list) { const el = noteEl(n, { edit: false }); el.onclick = (e) => { if (!e.target.closest(".mk")) setView("notes"); }; el.title = "Open in Notes"; w.appendChild(el); }
   return w;
 };

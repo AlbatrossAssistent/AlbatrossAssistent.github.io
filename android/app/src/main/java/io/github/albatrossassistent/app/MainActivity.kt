@@ -44,6 +44,11 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         web = WebView(this)
         setContentView(web)
+        // Android 15 draws apps behind the status bar, the navigation bar and the keyboard: keep the page clear of them
+        if (Build.VERSION.SDK_INT >= 30) web.setOnApplyWindowInsetsListener { v, ins ->
+            val b = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom); ins
+        }
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

@@ -140,6 +140,20 @@ window.albatrossSelfTest = async function (w) {
   });
   await tryIt("monitor draws its cards", async () => { w.setView("monitor"); await sleep(150); return d.querySelectorAll("#monitorPage .home-card").length === 6 && !!d.querySelector("#mlFit button") && !!d.querySelector("#monCover"); });
   await tryIt("list panel parses and adds steps", async () => { d.querySelector("#goList").click(); await sleep(80); const t = d.querySelector("#spList textarea"); if (d.querySelector("#sidePanel").hidden || d.querySelector("#sidePanel").dataset.tab !== "list") return "List tab not open in the side panel"; t.value = "image 3x: a red fox\ntext: a story about it"; t.dispatchEvent(new Event("input")); t.dispatchEvent(new Event("blur")); await sleep(80); const st = ev("S.listDraft"); const into = d.querySelector("#lpInto") && d.querySelector("#lpTarget").textContent; d.querySelector("#goList").click(); if (!into) return "no Into choice"; return st.length === 2 && st[0].kind === "image" && st[0].times === 3 && st[1].kind === "text" && st[0].prompt === "a red fox" || JSON.stringify(st); });
+  await tryIt("the shopping list: one list, full screen, ticked things go to the bottom, the AI adds to it", async () => {
+    if (typeof w.shopFull !== "function" || typeof w.shopList !== "function") return "no shopFull";
+    const S = w.eval("S"), was = S.shop; S.shop = { id: "shopping", title: "Shopping list", kind: "shopping", items: [{ t: "milk" }, { t: "bread" }], aliases: [], updated: 0 };
+    try {
+      w.notesApply([{ action: "add", note: "shopping list", kind: "shopping", items: ["eggs"] }]);
+      if (S.shop.items.map((x) => x.t).join() !== "milk,bread,eggs") return "AI add: " + S.shop.items.map((x) => x.t).join();
+      w.shopFull(); await sleep(40);
+      const rows = () => [...d.querySelectorAll(".shopx-list li")].map((li) => (li.classList.contains("done") ? "x" : "") + li.textContent.trim());
+      if (rows().join() !== "milk,bread,eggs") return "rows " + rows().join();
+      d.querySelector(".shopx-list li").click(); await sleep(20);
+      if (rows().join() !== "bread,eggs,xmilk") return "after tick " + rows().join();
+      if (w.notesLists()[0].id !== "shopping") return "phone lists " + w.notesLists()[0].id;
+    } finally { d.querySelector(".shopx")?.remove(); S.shop = was; }
+  });
   await tryIt("voice recording becomes a trimmed 24 kHz WAV", async () => {
     if (typeof w.cloneWavFrom !== "function") return "no cloneWavFrom";
     // half a second of silence, 2 s of a tone, half a second of silence (the audio decoding before this needs a real sound system)

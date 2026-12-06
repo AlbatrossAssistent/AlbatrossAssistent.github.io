@@ -22,7 +22,8 @@ const STEP = {
 };
 const PHONE = new Set(["pnotify", "plist", "pshop", "pring", "pdnd", "pvol", "pbright"]);
 const RING = { normal: "Ring", vibrate: "Vibrate", silent: "Silent" };
-const lists = () => (window.notesLists ? window.notesLists() : []);
+const allLists = () => (window.notesLists ? window.notesLists() : []);
+const lists = () => allLists().filter((x) => !x.alias);      // to pick from (the shopping list's old ids are only for the phone)
 const NOARG = new Set(["lock", "sleep", "shutdown"]);
 const KEYS = { playpause: "Play / pause", next: "Next track", prev: "Previous track", mute: "Mute", volup: "Volume up", voldown: "Volume down" };
 const COUNTRIES = { DE: "Germany", AT: "Austria", CH: "Switzerland", NL: "Netherlands", BE: "Belgium", LU: "Luxembourg", FR: "France", IT: "Italy", ES: "Spain",
@@ -59,7 +60,7 @@ function stepWords(s) {
     say: "Say “" + (a.length > 40 ? a.slice(0, 40) + "…" : a) + "”", link: "Call " + (a.replace(/^(GET|POST|PUT)\s+/i, "").replace(/^https?:\/\/(www\.)?/, "").split(/[/?]/)[0]),
     cover: a === "off" ? "Screen back on" : "Disable screen", notify: "Notify “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", shortcut: "Run " + (((SC.data && SC.data.items.find((x) => x.id === a)) || {}).name || "a deleted shortcut"),
     jarvis: "Jarvis: " + a, wait: "Wait " + a, lock: "Lock", sleep: "Sleep", shutdown: "Shut down",
-    pnotify: "Phone: “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", plist: "Phone: show " + ((lists().find((x) => x.id === a) || {}).title || "a deleted list"), pshop: "Phone: open " + ((lists().find((x) => x.id === a) || {}).title || "a deleted list") + " full screen",
+    pnotify: "Phone: “" + (a.length > 30 ? a.slice(0, 30) + "…" : a) + "”", plist: "Phone: show " + ((allLists().find((x) => x.id === a) || {}).title || "a deleted list"), pshop: "Phone: open " + ((allLists().find((x) => x.id === a) || {}).title || "a deleted list") + " full screen",
     pring: "Phone: " + (RING[a] || a).toLowerCase(), pdnd: "Phone: Do not disturb " + (a === "off" ? "off" : "on"), pvol: "Phone volume " + a + "%", pbright: "Phone brightness " + a + "%" }[s.kind] || s.kind;
 }
 function ago(t) {
@@ -221,6 +222,7 @@ function gluSeen(g) {
   return `<details class="sc-glu-rules"${seen.length && seen[0].v == null ? " open" : ""}><summary>What it reads from CamAPS FX</summary>
     ${why ? `<p class="sc-tip">${esc(why)}</p>` : ""}
     ${seen.map((x) => `<p class="sc-tip glu-seen"><b>${x.v != null ? x.v + " mg/dL" : "no number found"}</b> · ${t(x.t)} · <small>${esc(x.pkg)}</small><br><small>“${esc(x.raw)}”</small></p>`).join("")}
+    ${!seen.length && g.listening && g.connectedAt ? `<p class="sc-tip">Apps with a permanent notification it sees (names only): ${(g.others || []).length ? (g.others || []).map((x) => `<code>${esc(x)}</code>`).join(", ") : "none yet"}. If CamAPS FX is among them under another name, share that name so the reader can listen to it.</p>` : ""}
     ${seen.length && seen[0].v == null ? '<p class="sc-tip">It sees CamAPS FX but finds no glucose in it. Copy this text and share it, so the reader can be taught this layout.</p>' : ""}
   </details>`;
 }
@@ -271,7 +273,7 @@ function androidSync() {
     const steps = it.steps.filter((s) => PHONE.has(s.kind)).map((s) => ({ k: s.kind, a: s.arg || "" }));
     for (const w of it.when) if (w.t === "place" || w.t === "kind") rules.push({ id: it.id, name: it.name, t: w.t, place: w.place || "", kind: w.kind || "", on: w.on, steps });
   }
-  const payload = { hook: d.hook || "", places: d.places.map(({ id, name, lat, lon, r, shape }) => ({ id, name, lat, lon, r, shape: shape || null })), kinds: [...new Set(rules.filter((r) => r.t === "kind").map((r) => r.kind))], rules, lists: lists() };
+  const payload = { hook: d.hook || "", places: d.places.map(({ id, name, lat, lon, r, shape }) => ({ id, name, lat, lon, r, shape: shape || null })), kinds: [...new Set(rules.filter((r) => r.t === "kind").map((r) => r.kind))], rules, lists: allLists() };
   try { A.setRules(JSON.stringify(payload)); } catch {}
 }
 // back from Android's settings (a permission was allowed): show it right away
