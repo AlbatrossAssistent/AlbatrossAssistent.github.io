@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); askStop() }
+    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); askStop() }
     override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
@@ -169,6 +169,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun version(): String = BuildConfigLite.version(this@MainActivity)
 
+        @JavascriptInterface fun glucoseLive(): String = GlucoseLive.status(this@MainActivity).toString()
         @JavascriptInterface fun permissions(): String = Actions.permissions(this@MainActivity).toString()
 
         @JavascriptInterface fun state(): String = JSONObject().put("text", Engine.stateText(this@MainActivity)).toString()
@@ -222,6 +223,12 @@ class MainActivity : Activity() {
                         "fullscreen" -> startActivity(if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                         "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "appinfo" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                        // the glucose notification's own channel (its importance, lock screen, sound)
+                        "livechannel" -> { GlucoseLive.refresh(this@MainActivity); startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "glucose_live")) }
+                        // Android 16 "Live updates" for this app; older names of the page, then the app's notification page
+                        "promoted" -> { val tries = listOf("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS", "android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS")
+                            if (tries.none { a -> try { startActivity(Intent(a).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).setData(pkg)); true } catch (_: Exception) { false } })
+                                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
                     }
                 } catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }
             }

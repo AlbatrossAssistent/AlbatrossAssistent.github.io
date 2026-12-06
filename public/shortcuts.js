@@ -230,6 +230,21 @@ function gluSeen(g) {
     ${seen.length && seen[0].v == null ? '<p class="sc-tip">It sees CamAPS FX but finds no glucose in it. Copy this text and share it, so the reader can be taught this layout.</p>' : ""}
   </details>`;
 }
+// why the number might not be on the lock screen / always-on display, with the button that fixes it (GlucoseLive.status)
+function gluLiveLine(A, g) {
+  if (g.live === false || !g.on || !A.glucoseLive) return "";
+  let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
+  const fix = (perm, label) => `<button class="btn small" data-a="phone-perm" data-perm="${perm}" type="button">${label}</button>`;
+  const rows = [];
+  if (!L.notifications) rows.push(["Notifications from Albatross are off.", fix("notifications", "Allow")]);
+  else if (L.channel === 0) rows.push(["The “Glucose on the lock screen” notifications are turned off.", fix("livechannel", "Turn on")]);
+  else if (L.channel > 0 && L.channel < 3) rows.push(["The glucose notification is set to silent, so the always-on display hides it. Set it to Default (alerting).", fix("livechannel", "Open")]);
+  if (L.lockscreen === false) rows.push(["This phone hides notifications on the lock screen (Settings → Notifications → Lock screen).", ""]);
+  if (L.promoted === false) rows.push(["Android 16 can show it as a live chip: allow “Live updates” for Albatross.", fix("promoted", "Allow")]);
+  if (g.last == null) rows.push(["It appears with the first reading from CamAPS FX.", ""]);
+  const ok = L.shown && !rows.length;
+  return `<div class="sc-perms">${ok ? '<div class="sc-perm"><span>✓ Showing on the lock screen. On the always-on display it is the small number icon; some phones (Samsung) need “Show notifications” turned on in the always-on display settings.</span></div>' : rows.map(([t, b]) => `<div class="sc-perm"><span>○ ${esc(t)}</span>${b}</div>`).join("")}</div>`;
+}
 let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
@@ -258,11 +273,12 @@ function paintGlucose() {
     ${st.notifaccess ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluLive"${g.live !== false ? " checked" : ""}> Show glucose on the lock screen and always-on display (a silent notification with the number and trend)</label>
+    ${gluLiveLine(A, g)}
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
   clearTimeout(gluTimer); gluTimer = setTimeout(() => { if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
   const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
-  const live = $("#gluLive"); live.onchange = () => { try { A.glucoseSet(JSON.stringify({ live: live.checked })); } catch {} };
+  const live = $("#gluLive"); live.onchange = () => { try { A.glucoseSet(JSON.stringify({ live: live.checked })); } catch {} setTimeout(paintGlucose, 300); };
 }
 // the app updates itself (android/.../Updater.kt): which version this is, whether a newer one is out, and a button to get it
 function paintUpdate() {

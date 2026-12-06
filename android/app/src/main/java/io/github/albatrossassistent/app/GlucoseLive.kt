@@ -69,5 +69,24 @@ object GlucoseLive {
         try { nm.notify(NOTE, b.build()) } catch (_: SecurityException) {}
     }
 
+    // the app opened: put it up now (with the last reading) instead of waiting for the next one
+    fun refresh(c: Context) {
+        val p = Glucose.prefs(c)
+        if (on(c) && p.contains("last")) show(c, p.getInt("last", 0), Glucose.readings(c), p.getLong("lastAt", 0)) else hide(c)
+    }
+
+    // what could keep it off the lock screen / always-on display, for the settings page
+    fun status(c: Context): org.json.JSONObject {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val ch = nm.getNotificationChannel(CH)
+        val j = org.json.JSONObject().put("on", on(c)).put("sdk", Build.VERSION.SDK_INT)
+            .put("notifications", nm.areNotificationsEnabled())
+            .put("channel", ch?.importance ?: -1)
+            .put("shown", try { nm.activeNotifications.any { it.id == NOTE } } catch (_: Exception) { false })
+            .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
+        if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })
+        return j
+    }
+
     fun hide(c: Context) { try { c.getSystemService(NotificationManager::class.java).cancel(NOTE) } catch (_: Exception) {} }
 }

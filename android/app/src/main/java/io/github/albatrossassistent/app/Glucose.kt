@@ -48,7 +48,7 @@ object Glucose {
     fun low(c: Context) = prefs(c).getString("kind", "high") == "low"     // which alarm rings (or rang last)
     fun urgent(c: Context) = low(c) && prefs(c).getBoolean("urgent", false)
 
-    private fun readings(c: Context): MutableList<Pair<Long, Int>> {
+    fun readings(c: Context): MutableList<Pair<Long, Int>> {
         val out = mutableListOf<Pair<Long, Int>>()
         try { val a = JSONArray(prefs(c).getString("readings", "[]")); for (i in 0 until a.length()) { val r = a.getJSONArray(i); out.add(r.getLong(0) to r.getInt(1)) } } catch (_: Exception) {}
         return out
