@@ -49,6 +49,12 @@ object Glucose {
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
     fun on(c: Context) = prefs(c).getBoolean("on", false)
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
+    // the newest value as the alarm shows it, in the chosen unit with the trend arrow: "62 mg/dL ↓"
+    fun nowText(c: Context): String {
+        val p = prefs(c); val v = p.getInt("last", p.getInt("alarmV", 0)); if (v <= 0) return ""
+        return "${fmt(c, v)} ${unitName(c)} ${GlucoseLive.trend(readings(c))}".trim()
+    }
+    const val ALARM_UPDATE = "io.github.albatrossassistent.app.ALARM_UPDATE"
     fun low(c: Context) = prefs(c).getString("kind", "high") == "low"     // which alarm rings (or rang last)
     fun urgent(c: Context) = low(c) && prefs(c).getBoolean("urgent", false)
 
@@ -75,6 +81,7 @@ object Glucose {
         schedule(c, "stale", now + STALE_MIN * MIN)
         GlucoseLive.show(c, v, l, now)
         evaluate(c, l, now)
+        if (alarming(c)) { showAlarm(c, quietly = true); c.sendBroadcast(Intent(ALARM_UPDATE).setPackage(c.packageName)) }    // the alarm shows the newest value
     }
     // names (only) of apps with ongoing notifications that aren't CamAPS: shows CamAPS under another name if it has one
     fun otherApp(c: Context, pkg: String) {
@@ -228,14 +235,15 @@ object Glucose {
         })
         if (nm.getNotificationChannel(CH_INFO) == null) nm.createNotificationChannel(NotificationChannel(CH_INFO, "Diabetes alarm: notes", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Missing readings" })
     }
-    private fun showAlarm(c: Context, test: Boolean = false, testLow: Boolean = false) {
+    private fun showAlarm(c: Context, test: Boolean = false, testLow: Boolean = false, quietly: Boolean = false) {
         channels(c)
-        val v = prefs(c).getInt("alarmV", 0); val lo = if (test) testLow else low(c)
-        val text = if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Glucose $v mg/dL: under $URGENT, urgent low." else if (lo) "Glucose $v mg/dL, under $UNDER for an hour." else "Glucose $v mg/dL, above $HIGH for 2 hours and not coming down."
+        val lo = if (test) testLow else low(c); val now = nowText(c)
+        val text = if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)} for an hour." else "Above ${fmt(c, HIGH)} ${unitName(c)} for 2 hours and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Glucose urgent low" else if (lo) "Glucose low" else "Glucose high")
+        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle((if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high") + if (now.isNotEmpty()) ": $now" else "")
+            .setOnlyAlertOnce(quietly)
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)

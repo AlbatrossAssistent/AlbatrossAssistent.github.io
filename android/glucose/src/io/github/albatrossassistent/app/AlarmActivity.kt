@@ -21,7 +21,14 @@ import android.widget.TextView
 // The low alarm (under 70 for an hour) blinks: the page flashes between bright red and dark red until it is stopped.
 class AlarmActivity : Activity() {
     companion object { const val CLOSE = "io.github.albatrossassistent.app.ALARM_CLOSE" }
-    private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { finish() } }
+    private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Glucose.ALARM_UPDATE) showValue() else finish() } }
+    private var value: TextView? = null; private var ago: TextView? = null
+    // the newest sugar level, big, with unit and arrow, and how old it is (updated with every reading while it rings)
+    private fun showValue() {
+        val t = Glucose.nowText(this); value?.text = t.ifEmpty { "No reading yet" }
+        val at = Glucose.prefs(this).getLong("lastAt", 0); val m = (System.currentTimeMillis() - at) / 60000
+        ago?.text = if (at <= 0) "" else if (m < 1) "just now" else "$m min ago"
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -36,12 +43,14 @@ class AlarmActivity : Activity() {
         fun text(s: String, size: Float, bold: Boolean = false) = TextView(this).apply {
             this.text = s; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER; if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
         }
-        val v = p.getInt("last", p.getInt("alarmV", 0)); val since = p.getLong("alarmSince", 0)
+        val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this)
         box.addView(text(if (test) (if (low) "Test: low alarm" else "Test alarm") else if (low) "Glucose LOW" else "Glucose high", 30f, true))
+        value = text("", 64f, true).also { box.addView(it) }
+        ago = text("", 16f).also { box.addView(it) }
+        showValue()
         if (!test) {
-            box.addView(text("$v mg/dL", 64f, true))
             if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
-                box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.URGENT}: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.UNDER} for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.HIGH} for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
+                box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
         } else box.addView(text("This is how the diabetes alarm looks and sounds.", 18f))
         val stop = Button(this).apply {
             text = "Stop alarm"; textSize = 26f; setTextColor(Color.parseColor("#B3261E")); isAllCaps = false
@@ -67,8 +76,10 @@ class AlarmActivity : Activity() {
             val tick = object : Runnable { override fun run() { box.setBackgroundColor(colors[i++ % 2]); blinker.postDelayed(this, 500) } }
             blinker.post(tick)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, IntentFilter(CLOSE), Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(closer, IntentFilter(CLOSE))
+        val f = IntentFilter(CLOSE).apply { addAction(Glucose.ALARM_UPDATE) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(closer, f)
+        blinker.postDelayed(object : Runnable { override fun run() { showValue(); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
     }
     private val blinker = android.os.Handler(android.os.Looper.getMainLooper())
     override fun onDestroy() { blinker.removeCallbacksAndMessages(null); try { unregisterReceiver(closer) } catch (_: Exception) {}; super.onDestroy() }

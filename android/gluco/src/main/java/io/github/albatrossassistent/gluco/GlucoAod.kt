@@ -40,7 +40,7 @@ class GlucoAod : AccessibilityService() {
         } catch (_: Exception) { false }
         fun running() = self != null
         fun update() { val s = self ?: return; s.main.post { s.redraw() } }
-        fun preview() { val s = self ?: return; s.main.post { s.show(force = true); s.main.postDelayed({ if (!s.dozing()) s.remove() }, 6000) } }
+        fun preview() { val s = self ?: return; s.main.post { s.previewUntil = System.currentTimeMillis() + 6000; s.show(force = true) } }
 
         // the phone's Google font when there is one (Pixel phones have Google Sans), else the normal one
         fun font(style: Int): Typeface {
@@ -105,6 +105,14 @@ class GlucoAod : AccessibilityService() {
     private var view: ImageView? = null
     private var shift = 0; private var step = 1
     private var dm: DisplayManager? = null
+    @Volatile private var previewUntil = 0L
+    private fun previewing() = System.currentTimeMillis() < previewUntil
+    // only on the always-on display: the screen dozing and the phone not in use (or a short preview from the settings)
+    private fun allowed() = previewing() || (dozing() && getSystemService(android.os.PowerManager::class.java)?.isInteractive != true)
+    // a guard of its own (not cleared with the other timers): while the picture shows, every 2 s, gone as soon as the phone is in use.
+    // Screen-on broadcasts can come late or not at all, so they aren't the only way it goes away.
+    private val guardH = Handler(Looper.getMainLooper())
+    private val guard = object : Runnable { override fun run() { if (view == null) return; if (!allowed()) remove() else guardH.postDelayed(this, 2000) } }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -119,7 +127,7 @@ class GlucoAod : AccessibilityService() {
         override fun onDisplayRemoved(id: Int) {}
         override fun onDisplayChanged(id: Int) {
             if (id != Display.DEFAULT_DISPLAY) return
-            if (dozing()) { if (view == null) later() } else { main.removeCallbacksAndMessages(null); remove() }
+            if (dozing()) { if (view == null) later() } else { main.removeCallbacksAndMessages(null); if (!previewing()) remove() }
         }
     }
 
@@ -130,10 +138,11 @@ class GlucoAod : AccessibilityService() {
         val f = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, f, RECEIVER_NOT_EXPORTED) else registerReceiver(screen, f)
     }
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    // an app or the lock screen opening a window: the phone is in use, so the picture goes
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) { if (view != null && !allowed()) remove() }
     override fun onInterrupt() {}
     override fun onDestroy() {
-        self = null; remove()
+        self = null; guardH.removeCallbacksAndMessages(null); remove()
         try { dm?.unregisterDisplayListener(displays) } catch (_: Exception) {}
         try { unregisterReceiver(screen) } catch (_: Exception) {}
         super.onDestroy()
@@ -143,12 +152,12 @@ class GlucoAod : AccessibilityService() {
         val s = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: return false
         return s == Display.STATE_DOZE || s == Display.STATE_DOZE_SUSPEND
     }
-    private fun later() { main.removeCallbacksAndMessages(null); main.postDelayed({ if (dozing()) show() }, 1000) }
+    private fun later() { main.removeCallbacksAndMessages(null); main.postDelayed({ if (allowed()) show() }, 1000) }
     private fun wanted() = Glucose.on(this) && Glucose.prefs(this).contains("last") && Glucose.prefs(this).getBoolean("aod", true)
-    private fun redraw() { if (view != null) { if (wanted()) show(force = true, move = false) else remove() } }
+    private fun redraw() { if (view != null) { if (wanted() && allowed()) show(force = true, move = false) else remove() } }
 
     fun show(force: Boolean = false, move: Boolean = true) {
-        if (!force && !dozing()) return
+        if (!force && !allowed()) return
         if (!wanted()) { remove(); return }
         val bmp = picture(this) ?: return
         val wm = getSystemService(WindowManager::class.java)
@@ -168,6 +177,7 @@ class GlucoAod : AccessibilityService() {
             val v = view
             if (v == null) { view = ImageView(this).apply { setImageBitmap(bmp) }; wm.addView(view, lp) }
             else { v.setImageBitmap(bmp); wm.updateViewLayout(v, lp) }
+            guardH.removeCallbacks(guard); guardH.postDelayed(guard, 2000)
         } catch (_: Exception) { view = null }
     }
 
