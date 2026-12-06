@@ -5931,7 +5931,7 @@ loadImgFields();
 // Home
 // ======================================================================
 function setView(v, opt) {
-  if (window.AlbatrossRemote && v !== "remote") v = "remote";     // Albatross Remote is only the remote desktop
+  if (window.AlbatrossRemote && v !== "remote" && v !== "home") v = "home";     // Albatross Remote: its own screen (remoteapp.js) over Home, or the desktop
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
   if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "shortcuts"].includes(v)) {
@@ -7759,8 +7759,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.23";
+const APP_VERSION = "2026-12-06.24";
 const WHATS_NEW = [
+  ["2026-12-06.24", ["Albatross Remote: its own screen with the PC, the ping and the desktop's options"]],
   ["2026-12-06.23", ["Home: Albatross, Gluco and Remote as tabs under the write bar"]],
   ["2026-12-06.22", ["Home: Extension apps shows Albatross Gluco, Albatross Remote and the Android app, and when each last connected"]],
   ["2026-12-06.21", ["A tick shows on the phone buttons you tap, like Look for updates"]],
@@ -8090,7 +8091,7 @@ if (!(store.get("termsAccepted", "") >= TERMS_VERSION)) {   // ISO dates: accept
 // the Chrome sidebar starts in a sidebar chat (never in one of the normal app's chats)
 if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat");
 { const go = new URLSearchParams(location.search).get("go");
-  if (go === "remote") setView("remote");     // Albatross Remote opens the website here
+  if (go === "remote" && !window.AlbatrossRemote) setView("remote");
   else if (go === "chat") { newChat("chat", "", false); setView("chat"); } else if (go === "pc") setView("pc", { tab: "status" }); else if (go === "jarvis") setView("jarvis"); }
 if (S.files.name) peerConnect();
 // ---------- Albatross Remote (an app of its own): nothing but the remote desktop; not connected yet, a page to connect it ----------
@@ -8099,8 +8100,8 @@ if (window.AlbatrossRemote) {
   const st = document.createElement("style");
   st.textContent = "#sidebar,.topbar,#menuBtn{display:none!important}.rc-page{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}.rc-box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}.rc-logo{width:72px;height:72px;border-radius:50%;background:#5E5CE6;display:grid;place-items:center;margin:0 auto 4px}.rc-logo svg{width:44px;height:44px}.rc-box h1{font-size:22px;margin:0}.rc-box p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}.rc-box input{font:inherit;font-size:18px;letter-spacing:.08em;text-align:center;padding:12px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}";
   document.head.appendChild(st);
-  setView("remote");
   if (!(S.conn.mode === "remote" && CODE_RE.test(S.conn.code))) remoteConnectPage();
+  else { const s = document.createElement("script"); s.src = "remoteapp.js?v=" + APP_VERSION; document.head.appendChild(s); }     // its own screen
 }
 function remoteConnectPage() {
   const d = document.createElement("div"); d.className = "rc-page";
