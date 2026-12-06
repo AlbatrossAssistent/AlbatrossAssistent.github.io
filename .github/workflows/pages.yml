@@ -7,8 +7,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -29,9 +27,8 @@ jobs:
     needs: test
     if: github.repository == 'AlbatrossAssistent/AlbatrossAssistent.github.io'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Collect the site files
@@ -41,26 +38,14 @@ jobs:
           cp -r guides _site/guides
           cp -r public _site/public
           touch _site/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      # GitHub sometimes still counts the previous deployment as running, or leaves one stuck at "purging CDN", and refuses the new
-      # one. Then: wait, cancel a stuck deployment of this commit, and try once more.
-      - id: deployment
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-        with:
-          timeout: 300000
-      - name: Wait, then clear a stuck deployment of this commit
-        if: steps.deployment.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # Pages serves the gh-pages branch (Settings → Pages → Deploy from a branch): the Actions deployment kept stalling on
+      # GitHub's side (December 2026), the branch way doesn't use it. The branch holds only the newest site, as one commit.
+      - name: Publish to the gh-pages branch
         run: |
-          sleep 90
-          gh api -X POST "repos/${{ github.repository }}/pages/deployments/${{ github.sha }}/cancel" || true
-          sleep 10
-      - id: retry
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
-        with:
-          timeout: 300000
+          cd _site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Site from ${{ github.sha }}"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
