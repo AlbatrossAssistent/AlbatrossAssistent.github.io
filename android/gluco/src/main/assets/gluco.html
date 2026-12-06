@@ -21,15 +21,22 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
   .dot.ok { background: var(--green); } .dot.bad { background: var(--red); }
 
-  .hero { padding: 44px 0 12px; }
+  .hero { padding: 28px 0 8px; }
   .val { display: flex; align-items: center; gap: 12px; }
-  .val b { font-size: 104px; font-weight: 600; letter-spacing: -.05em; line-height: .9; font-variant-numeric: tabular-nums; }
-  .val span { font-size: 46px; font-weight: 300; color: var(--muted); }
+  .val b { font-size: 60px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .val span { font-size: 30px; font-weight: 300; color: var(--muted); }
   .hero.low .val b, .hero.urgent .val b { color: var(--red); } .hero.high .val b { color: var(--amber); }
   .sub { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .sub em { font-style: normal; color: var(--fg); }
   .hero.low .sub em, .hero.urgent .sub em { color: var(--red); } .hero.high .sub em { color: var(--amber); }
-  svg.spark { width: 100%; height: 64px; margin-top: 24px; display: block; color: var(--fg); }
+  .chart { margin-top: 18px; color: var(--fg); }
+  .chart svg { display: block; width: 100%; height: 260px; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+  .fc { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .fc b { color: var(--fg); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--fg); vertical-align: middle; margin-right: 6px; }
+  .legend i.f { border-top-style: dashed; opacity: .7; } .legend i.p { border-color: #0A84FF; }
   .stop { margin-top: 20px; width: 100%; height: 52px; border: 0; border-radius: 14px; background: var(--red); color: #fff; font: inherit; font-size: 16px; font-weight: 600; animation: pulse 1s ease-in-out infinite alternate; }
   @keyframes pulse { to { opacity: .75; } }
 
@@ -87,14 +94,49 @@ function trend(rs) {
   const pm = (last[1] - ref[1]) / ((last[0] - ref[0]) / 60000);
   return pm >= 2 ? "↑" : pm >= 1 ? "↗" : pm <= -2 ? "↓" : pm <= -1 ? "↘" : "→";
 }
-function spark(rs, r) {
+// The forecast: a straight line through the last 25 minutes (newer readings count more), flattening the further ahead it
+// goes (glucose rarely keeps falling or rising at the same speed for long). The band says how much it could vary: wider with
+// time, with how fast it moves, and with how much the readings scatter around the line.
+const H = 30;                                                      // minutes ahead
+function fit(rs, at) {
+  const pts = rs.filter(([t]) => t <= at && at - t <= 25 * 60000);
+  if (pts.length < 2 || pts[pts.length - 1][0] - pts[0][0] < 5 * 60000) return null;
+  const t0 = pts[pts.length - 1][0];
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const [t, v] of pts) { const x = (t - t0) / 60000, w = Math.exp(x / 15); sw += w; sx += w * x; sy += w * v; sxx += w * x * x; sxy += w * x * v; }
+  const d = sw * sxx - sx * sx; if (Math.abs(d) < 1e-9) return null;
+  const slope = Math.max(-4, Math.min(4, (sw * sxy - sx * sy) / d)), base = (sy - slope * sx) / sw;
+  let res = 0; for (const [t, v] of pts) { const x = (t - t0) / 60000; res += (v - (base + slope * x)) ** 2; }
+  const sd = Math.sqrt(res / Math.max(1, pts.length - 2));
+  return { t0, base, slope, sd };
+}
+const ahead = (m, h) => m.base + m.slope * 25 * (1 - Math.exp(-h / 25));            // h minutes after the newest reading
+const spread = (m, h) => 4 + 1.5 * m.sd + Math.abs(m.slope) * h * 0.35 + h * 0.5;
+function chart(rs, r) {
   const pts = rs.filter(([t]) => S.now - t < 3 * 3600e3); if (pts.length < 2) return "";
-  const t0 = S.now - 3 * 3600e3, lo = 40, hi = 320, x = (t) => ((t - t0) / (3 * 3600e3)) * 100, y = (v) => 62 - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * 60;
-  const d = pts.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
-  return `<svg class="spark" viewBox="0 0 100 64" preserveAspectRatio="none">
-    <line x1="0" x2="100" y1="${y(r.high)}" y2="${y(r.high)}" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
-    <line x1="0" x2="100" y1="${y(r.under)}" y2="${y(r.under)}" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
-    <path d="${d}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  const W = Math.max(280, document.body.clientWidth - 44), Hh = 260, padL = 30, padB = 22, padT = 8;
+  const t0 = S.now - 3 * 3600e3, t1 = S.now + H * 60000;
+  const m = fit(rs, S.lastAt), last = rs[rs.length - 1];
+  const fut = m && S.now - S.lastAt < 20 * 60000 ? Array.from({ length: 13 }, (_, k) => { const h = (k / 12) * H + (S.now - S.lastAt) / 60000; return [m.t0 + h * 60000, ahead(m, h), spread(m, h)]; }) : [];
+  // what the forecast had said: for each reading, the value forecast ${H} minutes before from what was known then
+  const was = []; for (const [t] of pts) { const mm = fit(rs, t - H * 60000); if (mm) was.push([t, ahead(mm, (t - mm.t0) / 60000)]); }
+  const vals = [...pts.map((p) => p[1]), ...fut.flatMap(([, v, e]) => [v - e, v + e]), ...was.map((p) => p[1]), r.under, r.high];
+  const lo = Math.max(30, Math.min(...vals) - 15), hi = Math.min(420, Math.max(...vals) + 15);
+  const x = (t) => padL + ((t - t0) / (t1 - t0)) * (W - padL), y = (v) => padT + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (Hh - padT - padB);
+  const path = (a) => a.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+  const band = fut.length ? path(fut.map(([t, v, e]) => [t, v + e])) + " " + fut.slice().reverse().map(([t, v, e]) => "L" + x(t).toFixed(1) + " " + y(v - e).toFixed(1)).join(" ") + " Z" : "";
+  const grid = [r.under, r.high].map((v) => `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="3 4"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("");
+  const hours = [3, 2, 1].map((h) => { const t = S.now - h * 3600e3; return `<text x="${x(t)}" y="${Hh - 4}" text-anchor="middle">-${h} h</text>`; }).join("")
+    + `<line x1="${x(S.now)}" x2="${x(S.now)}" y1="${padT}" y2="${Hh - padB}" stroke="currentColor" stroke-opacity=".15"/><text x="${x(S.now)}" y="${Hh - 4}" text-anchor="middle">now</text><text x="${W}" y="${Hh - 4}" text-anchor="end">+${H} min</text>`;
+  const svg = `<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}">${grid}${hours}
+    ${band ? `<path d="${band}" fill="currentColor" fill-opacity=".09"/>` : ""}
+    ${was.length > 1 ? `<path d="${path(was)}" fill="none" stroke="#0A84FF" stroke-width="1.6" stroke-opacity=".9" stroke-linejoin="round"/>` : ""}
+    <path d="${path(pts)}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${fut.length ? `<path d="${path([[last[0], last[1]], ...fut.map(([t, v]) => [t, v])])}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 5" stroke-opacity=".7"/>` : ""}
+    <circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" fill="currentColor"/></svg>`;
+  const end = fut[fut.length - 1];
+  const fc = end ? `<div class="fc">In ${H} min about <b>${fmt(Math.round(end[1]))}</b> (${fmt(Math.round(end[1] - end[2]))}–${fmt(Math.round(end[1] + end[2]))}) ${unit()}</div>` : '<div class="fc">A forecast needs readings from the last 25 minutes.</div>';
+  return `<div class="chart">${svg}</div>${fc}<div class="legend"><span><i></i>Measured</span><span><i class="f"></i>Forecast and how much it may vary</span><span><i class="p"></i>What it forecast ${H} min before</span></div>`;
 }
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -114,7 +156,7 @@ function paint() {
     ${v == null ? `<div class="val"><b>–</b></div><div class="sub">${S.listening ? "Waiting for the first reading" : "Allow “Read CamAPS FX” below"}</div>`
       : `<div class="val"><b>${fmt(v)}</b><span>${old ? "" : trend(rs)}</span></div>
          <div class="sub"><em>${S.alarming ? "Alarm ringing" : label}</em> · ${unit()} · ${old ? "no new reading for " + mins + " min" : ago(S.lastAt)}</div>
-         ${spark(rs, { under: r.under || 70, high: r.high || 250 })}`}
+         ${chart(rs, { under: r.under || 70, high: r.high || 250 })}`}
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
 
@@ -175,6 +217,7 @@ function wire() {
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
 window.paint = paint;
+addEventListener("resize", () => paint());
 paint(); setInterval(() => { if (!document.hidden) paint(); }, 15000);
 </script>
 </body>
