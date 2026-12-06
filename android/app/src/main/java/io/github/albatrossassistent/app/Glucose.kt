@@ -62,6 +62,13 @@ object Glucose {
         schedule(c, "stale", now + STALE_MIN * MIN)
         evaluate(c, l, now)
     }
+    // the last few CamAPS notifications as seen (for Settings → This phone: shows whether and what it reads)
+    fun seen(c: Context, pkg: String, raw: String, v: Int?) {
+        val a = try { JSONArray(prefs(c).getString("seen", "[]")) } catch (_: Exception) { JSONArray() }
+        val l = (0 until a.length()).map { a.getJSONObject(it) }.toMutableList()
+        l.add(JSONObject().put("t", System.currentTimeMillis()).put("pkg", pkg).put("raw", raw.take(200)).put("v", v ?: JSONObject.NULL))
+        prefs(c).edit().putString("seen", JSONArray(l.takeLast(6)).toString()).apply()
+    }
     // a CamAPS notification without a number we could read (shown in the settings, to see what went wrong)
     fun unreadable(c: Context, raw: String) = prefs(c).edit().putString("raw", raw.take(160)).putLong("rawAt", System.currentTimeMillis()).apply()
 
@@ -101,6 +108,8 @@ object Glucose {
             .put("raw", p.getString("raw", "")).put("rawAt", p.getLong("rawAt", 0)).put("listening", GlucoseListener.allowed(c)).put("now", now)
             .put("readings", JSONArray(l.filter { now - it.first < 5 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("ago30", ago(l, now) ?: JSONObject.NULL)
+            .put("seen", try { JSONArray(p.getString("seen", "[]")) } catch (_: Exception) { JSONArray() })
+            .put("connectedAt", p.getLong("connectedAt", 0))
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW))
     }
     fun set(c: Context, j: JSONObject) {

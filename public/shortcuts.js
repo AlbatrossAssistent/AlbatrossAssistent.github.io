@@ -90,7 +90,7 @@ function render() {
   </div>`;
   page().querySelectorAll("details[data-sec]").forEach((el) => { if (SC.secs.has(el.dataset.sec)) el.open = true; el.ontoggle = () => { el.open ? SC.secs.add(el.dataset.sec) : SC.secs.delete(el.dataset.sec); if (el.open && el.dataset.sec === "places") mapUp(); }; });
   if (SC.secs.has("places")) mapUp();
-  paintPhone(); androidSync();
+  androidSync();
   paintWhere();
 }
 const card = (it) => `<article class="sc-card${it.on ? "" : " off"}" data-id="${esc(it.id)}">
@@ -135,14 +135,40 @@ function phoneSec() {
       <p><a class="btn small primary" href="${APK}">Download the app</a></p>
       <p class="sc-tip">Open the downloaded file and allow installing from your browser when Android asks. The app isn't in the Play Store.</p></div></details>`;
   }
-  return `<details class="sc-sec" data-sec="phone" open><summary>This phone <small>Albatross app</small></summary><div class="sc-secb">
-    <p class="sc-tip">This phone watches your places, areas and kinds of places in the background, runs the phone steps itself, and tells your PC so its steps run there.</p>
+  return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>Albatross app</small></summary><div class="sc-secb">
+    <p class="sc-tip">This phone watches your places, areas and kinds of places in the background and runs the phone steps itself. Its permissions, updates and the diabetes alarm are in <button class="linkish" type="button" data-a="phone-settings">Settings → This phone</button> (they work without the PC too).</p></div></details>`;
+}
+// Settings → This phone (only in the Android app, works without a PC): permissions, the diabetes alarm, updates
+function phonePane() {
+  const A = window.AlbatrossAndroid;
+  return `<p class="sc-tip">This phone watches your places, areas and kinds of places in the background, runs the phone steps itself, and tells your PC so its steps run there. The diabetes alarm works on its own, without the PC.</p>
+    ${A.glucose ? `<div class="sc-glu" id="scGlu"></div>` : ""}
+    <h4 class="sc-glu-h" style="margin-top:14px">Permissions</h4>
     <div class="sc-perms" id="scPerms"></div>
     <p class="sc-tip" id="scPhoneState"></p>
     <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div>
-    ${A.glucose ? `<div class="sc-glu" id="scGlu"></div>` : ""}
-    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}</div></details>`;
+    <h4 class="sc-glu-h" style="margin-top:14px">Updates</h4>
+    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
 }
+window.phoneSettings = function () {
+  const A = window.AlbatrossAndroid, box = document.getElementById("phonePane"); if (!A || !box) return;
+  box.innerHTML = phonePane(); paintPhone();
+};
+// the phone's buttons, wherever they are (Settings → This phone): no PC needed
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]"); if (!b || !window.AlbatrossAndroid) return;
+  const a = b.dataset.a, A = window.AlbatrossAndroid;
+  if (!/^(phone-|glu-)/.test(a)) return;
+  e.preventDefault(); e.stopPropagation();
+  try {
+    if (a === "phone-settings") { if (typeof openSettings === "function") { openSettings("phone"); switchTab("phone"); } return; }
+    if (a === "phone-perm") { A.askPermission(b.dataset.perm); setTimeout(paintPhone, 1500); return; }
+    if (a === "phone-test") { A.test(); return; }
+    if (a === "glu-test") { A.glucoseTest(); return; }
+    if (a === "glu-stop") { A.glucoseStop(); setTimeout(paintGlucose, 300); return; }
+    if (a === "phone-check" || a === "phone-install") { A[a === "phone-check" ? "checkUpdate" : "installUpdate"](); setTimeout(paintUpdate, 400); return; }
+  } catch (err) { toast(err.message); }
+}, true);
 function paintPhone() {
   const A = window.AlbatrossAndroid, box = $("#scPerms"); if (!A || !box) return;
   let st = {}; try { st = JSON.parse(A.permissions()); } catch {}
@@ -186,6 +212,18 @@ function gluPreview(g, r) {
     <p class="glu-would ${would ? "yes" : ""}">${g.alarming ? "Ringing now" : would ? "It would ring now" : g.on ? "It wouldn't ring now" : "Switched off: it would never ring"} · ${rd.length} reading${rd.length === 1 ? "" : "s"} in 5 h</p>
   </div>`;
 }
+// what it gets from CamAPS FX: the last notifications and the number read from each, to see whether reading works
+function gluSeen(g) {
+  const seen = (g.seen || []).slice().reverse(), t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const why = !g.listening ? "Notification access is off, so nothing from CamAPS FX arrives. Allow it below."
+    : !g.connectedAt ? "Notification access is on, but Android hasn't connected the reader yet. Switch Albatross off and on again in notification access, or restart the phone."
+    : !seen.length ? "Nothing from CamAPS FX has arrived since the reader connected. Is CamAPS FX running, with its notification showing?" : "";
+  return `<details class="sc-glu-rules"${seen.length && seen[0].v == null ? " open" : ""}><summary>What it reads from CamAPS FX</summary>
+    ${why ? `<p class="sc-tip">${esc(why)}</p>` : ""}
+    ${seen.map((x) => `<p class="sc-tip glu-seen"><b>${x.v != null ? x.v + " mg/dL" : "no number found"}</b> · ${t(x.t)} · <small>${esc(x.pkg)}</small><br><small>“${esc(x.raw)}”</small></p>`).join("")}
+    ${seen.length && seen[0].v == null ? '<p class="sc-tip">It sees CamAPS FX but finds no glucose in it. Copy this text and share it, so the reader can be taught this layout.</p>' : ""}
+  </details>`;
+}
 let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
@@ -199,12 +237,13 @@ function paintGlucose() {
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="gluOn"${g.on ? " checked" : ""}> Ring when glucose stays high</label>
     <p class="sc-tip">${esc(now)}</p>
     ${gluPreview(g, r)}
+    ${gluSeen(g)}
     ${g.alarming ? '<div class="sc-adds"><button class="btn small primary" data-a="glu-stop" type="button">Stop alarm</button></div>' : ""}
     <details class="sc-glu-rules"><summary>When it rings</summary>
       <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${r.hold / 60} hours</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
       <p class="sc-tip">After Stop it is quiet for <b>${r.quiet} minutes</b>. If glucose is still above ${r.high} then (and not coming down), it rings again. Once it has been <b>under ${r.low}</b>, a new high has to last ${r.hold / 60} hours again. Back under ${r.high} while it rings, it stops by itself. No reading for 20 minutes gives a silent warning.</p>
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
-      ${g.raw ? `<p class="sc-tip">Last CamAPS notification it saw: “${esc(g.raw)}”</p>` : ""}
+
     </details>
     <div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
     ${st.notifaccess ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
@@ -236,7 +275,7 @@ function androidSync() {
   try { A.setRules(JSON.stringify(payload)); } catch {}
 }
 // back from Android's settings (a permission was allowed): show it right away
-document.addEventListener("visibilitychange", () => { if (!document.hidden && window.AlbatrossAndroid && $("#scPerms")) paintPhone(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && window.AlbatrossAndroid && document.getElementById("scPerms")) paintPhone(); });
 window.androidSync = () => { if (!window.AlbatrossAndroid) return; if (SC.data) androidSync(); else fetchAll().then((x) => { SC.data = x; androidSync(); }).catch(() => {}); };
 setTimeout(() => window.androidSync(), 6000);
 setInterval(() => window.androidSync(), 15 * 60e3);
@@ -320,11 +359,6 @@ document.addEventListener("click", async (e) => {
       SC.drawing = null; if (SC.drawM) { SC.drawM.remove(); SC.drawM = null; }
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
-    if (a === "phone-perm") { try { window.AlbatrossAndroid.askPermission(b.dataset.perm); } catch (err) { toast(err.message); } setTimeout(paintPhone, 1500); return; }
-    if (a === "glu-test") { try { window.AlbatrossAndroid.glucoseTest(); } catch (err) { toast(err.message); } return; }
-    if (a === "glu-stop") { try { window.AlbatrossAndroid.glucoseStop(); } catch (err) { toast(err.message); } setTimeout(paintGlucose, 300); return; }
-    if (a === "phone-check" || a === "phone-install") { try { window.AlbatrossAndroid[a === "phone-check" ? "checkUpdate" : "installUpdate"](); } catch (err) { toast(err.message); } setTimeout(paintUpdate, 400); return; }
-    if (a === "phone-test") { try { window.AlbatrossAndroid.test(); } catch (err) { toast(err.message); } return; }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {

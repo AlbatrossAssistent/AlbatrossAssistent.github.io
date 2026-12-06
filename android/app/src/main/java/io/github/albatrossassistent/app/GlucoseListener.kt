@@ -3,45 +3,90 @@ package io.github.albatrossassistent.app
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import android.widget.TextView
 
 // Reads the glucose value from CamAPS FX's notifications (its apps are com.camdiab.*), for the diabetes alarm (Glucose.kt).
-// Android only lets it in after "Notification access" is switched on for Albatross. Every other app's notifications are ignored:
-// they aren't read, kept or sent anywhere.
+// CamAPS draws its notification with a layout of its own, so the plain notification text often has no number: then the layout is
+// opened here (as xDrip+ does) and its texts are read. The unit comes from the text, or else from the app: CamAPS has a mg/dL app
+// (….mgdl) and a mmol/L one (….mmoll). Android only lets this in after "Notification access" is switched on for Albatross. Every
+// other app's notifications are ignored: they aren't read, kept or sent anywhere.
 class GlucoseListener : NotificationListenerService() {
     companion object {
         fun allowed(c: Context): Boolean {
             val on = Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: return false
             return on.split(":").any { ComponentName.unflattenFromString(it)?.packageName == c.packageName }
         }
+        // Android sometimes doesn't reconnect a listener after an app update: ask it to
+        fun rebind(c: Context) {
+            if (Build.VERSION.SDK_INT >= 24 && allowed(c)) try { requestRebind(ComponentName(c, GlucoseListener::class.java)) } catch (_: Exception) {}
+        }
+        fun isCamaps(pkg: String) = pkg.startsWith("com.camdiab") || pkg.contains("camaps", ignoreCase = true)
+
         private val UNIT = Regex("(\\d{1,3}(?:[.,]\\d)?)\\s*(mg\\s*/\\s*dl|mmol\\s*/\\s*l)", RegexOption.IGNORE_CASE)
-        private val BARE = Regex("(?<![\\d.,:])(\\d{2,3})(?![\\d.,:%])")
-        // "182 mg/dL ↗", "10,1 mmol/L", or a bare number in the title; mmol/L is turned into mg/dL
-        fun parse(texts: List<String>): Int? {
+        private val ONLY_INT = Regex("^\\s*(\\d{2,3})\\s*[↑↓→↗↘⇈⇊⬆⬇➚➘]*\\s*$")
+        private val ONLY_DEC = Regex("^\\s*(\\d{1,2}[.,]\\d)\\s*[↑↓→↗↘⇈⇊⬆⬇➚➘]*\\s*$")
+        private val BARE_INT = Regex("(?<![\\d.,:])(\\d{2,3})(?![\\d.,:%])")
+
+        // the glucose in mg/dL from a notification's texts; mmol says the app's unit when the texts don't
+        fun parse(texts: List<String>, mmol: Boolean): Int? {
             for (t in texts) UNIT.find(t)?.let { m ->
                 val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@let
                 return if (m.groupValues[2].lowercase().startsWith("mmol")) Math.round(n * 18.016).toInt() else n.toInt()
             }
-            texts.firstOrNull()?.let { t -> BARE.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it } }
+            val anyMmol = mmol || texts.any { it.contains("mmol", true) }
+            // a text that is only the number (and maybe a trend arrow): that's how CamAPS shows it
+            if (anyMmol) {
+                for (t in texts) ONLY_DEC.find(t)?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.let { v -> if (v in 2.0..33.3) return Math.round(v * 18.016).toInt() } }
+            } else {
+                for (t in texts) ONLY_INT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it }
+                texts.firstOrNull()?.let { t -> BARE_INT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it } }
+            }
             return null
         }
     }
 
     override fun onListenerConnected() {
+        Glucose.prefs(this).edit().putLong("connectedAt", System.currentTimeMillis()).apply()
         try { activeNotifications?.forEach { look(it) } } catch (_: Exception) {}
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) = look(sbn)
 
     private fun look(sbn: StatusBarNotification) {
-        if (!sbn.packageName.startsWith("com.camdiab")) return
-        val x = sbn.notification?.extras ?: return
-        val texts = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_INFO_TEXT)
-            .mapNotNull { x.getCharSequence(it)?.toString()?.trim() }.filter { it.isNotEmpty() }
-        if (texts.isEmpty()) return
-        val raw = texts.joinToString(" · ")
-        val v = parse(texts)
+        if (!isCamaps(sbn.packageName)) return
+        val n = sbn.notification ?: return
+        val x = n.extras
+        val texts = mutableListOf<String>()
+        if (x != null) listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_INFO_TEXT)
+            .mapNotNull { x.getCharSequence(it)?.toString()?.trim() }.filter { it.isNotEmpty() }.forEach { texts.add(it) }
+        n.tickerText?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { texts.add(it) }
+        val mmol = sbn.packageName.contains("mmol", true)
+        var v = parse(texts, mmol)
+        var fromViews = emptyList<String>()
+        if (v == null) {
+            // CamAPS' own layout: open it and read its texts
+            @Suppress("DEPRECATION") fromViews = listOfNotNull(n.contentView, n.bigContentView, n.headsUpContentView).flatMap { viewTexts(it) }.distinct()
+            v = parse(fromViews, mmol)
+        }
+        val raw = (texts + fromViews).distinct().joinToString(" · ").ifEmpty { "(no text)" }
+        Glucose.seen(this, sbn.packageName, raw, v)
         if (v == null) Glucose.unreadable(this, raw) else Glucose.reading(this, v, raw)
     }
+
+    private fun viewTexts(rv: RemoteViews): List<String> = try {
+        val root = rv.apply(applicationContext, FrameLayout(applicationContext))
+        val out = mutableListOf<String>()
+        fun walk(v: View) {
+            if (v is TextView) v.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root); out
+    } catch (_: Exception) { emptyList() }
 }

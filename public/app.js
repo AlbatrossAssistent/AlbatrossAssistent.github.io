@@ -5448,6 +5448,7 @@ function applyType() {
 // ======================================================================
 function openSettings(tab) {
   const d = $("#settings");
+  if ($("#phoneTab")) $("#phoneTab").hidden = !window.AlbatrossAndroid;
   window.pcToolsPaint && window.pcToolsPaint();
   // connection
   setConnCards(S.conn.mode);
@@ -5482,6 +5483,7 @@ function openSettings(tab) {
   d.showModal();
 }
 function switchTab(name) {
+  if (name === "phone") window.phoneSettings && window.phoneSettings();
   if (name === "models") { paintPullSugg(); watchPulls(); watchDrops(); $("#modelGet").hidden = guestMode; $("#modelDropBox").hidden = guestMode; }
   $$("#settings .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
   $$("#settings .pane[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
@@ -7623,8 +7625,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-05.14";
+const APP_VERSION = "2026-12-06.1";
 const WHATS_NEW = [
+  ["2026-12-06.1", ["Settings → This phone (works without the PC); CamAPS reader opens CamAPS' own layout"]],
   ["2026-12-05.14", ["Designed voice add-on (Qwen3-TTS through qwentts.cpp)"]],
   ["2026-12-05.13", ["Shopping list full screen when Albatross opens; Shortcuts step to open a list full screen"]],
   ["2026-12-05.12", ["Diabetes alarm: live glucose preview"]],
