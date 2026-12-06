@@ -30,9 +30,12 @@ import kotlin.math.sin
 // full-screen "Stop alarm" over the lock screen. After Stop it is quiet for an hour. While it stays above 180 the high counts as
 // the same one (after the quiet hour it rings again right away if it is still above 250); once it has been under 180, a new high
 // has to last 2 hours again. No reading for 20 minutes gives a (silent) warning. It is not a medical device.
+// Low too: under 70 mg/dL for an hour rings the same way, and the full-screen page blinks red over the lock screen. Back at 70 or
+// above it stops by itself; after Stop it is quiet for an hour, then rings again if it is still under 70.
 object Glucose {
     const val HIGH = 250; const val DROP = 27; const val DROP_MIN = 30; const val HOLD_MIN = 120; const val QUIET_MIN = 60; const val LOW = 180
     const val STALE_MIN = 20; const val REPEAT_MIN = 5
+    const val UNDER = 70; const val UNDER_MIN = 60          // the low alarm: under 70 mg/dL for an hour
     private const val CH = "glucose_alarm"; private const val CH_INFO = "glucose_info"
     const val NOTE_ALARM = 7701; private const val NOTE_STALE = 7702
     private const val MIN = 60_000L
@@ -40,6 +43,7 @@ object Glucose {
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
     fun on(c: Context) = prefs(c).getBoolean("on", false)
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
+    fun low(c: Context) = prefs(c).getString("kind", "high") == "low"     // which alarm rings (or rang last)
 
     private fun readings(c: Context): MutableList<Pair<Long, Int>> {
         val out = mutableListOf<Pair<Long, Int>>()
@@ -84,6 +88,13 @@ object Glucose {
         for (i in l.indices.reversed()) { if (l[i].second > HIGH) t = l[i].first else break }
         return t
     }
+    // since when the readings have been under 70 without a break (null when the newest isn't)
+    private fun lowSince(l: List<Pair<Long, Int>>): Long? {
+        if (l.isEmpty() || l.last().second >= UNDER) return null
+        var t = l.last().first
+        for (i in l.indices.reversed()) { if (l[i].second < UNDER) t = l[i].first else break }
+        return t
+    }
     // the reading about 30 minutes ago (20 to 40 minutes back), if there is one
     private fun ago(l: List<Pair<Long, Int>>, now: Long): Int? =
         l.filter { now - it.first in (DROP_MIN - 10) * MIN..(DROP_MIN + 10) * MIN }.minByOrNull { abs(now - it.first - DROP_MIN * MIN) }?.second
@@ -93,10 +104,13 @@ object Glucose {
         val p = prefs(c); val v = l.last().second
         if (v < LOW) p.edit().putBoolean("episode", false).apply()
         if (alarming(c)) {
-            // back under 250 while it rings: it stops by itself, and says so
-            if (v <= HIGH) { stop(c, quiet = false); Actions.notify(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
+            // back in range while it rings: it stops by itself, and says so
+            if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); Actions.notify(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
             return
         }
+        // low: under 70 for an hour (after Stop, quiet for an hour)
+        val under = lowSince(l)
+        if (under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0)) { start(c, v, under, low = true); return }
         if (v <= HIGH || now < p.getLong("quietUntil", 0)) return
         val since = highSince(l) ?: return
         val long = p.getBoolean("episode", false) || now - since >= HOLD_MIN * MIN
@@ -109,14 +123,15 @@ object Glucose {
         val p = prefs(c); val l = readings(c); val now = System.currentTimeMillis()
         return JSONObject().put("on", on(c)).put("alarming", alarming(c)).put("dnd", p.getBoolean("dnd", true))
             .put("last", if (p.contains("last")) p.getInt("last", 0) else JSONObject.NULL).put("lastAt", p.getLong("lastAt", 0))
-            .put("highSince", highSince(l) ?: JSONObject.NULL).put("quietUntil", p.getLong("quietUntil", 0)).put("episode", p.getBoolean("episode", false))
+            .put("highSince", highSince(l) ?: JSONObject.NULL).put("lowSince", lowSince(l) ?: JSONObject.NULL)
+            .put("lowQuietUntil", p.getLong("lowQuietUntil", 0)).put("kind", p.getString("kind", "high")).put("quietUntil", p.getLong("quietUntil", 0)).put("episode", p.getBoolean("episode", false))
             .put("raw", p.getString("raw", "")).put("rawAt", p.getLong("rawAt", 0)).put("listening", GlucoseListener.allowed(c)).put("now", now)
             .put("readings", JSONArray(l.filter { now - it.first < 5 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("ago30", ago(l, now) ?: JSONObject.NULL)
             .put("seen", try { JSONArray(p.getString("seen", "[]")) } catch (_: Exception) { JSONArray() })
             .put("connectedAt", p.getLong("connectedAt", 0))
             .put("others", JSONArray((p.getString("others", "") ?: "").split(",").filter { it.isNotEmpty() }))
-            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW))
+            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN))
     }
     fun set(c: Context, j: JSONObject) {
         val e = prefs(c).edit()
@@ -127,8 +142,10 @@ object Glucose {
     }
 
     // ---------- ringing ----------
-    private fun start(c: Context, v: Int, since: Long) {
-        prefs(c).edit().putBoolean("alarming", true).putBoolean("episode", true).putInt("alarmV", v).putLong("alarmSince", since).apply()
+    private fun start(c: Context, v: Int, since: Long, low: Boolean = false) {
+        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (low) "low" else "high").putInt("alarmV", v).putLong("alarmSince", since)
+        if (!low) e.putBoolean("episode", true)
+        e.apply()
         ringNow(c)
     }
     // called now and then every 5 minutes (GlucoseReceiver) until it is stopped
@@ -140,7 +157,7 @@ object Glucose {
     }
     fun stop(c: Context, quiet: Boolean = true) {
         val e = prefs(c).edit().putBoolean("alarming", false)
-        if (quiet) e.putLong("quietUntil", System.currentTimeMillis() + QUIET_MIN * MIN)
+        if (quiet) e.putLong(if (low(c)) "lowQuietUntil" else "quietUntil", System.currentTimeMillis() + QUIET_MIN * MIN)
         e.apply()
         cancel(c, "ring")
         NotificationManagerCompat.from(c).cancel(NOTE_ALARM)
@@ -151,7 +168,7 @@ object Glucose {
         if (alarming(c)) ringNow(c)
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
     }
-    fun test(c: Context) { showAlarm(c, test = true); Thread { try { play(c) } catch (_: Exception) {} }.start() }
+    fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c) } catch (_: Exception) {} }.start() }
 
     fun stale(c: Context) {
         if (!on(c)) return
@@ -175,14 +192,14 @@ object Glucose {
         })
         if (nm.getNotificationChannel(CH_INFO) == null) nm.createNotificationChannel(NotificationChannel(CH_INFO, "Diabetes alarm: notes", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Missing readings" })
     }
-    private fun showAlarm(c: Context, test: Boolean = false) {
+    private fun showAlarm(c: Context, test: Boolean = false, testLow: Boolean = false) {
         channels(c)
-        val v = prefs(c).getInt("alarmV", 0)
-        val text = if (test) "This is a test of the diabetes alarm." else "Glucose $v mg/dL, above $HIGH for 2 hours and not coming down."
-        val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+        val v = prefs(c).getInt("alarmV", 0); val lo = if (test) testLow else low(c)
+        val text = if (test) "This is a test of the diabetes alarm." else if (lo) "Glucose $v mg/dL, under $UNDER for an hour." else "Glucose $v mg/dL, above $HIGH for 2 hours and not coming down."
+        val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (test) "Test: glucose alarm" else "Glucose high")
+        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (test) "Test: glucose alarm" else if (lo) "Glucose low" else "Glucose high")
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)

@@ -181,6 +181,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun glucose(): String = Glucose.state(this@MainActivity).toString()
         @JavascriptInterface fun glucoseSet(json: String) { if (ours()) try { Glucose.set(this@MainActivity, JSONObject(json)); Glucose.resume(this@MainActivity) } catch (_: Exception) {} }
         @JavascriptInterface fun glucoseTest() { if (ours()) Glucose.test(this@MainActivity) }
+        @JavascriptInterface fun glucoseTestLow() { if (ours()) Glucose.test(this@MainActivity, low = true) }
         @JavascriptInterface fun glucoseStop() { if (ours()) Glucose.stop(this@MainActivity) }
 
         @JavascriptInterface fun googleSignIn() {

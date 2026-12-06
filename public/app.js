@@ -7650,8 +7650,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.9";
+const APP_VERSION = "2026-12-06.10";
 const WHATS_NEW = [
+  ["2026-12-06.10", ["Diabetes alarm: lows too. Under 70 mg/dL for an hour it rings the same way and the screen blinks red, also on the lock screen"]],
   ["2026-12-06.9", ["Your phone as the PC's speaker and microphone for every app (Settings → Input & Output): the PC's sound plays on the phone, and with VB-CABLE the phone is a microphone Teams, Discord or games can pick; the webcam button opens Windows' own Phone Link camera"]],
   ["2026-12-06.8", ["Your phone as Jarvis's microphone and speaker: Settings → Input & Output → Use this device. Jarvis goes back to the PC's microphone and speakers by itself when you stop or the phone locks"]],
   ["2026-12-06.7", ["Adding your own voice opens a screen with four lines to read (telling, asking, excited, calm): the exact words are kept with the voice, and it checks they came through clearly"]],
