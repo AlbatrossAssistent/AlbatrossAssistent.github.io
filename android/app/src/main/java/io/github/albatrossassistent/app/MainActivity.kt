@@ -43,11 +43,15 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         web = WebView(this)
-        setContentView(web)
+        // the WebView sits in a frame: padding on the WebView itself moves where taps land but not what is drawn,
+        // so the buttons at the top missed. The frame takes the padding and the WebView fills what is left.
+        val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        frame.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
         // Android 15 draws apps behind the status bar, the navigation bar and the keyboard: keep the page clear of them
-        if (Build.VERSION.SDK_INT >= 30) web.setOnApplyWindowInsetsListener { v, ins ->
+        if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { v, ins ->
             val b = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
-            v.setPadding(b.left, b.top, b.right, b.bottom); ins
+            v.setPadding(b.left, b.top, b.right, b.bottom); android.view.WindowInsets.CONSUMED
         }
         web.settings.apply {
             javaScriptEnabled = true

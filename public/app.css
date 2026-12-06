@@ -2648,6 +2648,9 @@ body.home-view #home { padding: 0 14px 28px; }
 .hm-glu.urgent { border-color: #E5484D; background: color-mix(in srgb, #E5484D 10%, var(--bg)); }
 @media (max-width: 860px) { .hm-cols { grid-template-columns: 1fr; } .hm-side { position: static; } }
 @media (max-width: 600px) {
+  .hm-top { padding: 4px 0 0; }
+  .hm-ib { width: 44px; height: 44px; }
+  .hm-pill { height: 34px; }
   .hm-hero { text-align: left; margin-top: 20px; }
   .hm-hello { font-size: 30px; }
   .hm-quick { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
