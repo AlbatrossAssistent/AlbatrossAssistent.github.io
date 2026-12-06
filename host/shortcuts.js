@@ -353,12 +353,24 @@ function alexa(raw) {
   return say(de ? `Sag zum Beispiel: starte ${names[0]}. Du hast: ${some}.` : `Say for example: start ${names[0]}. You have: ${some}.`, false);
 }
 
+// ---------- glucose from the phone (Gluco Albatross POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
+let glucose = null;
+function glucoseIn(body) {
+  let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
+  const v = Number(j.v), at = Number(j.at);
+  if (!(v >= 20 && v <= 600) || !(at > 0)) return [400, { error: "No reading" }];
+  const n = (x, d) => (Number(x) > 0 ? Number(x) : d);
+  glucose = { v, at, arrow: String(j.arrow || "").slice(0, 2), low: n(j.low, 70), high: n(j.high, 250), urgent: n(j.urgent, 55), unit: j.unit === "mmol" ? "mmol" : "mgdl", got: Date.now() };
+  return [200, { ok: true }];
+}
+
 // ---------- links: /hook/<code>/<key>/s/<id>, …/place/<id>/<arrive|leave>, …/alexa ----------
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 function hook(rest, method, body) {
   const [key, kind, a, b] = String(rest || "").split("?")[0].split("/").filter(Boolean);
   if (!key || !same(key, db.key)) return [403, { error: "This link isn't valid (anymore)." }];
   if (kind === "alexa") return [200, alexa(body)];
+  if (kind === "glucose") return method === "POST" ? glucoseIn(body) : [405, { error: "POST only" }];
   if (kind === "s") {
     const it = db.items.find((x) => x.id === a);
     if (!it) return [404, { error: "That shortcut is gone." }];
@@ -435,4 +447,4 @@ function start(d) {
   setTimeout(() => { for (const it of db.items) if (it.on && it.when.some((w) => w.t === "start")) run(it, "the PC started", true); }, 60e3).unref();
 }
 
-module.exports = { KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };
+module.exports = { glucose: () => glucose, KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };

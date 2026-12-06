@@ -1114,6 +1114,7 @@ panel = startPanel({
   port: PANEL_PORT,
   monitor,
   getState: () => ({ ...stats, files: files.state(), guestRecaps: guestTool.listForOwner(), now: Date.now() }),
+  glucose: () => shortcuts.glucose(),
   files,
   guestFile: (recapId, fileId) => guestTool.getFile(recapId, fileId),
   code: (method, p, body) => codeTool.handle(method, p, body, note),

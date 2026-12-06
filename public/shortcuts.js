@@ -163,6 +163,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); e.stopPropagation();
   try {
     if (a === "phone-settings") { if (typeof openSettings === "function") { openSettings("phone"); switchTab("phone"); } return; }
+    if (a === "glu-ask") { if (A.glucoAsk) A.glucoAsk(b.dataset.perm); setTimeout(paintGlucose, 1500); return; }
     if (a === "glu-install") { try { A.glucoInstall(); } catch {} setTimeout(paintGlucose, 400); return; }
     if (a === "phone-perm") { A.askPermission(b.dataset.perm); setTimeout(paintPhone, 1500); return; }
     if (a === "phone-test") { A.test(); return; }
@@ -235,13 +236,14 @@ function gluSeen(g) {
 function gluLiveLine(A, g) {
   if (g.live === false || !g.on || !A.glucoseLive) return "";
   let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
-  const fix = (perm, label) => `<button class="btn small" data-a="phone-perm" data-perm="${perm}" type="button">${label}</button>`;
+  const ask = g.via === "gluco" ? "glu-ask" : "phone-perm", app = g.via === "gluco" ? "Gluco Albatross" : "Albatross";
+  const fix = (perm, label) => `<button class="btn small" data-a="${ask}" data-perm="${perm}" type="button">${label}</button>`;
   const rows = [];
-  if (!L.notifications) rows.push(["Notifications from Albatross are off.", fix("notifications", "Allow")]);
+  if (!L.notifications) rows.push([`Notifications from ${app} are off.`, fix("notifications", "Allow")]);
   else if (L.channel === 0) rows.push(["The “Glucose on the lock screen” notifications are turned off.", fix("livechannel", "Turn on")]);
   else if (L.channel > 0 && L.channel < 3) rows.push(["The glucose notification is set to silent, so the always-on display hides it. Set it to Default (alerting).", fix("livechannel", "Open")]);
   if (L.lockscreen === false) rows.push(["This phone hides notifications on the lock screen (Settings → Notifications → Lock screen).", ""]);
-  if (L.promoted === false) rows.push(["Android 16 can show it as a live chip: allow “Live updates” for Albatross.", fix("promoted", "Allow")]);
+  if (L.promoted === false) rows.push([`Android 16 can show it as a live chip: allow “Live updates” for ${app}.`, fix("promoted", "Allow")]);
   if (g.last == null) rows.push(["It appears with the first reading from CamAPS FX.", ""]);
   const ok = L.shown && !rows.length;
   return `<div class="sc-perms">${ok ? '<div class="sc-perm"><span>✓ Showing on the lock screen. On the always-on display it is the small number icon; some phones (Samsung) need “Show notifications” turned on in the always-on display settings.</span></div>' : rows.map(([t, b]) => `<div class="sc-perm"><span>○ ${esc(t)}</span>${b}</div>`).join("")}</div>`;
@@ -251,39 +253,44 @@ function gluLiveLine(A, g) {
 const GLUCO_LOGO = '<span class="gluco-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>';
 let glucoChecked = false;
 function gluAod(A, g) {
-  if (!g.on || !A.glucoseLive) return "";
-  let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
-  const G = L.gluco; if (!G) return "";
+  const G = g.gluco; if (!G || !A.glucoInstall) return "";
   if (!glucoChecked && A.glucoCheck) { glucoChecked = true; try { A.glucoCheck(); } catch {} setTimeout(() => $("#scGlu") && paintGlucose(), 3000); }
-  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Gluco Albatross</b><small>Your glucose big on the always-on display</small></div></div>`;
+  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Gluco Albatross</b><small>Runs the diabetes alarm and shows your glucose on the always-on display</small></div></div>`;
   const busy = G.state === "downloading" ? `Downloading… ${G.progress >= 0 ? G.progress + "%" : ""}` : G.state === "installing" ? (G.note || "Installing…") : "";
   if (busy) { setTimeout(() => $("#scGlu") && paintGlucose(), 1000); return head + `<p class="sc-tip">${esc(busy)}</p>`; }
   const note = G.note ? `<p class="sc-tip">${esc(G.note)}</p>` : "";
-  if (!G.installed) return head + `<p class="sc-tip">A small companion app that draws your glucose large on the always-on display, with the trend and how old it is. It gets its values only from Albatross. Android lets apps draw there only through an accessibility service, so it is kept in its own app: it only draws the number and can't read the screen.</p>${note}
+  if (!G.installed) return head + `<p class="sc-tip">A small companion app that runs the diabetes alarm on its own (reading CamAPS FX, ringing, the lock-screen value) and draws your glucose large on the always-on display. Albatross shows and changes everything here, as now. The always-on number needs an accessibility service, which is why it is its own app: it only draws, it can't read the screen.</p>${note}
     <div class="sc-adds"><button class="btn small primary" data-a="glu-install" type="button">Install Gluco Albatross</button></div>`;
-  const upd = G.latest ? `<div class="sc-perm"><span>○ Version ${esc(G.latest)} is ready (you have ${esc(G.version)})</span><button class="btn small" data-a="glu-install" type="button">Update</button></div>` : "";
-  if (!G.enabled) return head + `<div class="sc-perms"><div class="sc-perm"><span>✓ Installed and connected</span></div>${upd}<div class="sc-perm"><span>○ Turn it on in Accessibility: <b>Downloaded apps → Gluco Albatross</b> → on</span><button class="btn small primary" data-a="phone-perm" data-perm="aod" type="button">Turn on</button></div></div>${note}
-    <p class="sc-tip">The phone's own always-on display has to be on too.</p>`;
+  if (!G.engine) return head + `<div class="sc-perms"><div class="sc-perm"><span>○ This Gluco Albatross (${esc(G.version)}) only draws the number. Update it so it runs the alarm itself.</span><button class="btn small primary" data-a="glu-install" type="button">Update</button></div></div>${note}`;
+  const P = g.perms || {}, rows = [];
+  rows.push(G.ready ? ["✓ Gluco Albatross runs the alarm", '<button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button>']
+    : !g.on ? ["○ The alarm is off (switch above)", ""]
+    : ["○ Gluco Albatross can't read CamAPS FX yet: allow its notification access. Until then Albatross keeps watching.", '<button class="btn small primary" data-a="glu-ask" data-perm="notifaccess" type="button">Allow</button>']);
+  rows.push(P.aod ? ["✓ Always-on display on", ""] : ["○ Always-on display: Accessibility → Downloaded apps → Gluco Albatross → on", '<button class="btn small" data-a="glu-ask" data-perm="aod" type="button">Turn on</button>']);
+  if (G.latest) rows.push([`○ Gluco Albatross ${esc(G.latest)} is ready (you have ${esc(G.version)})`, '<button class="btn small" data-a="glu-install" type="button">Update</button>']);
+  const L = (() => { try { return JSON.parse(A.glucoseLive()); } catch { return {}; } })();
   const sz = (v, l) => `<option value="${v}"${L.aodSize === v ? " selected" : ""}>${l}</option>`;
-  return head + `<div class="sc-perms"><div class="sc-perm"><span>✓ On. Lock the phone to see it.</span><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button></div>${upd}</div>${note}
-    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="aodOn"${L.aod ? " checked" : ""}> Show it</label>
+  const box = (id, on, label) => `<label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="${id}"${on !== false ? " checked" : ""}> ${label}</label>`;
+  return head + `<div class="sc-perms">${rows.map(([t, b]) => `<div class="sc-perm"><span>${esc(t)}</span>${b}</div>`).join("")}</div>${note}
+    ${P.aod ? `${box("aodOn", L.aod, "Show the number on the always-on display")}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Size <select id="aodSize">${sz("small", "Small")}${sz("medium", "Medium")}${sz("large", "Large")}</select></label>
-    <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY}" style="flex:1"> Lower</label>
-    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="aodColour"${L.aodColour ? " checked" : ""}> Red when low, orange when high (otherwise white)</label>
-    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button></div>`;
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY ?? 62}" style="flex:1"> Lower</label>
+    ${box("aodColour", L.aodColour, "Red when low, orange when high (otherwise white)")}${box("aodArrow", L.aodArrow, "Trend arrow")}${box("aodTime", L.aodTime, "Minutes since the reading")}${box("aodLogo", L.aodLogo, "Albatross logo")}
+    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Gluco Albatross</button></div>` : ""}`;
 }
 function wireAod(A) {
   const set = (o) => { try { A.glucoseSet(JSON.stringify(o)); } catch {} };
   const on = $("#aodOn"); if (on) on.onchange = () => set({ aod: on.checked });
   const sz = $("#aodSize"); if (sz) sz.onchange = () => set({ aodSize: sz.value, aodPreview: true });
   const y = $("#aodY"); if (y) y.onchange = () => set({ aodY: +y.value, aodPreview: true });
-  const col = $("#aodColour"); if (col) col.onchange = () => set({ aodColour: col.checked });
+  for (const k of ["aodColour", "aodArrow", "aodTime", "aodLogo"]) { const e = $("#" + k); if (e) e.onchange = () => set({ [k]: e.checked, aodPreview: true }); }
   const pv = $("#aodPrev"); if (pv) pv.onclick = () => { set({ aodPreview: true }); toast("Showing it for 6 seconds"); };
 }
 let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
+  const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Gluco Albatross runs it: its permissions
   const r = { under: 70, underMin: 60, ...(g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 }) };
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const mins = (ms) => Math.round((g.now - ms) / 60000);
@@ -304,8 +311,8 @@ function paintGlucose() {
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
 
     </details>
-    <div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="phone-perm" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
-    ${st.notifaccess ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
+    ${viaG ? '<p class="sc-tip">These are Gluco Albatross’ permissions: it runs the alarm.</p>' : ""}<div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="${viaG ? "glu-ask" : "phone-perm"}" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
+    ${st.notifaccess || viaG ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluLive"${g.live !== false ? " checked" : ""}> Show glucose on the lock screen and always-on display (a silent notification with the number and trend)</label>
     ${gluLiveLine(A, g)}

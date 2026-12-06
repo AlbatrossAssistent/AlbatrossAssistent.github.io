@@ -13,7 +13,7 @@ const APP_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript
 // Websites allowed to use the local doorway to Ollama (/ollama/...): the Albatross pages and this PC.
 const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-function startPanel({ port, getState, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
+function startPanel({ port, getState, glucose, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
   const clients = new Set();
   const signins = new Map();          // one-time code → { at, cred }   (see /signin below)
   function signin(req, res, host) {
@@ -63,6 +63,8 @@ function startPanel({ port, getState, actions, files, guestFile, load, proxy, ja
     if (req.method === "GET" && /^\/soundfont\/[a-z0-9_-]+(\?.*)?$/.test(req.url)) return require("./soundfont").serve(req, res, req.url.split("?")[0].slice(11));
     // What is slowing Albatross down or stopping it (host/health.js): the desktop app asks, and shows a card when something stays wrong
     if (req.method === "GET" && req.url === "/health") { require("./health").handle("GET", "/health", "", null, {}).then(([code, j]) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(j)); }); return; }
+    // The newest glucose reading from the phone (host/shortcuts.js), for the Windows app's glucose dot. Only from this PC.
+    if (req.method === "GET" && req.url === "/glucose") { res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }); return res.end(JSON.stringify((glucose && glucose()) || null)); }
     // The songs the song model made (host/comfy.js), played in the app
     if (req.method === "GET" && /^\/song\/[0-9a-z.-]+$/.test(req.url)) return require("./comfy").serveSong(req, res, req.url.slice(6));
     // The Albatross app itself, from this PC (..\public): the Chrome sidebar loads it from here, because a page from this PC may

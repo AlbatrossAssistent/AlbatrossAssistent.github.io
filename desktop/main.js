@@ -326,6 +326,8 @@ function setUpHelpers() {
   try { globalShortcut.register("CommandOrControl+Alt+Space", () => sidePanel.toggle()); } catch {}
   health = require("./health").create({ BrowserWindow, screen, ipcMain, assetsDir: __dirname, panel: PANEL, dataDir: DATA, showMain: () => show(), quiet, log });
   health.start();
+  // the glucose dot: a too-low or too-high reading from the phone, for a few seconds in the corner (desktop/glucose.js)
+  try { require("./glucose").create({ BrowserWindow, screen, assetsDir: __dirname, panel: PANEL, quiet, log }).start(); } catch (e) { log("glucose dot: " + e.message); }
   // remote desktop as live video over WebRTC, straight to the other device (desktop/rtc.js); the old pictures stay as the fallback
   try { rtc = require("./rtc").create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), log }); } catch (e) { log("remote desktop video: " + e.message); }
   makeTray.refresh && makeTray.refresh();

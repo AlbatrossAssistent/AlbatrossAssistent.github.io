@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- The glucose dot (glucose.js): a red Albatross dot opens into a pill with the value, holds, rolls back and disappears. -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+  .wrap { position: absolute; right: 8px; bottom: 8px; display: flex; justify-content: flex-end; }
+  .pill { height: 56px; width: 56px; border-radius: 28px; background: linear-gradient(145deg, #FF6B70, #E5484D); color: #fff; display: flex; align-items: center; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(229,72,77,.45), inset 0 1px 0 rgba(255,255,255,.35); transform: scale(0); opacity: 0;
+    animation: pop .35s cubic-bezier(.3,1.6,.5,1) forwards, open .5s cubic-bezier(.2,.9,.25,1) .45s forwards, close .45s cubic-bezier(.5,0,.75,0) 5.6s forwards, out .3s ease-in 6.25s forwards; }
+  .pill.high { background: linear-gradient(145deg, #FFB547, #F08C00); box-shadow: 0 10px 30px rgba(240,140,0,.45), inset 0 1px 0 rgba(255,255,255,.35); }
+  .logo { flex: none; width: 56px; height: 56px; display: grid; place-items: center; }
+  .logo svg { width: 34px; height: 34px; }
+  .txt { white-space: nowrap; padding-right: 22px; opacity: 0; animation: fade .3s ease .75s forwards, fadeout .2s ease 5.4s forwards; display: flex; align-items: baseline; gap: 6px; }
+  .txt b { font-size: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .txt .ar { font-size: 24px; }
+  .txt small { font-size: 12px; font-weight: 600; opacity: .9; letter-spacing: .04em; text-transform: uppercase; }
+  @keyframes pop { to { transform: scale(1); opacity: 1; } }
+  @keyframes open { to { width: var(--w); } }
+  @keyframes close { from { width: var(--w); } to { width: 56px; } }
+  @keyframes out { to { transform: scale(0); opacity: 0; } }
+  @keyframes fade { to { opacity: 1; } }
+  @keyframes fadeout { to { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="pill" id="p">
+  <span class="logo"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>
+  <span class="txt" id="t"><b id="v"></b><span class="ar" id="a"></span><small id="u"></small></span>
+</div></div>
+<script>
+  const q = new URLSearchParams(location.search), k = q.get("k") || "low";
+  document.getElementById("v").textContent = q.get("v") || "";
+  document.getElementById("a").textContent = q.get("a") || "";
+  document.getElementById("u").textContent = (q.get("u") || "mg/dL") + " · " + ({ urgent: "urgent low", low: "low", high: "high" }[k] || "");
+  const p = document.getElementById("p"); if (k === "high") p.classList.add("high");
+  // the open width: the logo plus the text
+  const t = document.getElementById("t"); t.style.position = "absolute"; const w = 56 + t.getBoundingClientRect().width; t.style.position = "";
+  p.style.setProperty("--w", Math.min(320, Math.ceil(w)) + "px");
+</script>
+</body>
+</html>

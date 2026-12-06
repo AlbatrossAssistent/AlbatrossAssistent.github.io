@@ -7682,8 +7682,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.16";
+const APP_VERSION = "2026-12-06.17";
 const WHATS_NEW = [
+  ["2026-12-06.17", ["Android: diabetes alarm improvements|Windows: a glucose dot when readings from the phone are too low or too high"]],
   ["2026-12-06.16", ["Android app: diabetes alarm settings improved"]],
   ["2026-12-06.15", ["Big glucose number on the always-on display (Android, switched on in Accessibility)|The glucose value no longer shows twice in the Android 16 status bar"]],
   ["2026-12-06.14", ["Glucose shows on the lock screen as soon as the app opens; settings say what keeps it off the always-on display"]],
