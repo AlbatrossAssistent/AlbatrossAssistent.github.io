@@ -53,12 +53,23 @@
   .sw i { position: absolute; inset: 0; border-radius: 99px; background: rgba(0,0,0,.12); transition: background .2s; }
   html:not(.light) .sw i { background: rgba(255,255,255,.18); }
   .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-  .sw input:checked + i { background: var(--fg); }
+  :root { --checked-fill: #fff; }
+  html.light { --checked-fill: #000; }
+  .sw input:checked + i { background: var(--checked-fill); }
+  .sw input:checked + i::before, .seg button::before {
+    content: ""; width: 5px; height: 10px; border: solid var(--bg);
+    border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  .sw input:checked + i::before { position: absolute; left: 9px; top: 7px; }
+  .sw input:focus-visible + i { outline: 2px solid var(--fg); outline-offset: 3px; }
   html:not(.light) .sw input:checked + i::after { background: #000; }
   .sw input:checked + i::after { transform: translateX(18px); }
   .seg { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--soft); }
   .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; padding: 6px 12px; border-radius: 8px; }
-  .seg button.on { background: var(--fg); color: var(--bg); }
+  .seg button { display: inline-flex; align-items: center; gap: 5px; }
+  .seg button::before { visibility: hidden; }
+  .seg button[aria-pressed="true"] { background: var(--checked-fill); color: var(--bg); }
+  .seg button[aria-pressed="true"]::before { visibility: visible; }
   input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--fg); }
   .btn { flex: none; border: 1px solid var(--line); border-radius: 99px; padding: 8px 14px; background: none; color: var(--fg); font: inherit; font-size: 14px; font-weight: 500; }
   html:not(.light) .btn { border-color: rgba(255,255,255,.2); }
@@ -66,8 +77,9 @@
   .err { color: var(--red); }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; line-height: 1.6; }
   button:active { transform: scale(.96); }
-  .tap-tick{position:fixed;width:26px;height:26px;pointer-events:none;z-index:9999;animation:tk-pop .95s ease forwards}.tap-tick svg{width:100%;height:100%;display:block}.tap-tick circle{fill:#30D158}.tap-tick path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:16;stroke-dashoffset:16;animation:tk-draw .28s ease .12s forwards}@keyframes tk-pop{0%{transform:scale(.3);opacity:0}20%{transform:scale(1.12);opacity:1}35%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.9)}}@keyframes tk-draw{to{stroke-dashoffset:0}}
 </style>
+<link rel="stylesheet" href="tap.css">
+<script src="tap.js"></script>
 </head>
 <body>
 <header>
@@ -126,7 +138,7 @@ function chart(rs, r) {
   return `<div class="chart">${svg}</div>${ins}${doses.length ? '<div class="legend"><span><i class="u"></i>Insulin given (CamAPS FX)</span></div>' : ""}`;
 }
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
-const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;
+const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join("")}</div>`;
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -188,13 +200,22 @@ function paint() {
     ${S.albatross ? row("Albatross", "Shows these values and settings too (not needed)", '<button class="btn" id="alb">Open</button>') : ""}
   </section>`;
   wire();
+  restoreTapFeedback();
   if (/downloading|installing/.test(up.state)) setTimeout(paint, 800);
 }
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
   ["on", "dnd", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
-  for (const id of ["aodSize", "unit"]) { const e = $("#" + id); if (e) e.onclick = (ev) => { const b = ev.target.closest("button"); if (b) set({ [id]: b.dataset.v, aodPreview: id === "aodSize" }); }; }
+  for (const id of ["aodSize", "unit"]) {
+    const group = $("#" + id);
+    if (group) group.onclick = ev => {
+      const selected = ev.target.closest("button");
+      if (!selected) return;
+      for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === selected));
+      set({ [id]: selected.dataset.v, aodPreview: id === "aodSize" });
+    };
+  }
   for (const id of ["aodY", "aodDim"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: +e.value, aodPreview: true }); }
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
@@ -203,19 +224,11 @@ function wire() {
   on("update", () => { G.update(); setTimeout(paint, 400); }); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
+const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
 window.paint = paint;
 addEventListener("resize", () => paint());
 paint(); setInterval(() => { if (!document.hidden) paint(); }, 15000);
 
-// a tick on the button you tapped, so you can see the tap was taken (it sits on the page, so a repaint doesn't cut it short)
-function tapTick(b) {
-  const r = b.getBoundingClientRect(); if (!r.width) return;
-  const t = document.createElement("span"); t.className = "tap-tick";
-  t.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>';
-  t.style.left = Math.min(innerWidth - 30, r.right - 13) + "px"; t.style.top = (r.top - 10) + "px";
-  document.body.appendChild(t); setTimeout(() => t.remove(), 1000);
-}
-addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && !b.closest(".seg")) tapTick(b); }, true);
 </script>
 </body>
 </html>

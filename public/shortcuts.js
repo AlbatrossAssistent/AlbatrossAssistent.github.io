@@ -690,13 +690,4 @@ window.shortcutsOpen = () => { SC.open = true; load(); };
 window.shortcutsClose = () => { SC.open = false; };
 })();
 
-// a tick on the button you tapped, so you can see the tap was taken (it sits on the page, so a repaint doesn't cut it short)
-function tapTick(b) {
-  const r = b.getBoundingClientRect(); if (!r.width) return;
-  const t = document.createElement("span"); t.className = "tap-tick";
-  t.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>';
-  t.style.left = Math.min(innerWidth - 30, r.right - 13) + "px"; t.style.top = (r.top - 10) + "px";
-  document.body.appendChild(t); setTimeout(() => t.remove(), 1000);
-}
-(() => { const st = document.createElement("style"); st.textContent = ".tap-tick{position:fixed;width:26px;height:26px;pointer-events:none;z-index:9999;animation:tk-pop .95s ease forwards}.tap-tick svg{width:100%;height:100%;display:block}.tap-tick circle{fill:#30D158}.tap-tick path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:16;stroke-dashoffset:16;animation:tk-draw .28s ease .12s forwards}@keyframes tk-pop{0%{transform:scale(.3);opacity:0}20%{transform:scale(1.12);opacity:1}35%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.9)}}@keyframes tk-draw{to{stroke-dashoffset:0}}"; document.head.appendChild(st); })();
-addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-a]"); if (b && !b.disabled && /^(phone-|glu-|gluco-)/.test(b.dataset.a)) tapTick(b); }, true);
+bindTapFeedback(document, 'button[data-a^="phone-"], button[data-a^="glu-"], button[data-a^="gluco-"]');

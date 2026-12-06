@@ -44,6 +44,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].java.srcDir("../glucose/src")
     sourceSets["main"].java.srcDir("../common/src")
+    sourceSets["main"].assets.srcDir("../../public/button-feedback")
 }
 
 dependencies {
