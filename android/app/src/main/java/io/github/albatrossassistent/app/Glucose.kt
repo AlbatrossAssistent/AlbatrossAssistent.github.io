@@ -205,15 +205,15 @@ object Glucose {
             try { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: Exception) {}
             val rate = 44100
             val notes = doubleArrayOf(523.25, 587.33, 659.25, 698.46, 783.99)
-            val noteLen = (rate * 0.11).toInt(); val gap = (rate * 0.025).toInt(); val pause = (rate * 0.3).toInt()   // quick steps up
+            val noteLen = (rate * 0.035).toInt(); val gap = 0; val pause = (rate * 0.12).toInt()   // the five steps as one fast trill up: "bripp, bripp"
             val once = notes.size * (noteLen + gap)
             val pcm = ShortArray(once * 2 + pause)
             for (r in 0 until 2) for ((k, f) in notes.withIndex()) {
                 val off = r * (once + pause) + k * (noteLen + gap)
                 for (i in 0 until noteLen) {
                     val t = i.toDouble() / rate
-                    val env = min(1.0, i / (rate * 0.01)) * min(1.0, (noteLen - i) / (rate * 0.04))
-                    val s = sin(2 * PI * f * t) * 0.7 + sin(4 * PI * f * t) * 0.2 + sin(6 * PI * f * t) * 0.1   // a soft bell-like tone
+                    val env = min(1.0, i / (rate * 0.003)) * min(1.0, (noteLen - i) / (rate * 0.006))
+                    val s = sin(2 * PI * f * t) * 0.6 + sin(4 * PI * f * t) * 0.25 + sin(6 * PI * f * t) * 0.15   // a bright, buzzy tone
                     pcm[off + i] = (s * env * 0.9 * Short.MAX_VALUE).toInt().toShort()
                 }
             }
