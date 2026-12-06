@@ -194,6 +194,10 @@ window.albatrossSelfTest = async function (w) {
     const jp = w.jarvisPhone; if (!jp || typeof jp.start !== "function" || typeof jp.stop !== "function") return "no jarvisPhone";
     if (jp.on()) return "on by itself";
   });
+  await tryIt("the phone as the PC's speaker and microphone: off at the start, with its section in Input & Output", async () => {
+    const pl = w.phoneLink; if (!pl || typeof pl.set !== "function" || typeof pl.stop !== "function") return "no phoneLink";
+    const st = pl.state(); if (st.on || st.speaker || st.mic) return "on by itself";
+  });
   await tryIt("picture viewer goes through pictures", async () => {
     const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     const items = [{ n: "a.png" }, { n: "b.png" }, { n: "c.png" }];

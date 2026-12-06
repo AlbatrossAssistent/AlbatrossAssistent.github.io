@@ -2833,7 +2833,8 @@ dialog.vrec .vr-dots i.done { background: var(--accent); } dialog.vrec .vr-dots 
 dialog.vrec .vr-btns { gap: 8px; align-items: center; }
 dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { color: #e37400; } dialog.vrec .vr-score.bad { color: var(--danger); }
 /* this device as Jarvis's microphone and speaker (sound.js): the bar at the top while it's on */
-#jpBar { position: fixed; top: calc(8px + var(--st, 0px)); left: 50%; transform: translateX(-50%); z-index: 2500; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 999px; background: #1b1f2a; color: #fff; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width: calc(100% - 24px); }
-#jpBar .jp-dot { width: 9px; height: 9px; border-radius: 50%; background: #e53935; flex: none; animation: vrPulse 1.2s ease-in-out infinite; }
-#jpBar .jp-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#jpBar .jp-x { border: 0; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font: inherit; padding: 5px 12px; cursor: pointer; flex: none; }
+#jpBar, #plBar { position: fixed; top: calc(8px + var(--st, 0px)); left: 50%; transform: translateX(-50%); z-index: 2500; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 999px; background: #1b1f2a; color: #fff; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width: calc(100% - 24px); }
+#jpBar .jp-dot, #plBar .jp-dot { width: 9px; height: 9px; border-radius: 50%; background: #e53935; flex: none; animation: vrPulse 1.2s ease-in-out infinite; }
+#jpBar .jp-t, #plBar .jp-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#jpBar .jp-x, #plBar .jp-x { border: 0; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font: inherit; padding: 5px 12px; cursor: pointer; flex: none; }
+#jpBar ~ #plBar { top: calc(52px + var(--st, 0px)); }

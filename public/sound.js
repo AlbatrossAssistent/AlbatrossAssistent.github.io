@@ -96,14 +96,15 @@ async function paint() {
       <label class="snd-row"><span>Speakers<small>For answers read aloud, music and songs.</small></span><select id="sndOut"${canPickOutput ? "" : " disabled"}>${opts(outs, cfg.out && cfg.out.id, canPickOutput ? "Automatic (the system's speakers)" : "This browser always uses the system's speakers")}</select></label>
       <div class="row"><button class="btn small" type="button" id="sndTone">Play a test sound</button>${gone(cfg.out, outs) ? `<small class="snd-note warn">“${esc(cfg.out.label)}” isn't connected: the system's speakers are used.</small>` : ""}</div>
     </div>
-    <div class="snd-sec" id="sndJarvis"><small>Jarvis on your PC</small><div class="note" style="margin:0">Asking Jarvis…</div></div>`;
+    <div class="snd-sec" id="sndJarvis"><small>Jarvis on your PC</small><div class="note" style="margin:0">Asking Jarvis…</div></div>
+    <div class="snd-sec" id="plSec"><small>Your phone as the PC's speaker and microphone</small><div class="note" style="margin:0">Asking your PC…</div></div>`;
   const inSel = $("#sndIn"), outSel = $("#sndOut");
   inSel.onchange = () => { const o = inSel.selectedOptions[0]; cfg.in = inSel.value ? { id: inSel.value, label: o.textContent } : null; save(cfg); if (meter) startMeter($("#sndBar"), $("#sndNote")); toast(inSel.value ? "Microphone: " + o.textContent : "Microphone: automatic"); };
   outSel.onchange = () => { const o = outSel.selectedOptions[0]; cfg.out = outSel.value ? { id: outSel.value, label: o.textContent } : null; save(cfg); testTone(); };
   $("#sndTest").onclick = (e) => { if (meter) { stopMeter(); e.target.textContent = "Test"; $("#sndBar").style.setProperty("--lv", 0); $("#sndNote").textContent = "Press Test and speak: the bar shows what the microphone hears."; } else { e.target.textContent = "Stop"; startMeter($("#sndBar"), $("#sndNote")); } };
   $("#sndTone").onclick = testTone;
   if ($("#sndAllow")) $("#sndAllow").onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch (e) { toast("The microphone wasn't allowed"); } paint(); };
-  paintJarvis(ins, outs);
+  paintJarvis(ins, outs); plPaint();
 }
 
 async function paintJarvis(ins, outs) {
@@ -171,27 +172,10 @@ function jpBar(on) {
 function jpPaintToggle() { const t = document.querySelector("#jpOn"); if (t) t.checked = JP.on; const n = document.querySelector("#jpNote"); if (n) n.textContent = JP.on ? "On: Jarvis hears this device's microphone and talks through its speaker. It goes back to the PC by itself when this is off, the page closes or the phone locks." : "Off: Jarvis uses the PC's microphone and speakers (above)."; }
 async function jpStart() {
   if (JP.on) return;
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-  catch { toast("The microphone isn't allowed: allow it for this page"); jpPaintToggle(); return; }
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), step = ctx.sampleRate / 16000;
-  let pos = 0;
-  node.onaudioprocess = (e) => {
-    // down to 16 kHz mono 16-bit: the average of each stretch (enough for speech, and cheap)
-    const inp = e.inputBuffer.getChannelData(0), out = new Int16Array(Math.floor((inp.length - pos) / step) + 1);
-    let n = 0;
-    for (; pos < inp.length; pos += step) {
-      const a = Math.floor(pos), b = Math.min(inp.length, Math.floor(pos + step)); let sum = 0;
-      for (let i = a; i < Math.max(a + 1, b); i++) sum += inp[i];
-      out[n++] = Math.max(-1, Math.min(1, sum / Math.max(1, b - a))) * 32767;
-    }
-    pos -= inp.length;
-    JP.parts.push(out.subarray(0, n));
-    e.outputBuffer.getChannelData(0).fill(0);
-  };
-  src.connect(node); node.connect(ctx.destination);
-  Object.assign(JP, { on: true, stream, ctx, node, after: 0, cut: null, next: 0, sources: [], parts: [], fail: 0 });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), parts = [];
+  let cap;
+  try { cap = await capture16k(ctx, parts); } catch { try { ctx.close(); } catch {} toast("The microphone isn't allowed: allow it for this page"); jpPaintToggle(); return; }
+  Object.assign(JP, { on: true, cap, ctx, after: 0, cut: null, next: 0, sources: [], parts, fail: 0 });
   try { JP.lock = await navigator.wakeLock?.request("screen"); } catch {}   // the screen stays on: a locked phone stops the page
   JP.timer = setInterval(jpTick, 250);
   jpBar(true); jpPaintToggle();
@@ -201,20 +185,15 @@ function jpStop(quiet) {
   if (!JP.on) return;
   JP.on = false; clearInterval(JP.timer);
   jarvisCall("POST", "/phone", { on: false }).catch(() => {});
-  try { JP.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  try { JP.cap && JP.cap.stop(); } catch {}
   for (const s of JP.sources) try { s.stop(); } catch {}
   try { JP.ctx.close(); } catch {}
   try { JP.lock && JP.lock.release(); } catch {}
-  JP.lock = null; JP.sources = []; JP.parts = [];
+  JP.lock = null; JP.sources = []; JP.parts = []; JP.cap = null;
   jpBar(false); jpPaintToggle();
   if (!quiet) toast("Jarvis uses the PC's microphone and speakers again");
 }
-function jpTake() {
-  const len = JP.parts.reduce((n, p) => n + p.length, 0); if (!len) return "";
-  const all = new Int16Array(len); let at = 0; for (const p of JP.parts) { all.set(p, at); at += p.length; } JP.parts = [];
-  const bytes = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
+function jpTake() { return pcmB64(JP.parts); }
 function jpPlay(c) {
   const bin = atob(c.pcm), n = bin.length >> 1; if (!n) return;
   const buf = JP.ctx.createBuffer(1, n, c.rate || 22050), ch = buf.getChannelData(0);
@@ -245,6 +224,125 @@ async function jpTick() {
 document.addEventListener("visibilitychange", () => { if (JP.on && document.visibilityState === "hidden" && /Android|iPhone|iPad/i.test(navigator.userAgent)) jpStop(true); });
 addEventListener("pagehide", () => { if (JP.on) jpStop(true); });
 window.jarvisPhone = { start: jpStart, stop: jpStop, on: () => JP.on };
+
+// ---------- the phone as the PC's speaker and microphone, for every app (host/phonelink.js) ----------
+// Speaker: what Windows plays comes here (24 kHz mono) about four times a second and plays back to back. Microphone: what this
+// phone hears goes to the PC, where VB-CABLE turns it into a microphone ("CABLE Output") that any app can pick. Both stop on the
+// PC 3 seconds after the last call, so closing the page or locking the phone ends them. The camera is Windows' own Phone Link.
+const PL = { on: false, speaker: false, mic: false, busy: 0, pos: 0, next: 0, sources: [], parts: [], timer: 0, fail: 0, ctx: null, cap: null, lock: null };
+// the microphone at 16 kHz mono 16-bit, in pieces pushed to "parts" (shared by both the Jarvis link and this one)
+async function capture16k(ctx, parts) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), step = ctx.sampleRate / 16000;
+  let pos = 0;
+  node.onaudioprocess = (e) => {
+    const inp = e.inputBuffer.getChannelData(0), out = new Int16Array(Math.floor((inp.length - pos) / step) + 1);
+    let n = 0;
+    for (; pos < inp.length; pos += step) {
+      const a = Math.floor(pos), b = Math.min(inp.length, Math.floor(pos + step)); let sum = 0;
+      for (let i = a; i < Math.max(a + 1, b); i++) sum += inp[i];
+      out[n++] = Math.max(-1, Math.min(1, sum / Math.max(1, b - a))) * 32767;
+    }
+    pos -= inp.length;
+    parts.push(out.subarray(0, n));
+    e.outputBuffer.getChannelData(0).fill(0);
+  };
+  src.connect(node); node.connect(ctx.destination);
+  return { stop: () => { try { node.disconnect(); src.disconnect(); } catch {} stream.getTracks().forEach((t) => t.stop()); } };
+}
+function pcmB64(parts) {
+  const len = parts.reduce((n, p) => n + p.length, 0); if (!len) return "";
+  const all = new Int16Array(len); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } parts.length = 0;
+  const bytes = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function plBar() {
+  let b = document.querySelector("#plBar");
+  if (!PL.on) { b && b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "plBar"; b.className = "jp-bar"; b.setAttribute("role", "status"); b.innerHTML = '<span class="jp-dot"></span><span class="jp-t"></span><button type="button" class="jp-x">Stop</button>'; b.querySelector(".jp-x").onclick = () => plSet({ speaker: false, mic: false }); document.body.appendChild(b); }
+  b.querySelector(".jp-t").textContent = PL.speaker && PL.mic ? "This phone is the PC's speaker and microphone" : PL.speaker ? "The PC's sound plays on this phone" : "This phone is the PC's microphone";
+}
+async function plSet(want) {
+  const speaker = want.speaker ?? PL.speaker, mic = want.mic ?? PL.mic;
+  if (!speaker && !mic) { plStop(); return; }
+  if (!PL.on) {
+    PL.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    Object.assign(PL, { on: true, pos: 0, next: 0, sources: [], parts: [], fail: 0 });
+    try { PL.lock = await navigator.wakeLock?.request("screen"); } catch {}
+    PL.timer = setInterval(plTick, 250);
+  }
+  if (mic && !PL.cap) { try { PL.cap = await capture16k(PL.ctx, PL.parts); } catch { toast("The microphone isn't allowed: allow it for this page"); return plPaint(); } }
+  if (!mic && PL.cap) { PL.cap.stop(); PL.cap = null; PL.parts.length = 0; }
+  if (!speaker) { for (const s of PL.sources) try { s.stop(); } catch {} PL.sources = []; PL.next = 0; PL.pos = 0; }
+  PL.speaker = speaker; PL.mic = mic;
+  plBar(); plPaint();
+}
+function plStop() {
+  if (!PL.on) return;
+  PL.on = false; PL.speaker = PL.mic = false; clearInterval(PL.timer);
+  pcCall("/agent/phonelink/stop", {}).catch(() => {});
+  if (PL.cap) { PL.cap.stop(); PL.cap = null; }
+  for (const s of PL.sources) try { s.stop(); } catch {}
+  try { PL.ctx.close(); } catch {}
+  try { PL.lock && PL.lock.release(); } catch {}
+  PL.lock = null; PL.sources = []; PL.parts.length = 0;
+  plBar(); plPaint();
+}
+function plPlay(b64, rate) {
+  const bin = atob(b64), n = bin.length >> 1; if (!n) return;
+  const buf = PL.ctx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const s = PL.ctx.createBufferSource(); s.buffer = buf; s.connect(PL.ctx.destination);
+  const now = PL.ctx.currentTime;
+  if (PL.next < now + 0.05 || PL.next > now + 1.5) PL.next = now + 0.25;    // a small cushion; too far behind: catch up
+  s.start(PL.next); PL.next += buf.duration;
+  PL.sources.push(s); s.onended = () => { PL.sources = PL.sources.filter((x) => x !== s); };
+}
+async function plTick() {
+  if (!PL.on || PL.busy >= 2) return;
+  if (PL.ctx.state === "suspended") PL.ctx.resume().catch(() => {});
+  const pcm = PL.mic ? pcmB64(PL.parts) : "";
+  PL.busy++;
+  try {
+    const r = await pcCall("/agent/phonelink/exchange", { speaker: PL.speaker, mic: PL.mic, pcm, after: PL.pos });
+    if (!PL.on) return;
+    PL.fail = 0;
+    if (PL.speaker && r.pcm && r.pos > PL.pos) { plPlay(r.pcm, r.rate || 24000); }
+    PL.pos = r.pos || PL.pos;
+    const err = r.micError || r.speakerError; if (err && err !== PL.lastErr) { PL.lastErr = err; toast("On the PC: " + err); }
+  } catch (e) {
+    if (++PL.fail >= 12) { plStop(); toast("Lost the connection to the PC: speaker and microphone stopped"); }
+  } finally { PL.busy--; }
+}
+document.addEventListener("visibilitychange", () => { if (PL.on && document.visibilityState === "hidden" && /Android|iPhone|iPad/i.test(navigator.userAgent)) plStop(); });
+addEventListener("pagehide", () => { if (PL.on) plStop(); });
+window.phoneLink = { set: plSet, stop: plStop, state: () => ({ on: PL.on, speaker: PL.speaker, mic: PL.mic }) };
+
+// the section in Input & Output
+let plPolling = 0;
+async function plPaint() {
+  const sec = $("#plSec"); if (!sec) return;
+  if (typeof guestMode !== "undefined" && guestMode) { sec.hidden = true; return; }
+  let st;
+  try { st = await pcCall("/agent/phonelink/status", {}); } catch (e) { sec.innerHTML = '<small>Your phone as the PC\'s speaker and microphone</small><div class="note" style="margin:0"></div>'; sec.querySelector(".note").textContent = /Unknown|404/.test(e.message) ? "The Albatross app on your PC is too old for this: update it." : "Connect to your PC to use your phone as its speaker and microphone."; return; }
+  if (!sec.isConnected) return;
+  const onPc = !!window.albatrossDesktop, i = st.install || {};
+  const setup = !st.ready || !st.cable;
+  sec.innerHTML = `<small>Your phone as the PC's speaker and microphone</small>
+    <div class="note pl-what" style="margin:0 0 8px">For every app on the PC, not only Jarvis: the PC's sound plays on your phone, and your phone is a microphone the PC's apps can pick (Teams, Discord, Zoom, games…).</div>
+    ${i.running ? `<div class="note" style="margin:0"><b>Setting up…</b> ${esc(i.step || "")}</div>` : ""}
+    ${!i.running && setup ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn small primary" type="button" id="plGet">${st.ready ? "Set up the microphone (VB-CABLE)" : "Set up"}</button><small class="snd-note">Installs a small sound helper (about 40 MB) and VB-CABLE, a free virtual audio driver by VB-Audio. Windows asks for permission on the PC once; a restart may be needed.</small></div>` : ""}
+    ${i.error ? `<small class="snd-note warn">${esc(i.error)}</small>` : ""}
+    ${st.ready && !onPc ? `<label class="snd-row"><span>PC sound on this phone<small>Everything the PC plays: videos, music, calls. The PC's own speakers keep playing too; turn them down there if you like.</small></span><input type="checkbox" class="switch" id="plSpk"${PL.speaker ? " checked" : ""}></label>
+    <label class="snd-row"><span>This phone as the PC's microphone<small>${st.cable ? "In the app on the PC, choose “CABLE Output (VB-Audio Virtual Cable)” as the microphone." : "Needs VB-CABLE: set it up above."}</small></span><input type="checkbox" class="switch" id="plMic"${PL.mic ? " checked" : ""}${st.cable ? "" : " disabled"}></label>` : ""}
+    ${st.ready && onPc ? `<div class="note" style="margin:0">Set up on this PC. Switch it on from your phone: Albatross there → Settings → Input & Output.${st.cable ? " Apps pick “CABLE Output (VB-Audio Virtual Cable)” as their microphone." : ""}</div>` : ""}
+    <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="btn small" type="button" id="plCam">Phone as the PC's webcam…</button><small class="snd-note">Windows 11 does this itself (Phone Link, Android): this opens the page on the PC where you turn it on.</small></div>`;
+  const g = $("#plGet"); if (g) g.onclick = async () => { g.disabled = true; try { await pcCall("/agent/phonelink/get", {}); toast("Setting up on your PC: confirm Windows' question there"); } catch (e) { toast(e.message); } plPaint(); };
+  const s = $("#plSpk"); if (s) s.onchange = () => plSet({ speaker: s.checked });
+  const m = $("#plMic"); if (m) m.onchange = () => plSet({ mic: m.checked });
+  $("#plCam").onclick = async () => { try { await pcCall("/agent/phonelink/camera", {}); toast("Opened on the PC: Settings → Bluetooth & devices → Mobile devices. Turn on your phone there and allow its camera."); } catch (e) { toast(e.message); } };
+  clearTimeout(plPolling); if (i.running) plPolling = setTimeout(plPaint, 2000);
+}
 
 document.querySelector('#settings .tabs [data-tab="sound"]')?.addEventListener("click", paint);
 document.getElementById("settings")?.addEventListener("close", stopMeter);
