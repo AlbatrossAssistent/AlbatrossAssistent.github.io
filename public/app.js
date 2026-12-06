@@ -7764,8 +7764,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.25";
+const APP_VERSION = "2026-12-06.29";
 const WHATS_NEW = [
+  ["2026-12-06.29", ["Voice models: a spoken message gets a card with moving bars while the voice loads and speaks, then plays as a recording; the words light up in your colour as they are spoken"]],
   ["2026-12-06.25", ["Home: Albatross, Gluco and Remote open their own pages, in each app's look"]],
   ["2026-12-06.24", ["Albatross Remote: its own screen with the PC, the ping and the desktop's options"]],
   ["2026-12-06.23", ["Home: Albatross, Gluco and Remote as tabs under the write bar"]],
