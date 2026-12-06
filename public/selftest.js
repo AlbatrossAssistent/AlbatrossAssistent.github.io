@@ -165,6 +165,22 @@ window.albatrossSelfTest = async function (w) {
     if (out.seconds < 1.9 || out.seconds > 2.6) return "trim " + out.seconds;
     if (bin.length !== 44 + Math.round(out.seconds * r) * 2) return "length " + bin.length;
   });
+  await tryIt("speech models: voices in the model list, long text in sentence pieces, the pieces joined into one WAV", async () => {
+    if (typeof w.speechPieces !== "function" || typeof w.wavJoin !== "function") return "missing speechPieces / wavJoin";
+    const long = "This is a sentence that goes on for a while. ".repeat(20), pieces = w.speechPieces(long);
+    if (pieces.length < 2 || pieces.some((p) => p.length > 330) || pieces.join(" ").replace(/\s+/g, "") !== long.replace(/\s+/g, "")) return "pieces " + pieces.length;
+    const r = 24000, a = w.cloneWavFrom(Float32Array.from({ length: r * 2 }, (_, i) => Math.sin(i / 7) * 0.4), r);
+    const bytes = Uint8Array.from(atob(a.wav), (c) => c.charCodeAt(0)), j = w.wavJoin([bytes, bytes]);
+    if (j.length !== 44 + (bytes.length - 44) * 2) return "joined length " + j.length;
+    const saved = [w.speechVoices, w.speechCanClone];
+    w.speechVoices = [{ value: "speech:d:dtest", name: "Narrator", kind: "designed", langs: ["en"] }]; w.speechCanClone = true;
+    const sel = w.document.createElement("select"); w.speechOptions(sel);
+    const vals = [...sel.options].map((o) => o.value);
+    w.speechVoices = saved[0]; w.speechCanClone = saved[1];
+    if (!vals.includes("speech:d:dtest") || !vals.includes("speech:new")) return "options " + vals.join(",");
+    const card = w.speechCard({ type: "speech", name: "Narrator", lang: "en", text: "Hello there.", key: "k1" });
+    if (!card.querySelector(".sp-text") || !/Speak it/.test(card.textContent)) return "card";
+  });
   await tryIt("picture viewer goes through pictures", async () => {
     const px = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     const items = [{ n: "a.png" }, { n: "b.png" }, { n: "c.png" }];

@@ -2808,3 +2808,14 @@ article.note.kind-shopping { background: var(--np); }
 
 /* hosting: this device only uses itself, so the remote card is off */
 body.hosting .mode-card[data-conn="remote"] { opacity: .45; cursor: not-allowed; }
+
+/* speech "models": a message spoken in a voice (app.js speechCard), and making a voice from a recording */
+.speech-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin: 4px 0; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.speech-card .sp-head { font-size: 14px; } .speech-card .sp-head small { color: var(--muted); }
+.speech-card .sp-text { margin: 6px 0 10px; color: var(--muted); white-space: pre-wrap; max-height: 9em; overflow: auto; }
+.speech-card .sp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.speech-card audio { flex: 1 1 240px; min-width: 0; height: 36px; }
+.speech-card .sp-busy { color: var(--muted); font-size: 14px; } .speech-card .sp-err { color: var(--danger); font-size: 14px; }
+dialog.vrec { max-width: 520px; width: calc(100% - 32px); }
+dialog.vrec .vr-heard { font-style: italic; margin: 0 0 10px; }
+dialog.vrec audio { width: 100%; margin-top: 10px; }

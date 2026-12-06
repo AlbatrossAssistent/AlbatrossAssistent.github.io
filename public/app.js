@@ -626,6 +626,7 @@ async function connect(quiet) {
     }
     setTimeout(pickupJobs, 2000);      // a picture the PC finished while this device was away
     if (S.hostSelf && !guestMode) setTimeout(hostSelfOnline, 300);
+    loadSpeechVoices().catch(() => {});
     if (window.EMBED_CHROME) sidebarModel();
     return true;
   } catch (e) {
@@ -685,6 +686,7 @@ function fillModelSelect() {
   } else list.forEach(m => opt(m, sel));
   const want = imageMode ? S.imageModel : (S.pickedImage && pics.some(m => m.name === S.pickedImage) ? S.pickedImage : S.model);
   if ([...sel.options].some(o => o.value === want)) sel.value = want;
+  if (!imageMode) speechOptions(sel);
   fillCtxModels();
 }
 function imageModels() { return models.filter(m => m.kind === "image"); }
@@ -1851,6 +1853,7 @@ function domainOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); }
 function safeHref(u) { return /^https?:\/\//i.test(u || "") ? u : "#"; }
 
 function renderBlock(b, active) {
+  if (b.type === "speech") return speechCard(b);
   if (b.type === "thinking") {
     const det = document.createElement("details");
     det.className = "think-block";
@@ -2839,6 +2842,7 @@ async function send(textOverride, opts = {}) {
   const plainFile = !!challengeFile && !fileTool ? challengeFile : null;
   if (!text && plainFile) text = "Here is a file: " + plainFile.name + ". What's in it?";
   if (!text && !atts.length) return;
+  if ($("#model").value.startsWith("speech:")) { if (text) await speechTurn(text); return; }      // a voice is picked: speak it
   if (!connected) { await connect(); if (!connected) return; }
   // Pictures: a new one goes to the chosen image model. Changing a picture (an attached photo, or a follow-up
   // like "make it night" right after one) goes to a model that can edit, such as OmniGen2, with the picture attached.
@@ -5145,7 +5149,7 @@ function regenerate() {
   const lastUser = msgs[msgs.length - 1];
   if (!lastUser || lastUser.role !== "user") return;
   renderMessages();
-  const model = $("#model").value;
+  const model = chatModelPick();
   const prevReply = regenerate.lastReply;
   (prevReply && prevReply.genImage !== undefined && pickImageModel()) ? generateImage(pickImageModel(), lastUser.content) : chat(model);
 }
@@ -7591,6 +7595,14 @@ $("#openSettings").onclick = () => openSettings();
 function openConnect() { openSettings("connection"); setConnCards("remote"); setTimeout(() => $("#codeInput").focus(), 50); }
 $("#search").addEventListener("input", renderSidebar);
 $("#model").onchange = e => {
+  if (e.target.value.startsWith("speech:")) {
+    if (e.target.value === "speech:new") { fillModelSelect(); openVoiceRecorder(); return; }
+    S.pickedSpeech = e.target.value; saveSettings();
+    const v = speechVoices.find((x) => x.value === e.target.value);
+    toast("Every message is now spoken" + (v ? " with " + v.name : "") + ". Pick a chat model to chat again.");
+    return;
+  }
+  S.pickedSpeech = "";
   const m = models.find(x => x.name === e.target.value);
   if (m && m.kind === "image") { S.pickedImage = m.name; S.imageModel = m.name; toast("Every message now makes a picture with " + m.name + (guestMode ? " (saved on the host PC and visible to the owner)" : ". Getting it ready…")); warmImage(m.name); }
   else { S.pickedImage = ""; S.model = e.target.value; }
@@ -7637,8 +7649,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.4";
+const APP_VERSION = "2026-12-06.5";
 const WHATS_NEW = [
+  ["2026-12-06.5", ["Speech in the model list: pick a designed voice or your own voice, and every message is spoken in it, with a player and a download; make your own voice there by reading a few lines (you see what it heard)"]],
   ["2026-12-06.4", ["New in the Android and Windows apps: a scroll-through welcome before you sign up"]],
   ["2026-12-06.3", ["Host on this device now really uses only this device (localhost); darker shopping list with straight lines; Android updater: clearer errors and a download link"]],
   ["2026-12-06.2", ["One shopping list, full screen on blue; app keeps clear of the status bar; faster alarm steps"]],
@@ -7922,7 +7935,7 @@ $("#screenBtn").onclick = async () => {
   if (!desktopApi() || !desktopApi().screenLook) return toast("Screen help needs the Albatross app for Windows.");
   await refreshScreenOk();
   if (!window.screenOk) return toast("Screen help isn't available on this PC.");
-  const model = ($("#model") && $("#model").value) || S.model;
+  const model = chatModelPick() || S.model;
   let caps = []; try { caps = await getCaps(model); } catch {}
   if (!caps.includes("tools")) return toast("Pick a model that can use tools (the AI has to look and point by itself).");
   const typed = $("#prompt").value.trim();
@@ -7967,6 +7980,179 @@ async function sharpen(m, btn) {
     saveChats(); renderMessages();
     toast(`Sharper: ${r.width}×${r.height}` + (r.pcFile ? " · saved in Downloads → Albatross → " + r.pcFile.rel : ""));
   } catch (e) { toast("Couldn't make it sharper: " + e.message); if (btn) { btn.disabled = false; btn.classList.remove("busy"); } }
+}
+// ---------- Speech "models": a voice in the model list, and every message is spoken in it ----------
+// The designed voices (host/qwentts.js) and your own voices (host/clone.js) kept on the PC show up in the model list under
+// "Speech". With one picked, a message isn't answered: it is read out in that voice, as a player with a download. The sound
+// stays in this browser tab only (a chat doesn't carry megabytes of WAV); Make it again speaks it once more. The list
+// also offers "Make a voice from my recording": read a few lines, see what Albatross heard, keep it as your own voice.
+// (var, not let: the model list is filled while connecting, which can run before this part of the file has)
+// the chat model the list stands for (a picked voice isn't one: then the last chat model)
+function chatModelPick() { const v = ($("#model") && $("#model").value) || ""; return v.startsWith("speech:") ? S.model : v; }
+document.getElementById("settings")?.addEventListener("close", () => loadSpeechVoices().catch(() => {}));   // voices kept or removed in Add-ons
+var speechVoices = [];                 // [{value, name, kind: "designed" | "own", id, instruct, seed, langs}]
+var speechCanClone = false;
+var speechAudio = new Map();           // block key -> blob URL
+async function loadSpeechVoices() {
+  if (guestMode) { if (speechVoices.length) { speechVoices = []; fillModelSelect(); } return; }
+  const [q, c] = await Promise.all([pcCall("/agent/qwentts/status", {}).catch(() => null), pcCall("/agent/clone/status", {}).catch(() => null)]);
+  const out = [];
+  if (q && q.installed) for (const v of q.voices || []) out.push({ value: "speech:d:" + v.id, name: v.name, kind: "designed", id: v.id, instruct: v.instruct, seed: v.seed, langs: q.langs || ["en"] });
+  if (c && c.installed) for (const v of c.voices || []) out.push({ value: "speech:c:" + v.id, name: v.name, kind: "own", id: v.id, langs: c.langs || ["en"] });
+  const changed = JSON.stringify(out) !== JSON.stringify(speechVoices) || speechCanClone !== !!(c && c.installed);
+  speechVoices = out; speechCanClone = !!(c && c.installed);
+  if (changed) fillModelSelect();
+}
+function speechOptions(sel) {
+  if (!speechVoices.length && !speechCanClone) return;
+  const g = document.createElement("optgroup"); g.label = "Speech (every message is spoken)";
+  for (const v of speechVoices) { const o = document.createElement("option"); o.value = v.value; o.textContent = "🔊 " + v.name + (v.kind === "own" ? " (own voice)" : " (designed voice)"); g.appendChild(o); }
+  if (speechCanClone) { const o = document.createElement("option"); o.value = "speech:new"; o.textContent = "＋ Make a voice from my recording…"; g.appendChild(o); }
+  sel.appendChild(g);
+  if (S.pickedSpeech && speechVoices.some((v) => v.value === S.pickedSpeech)) sel.value = S.pickedSpeech;
+}
+const speechLang = (text, v) => { const l = (window.voiceTest && voiceTest.guessLang(text)) || "en"; return (v.langs || []).includes(l) ? l : "en"; };
+// long text in pieces of whole sentences (the voices speak a few sentences at a time best)
+function speechPieces(t) {
+  const out = []; let cur = "";
+  for (const s of String(t).replace(/\s+/g, " ").trim().match(/[^.!?。！？]+[.!?。！？]*\s*/g) || [t]) {
+    if (cur && (cur + s).length > 280) { out.push(cur.trim()); cur = ""; }
+    cur += s;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+// 16-bit WAVs (same format) → one WAV
+function wavJoin(list) {
+  const pcm = [], fmt = { ch: 1, rate: 24000 };
+  for (const b of list) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let o = 12; o + 8 <= b.length;) {
+      const id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]), n = v.getUint32(o + 4, true);
+      if (id === "fmt ") { fmt.ch = v.getUint16(o + 10, true); fmt.rate = v.getUint32(o + 12, true); }
+      if (id === "data") { pcm.push(b.subarray(o + 8, Math.min(b.length, o + 8 + n))); break; }
+      o += 8 + n + (n & 1);
+    }
+  }
+  const len = pcm.reduce((n, p) => n + p.length, 0), out = new Uint8Array(44 + len), w = new DataView(out.buffer);
+  const str = (o, s) => { for (let i = 0; i < 4; i++) out[o + i] = s.charCodeAt(i); };
+  str(0, "RIFF"); w.setUint32(4, 36 + len, true); str(8, "WAVE"); str(12, "fmt "); w.setUint32(16, 16, true); w.setUint16(20, 1, true);
+  w.setUint16(22, fmt.ch, true); w.setUint32(24, fmt.rate, true); w.setUint32(28, fmt.rate * fmt.ch * 2, true); w.setUint16(32, fmt.ch * 2, true); w.setUint16(34, 16, true);
+  str(36, "data"); w.setUint32(40, len, true);
+  let at = 44; for (const p of pcm) { out.set(p, at); at += p.length; }
+  return out;
+}
+async function speechTurn(text) {
+  const v = speechVoices.find((x) => x.value === $("#model").value);
+  if (!v) return toast("That voice isn't on your PC anymore: pick another one");
+  const p = $("#prompt"); p.value = ""; autosize();
+  if (!current.messages.some((m) => !m.isEvent)) $("#inner").innerHTML = "";
+  const userMsg = { role: "user", content: text };
+  current.messages.push(userMsg);
+  if (S.autoTitle && current.title === "New chat") current.title = text.slice(0, 48) || "New chat";
+  current.updated = Date.now();
+  $("#inner").appendChild(userBubble(userMsg, current.messages.length - 1));
+  const block = { type: "speech", voice: v.value, name: v.name, lang: speechLang(text, v), text, key: crypto.randomUUID() };
+  const bot = { role: "assistant", content: "", blocks: [block], model: "Voice · " + v.name };
+  current.messages.push(bot);
+  $("#inner").appendChild(botBubble(bot, current.messages.length - 1));
+  renderSidebar(); saveChats(); scrollDown && scrollDown();
+  speechMake(block);
+}
+async function speechMake(b) {
+  const v = speechVoices.find((x) => x.value === b.voice);
+  const paint = (state) => { b._state = state; document.querySelectorAll(`.speech-card[data-key="${b.key}"]`).forEach((el) => el.replaceWith(speechCard(b))); };
+  if (!v) { paint({ error: "This voice isn't on your PC anymore." }); return; }
+  const pieces = speechPieces(b.text), wavs = [];
+  try {
+    for (let i = 0; i < pieces.length; i++) {
+      paint({ busy: pieces.length > 1 ? `Speaking… ${i + 1} of ${pieces.length}` : "Speaking… (the first one after a break takes a few seconds longer)" });
+      const r = v.kind === "designed"
+        ? await pcCall("/agent/qwentts/try", { text: pieces[i], lang: b.lang, instruct: v.instruct, seed: v.seed })
+        : await pcCall("/agent/clone/try", { text: pieces[i], lang: b.lang, voice: v.id });
+      wavs.push(Uint8Array.from(atob(r.wav), (ch) => ch.charCodeAt(0)));
+    }
+    const old = speechAudio.get(b.key); if (old) URL.revokeObjectURL(old);
+    speechAudio.set(b.key, URL.createObjectURL(new Blob([wavs.length > 1 ? wavJoin(wavs) : wavs[0]], { type: "audio/wav" })));
+    paint({ play: true });
+  } catch (e) { paint({ error: e.message }); }
+}
+function speechCard(b) {
+  const el = document.createElement("div"); el.className = "speech-card"; el.dataset.key = b.key;
+  const st = b._state || {}, url = speechAudio.get(b.key);
+  el.innerHTML = `<div class="sp-head">🔊 <b></b><small></small></div><p class="sp-text"></p><div class="sp-row"></div>`;
+  el.querySelector("b").textContent = b.name; el.querySelector("small").textContent = " · " + b.lang.toUpperCase();
+  el.querySelector(".sp-text").textContent = b.text;
+  const row = el.querySelector(".sp-row");
+  if (st.busy) row.innerHTML = `<span class="sp-busy"></span>`, row.firstChild.textContent = st.busy;
+  else {
+    if (url) {
+      const au = document.createElement("audio"); au.controls = true; au.src = url; if (st.play) { au.autoplay = true; st.play = false; } row.appendChild(au);
+      const dl = document.createElement("a"); dl.className = "btn small"; dl.href = url; dl.download = "albatross-" + slug(b.name) + ".wav"; dl.textContent = "Download"; row.appendChild(dl);
+    } else if (st.error) { const er = document.createElement("span"); er.className = "sp-err"; er.textContent = "Couldn't speak it: " + st.error; row.appendChild(er); }
+    else { const n = document.createElement("span"); n.className = "sp-busy"; n.textContent = "The sound isn't kept with the chat."; row.appendChild(n); }
+    const again = document.createElement("button"); again.type = "button"; again.className = "btn small"; again.textContent = url ? "Make it again" : "Speak it";
+    again.onclick = () => speechMake(b); row.appendChild(again);
+  }
+  return el;
+}
+// read a few lines, see what Albatross heard, keep it as your own voice (host/clone.js)
+function openVoiceRecorder() {
+  document.querySelector("#vrecDlg")?.remove();
+  const de = /^de/i.test(navigator.language || "");
+  const d = document.createElement("dialog"); d.id = "vrecDlg"; d.className = "vrec";
+  d.innerHTML = `<h3>Make a voice from your recording</h3>
+    <p class="muted">Press Record and read this out at your normal pace (10 to 20 seconds, in a quiet room):</p>
+    <p class="clone-read"></p>
+    <div class="row" style="gap:8px;align-items:center"><button class="btn primary vr-rec" type="button">● Record</button><span class="vr-msg muted"></span></div>
+    <div class="vr-after" hidden>
+      <audio class="vr-play" controls></audio>
+      <p class="muted" style="margin:8px 0 2px">What Albatross heard:</p><p class="vr-heard">…</p>
+      <div class="field"><input class="vr-name" placeholder="Name, e.g. My voice" maxlength="40"></div>
+      <label class="check"><span>This is my voice, or its owner agreed that I copy it.</span><input type="checkbox" class="switch vr-ok"></label>
+    </div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn vr-close" type="button">Cancel</button><button class="btn primary vr-save" type="button" disabled>Keep this voice</button></div>`;
+  d.querySelector(".clone-read").textContent = de ? CLONE_READ.de : CLONE_READ.en;
+  document.body.appendChild(d); d.showModal();
+  const msg = d.querySelector(".vr-msg"), rec = d.querySelector(".vr-rec"), save = d.querySelector(".vr-save");
+  let mr = null, wav = null;
+  const close = () => { if (mr && mr.state !== "inactive") mr.stop(); d.close(); d.remove(); };
+  d.querySelector(".vr-close").onclick = close; d.addEventListener("cancel", close);
+  rec.onclick = async () => {
+    if (mr && mr.state !== "inactive") { mr.stop(); return; }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch { return toast("The microphone isn't allowed: allow it for this page"); }
+    const parts = [], t0 = Date.now(); mr = new MediaRecorder(stream);
+    const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; msg.textContent = `Recording… ${s.toFixed(0)} s ${s < 10 ? "(keep going)" : s < 20 ? "(good, stop any time)" : "(that's plenty)"}`; if (s >= 30) mr.stop(); }, 250);
+    mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    mr.onstop = async () => {
+      clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); rec.textContent = "● Record again";
+      if (!d.open) return;
+      try {
+        msg.textContent = "Preparing…";
+        const w = await toCloneWav(new Blob(parts, { type: mr.mimeType }));
+        if (w.seconds < 5) throw new Error(`Only ${w.seconds.toFixed(1)} seconds of speech: speak for 10 to 20 seconds`);
+        wav = w.wav; save.disabled = false;
+        d.querySelector(".vr-after").hidden = false;
+        d.querySelector(".vr-play").src = "data:audio/wav;base64," + wav;
+        msg.textContent = w.seconds.toFixed(0) + " seconds recorded";
+        const heard = d.querySelector(".vr-heard"); heard.textContent = "Listening to it…";
+        pcCall("/agent/voice/stt", { audio: wav }).then((r) => { heard.textContent = (r.text || "").trim() || "(nothing understood: record again somewhere quieter)"; }).catch(() => { heard.textContent = "(the transcript isn't available right now)"; });
+      } catch (e) { msg.textContent = ""; toast(e.message); }
+    };
+    mr.start(); rec.textContent = "■ Stop"; msg.textContent = "Recording…";
+  };
+  save.onclick = async () => {
+    const name = d.querySelector(".vr-name").value.trim();
+    if (!name) return toast("Give the voice a name first");
+    if (!d.querySelector(".vr-ok").checked) return toast("Tick the box: only copy your own voice, or one whose owner agreed");
+    save.disabled = true; msg.textContent = "Saving on your PC…";
+    try {
+      const r = await pcCall("/agent/clone/addvoice", { name, wav, consent: true });
+      S.pickedSpeech = "speech:c:" + r.id; saveSettings();
+      await loadSpeechVoices(); fillModelSelect();
+      toast(`"${name}" is ready: every message is now spoken in it`); close();
+    } catch (e) { save.disabled = false; msg.textContent = ""; toast(e.message); }
+  };
 }
 // ---------- your own voice (host/clone.js): voices, recording, and how to make a good recording ----------
 const CLONE_READ = {
