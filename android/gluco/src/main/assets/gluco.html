@@ -6,24 +6,19 @@
 <title>Gluco Albatross</title>
 <!-- Gluco Albatross's screen (MainActivity.kt loads it; window.Gluco is the app). The Albatross glass look: colour behind, frosted cards on top. -->
 <style>
-  :root { --fg: #F4F4F7; --muted: rgba(244,244,247,.62); --line: rgba(255,255,255,.14); --glass: rgba(255,255,255,.075); --red: #E5484D; --green: #30A46C; --amber: #F5A524;
+  :root { --bg: #000; --t: 255,255,255; --fg: #F4F4F7; --muted: rgba(244,244,247,.62); --line: rgba(var(--t),.14); --glass: rgba(var(--t),.07); --red: #E5484D; --green: #30A46C; --amber: #F5A524;
     font-family: "google-sans", "Google Sans", "Google Sans Text", "Product Sans", system-ui, Roboto, sans-serif; color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html { background: #0B0B0F; }
+  /* only black (dark) or white (light) behind everything */
+  html.light { --bg: #fff; --t: 0,0,0; --fg: #111114; --muted: rgba(17,17,20,.58); --line: rgba(0,0,0,.1); --glass: rgba(0,0,0,.035); color-scheme: light; }
+  html { background: var(--bg); }
   body { position: relative; z-index: 0; }
   html, body { margin: 0; min-height: 100%; color: var(--fg); }
   body { padding: 18px 16px 40px; overflow-x: hidden; }
-  /* the colour the glass sits on */
-  .sky { position: fixed; inset: -20%; z-index: -1; pointer-events: none; filter: blur(60px) saturate(140%); opacity: .75; }
-  .sky i { position: absolute; border-radius: 50%; animation: drift 22s ease-in-out infinite alternate; }
-  .sky i:nth-child(1) { width: 60vw; height: 60vw; left: 5%; top: 8%; background: #E5484D; }
-  .sky i:nth-child(2) { width: 55vw; height: 55vw; right: 0; top: 30%; background: #FF8A3D; animation-duration: 28s; }
-  .sky i:nth-child(3) { width: 50vw; height: 50vw; left: 20%; bottom: 5%; background: #7C3AED; animation-duration: 34s; opacity: .7; }
-  @keyframes drift { to { transform: translate(8vw, -6vh) scale(1.12); } }
   .glass { position: relative; border-radius: 26px; padding: 18px; margin-top: 14px; background: var(--glass); border: 1px solid var(--line);
     -webkit-backdrop-filter: blur(26px) saturate(180%); backdrop-filter: blur(26px) saturate(180%);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 12px 40px rgba(0,0,0,.35); overflow: hidden; }
-  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,0) 40%); }
+    box-shadow: inset 0 1px 0 rgba(var(--t),.12), 0 8px 30px rgba(0,0,0,.18); overflow: hidden; }
+  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,0) 40%); }
   header { display: flex; align-items: center; gap: 12px; }
   .logo { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(145deg, #FF6B70, #E5484D); display: grid; place-items: center; box-shadow: 0 6px 20px rgba(229,72,77,.45); }
   .logo svg { width: 30px; height: 30px; }
@@ -35,29 +30,29 @@
   .val b { font-size: 84px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
   .val span { font-size: 44px; opacity: .9; }
   .sub { margin-top: 6px; color: var(--muted); font-size: 14px; letter-spacing: .04em; }
-  .chip { display: inline-block; margin-top: 12px; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.12); }
-  .ok .val b { color: var(--fg); } .low .val b, .urgent .val b { color: #FF7378; } .high .val b { color: #FFC266; }
+  .chip { display: inline-block; margin-top: 12px; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; background: rgba(var(--t),.12); }
+  .ok .val b { color: var(--fg); } .low .val b, .urgent .val b { color: #E5484D; } .high .val b { color: #E08A00; }
   .low .chip, .urgent .chip { background: rgba(229,72,77,.3); } .high .chip { background: rgba(245,165,36,.28); } .ok .chip { background: rgba(48,164,108,.3); }
   svg.spark { width: 100%; height: 70px; margin-top: 14px; display: block; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 15px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(var(--t),.08); font-size: 15px; }
   .row:first-of-type { border-top: 0; }
   .row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
   .row > div:first-child { flex: 1; min-width: 0; }
   /* switches */
   .sw { position: relative; width: 50px; height: 30px; flex: none; }
   .sw input { opacity: 0; position: absolute; inset: 0; margin: 0; z-index: 1; }
-  .sw i { position: absolute; inset: 0; border-radius: 99px; background: rgba(255,255,255,.18); transition: background .2s; }
+  .sw i { position: absolute; inset: 0; border-radius: 99px; background: rgba(var(--t),.18); transition: background .2s; }
   .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
   .sw input:checked + i { background: var(--red); }
   .sw input:checked + i::after { transform: translateX(20px); }
-  .seg { display: inline-flex; padding: 3px; border-radius: 99px; background: rgba(255,255,255,.1); }
+  .seg { display: inline-flex; padding: 3px; border-radius: 99px; background: rgba(var(--t),.1); }
   .seg button { border: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border-radius: 99px; }
-  .seg button.on { background: rgba(255,255,255,.9); color: #111; }
+  .seg button.on { background: var(--fg); color: var(--bg); }
   input[type=range] { width: 100%; accent-color: var(--red); }
-  .btn { border: 0; border-radius: 99px; padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 700; color: #fff; background: rgba(255,255,255,.14); }
-  .btn.red { background: var(--red); box-shadow: 0 6px 18px rgba(229,72,77,.4); }
+  .btn { border: 0; border-radius: 99px; padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 700; color: var(--fg); background: rgba(var(--t),.1); }
+  .btn.red { color: #fff; background: var(--red); box-shadow: 0 6px 18px rgba(229,72,77,.4); }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: rgba(255,255,255,.35); vertical-align: middle; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: rgba(var(--t),.35); vertical-align: middle; }
   .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(48,164,108,.25); }
   .dot.bad { background: var(--red); }
   .note { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 8px 0 0; }
@@ -67,7 +62,6 @@
 </style>
 </head>
 <body>
-<div class="sky"><i></i><i></i><i></i></div>
 <header>
   <span class="logo"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>
   <div><b>Gluco Albatross</b><small id="hdr">Your glucose, always in sight</small></div>
@@ -75,6 +69,7 @@
 <main id="app"></main>
 <footer>A backup only, not a medical device: keep CamAPS FX's own alerts on.<br><span id="ver"></span></footer>
 <script>
+if (new URLSearchParams(location.search).get("theme") === "light") document.documentElement.classList.add("light");
 const G = window.Gluco;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -98,7 +93,7 @@ function spark(rs, r) {
   const d = pts.map(([t, v], i) => (i ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
   return `<svg class="spark" viewBox="0 0 100 70" preserveAspectRatio="none">
     <rect x="0" y="${y(r.high)}" width="100" height="${y(r.under) - y(r.high)}" fill="rgba(48,164,108,.14)"/>
-    <path d="${d}" fill="none" stroke="#fff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    <path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? "on" : ""}">${l}</button>`).join("")}</div>`;

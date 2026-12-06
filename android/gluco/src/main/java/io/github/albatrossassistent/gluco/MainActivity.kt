@@ -24,8 +24,13 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        web = WebView(this).apply { setBackgroundColor(Color.rgb(11, 11, 15)) }
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(11, 11, 15)) }
+        // black or white only, as the phone is set (dark or light)
+        val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bg = if (light) Color.WHITE else Color.BLACK
+        window.statusBarColor = bg; window.navigationBarColor = bg
+        if (light) window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+        web = WebView(this).apply { setBackgroundColor(bg) }
+        val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
         frame.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(frame)
         if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { v, ins ->
@@ -38,7 +43,7 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true      // stays on its own page
         }
         web.addJavascriptInterface(Bridge(), "Gluco")
-        web.loadUrl("file:///android_asset/gluco.html")
+        web.loadUrl("file:///android_asset/gluco.html?theme=" + if (light) "light" else "dark")
     }
     override fun onResume() { super.onResume(); Glucose.resume(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
 
