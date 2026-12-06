@@ -6186,6 +6186,11 @@ function renderHome() {
 const EXT_FACE = {"circle":"M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","wavy":"M14.0,1.8L15.0,2.3 15.9,3.2 16.7,3.8 17.7,3.7 19.0,3.4 20.1,3.5 20.7,4.4 21.0,5.6 21.5,6.5 22.4,7.0 23.6,7.3 24.5,7.9 24.6,9.0 24.3,10.3 24.2,11.3 24.8,12.1 25.7,13.0 26.1,14.0 25.7,15.0 24.8,15.9 24.2,16.7 24.3,17.7 24.6,19.0 24.5,20.1 23.6,20.7 22.4,21.0 21.5,21.5 21.0,22.4 20.7,23.6 20.1,24.5 19.0,24.6 17.7,24.3 16.7,24.2 15.9,24.8 15.0,25.7 14.0,26.1 13.0,25.7 12.1,24.8 11.3,24.2 10.3,24.3 9.0,24.6 7.9,24.5 7.3,23.6 7.0,22.4 6.5,21.5 5.6,21.0 4.4,20.7 3.5,20.1 3.4,19.0 3.7,17.7 3.8,16.7 3.2,15.9 2.3,15.0 1.8,14.0 2.3,13.0 3.2,12.1 3.8,11.3 3.7,10.3 3.4,9.0 3.5,7.9 4.4,7.3 5.6,7.0 6.5,6.5 7.0,5.6 7.3,4.4 7.9,3.5 9.0,3.4 10.3,3.7 11.3,3.8 12.1,3.2 13.0,2.3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","square":"M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"};
 const EXT_CSS = ".hm-ext{width:100%;max-width:720px;margin:2px auto 18px;box-sizing:border-box}.hm-ext-tabs{display:flex;gap:6px;margin-bottom:8px}.hm-ext-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:13.5px;font-weight:600;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}.hm-ext-tab.on{background:color-mix(in srgb,var(--fg) 9%,transparent);border-color:transparent}.hm-ext-tab .hm-ext-i{width:20px;height:20px}.hm-ext-tab .hm-ext-i svg{width:13px;height:13px}.hm-ext-r{display:flex;align-items:center;gap:10px;padding:7px 2px}.hm-ext-r+.hm-ext-r{border-top:1px solid var(--line)}.hm-ext-i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}.hm-ext-i svg{width:20px;height:20px}.hm-ext-t{flex:1;min-width:0;display:flex;flex-direction:column}.hm-ext-t b{font-size:14px;font-weight:600}.hm-ext-t small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-ext-d{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.45;flex:none}.hm-ext-d.on{background:#30D158;opacity:1}";
 const EXT_APPS = [["albatross", "Albatross", "#0A84FF", "circle"], ["gluco", "Gluco", "#E5484D", "wavy"], ["remote", "Remote", "#5E5CE6", "square"]];
+// a tab opens that app's own page, in its look (public/extapps.js, loaded the first time)
+function openExtPage(k) {
+  if (window.extPage) return window.extPage(k);
+  const s = document.createElement("script"); s.src = "extapps.js?v=" + APP_VERSION; s.onload = () => window.extPage && window.extPage(k); document.head.appendChild(s);
+}
 let extCache = null;   // { at, j }: the PC is asked at most every 30 seconds
 async function paintHomeExt() {
   const box = $("#homeExt"); if (!box) return;
@@ -6212,7 +6217,7 @@ async function paintHomeExt() {
   };
   const cur = tabs[store.get("extTab", "albatross")] ? store.get("extTab", "albatross") : "albatross";
   box.innerHTML = `<div class="hm-ext-tabs" role="tablist">${EXT_APPS.map(([k, n, c, f]) => `<button class="hm-ext-tab${k === cur ? " on" : ""}" type="button" role="tab" aria-selected="${k === cur}" data-tab="${k}">${icon(c, f)}${esc(n)}<span class="hm-ext-d${tabs[k].on ? " on" : ""}"></span></button>`).join("")}</div><div role="tabpanel">${tabs[cur].html}</div>`;
-  box.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { store.set("extTab", b.dataset.tab); paintHomeExt(); }; });
+  box.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { store.set("extTab", b.dataset.tab); paintHomeExt(); openExtPage(b.dataset.tab); }; });
   box.querySelectorAll("[data-ext]").forEach((b) => { b.onclick = () => { if (b.dataset.ext === "open") A.remoteOpen(); else { A.remoteInstall(); toast("Installing Albatross Remote: Android asks you to confirm"); } setTimeout(paintHomeExt, 800); }; });
   if (busy) setTimeout(() => { if (isHome()) paintHomeExt(); }, 1000);
 }
@@ -7759,8 +7764,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.24";
+const APP_VERSION = "2026-12-06.25";
 const WHATS_NEW = [
+  ["2026-12-06.25", ["Home: Albatross, Gluco and Remote open their own pages, in each app's look"]],
   ["2026-12-06.24", ["Albatross Remote: its own screen with the PC, the ping and the desktop's options"]],
   ["2026-12-06.23", ["Home: Albatross, Gluco and Remote as tabs under the write bar"]],
   ["2026-12-06.22", ["Home: Extension apps shows Albatross Gluco, Albatross Remote and the Android app, and when each last connected"]],
@@ -8101,7 +8107,7 @@ if (window.AlbatrossRemote) {
   st.textContent = "#sidebar,.topbar,#menuBtn{display:none!important}.rc-page{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}.rc-box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}.rc-logo{width:72px;height:72px;border-radius:50%;background:#5E5CE6;display:grid;place-items:center;margin:0 auto 4px}.rc-logo svg{width:44px;height:44px}.rc-box h1{font-size:22px;margin:0}.rc-box p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}.rc-box input{font:inherit;font-size:18px;letter-spacing:.08em;text-align:center;padding:12px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}";
   document.head.appendChild(st);
   if (!(S.conn.mode === "remote" && CODE_RE.test(S.conn.code))) remoteConnectPage();
-  else { const s = document.createElement("script"); s.src = "remoteapp.js?v=" + APP_VERSION; document.head.appendChild(s); }     // its own screen
+  else { const s = document.createElement("script"); s.src = "extapps.js?v=" + APP_VERSION; document.head.appendChild(s); }     // its own screen
 }
 function remoteConnectPage() {
   const d = document.createElement("div"); d.className = "rc-page";
