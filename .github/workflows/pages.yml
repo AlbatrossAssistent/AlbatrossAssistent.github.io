@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v4
       - name: Collect the site files
@@ -49,3 +50,8 @@ jobs:
           git add -A
           git commit -q -m "Site from ${{ github.sha }}"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+      # a push made with the workflow's own token may not start a Pages build by itself: ask for one
+      - name: Ask Pages to build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
