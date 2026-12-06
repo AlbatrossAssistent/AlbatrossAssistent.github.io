@@ -30,5 +30,6 @@
         </activity>
         <receiver android:name="io.github.albatrossassistent.app.UpdateCheckReceiver" android:exported="false" />
         <receiver android:name="io.github.albatrossassistent.app.AppInstallReceiver" android:exported="false" />
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
     </application>
 </manifest>

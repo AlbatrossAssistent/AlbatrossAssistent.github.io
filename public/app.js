@@ -5931,6 +5931,7 @@ loadImgFields();
 // Home
 // ======================================================================
 function setView(v, opt) {
+  if (window.AlbatrossRemote && v !== "remote") v = "remote";     // Albatross Remote is only the remote desktop
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
   if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "shortcuts"].includes(v)) {
@@ -6088,13 +6089,13 @@ function renderHome() {
       </form>
       ${guestMode ? `<p class="hm-note">Guest mode: private and PC tools are off. The PC's owner gets a summary of each chat and can see pictures you make here.</p>` : ""}
     </section>
+    <section class="hm-card hm-ext" aria-label="Extension apps" id="homeExt"></section>
     <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
       <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
       <div class="hm-side">
         ${gluOn ? '<section class="hm-card hm-glu" id="homeGlu"></section>' : ""}
         <section class="hm-card" aria-label="Recent chats"><h2>Recent <button class="hm-link" type="button" data-go="search">All</button></h2><div id="homeRecent"></div></section>
-        <section class="hm-card" aria-label="Extension apps" id="homeExt"></section>
         <section class="hm-card" aria-label="Status"><h2>Status</h2><div id="homeStatus"></div>${desk ? `<div class="hm-desk"><button class="hm-link" type="button" data-desk="cc">Control center</button><button class="hm-link" type="button" data-desk="upd">Check for updates</button><small class="desk-ver" id="deskVer"></small></div>` : ""}</section>
       </div>
     </div>
@@ -6179,30 +6180,39 @@ function renderHome() {
   if (!guestMode) paintHomeExt(); else $("#homeExt")?.remove();
   setTimeout(() => { if (isHome() && !matchMedia("(pointer: coarse)").matches) ta.focus({ preventScroll: true }); }, 60);
 }
-// ---------- Home → Extension apps: Albatross Gluco, Albatross Remote and the Android app, and when each last reached this PC ----------
-// (the PC knows from each request which app sent it: deviceInfo().app; Gluco from its last reading). In the Android app the Remote
-// row also installs or opens Albatross Remote.
+// ---------- Home → the extension apps, under the write bar: tabs for Albatross (the Android and Windows apps), Albatross Gluco and
+// Albatross Remote, with whether each reached this PC lately (the PC knows from each request which app sent it: deviceInfo().app;
+// Gluco from its last reading). In the Android app the Remote tab also installs or opens Albatross Remote.
 const EXT_FACE = {"circle":"M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","wavy":"M14.0,1.8L15.0,2.3 15.9,3.2 16.7,3.8 17.7,3.7 19.0,3.4 20.1,3.5 20.7,4.4 21.0,5.6 21.5,6.5 22.4,7.0 23.6,7.3 24.5,7.9 24.6,9.0 24.3,10.3 24.2,11.3 24.8,12.1 25.7,13.0 26.1,14.0 25.7,15.0 24.8,15.9 24.2,16.7 24.3,17.7 24.6,19.0 24.5,20.1 23.6,20.7 22.4,21.0 21.5,21.5 21.0,22.4 20.7,23.6 20.1,24.5 19.0,24.6 17.7,24.3 16.7,24.2 15.9,24.8 15.0,25.7 14.0,26.1 13.0,25.7 12.1,24.8 11.3,24.2 10.3,24.3 9.0,24.6 7.9,24.5 7.3,23.6 7.0,22.4 6.5,21.5 5.6,21.0 4.4,20.7 3.5,20.1 3.4,19.0 3.7,17.7 3.8,16.7 3.2,15.9 2.3,15.0 1.8,14.0 2.3,13.0 3.2,12.1 3.8,11.3 3.7,10.3 3.4,9.0 3.5,7.9 4.4,7.3 5.6,7.0 6.5,6.5 7.0,5.6 7.3,4.4 7.9,3.5 9.0,3.4 10.3,3.7 11.3,3.8 12.1,3.2 13.0,2.3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","square":"M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"};
-const EXT_CSS = ".hm-ext-r{display:flex;align-items:center;gap:10px;padding:7px 0}.hm-ext-r+.hm-ext-r{border-top:1px solid var(--line)}.hm-ext-i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}.hm-ext-i svg{width:20px;height:20px}.hm-ext-t{flex:1;min-width:0;display:flex;flex-direction:column}.hm-ext-t b{font-size:14px;font-weight:600}.hm-ext-t small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-ext-d{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.45;flex:none}.hm-ext-d.on{background:#30D158;opacity:1}";
+const EXT_CSS = ".hm-ext{width:100%;max-width:720px;margin:2px auto 18px;box-sizing:border-box}.hm-ext-tabs{display:flex;gap:6px;margin-bottom:8px}.hm-ext-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:13.5px;font-weight:600;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}.hm-ext-tab.on{background:color-mix(in srgb,var(--fg) 9%,transparent);border-color:transparent}.hm-ext-tab .hm-ext-i{width:20px;height:20px}.hm-ext-tab .hm-ext-i svg{width:13px;height:13px}.hm-ext-r{display:flex;align-items:center;gap:10px;padding:7px 2px}.hm-ext-r+.hm-ext-r{border-top:1px solid var(--line)}.hm-ext-i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}.hm-ext-i svg{width:20px;height:20px}.hm-ext-t{flex:1;min-width:0;display:flex;flex-direction:column}.hm-ext-t b{font-size:14px;font-weight:600}.hm-ext-t small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-ext-d{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.45;flex:none}.hm-ext-d.on{background:#30D158;opacity:1}";
+const EXT_APPS = [["albatross", "Albatross", "#0A84FF", "circle"], ["gluco", "Gluco", "#E5484D", "wavy"], ["remote", "Remote", "#5E5CE6", "square"]];
 let extCache = null;   // { at, j }: the PC is asked at most every 30 seconds
 async function paintHomeExt() {
   const box = $("#homeExt"); if (!box) return;
   if (!document.getElementById("hmExtCss")) { const st = document.createElement("style"); st.id = "hmExtCss"; st.textContent = EXT_CSS; document.head.appendChild(st); }
   if (connected && (!extCache || Date.now() - extCache.at > 30000)) { try { extCache = { at: Date.now(), j: await pcCall("/pc/devices", null, "GET") }; } catch { extCache = { at: Date.now(), j: null }; } }
   const j = connected && extCache ? extCache.j : null, devs = (j && j.devices) || [], now = Date.now(), fresh = (t) => !!t && now - t < 15 * 60e3;
-  const last = (app) => devs.filter((d) => d.app === app).sort((a, b) => b.last - a.last)[0];
+  const of = (app) => devs.filter((d) => d.app === app).sort((a, b) => b.last - a.last);
   const A = window.AlbatrossAndroid; let rem = null; if (A && A.remote) try { rem = JSON.parse(A.remote()); } catch {}
-  const seen = (d, none) => !j ? "Connect to your PC to see it" : d ? (fresh(d.last) ? "Connected · " + d.name : "Last connected " + ago(d.last) + " · " + d.name) : none;
-  const r = last("remote"), an = last("android");
+  const icon = (c, f) => `<span class="hm-ext-i" style="background:${c}"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="${EXT_FACE[f]}"/></svg></span>`;
+  const row = (c, f, name, sub, on, btn = "") => `<div class="hm-ext-r">${icon(c, f)}<span class="hm-ext-t"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${btn}<span class="hm-ext-d${on ? " on" : ""}" title="${on ? "Connected" : "Not connected now"}"></span></div>`;
+  const dev = (d) => fresh(d.last) ? "Connected now" : "Last connected " + ago(d.last);
+  const off = "Connect to your PC to see it";
   const busy = rem && (rem.state === "downloading" || rem.state === "installing");
   const remBtn = !rem ? "" : busy ? `<small>${rem.state === "downloading" && rem.progress >= 0 ? rem.progress + "%" : "Installing…"}</small>`
     : `<button class="hm-link" type="button" data-ext="${rem.installed && !rem.latest ? "open" : "install"}">${rem.installed ? (rem.latest ? "Update" : "Open") : "Install"}</button>`;
-  const rows = [
-    ["Albatross Gluco", "#E5484D", "wavy", !j ? "Connect to your PC to see it" : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Albatross Gluco", fresh(j && j.gluco), ""],
-    ["Albatross Remote", "#5E5CE6", "square", seen(r, A ? "Not installed yet" : "Install it from the Albatross app on Android"), !!(r && fresh(r.last)), remBtn],
-    ["Albatross for Android", "#0A84FF", "circle", seen(an, "Not connected yet"), !!(an && fresh(an.last)), ""],
-  ];
-  box.innerHTML = "<h2>Extension apps</h2>" + rows.map(([n, c, f, s, on, btn]) => `<div class="hm-ext-r"><span class="hm-ext-i" style="background:${c}"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="${EXT_FACE[f]}"/></svg></span><span class="hm-ext-t"><b>${esc(n)}</b><small>${esc(s)}</small></span>${btn}<span class="hm-ext-d${on ? " on" : ""}" title="${on ? "Connected" : "Not connected now"}"></span></div>`).join("");
+  const alb = [...of("android"), ...of("windows")], rems = of("remote");
+  const tabs = {
+    albatross: { on: alb.some((d) => fresh(d.last)), html: !j ? row("#0A84FF", "circle", "Albatross apps", off, false) : alb.length
+      ? alb.slice(0, 4).map((d) => row("#0A84FF", "circle", (d.app === "windows" ? "Windows app · " : "Android app · ") + d.name, dev(d), fresh(d.last))).join("")
+      : row("#0A84FF", "circle", "Albatross for Android", "Not connected yet: open the Albatross app on your phone", false) },
+    gluco: { on: fresh(j && j.gluco), html: row("#E5484D", "wavy", "Albatross Gluco", !j ? off : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Albatross Gluco shows the code to scan", fresh(j && j.gluco)) },
+    remote: { on: rems.some((d) => fresh(d.last)), html: (rems.length && j ? rems.slice(0, 3).map((d, i) => row("#5E5CE6", "square", "Albatross Remote · " + d.name, dev(d), fresh(d.last), i ? "" : remBtn)).join("")
+      : row("#5E5CE6", "square", "Albatross Remote", !j ? off : A ? (rem && rem.installed ? "Installed: open it to connect" : "Not installed yet") : "Install it from the Albatross app on Android (Home → Remote)", false, remBtn)) },
+  };
+  const cur = tabs[store.get("extTab", "albatross")] ? store.get("extTab", "albatross") : "albatross";
+  box.innerHTML = `<div class="hm-ext-tabs" role="tablist">${EXT_APPS.map(([k, n, c, f]) => `<button class="hm-ext-tab${k === cur ? " on" : ""}" type="button" role="tab" aria-selected="${k === cur}" data-tab="${k}">${icon(c, f)}${esc(n)}<span class="hm-ext-d${tabs[k].on ? " on" : ""}"></span></button>`).join("")}</div><div role="tabpanel">${tabs[cur].html}</div>`;
+  box.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { store.set("extTab", b.dataset.tab); paintHomeExt(); }; });
   box.querySelectorAll("[data-ext]").forEach((b) => { b.onclick = () => { if (b.dataset.ext === "open") A.remoteOpen(); else { A.remoteInstall(); toast("Installing Albatross Remote: Android asks you to confirm"); } setTimeout(paintHomeExt, 800); }; });
   if (busy) setTimeout(() => { if (isHome()) paintHomeExt(); }, 1000);
 }
@@ -7749,8 +7759,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.22";
+const APP_VERSION = "2026-12-06.23";
 const WHATS_NEW = [
+  ["2026-12-06.23", ["Home: Albatross, Gluco and Remote as tabs under the write bar"]],
   ["2026-12-06.22", ["Home: Extension apps shows Albatross Gluco, Albatross Remote and the Android app, and when each last connected"]],
   ["2026-12-06.21", ["A tick shows on the phone buttons you tap, like Look for updates"]],
   ["2026-12-06.20", ["Shortcuts: test the PC's glucose dot from the Albatross Gluco section"]],
@@ -8082,6 +8093,37 @@ if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat
   if (go === "remote") setView("remote");     // Albatross Remote opens the website here
   else if (go === "chat") { newChat("chat", "", false); setView("chat"); } else if (go === "pc") setView("pc", { tab: "status" }); else if (go === "jarvis") setView("jarvis"); }
 if (S.files.name) peerConnect();
+// ---------- Albatross Remote (an app of its own): nothing but the remote desktop; not connected yet, a page to connect it ----------
+// (the code from the PC's QR code, scanned, or typed; with Albatross on the phone and connected, its connection is used by itself)
+if (window.AlbatrossRemote) {
+  const st = document.createElement("style");
+  st.textContent = "#sidebar,.topbar,#menuBtn{display:none!important}.rc-page{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}.rc-box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}.rc-logo{width:72px;height:72px;border-radius:50%;background:#5E5CE6;display:grid;place-items:center;margin:0 auto 4px}.rc-logo svg{width:44px;height:44px}.rc-box h1{font-size:22px;margin:0}.rc-box p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}.rc-box input{font:inherit;font-size:18px;letter-spacing:.08em;text-align:center;padding:12px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}";
+  document.head.appendChild(st);
+  setView("remote");
+  if (!(S.conn.mode === "remote" && CODE_RE.test(S.conn.code))) remoteConnectPage();
+}
+function remoteConnectPage() {
+  const d = document.createElement("div"); d.className = "rc-page";
+  d.innerHTML = `<div class="rc-box"><span class="rc-logo"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="${EXT_FACE.square}"/></svg></span>
+    <h1>Connect to your PC</h1>
+    <p>On your PC, open Albatross → Settings → Connection → Admin code → QR code, and scan it here. Or type the remote code.</p>
+    <button class="btn primary" type="button" data-scan>Scan the PC's code</button>
+    <input placeholder="XXXX-XXXX-XXXX-XXXX" maxlength="19" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Remote code">
+    <button class="btn" type="button" data-go>Connect</button>
+    ${window.AlbatrossRemote.hasAlbatross() ? "<p>Or connect the Albatross app on this phone to your PC: Albatross Remote then uses the same connection.</p>" : ""}</div>`;
+  document.body.appendChild(d);
+  const inp = d.querySelector("input");
+  inp.oninput = () => { inp.value = formatCode(inp.value); };
+  const use = (code) => {
+    code = formatCode(String(code || ""));
+    if (!CODE_RE.test(code)) return toast("That isn't a remote code (it looks like K7QM-4XPT-9F2C-HW3D)");
+    S.conn = { ...S.conn, mode: "remote", code, relay: S.conn.relay || DEFAULT_SERVER }; saveSettings(); location.reload();
+  };
+  window.remoteScanned = (raw) => { const m = /[#?&]code=([A-Za-z0-9-]+)/.exec(raw || ""); if (raw) use(m ? m[1] : raw); };
+  d.querySelector("[data-scan]").onclick = () => window.AlbatrossRemote.scan();
+  d.querySelector("[data-go]").onclick = () => use(inp.value);
+  inp.onkeydown = (e) => { if (e.key === "Enter") use(inp.value); };
+}
 if (S.hostSelf && !urlCode) hostSelfLocal();        // hosting: always this device itself
 checkHost();
 connect();

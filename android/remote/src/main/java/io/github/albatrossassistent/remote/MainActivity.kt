@@ -20,7 +20,7 @@ import org.json.JSONObject
 
 // Albatross Remote: the website opened straight on Remote control (public/remote.js), full screen, the screen kept on. The connection
 // to your PC (the remote code) comes from the Albatross app (its LinkProvider, only for apps signed with the same key), so there is
-// nothing to set up when Albatross is connected; without Albatross it can be connected in the page's own settings.
+// nothing to set up when Albatross is connected; on its own it connects with the PC's QR code or remote code (its own connect page).
 class MainActivity : Activity() {
     companion object {
         const val SITE = "https://albatrossassistent.github.io/public/?go=remote"
@@ -101,5 +101,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun checkUpdate() { AppInstall.check(this@MainActivity, "remote", packageName, force = true) }
         @JavascriptInterface fun installUpdate() { runOnUiThread { AppInstall.install(this@MainActivity, "remote", packageName) } }
         @JavascriptInterface fun version(): String = AppInstall.versionName(this@MainActivity, packageName)
+        // the PC's QR code (Settings → Connection → QR code on the PC): the page gets what it says and connects with the code in it
+        @JavascriptInterface fun scan() { runOnUiThread {
+            try {
+                com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this@MainActivity).startScan()
+                    .addOnSuccessListener { b -> web.evaluateJavascript("window.remoteScanned && remoteScanned(" + JSONObject.quote(b.rawValue ?: "") + ")", null) }
+            } catch (_: Exception) { web.evaluateJavascript("window.remoteScanned && remoteScanned(\"\")", null) }
+        } }
     }
 }
