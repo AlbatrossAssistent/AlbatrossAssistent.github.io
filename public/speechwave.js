@@ -20,6 +20,12 @@
 .sw-foot .progress div { background: #6fa8ff; }
 .sw-box.has-play .sw-foot .progress { display: none; }
 .speech-card.sw .sp-row { margin-top: 10px; }
+.speech-card.sw, .speech-card.sw .sp-text { background: transparent; }
+.speech-card.sw .sp-text { color: var(--muted); }
+.sw-w { transition: color .18s, background-color .18s; border-radius: 4px; }
+.sw-on .sw-w { cursor: pointer; }
+.sw-w.said { color: var(--accent); }
+.sw-w.now { color: var(--accent); background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent)); box-shadow: 0 0 0 2px var(--accent-soft, transparent); }
 @keyframes sw-pop { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sw-play { animation: none; } }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -32,14 +38,15 @@
   // loudness of a 16-bit WAV in n bars (0..1)
   function peaks(u8, n) {
     const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = new Array(n).fill(0);
-    let off = 12, len = 0, ch = 1;
+    let off = 12, len = 0, ch = 1, rate = 24000;
     while (off + 8 <= u8.length) {
       const id = String.fromCharCode(u8[off], u8[off + 1], u8[off + 2], u8[off + 3]), sz = v.getUint32(off + 4, true);
-      if (id === "fmt ") ch = v.getUint16(off + 10, true) || 1;
+      if (id === "fmt ") { ch = v.getUint16(off + 10, true) || 1; rate = v.getUint32(off + 12, true) || rate; }
       if (id === "data") { off += 8; len = Math.min(sz, u8.length - off); break; }
       off += 8 + sz + (sz & 1);
     }
     const frames = Math.floor(len / 2 / ch);
+    out.sec = frames / rate;
     if (!frames || !n) return out;
     for (let i = 0; i < n; i++) {
       const a = Math.floor(i * frames / n), b = Math.max(a + 1, Math.floor((i + 1) * frames / n)), step = Math.max(1, Math.floor((b - a) / 300));
@@ -48,8 +55,10 @@
       out[i] = Math.sqrt(s / Math.max(1, c));
     }
     const mx = Math.max(...out, 1e-4);
-    return out.map((x) => Math.min(1, Math.pow(x / mx, 0.65)));
+    const r = out.map((x) => Math.min(1, Math.pow(x / mx, 0.65))); r.sec = out.sec; return r;
   }
+  const ENV = 40;                                  // loudness steps per second, for the bars while it plays
+  const envelope = (u8) => { const sec = peaks(u8, 1).sec || 0; return peaks(u8, Math.max(1, Math.ceil(sec * ENV))); };
   const noise = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 
   // begin(b, pieces, loaded): loaded false = the voice still has to load (the bars sway), else it starts speaking right away
@@ -57,7 +66,7 @@
     const chars = pieces.map((p) => Math.max(1, p.length)), all = chars.reduce((a, c) => a + c, 0);
     let acc = 0; const spans = chars.map((c) => { const s = Math.round(acc / all * N); acc += c; return [s, Math.round(acc / all * N), c]; });
     const old = b._wave;
-    b._wave = { phase: loaded === false ? "loading" : "making", spans, cur: 0, curT: now(), doneT: 0,
+    b._wave = { phase: loaded === false ? "loading" : "making", spans, pieces: pieces.slice(), dur: [], cur: 0, curT: now(), doneT: 0,
       h: old ? old.h : new Float32Array(N), tgt: new Float32Array(N), real: new Uint8Array(N), last: now() };
     const p = players.get(b.key); if (p) { p.pause(); players.delete(b.key); }
   }
@@ -66,12 +75,14 @@
     const w = b._wave; if (!w) return;
     const [s, e] = w.spans[i] || [0, 0], pk = peaks(u8, e - s);
     for (let k = s; k < e; k++) { w.tgt[k] = pk[k - s]; w.real[k] = 1; }
+    w.dur[i] = pk.sec || 0;
     if (w.phase === "loading") w.phase = "making";
     w.cur = i + 1; w.curT = now();
   }
   function done(b, u8) {
     const w = b._wave; if (!w) return;
     const pk = peaks(u8, N); for (let k = 0; k < N; k++) { w.tgt[k] = pk[k]; w.real[k] = 1; }
+    w.env = envelope(u8);
     w.phase = "done"; w.doneT = now();
   }
   // where the drawing has got to (in bars) while a piece is being spoken: quick at first, slowing down before the end of the piece
@@ -81,16 +92,25 @@
     return sp[0] + (sp[1] - sp[0]) * f;
   }
 
-  function step(w, t) {
+  function step(w, t, a) {
     const dt = Math.min(0.1, t - w.last); w.last = t;
     const p = w.phase === "making" ? pen(w, t) : 0;
+    const sweep = w.phase === "done" ? (t - w.doneT) / 0.8 * (N + 6) - 6 : N;
+    const playing = w.phase === "done" && a && !a.paused && !a.ended && a.duration;
+    const head = playing ? a.currentTime / a.duration * N : -99;
+    const lvl = playing && w.env ? (w.env[Math.floor(a.currentTime * ENV)] || 0) : 0;
     for (let i = 0; i < N; i++) {
       let g;
       if (w.phase === "loading") g = 0.1 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 0.33)) * (0.5 + 0.5 * Math.sin(t * 1.3 - i * 0.16)) * (0.7 + 0.3 * Math.sin(t * 3.1 + i * 0.9));
+      else if (w.phase === "done") {
+        g = i > sweep ? w.h[i] : w.tgt[i];                       // not reached by the sweep yet: stays as it was drawn
+        const d = Math.abs(i + 0.5 - head);
+        if (d < 5) g = Math.max(g * (1 - 0.35 * (1 - d / 5)), Math.min(1, lvl * 1.25) * (1 - d / 5) ** 1.4);
+      }
       else if (w.real[i]) g = w.tgt[i];
       else if (w.phase === "making" && i < p) g = (0.22 + 0.6 * noise(i)) * (0.75 + 0.25 * Math.sin(t * 7 + i * 1.7));
       else g = 0.035;
-      w.h[i] += (g - w.h[i]) * Math.min(1, dt * (w.phase === "loading" ? 6 : 11));
+      w.h[i] += (g - w.h[i]) * Math.min(1, dt * (w.phase === "loading" ? 6 : playing ? 18 : 9));
     }
     return p;
   }
@@ -99,9 +119,9 @@
     if (!r.width) return;
     if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
     const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, r.width, r.height);
-    const p = step(w, t), gap = r.width / N, bw = Math.max(2, gap * 0.56), H = r.height, a = players.get(b.key);
+    const a0 = players.get(b.key), p = step(w, t, a0), gap = r.width / N, bw = Math.max(2, gap * 0.56), H = r.height, a = players.get(b.key);
     const played = w.phase === "done" && a && a.duration ? a.currentTime / a.duration * N : -1;
-    const reveal = w.phase === "done" ? (t - w.doneT) / 0.7 * N : N;
+    const reveal = w.phase === "done" ? (t - w.doneT) / 0.8 * (N + 6) - 6 : N;
     for (let i = 0; i < N; i++) {
       const hh = Math.max(bw, w.h[i] * H * 0.92), cx = (i + 0.5) * gap;
       let col;
@@ -129,13 +149,31 @@
       <div class="sw-box"><canvas aria-hidden="true"></canvas><div class="sw-foot"><div class="sw-line"><span class="sw-lbl"></span><span class="sw-time"></span></div><div class="progress"><div></div></div></div></div>
       <div class="sp-row"></div>`;
     el.querySelector("b").textContent = b.name; el.querySelector("small").textContent = " · " + String(b.lang || "").toUpperCase();
-    el.querySelector(".sp-text").textContent = b.text;
+    const tx = el.querySelector(".sp-text"), words = [];
+    (w.pieces && w.pieces.length ? w.pieces : [b.text]).forEach((pc, pi) => {
+      const ws = String(pc).match(/\S+\s*/g) || [];
+      const wt = ws.map((x) => x.trim().length + 1 + (/[.!?。！？]["')\]]*$/.test(x.trim()) ? 8 : /[,;:]$/.test(x.trim()) ? 4 : 0));
+      const tot = wt.reduce((m, c) => m + c, 0) || 1; let acc = 0;
+      ws.forEach((x, k) => { const sp = document.createElement("span"); sp.className = "sw-w"; sp.textContent = x; tx.appendChild(sp); if (pi || k) tx.insertBefore(document.createTextNode(k ? "" : " "), sp); words.push({ sp, pi, f: acc / tot }); acc += wt[k]; });
+    });
+    // when each word starts, in seconds (each piece's own length if known, else shared out by length of text)
+    const starts = (total) => {
+      const n = w.pieces && w.pieces.length ? w.pieces.length : 1, d = [];
+      const known = w.dur && w.dur.length === n && w.dur.every((x) => x > 0) ? w.dur : null;
+      const lens = (w.pieces && w.pieces.length ? w.pieces : [b.text]).map((x) => x.length || 1), all = lens.reduce((m, c) => m + c, 0);
+      const k = known ? total / known.reduce((m, c) => m + c, 0) : 1;
+      let at = 0; for (let i = 0; i < n; i++) { d.push(at); at += known ? known[i] * k : total * lens[i] / all; }
+      return words.map((x) => d[x.pi] + (known ? known[x.pi] * k : total * lens[x.pi] / all) * x.f);
+    };
+    let wStart = null, wIdx = -2;
     const box = el.querySelector(".sw-box"), cv = box.querySelector("canvas"), lbl = box.querySelector(".sw-lbl"), tm = box.querySelector(".sw-time"), bar = box.querySelector(".progress div"), row = el.querySelector(".sp-row");
     let a = null, btn = null;
     if (w.phase === "done" && url) {
       a = players.get(b.key);
       if (!a || a._url !== url) { if (a) a.pause(); a = new Audio(url); a._url = url; a.preload = "auto"; players.set(b.key, a); }
-      if (w.lazy) fetch(url).then((r) => r.arrayBuffer()).then((ab) => { const pk = peaks(new Uint8Array(ab), N); for (let k = 0; k < N; k++) w.tgt[k] = pk[k]; w.lazy = false; }).catch(() => {});
+      if (w.lazy) fetch(url).then((r) => r.arrayBuffer()).then((ab) => { const u = new Uint8Array(ab), pk = peaks(u, N); for (let k = 0; k < N; k++) w.tgt[k] = pk[k]; w.env = envelope(u); w.lazy = false; }).catch(() => {});
+      tx.classList.add("sw-on");
+      tx.onclick = (e) => { const i = words.findIndex((x) => x.sp === e.target); if (i < 0 || !a.duration) return; wStart = wStart || starts(a.duration); a.currentTime = Math.max(0, wStart[i] - 0.05); if (a.paused) { for (const [k, o] of players) if (k !== b.key) o.pause(); a.play().catch(() => {}); } };
       box.classList.add("has-play");
       btn = document.createElement("button"); btn.type = "button"; btn.className = "sw-play"; btn.setAttribute("aria-label", "Play");
       box.appendChild(btn);
@@ -153,6 +191,10 @@
         bar.style.width = Math.round(30 + 70 * p) + "%";
       } else if (a) {
         if (btn) { const pl = !a.paused && !a.ended; if (btn._pl !== pl) { btn._pl = pl; btn.innerHTML = pl ? ICON_PAUSE : ICON_PLAY; btn.setAttribute("aria-label", pl ? "Pause" : "Play"); } }
+        // the word being said, and the ones before it, in the appearance colour
+        let idx = -1;
+        if (a.duration && a.currentTime > 0 && !a.ended) { wStart = wStart || starts(a.duration); const ct = a.currentTime; while (idx + 1 < words.length && wStart[idx + 1] <= ct) idx++; }
+        if (idx !== wIdx) { words.forEach((x, i) => { x.sp.classList.toggle("said", i < idx); x.sp.classList.toggle("now", i === idx); }); wIdx = idx; }
         lbl.textContent = "Recording"; tm.textContent = (a.currentTime > 0 ? fmt(a.currentTime) + " / " : "") + fmt(a.duration);
       } else { lbl.textContent = "Done"; tm.textContent = ""; }
     };
