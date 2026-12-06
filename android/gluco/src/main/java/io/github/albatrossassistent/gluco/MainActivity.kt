@@ -15,7 +15,7 @@ import io.github.albatrossassistent.app.Glucose
 import io.github.albatrossassistent.app.GlucoseHost
 import org.json.JSONObject
 
-// Gluco Albatross's screen: a page inside the app (assets/gluco.html, the Albatross glass look) with the current value, the
+// Albatross Gluco's screen: a page inside the app (assets/gluco.html, the Albatross glass look) with the current value, the
 // alarm, the always-on display and its options, the lock-screen value, units, permissions and the connection to Albatross.
 // It loads nothing from the internet; the page talks to the app through window.Gluco.
 class MainActivity : Activity() {
@@ -45,17 +45,35 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "Gluco")
         web.loadUrl("file:///android_asset/gluco.html?theme=" + if (light) "light" else "dark")
     }
-    override fun onResume() { super.onResume(); Glucose.resume(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
+    override fun onResume() { super.onResume(); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
+
+    private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paint&&paint()", null) } }
 
     inner class Bridge {
         private val c get() = this@MainActivity
-        @JavascriptInterface fun state(): String = Gluco.state(c)
+        @JavascriptInterface fun state(): String = Gluco.state(c).put("update", GlucoUpdate.json(c))
             .put("albatross", try { c.packageManager.getPackageInfo("io.github.albatrossassistent.app", 0); true } catch (_: Exception) { false }).toString()
         @JavascriptInterface fun set(json: String) { try { Glucose.set(c, JSONObject(json)); Glucose.resume(c) } catch (_: Exception) {} }
         @JavascriptInterface fun ask(what: String) { runOnUiThread { startActivity(Intent(c, AskActivity::class.java).putExtra("what", what)) } }
         @JavascriptInterface fun test(low: Boolean) { Glucose.test(c, low) }
         @JavascriptInterface fun stop() { Glucose.stop(c) }
         @JavascriptInterface fun preview() { GlucoseHost.changed(c, preview = true) }
+        // the PC: scan the code Albatross shows on the PC (Shortcuts → Albatross Gluco); it holds that PC's link
+        @JavascriptInterface fun scanPc() { runOnUiThread {
+            try {
+                com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
+                    .addOnSuccessListener { b ->
+                        val raw = (b.rawValue ?: "").trim(); val hook = raw.removePrefix("albatross-gluco:")
+                        if (raw.startsWith("albatross-gluco:") && Regex("^https://[^/]+/hook/[A-Za-z0-9-]+/[A-Za-z0-9_-]{20,}$").matches(hook)) {
+                            Glucose.set(c, JSONObject().put("hook", hook)); GlucoseHost.pushNow(c); say("Connected to your PC")
+                        } else say("That isn't the Albatross Gluco code from the PC")
+                    }
+                    .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
+            } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
+        } }
+        @JavascriptInterface fun disconnectPc() { Glucose.set(c, JSONObject().put("hook", "")); }
+        @JavascriptInterface fun update() { runOnUiThread { GlucoUpdate.install(c) } }
+        @JavascriptInterface fun checkUpdate() { GlucoUpdate.check(c, force = true) }
         @JavascriptInterface fun albatross() { runOnUiThread { packageManager.getLaunchIntentForPackage("io.github.albatrossassistent.app")?.let { startActivity(it) } } }
     }
 }

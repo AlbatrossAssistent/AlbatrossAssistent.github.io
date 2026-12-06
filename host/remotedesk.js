@@ -59,11 +59,11 @@ async function handle(method, body, note) {
 
 let watchers = 0;
 async function stream(j, write, signal, busy, note) {
-  const fps = Math.max(1, Math.min(15, Number(j.fps) || 8)), gap = 1000 / fps;
+  const fps = Math.max(1, Math.min(24, Number(j.fps) || 8)), gap = 1000 / fps;
   const max = Math.max(480, Math.min(2560, Math.round(Number(j.max) || 1280))), q = Math.max(25, Math.min(90, Math.round(Number(j.q) || 55)));
   watchers++;
   if (watchers === 1 && note) note("Remote desktop: someone with your code is viewing this PC's screen");
-  let last = "", lastKa = Date.now(), fails = 0;
+  let since = "", last = "", lastKa = Date.now(), fails = 0;
   try {
     const list = await getScreens(true);
     let s = pick(list, j.screen);
@@ -72,10 +72,13 @@ async function stream(j, write, signal, busy, note) {
       const t0 = Date.now();
       if (!(busy && busy())) {
         try {
-          const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q });
+          const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q, since });
           fails = 0;
           // an unchanged screen sends nothing: a still desktop costs no data
-          if (r.img && r.img !== last) { last = r.img; write(JSON.stringify({ img: r.img, w: r.w, h: r.h, screen: s.i }) + "\n"); lastKa = Date.now(); }
+          if (r.img && (r.id || r.img !== last)) {
+            write(JSON.stringify({ img: r.img, w: r.w, h: r.h, screen: s.i }) + "\n");
+            since = r.id || ""; last = since ? "" : r.img; lastKa = Date.now();
+          }
         } catch (e) {
           if (++fails >= 3) { write(JSON.stringify({ error: e.message }) + "\n"); await new Promise((r) => setTimeout(r, 2000)); }
           screens = null; const fresh = await getScreens(true).catch(() => list); s = pick(fresh, s ? s.i : 0) || s;

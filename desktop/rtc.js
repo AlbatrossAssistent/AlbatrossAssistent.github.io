@@ -205,6 +205,9 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   function direct(o) {
     if (!cur.rect || !vkOf) return false;
     const button = ["left", "right", "middle"].includes(o.button) ? o.button : "left";
+    // Button and wheel events carry their own coordinates. Discard any older
+    // buffered position before applying them, so the pointer cannot jump back.
+    if (["down", "up", "click", "wheel"].includes(o.t)) moveHeld = null;
     if (o.t === "move") { const p = px(o); if (pending >= 2 && ps) { moveHeld = p; return true; } return psWrite("move", p); }
     if (o.t === "down" || o.t === "up") return psWrite(o.t, { ...px(o), button });
     if (o.t === "click") return psWrite("click", { ...px(o), button, count: Math.max(1, Math.min(3, Number(o.count) || 1)) });

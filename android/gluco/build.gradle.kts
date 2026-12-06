@@ -47,4 +47,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // scanning the PC's code (Google's scanner: no camera permission needed)
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

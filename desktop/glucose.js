@@ -1,6 +1,6 @@
 // The glucose dot: when a reading from the phone is too low or too high, a small red Albatross dot appears in the bottom-right
 // corner of the screen, quickly opens into a pill with the value and the trend, holds a few seconds, rolls back into the dot and
-// disappears. Readings come from Gluco Albatross on the phone through the phone link to the host (GET /glucose, host/shortcuts.js).
+// disappears. Readings come from Albatross Gluco on the phone through the phone link to the host (GET /glucose, host/shortcuts.js).
 // It shows once per new reading (about every 5 minutes while out of range), never takes the focus and lets clicks through.
 const path = require("path");
 

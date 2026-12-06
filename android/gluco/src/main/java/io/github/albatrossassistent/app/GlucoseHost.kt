@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// Gluco Albatross's side of the shared diabetes alarm engine (android/glucose): here the engine always runs, readings go to the
+// Albatross Gluco's side of the shared diabetes alarm engine (android/glucose): here the engine always runs, readings go to the
 // always-on display (GlucoAod) and to the PC (the phone link Albatross handed over, so the Windows app can show them).
 object GlucoseHost {
     fun active(c: Context) = true
@@ -53,6 +53,7 @@ object GlucoseHost {
 
     // each new reading to the PC, through the phone link (POST <hook>/glucose; host/shortcuts.js); the value stays in the body
     @Volatile private var pushedAt = 0L
+    fun pushNow(c: Context) { pushedAt = 0; push(c) }
     private fun push(c: Context) {
         val p = Glucose.prefs(c); val hook = p.getString("hook", "") ?: ""
         val at = p.getLong("lastAt", 0)
@@ -67,8 +68,10 @@ object GlucoseHost {
                 conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 20000
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.outputStream.use { it.write(body.toByteArray()) }
-                conn.inputStream.use { it.readBytes() }
-            } catch (_: Exception) { pushedAt = 0 }
+                val code = conn.responseCode
+                if (code in 200..299) Glucose.prefs(c).edit().putLong("pcAt", System.currentTimeMillis()).putString("pcErr", "").apply()
+                else Glucose.prefs(c).edit().putString("pcErr", if (code == 403) "The PC refused it: scan the code again (new links were made)" else if (code == 504 || code == 502 || code == 404) "Your PC is off or Albatross isn't running on it" else "The PC answered $code").apply()
+            } catch (e: Exception) { pushedAt = 0; Glucose.prefs(c).edit().putString("pcErr", "No connection: " + (e.message ?: "")).apply() }
         }.start()
     }
 }

@@ -28,7 +28,7 @@ object GlucoseLive {
     // the direction over the last 15 minutes: ↑ ↗ → ↘ ↓ (by mg/dL per minute, like CGM apps)
     fun trend(l: List<Pair<Long, Int>>): String {
         if (l.size < 2) return ""
-        val last = l.last(); val ref = l.lastOrNull { last.first - it.first >= 10 * 60_000L } ?: return ""
+        val last = l.last(); val ref = l.lastOrNull { last.first - it.first >= 5 * 60_000L } ?: return ""    // the newest reading at least 5 minutes older
         val perMin = (last.second - ref.second).toDouble() / ((last.first - ref.first) / 60_000.0)
         return when { perMin >= 2 -> "↑"; perMin >= 1 -> "↗"; perMin <= -2 -> "↓"; perMin <= -1 -> "↘"; else -> "→" }
     }
@@ -45,7 +45,7 @@ object GlucoseLive {
     }
 
     fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
-        GlucoseHost.changed(c)               // the always-on number (Gluco Albatross), the PC
+        GlucoseHost.changed(c)               // the always-on number (Albatross Gluco), the PC
         if (!on(c) || !GlucoseHost.active(c)) { hide(c); return }      // Albatross: Gluco shows it once it runs the alarm
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -90,7 +90,7 @@ object GlucoseLive {
             .put("host", GlucoseHost.extra(c)).put("aod", Glucose.prefs(c).getBoolean("aod", true))
             .put("aodSize", Glucose.prefs(c).getString("aodSize", "medium")).put("aodY", Glucose.prefs(c).getInt("aodY", 62)).put("aodColour", Glucose.prefs(c).getBoolean("aodColour", true))
             .put("aodArrow", Glucose.prefs(c).getBoolean("aodArrow", true)).put("aodTime", Glucose.prefs(c).getBoolean("aodTime", true)).put("aodLogo", Glucose.prefs(c).getBoolean("aodLogo", true))
-            .put("aodShift", Glucose.prefs(c).getBoolean("aodShift", true)).put("aodDim", Glucose.prefs(c).getInt("aodDim", 85)).put("unit", Glucose.unit(c)).put("hook", (Glucose.prefs(c).getString("hook", "") ?: "").isNotEmpty())
+            .put("aodShift", Glucose.prefs(c).getBoolean("aodShift", true)).put("aodDim", Glucose.prefs(c).getInt("aodDim", 85)).put("unit", Glucose.unit(c)).put("hook", (Glucose.prefs(c).getString("hook", "") ?: "").isNotEmpty()).put("pcAt", Glucose.prefs(c).getLong("pcAt", 0)).put("pcErr", Glucose.prefs(c).getString("pcErr", ""))
             .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
         if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })
         return j

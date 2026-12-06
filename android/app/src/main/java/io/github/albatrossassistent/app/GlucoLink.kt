@@ -7,7 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import org.json.JSONObject
 
-// The link to Gluco Albatross (android/gluco), the companion app that runs the diabetes alarm and draws the value on the
+// The link to Albatross Gluco (android/gluco), the companion app that runs the diabetes alarm and draws the value on the
 // always-on display. Albatross installs and updates it (Updater.install(gluco = true)), mirrors it (its state and settings,
 // through Gluco's provider; only apps signed with the same key get in) and hands it the phone's link to the PC.
 object GlucoLink {
@@ -39,7 +39,8 @@ object GlucoLink {
     fun sync(c: Context) {
         if (!engine(c)) return
         val p = Glucose.prefs(c)
-        val j = JSONObject().put("hook", Store.rules(c).optString("hook"))
+        val j = JSONObject().put("hookOffer", Store.rules(c).optString("hook"))
+        if (!p.getBoolean("seededGluco", false)) { j.put("seed", org.json.JSONArray(Glucose.readings(c).map { org.json.JSONArray().put(it.first).put(it.second) })); p.edit().putBoolean("seededGluco", true).apply() }
         if (!p.getBoolean("handedToGluco", false)) {
             j.put("on", Glucose.on(c)).put("dnd", p.getBoolean("dnd", true)).put("live", p.getBoolean("live", true)).put("aod", p.getBoolean("aod", true))
                 .put("aodSize", p.getString("aodSize", "medium")).put("aodY", p.getInt("aodY", 62)).put("aodColour", p.getBoolean("aodColour", true))

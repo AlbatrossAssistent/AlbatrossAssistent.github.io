@@ -189,7 +189,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun skipUpdate() { if (ours()) Updater.skip(this@MainActivity) }
         @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
-        // the diabetes alarm: with Gluco Albatross 1.1+ installed it runs there and this mirrors it (GlucoLink); otherwise the
+        // the diabetes alarm: with Albatross Gluco 1.1+ installed it runs there and this mirrors it (GlucoLink); otherwise the
         // copy in this app (android/glucose). Settings go to both, so this copy matches while Gluco is being set up.
         private val me get() = this@MainActivity
         @JavascriptInterface fun glucose(): String {

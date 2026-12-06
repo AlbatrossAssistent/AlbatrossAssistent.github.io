@@ -87,7 +87,7 @@ function render() {
     <div class="sc-head"><h1>Shortcuts</h1><span class="sc-sp"></span><button class="btn small primary" data-a="new" type="button">New shortcut</button></div>
     <p class="sc-sub">Your PC does these by itself: at a time, on a date, when you arrive somewhere or leave, or when you ask Alexa. They run on the PC, so nothing has to stay open here. The PC's time: ${esc(d.now)}.</p>
     <div class="sc-list">${d.items.length ? d.items.map(card).join("") : `<div class="empty-note">No shortcuts yet. <b>New shortcut</b> starts with an example: weekdays at 7:00, not on holidays, the PC says “Good morning!”. Add steps like opening the news or setting the volume.</div>`}</div>
-    ${phoneSec()}${holSec(d)}${placeSec(d)}${alexaSec(d)}${linkSec()}
+    ${phoneSec()}${holSec(d)}${placeSec(d)}${alexaSec(d)}${glucoSec(d)}${linkSec()}
   </div>`;
   page().querySelectorAll("details[data-sec]").forEach((el) => { if (SC.secs.has(el.dataset.sec)) el.open = true; el.ontoggle = () => { el.open ? SC.secs.add(el.dataset.sec) : SC.secs.delete(el.dataset.sec); if (el.open && el.dataset.sec === "places") mapUp(); }; });
   if (SC.secs.has("places")) mapUp();
@@ -236,7 +236,7 @@ function gluSeen(g) {
 function gluLiveLine(A, g) {
   if (g.live === false || !g.on || !A.glucoseLive) return "";
   let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
-  const ask = g.via === "gluco" ? "glu-ask" : "phone-perm", app = g.via === "gluco" ? "Gluco Albatross" : "Albatross";
+  const ask = g.via === "gluco" ? "glu-ask" : "phone-perm", app = g.via === "gluco" ? "Albatross Gluco" : "Albatross";
   const fix = (perm, label) => `<button class="btn small" data-a="${ask}" data-perm="${perm}" type="button">${label}</button>`;
   const rows = [];
   if (!L.notifications) rows.push([`Notifications from ${app} are off.`, fix("notifications", "Allow")]);
@@ -248,26 +248,26 @@ function gluLiveLine(A, g) {
   const ok = L.shown && !rows.length;
   return `<div class="sc-perms">${ok ? '<div class="sc-perm"><span>✓ Showing on the lock screen. On the always-on display it is the small number icon; some phones (Samsung) need “Show notifications” turned on in the always-on display settings.</span></div>' : rows.map(([t, b]) => `<div class="sc-perm"><span>○ ${esc(t)}</span>${b}</div>`).join("")}</div>`;
 }
-// the big number on the always-on display: drawn by Gluco Albatross, a small companion app (android/gluco) that Albatross
+// the big number on the always-on display: drawn by Albatross Gluco, a small companion app (android/gluco) that Albatross
 // installs and updates and sends every reading (GlucoLink.kt). It is only mentioned here.
 const GLUCO_LOGO = '<span class="gluco-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>';
 let glucoChecked = false;
 function gluAod(A, g) {
   const G = g.gluco; if (!G || !A.glucoInstall) return "";
   if (!glucoChecked && A.glucoCheck) { glucoChecked = true; try { A.glucoCheck(); } catch {} setTimeout(() => $("#scGlu") && paintGlucose(), 3000); }
-  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Gluco Albatross</b><small>Runs the diabetes alarm and shows your glucose on the always-on display</small></div></div>`;
+  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Albatross Gluco</b><small>Runs the diabetes alarm and shows your glucose on the always-on display</small></div></div>`;
   const busy = G.state === "downloading" ? `Downloading… ${G.progress >= 0 ? G.progress + "%" : ""}` : G.state === "installing" ? (G.note || "Installing…") : "";
   if (busy) { setTimeout(() => $("#scGlu") && paintGlucose(), 1000); return head + `<p class="sc-tip">${esc(busy)}</p>`; }
   const note = G.note ? `<p class="sc-tip">${esc(G.note)}</p>` : "";
   if (!G.installed) return head + `<p class="sc-tip">A small companion app that runs the diabetes alarm on its own (reading CamAPS FX, ringing, the lock-screen value) and draws your glucose large on the always-on display. Albatross shows and changes everything here, as now. The always-on number needs an accessibility service, which is why it is its own app: it only draws, it can't read the screen.</p>${note}
-    <div class="sc-adds"><button class="btn small primary" data-a="glu-install" type="button">Install Gluco Albatross</button></div>`;
-  if (!G.engine) return head + `<div class="sc-perms"><div class="sc-perm"><span>○ This Gluco Albatross (${esc(G.version)}) only draws the number. Update it so it runs the alarm itself.</span><button class="btn small primary" data-a="glu-install" type="button">Update</button></div></div>${note}`;
+    <div class="sc-adds"><button class="btn small primary" data-a="glu-install" type="button">Install Albatross Gluco</button></div>`;
+  if (!G.engine) return head + `<div class="sc-perms"><div class="sc-perm"><span>○ This Albatross Gluco (${esc(G.version)}) only draws the number. Update it so it runs the alarm itself.</span><button class="btn small primary" data-a="glu-install" type="button">Update</button></div></div>${note}`;
   const P = g.perms || {}, rows = [];
-  rows.push(G.ready ? ["✓ Gluco Albatross runs the alarm", '<button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button>']
+  rows.push(G.ready ? ["✓ Albatross Gluco runs the alarm", '<button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button>']
     : !g.on ? ["○ The alarm is off (switch above)", ""]
-    : ["○ Gluco Albatross can't read CamAPS FX yet: allow its notification access. Until then Albatross keeps watching.", '<button class="btn small primary" data-a="glu-ask" data-perm="notifaccess" type="button">Allow</button>']);
-  rows.push(P.aod ? ["✓ Always-on display on", ""] : ["○ Always-on display: Accessibility → Downloaded apps → Gluco Albatross → on", '<button class="btn small" data-a="glu-ask" data-perm="aod" type="button">Turn on</button>']);
-  if (G.latest) rows.push([`○ Gluco Albatross ${esc(G.latest)} is ready (you have ${esc(G.version)})`, '<button class="btn small" data-a="glu-install" type="button">Update</button>']);
+    : ["○ Albatross Gluco can't read CamAPS FX yet: allow its notification access. Until then Albatross keeps watching.", '<button class="btn small primary" data-a="glu-ask" data-perm="notifaccess" type="button">Allow</button>']);
+  rows.push(P.aod ? ["✓ Always-on display on", ""] : ["○ Always-on display: Accessibility → Downloaded apps → Albatross Gluco → on", '<button class="btn small" data-a="glu-ask" data-perm="aod" type="button">Turn on</button>']);
+  if (G.latest) rows.push([`○ Albatross Gluco ${esc(G.latest)} is ready (you have ${esc(G.version)})`, '<button class="btn small" data-a="glu-install" type="button">Update</button>']);
   const L = (() => { try { return JSON.parse(A.glucoseLive()); } catch { return {}; } })();
   const sz = (v, l) => `<option value="${v}"${L.aodSize === v ? " selected" : ""}>${l}</option>`;
   const box = (id, on, label) => `<label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="${id}"${on !== false ? " checked" : ""}> ${label}</label>`;
@@ -276,7 +276,7 @@ function gluAod(A, g) {
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Size <select id="aodSize">${sz("small", "Small")}${sz("medium", "Medium")}${sz("large", "Large")}</select></label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY ?? 62}" style="flex:1"> Lower</label>
     ${box("aodColour", L.aodColour, "Red when low, orange when high (otherwise white)")}${box("aodArrow", L.aodArrow, "Trend arrow")}${box("aodTime", L.aodTime, "Minutes since the reading")}${box("aodLogo", L.aodLogo, "Albatross logo")}
-    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Gluco Albatross</button></div>` : ""}`;
+    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Albatross Gluco</button></div>` : ""}`;
 }
 function wireAod(A) {
   const set = (o) => { try { A.glucoseSet(JSON.stringify(o)); } catch {} };
@@ -290,7 +290,7 @@ let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
-  const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Gluco Albatross runs it: its permissions
+  const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Albatross Gluco runs it: its permissions
   const r = { under: 70, underMin: 60, ...(g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 }) };
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const mins = (ms) => Math.round((g.now - ms) / 60000);
@@ -311,7 +311,7 @@ function paintGlucose() {
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
 
     </details>
-    ${viaG ? '<p class="sc-tip">These are Gluco Albatross’ permissions: it runs the alarm.</p>' : ""}<div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="${viaG ? "glu-ask" : "phone-perm"}" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
+    ${viaG ? '<p class="sc-tip">These are Albatross Gluco’ permissions: it runs the alarm.</p>' : ""}<div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="${viaG ? "glu-ask" : "phone-perm"}" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
     ${st.notifaccess || viaG ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluLive"${g.live !== false ? " checked" : ""}> Show glucose on the lock screen and always-on display (a silent notification with the number and trend)</label>
@@ -377,6 +377,18 @@ function model(en) {
     { name: "AMAZON.NavigateHomeIntent", samples: [] }, { name: "AMAZON.FallbackIntent", samples: [] },
   ], types: [] } } }, null, 2);
 }
+// Albatross Gluco on the phone sends each glucose reading to this PC (the Windows app shows a dot when it is too low or high):
+// it scans this code once. The code holds this PC's secret link, so it only shows after a tap.
+function glucoSec(d) {
+  if (!d.hook) return "";
+  const g = d.glucose, ago = g ? Math.round((Date.now() - g.got) / 60000) : 0;
+  return `<details class="sc-sec" data-sec="gluco"><summary>Albatross Gluco <small>${g ? `last reading ${g.v} · ${ago < 1 ? "just now" : ago + " min ago"}` : "not connected yet"}</small></summary><div class="sc-secb">
+    <p class="sc-tip">Albatross Gluco on your phone sends each glucose reading to this PC, and the Windows app shows a small red dot in the corner when it is too low or too high. In Albatross Gluco: <b>Connection → Your PC → Connect</b>, then scan this code.</p>
+    <div class="sc-adds"><button class="btn small primary" data-a="gluco-qr" type="button">Show the code</button></div>
+    <div id="glucoQr" class="gluco-qr" hidden></div>
+    <p class="sc-tip">The code holds this PC's secret link: only show it to your own phone. Making new links (at the bottom of this page) disconnects it.</p>
+  </div></details>`;
+}
 function alexaSec(d) {
   const en = (SC.lang || (/^de/i.test(navigator.language || "") ? "de" : "en")) === "en";
   const ex = (d.items.find((x) => x.alexa && x.on) || {}).name || (en ? "Good morning" : "Guten Morgen");
@@ -431,6 +443,7 @@ document.addEventListener("click", async (e) => {
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
+    if (a === "gluco-qr") { const q = document.getElementById("glucoQr"); if (q && window.qrSvg) { q.hidden = !q.hidden; q.innerHTML = q.hidden ? "" : window.qrSvg("albatross-gluco:" + SC.data.hook, { dark: "#000", light: "#fff" }); } return; }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {
       if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again: old links stop"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Make new links"; }, 4000); return; }

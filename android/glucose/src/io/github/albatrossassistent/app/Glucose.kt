@@ -63,7 +63,7 @@ object Glucose {
     // a value from CamAPS (mg/dL)
     @Synchronized fun reading(c: Context, v: Int, raw: String) {
         if (v < 20 || v > 600) return
-        // Albatross hands the alarm to Gluco Albatross once Gluco reads CamAPS itself: then this copy stays out of the way
+        // Albatross hands the alarm to Albatross Gluco once Gluco reads CamAPS itself: then this copy stays out of the way
         if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); if (alarming(c)) stop(c, quiet = false); return }
         val now = System.currentTimeMillis()
         val l = readings(c).filter { now - it.first < 5 * 60 * MIN }.toMutableList()
@@ -151,10 +151,18 @@ object Glucose {
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
-        // the look of the always-on number, units, and where readings go on the PC (Gluco Albatross)
+        // the look of the always-on number, units, and where readings go on the PC (Albatross Gluco)
         for (k in listOf("aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
         for (k in listOf("aodSize", "unit", "hook")) if (j.has(k)) e.putString(k, j.getString(k))
         if (j.has("aodY")) e.putInt("aodY", j.getInt("aodY").coerceIn(5, 90))
+        if (j.optString("hookOffer").startsWith("https://") && (prefs(c).getString("hook", "") ?: "").isEmpty()) e.putString("hook", j.getString("hookOffer"))
+        if (j.has("hook") || j.has("hookOffer")) e.putLong("pcAt", 0).putString("pcErr", "")
+        // the history Albatross had, so the trend arrow works at once (merged by time, the last 5 hours)
+        j.optJSONArray("seed")?.let { a ->
+            val now = System.currentTimeMillis(); val have = readings(c).associate { it.first to it.second }.toMutableMap()
+            for (i in 0 until a.length()) { val x = a.optJSONArray(i) ?: continue; val t = x.optLong(0); val v = x.optInt(1); if (now - t < 5 * 60 * MIN && v in 20..600) have.putIfAbsent(t, v) }
+            e.putString("readings", JSONArray(have.toSortedMap().map { JSONArray().put(it.key).put(it.value) }).toString())
+        }
         if (j.has("aodDim")) e.putInt("aodDim", j.getInt("aodDim").coerceIn(20, 100))
         e.apply()
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }

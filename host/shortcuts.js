@@ -353,7 +353,7 @@ function alexa(raw) {
   return say(de ? `Sag zum Beispiel: starte ${names[0]}. Du hast: ${some}.` : `Say for example: start ${names[0]}. You have: ${some}.`, false);
 }
 
-// ---------- glucose from the phone (Gluco Albatross POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
+// ---------- glucose from the phone (Albatross Gluco POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
 let glucose = null;
 function glucoseIn(body) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
@@ -398,6 +398,7 @@ function view() {
     places: db.places.map((p) => ({ ...p, arrive: `${base}/place/${p.id}/arrive`, leave: `${base}/place/${p.id}/leave` })),
     holidays: { ...db.holidays, regions: holidays.regions(db.holidays.country), today: holidays.on(holidays.ymd(new Date()), db.holidays), next: holidays.upcoming(db.holidays, 8) },
     alexa: { endpoint: `${base}/alexa`, linked: !!db.alexa.app },
+    glucose,                                           // the newest reading Albatross Gluco sent (memory only)
     kinds: KINDS, hook: base,                          // for the Android app: kinds of places, and where its links start
     sun: db.places[0] ? (() => { const t = sunTimes(new Date(), db.places[0].lat, db.places[0].lon); return t ? { place: db.places[0].name, sunrise: t.sunrise.toTimeString().slice(0, 5), sunset: t.sunset.toTimeString().slice(0, 5) } : null; })() : null,
     now: new Date().toString().slice(0, 21), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,

@@ -42,6 +42,8 @@ public class AlbDesk {
   // the picture of the last size, kept between frames (no new bitmap 10 times a second), and a fingerprint of the last frame:
   // an unchanged screen isn't encoded again
   static Bitmap pic = null; static long lastSum = 0; static string lastOut = "";
+  public static string FrameId { get; private set; }
+  static long lastQuality;
   // Copies and shrinks the screen in one step (StretchBlt, HALFTONE: smooth, not blocky) instead of copying the whole screen at
   // full size first and shrinking that: on a 2560x1440 screen about half the time per frame.
   public static string Shot(int x, int y, int w, int h, int max, long q) {
@@ -68,11 +70,16 @@ public class AlbDesk {
     var bd = pic.LockBits(new Rectangle(0, 0, tw, th), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
     long sum = 0;
     try { int n = bd.Stride * th / 8; for (int i = 0; i < n; i += 7) sum = sum * 31 + Marshal.ReadInt64(bd.Scan0, i * 8); } finally { pic.UnlockBits(bd); }
-    if (sum == lastSum && lastOut != "") return lastOut;
-    lastSum = sum;
+    if (sum == lastSum && q == lastQuality && lastOut != "") return lastOut;
     if (jpeg == null) foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpeg = c;
-    var ep = new EncoderParameters(1); ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, q);
-    using (var ms = new MemoryStream()) { pic.Save(ms, jpeg, ep); lastOut = tw + "," + th + "," + Convert.ToBase64String(ms.ToArray()); return lastOut; }
+    using (var ep = new EncoderParameters(1))
+    using (var ms = new MemoryStream()) {
+      ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, q);
+      pic.Save(ms, jpeg, ep);
+      lastOut = tw + "," + th + "," + Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length);
+      lastSum = sum; lastQuality = q; FrameId = Guid.NewGuid().ToString("N");
+      return lastOut;
+    }
   }
   // ---------- fingers: Windows touch input, as from a touchscreen (Windows hides the mouse pointer while you touch) ----------
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int L; public int T; public int R; public int B; }
@@ -115,20 +122,32 @@ public class AlbDesk {
   static uint Down(string b) { return b == "right" ? 8u : b == "middle" ? 32u : 2u; }
   public static void Move(int x, int y) { SetCursorPos(x, y); }
   public static void Press(int x, int y, string b, bool down) { SetCursorPos(x, y); Send(new INPUT[] { M(down ? Down(b) : Down(b) * 2, 0) }); }
-  public static void Click(int x, int y, string b, int count) { SetCursorPos(x, y); Thread.Sleep(20); for (int c = 0; c < Math.Max(1, Math.Min(3, count)); c++) { Send(new INPUT[] { M(Down(b), 0), M(Down(b) * 2, 0) }); Thread.Sleep(40); } }
+  public static void Click(int x, int y, string b, int count) {
+    SetCursorPos(x, y);
+    int clicks = Math.Max(1, Math.Min(3, count));
+    for (int c = 0; c < clicks; c++) {
+      if (c > 0) Thread.Sleep(40);
+      Send(new INPUT[] { M(Down(b), 0), M(Down(b) * 2, 0) });
+    }
+  }
   public static void Wheel(int x, int y, int dy, bool horizontal) { SetCursorPos(x, y); Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
   static bool Ext(ushort vk) { return (vk >= 0x21 && vk <= 0x2E) || vk == 0x5B || vk == 0x5C || vk == 0x6F || vk == 0x90; }
   public static void Key(ushort vk, bool down) { Send(new INPUT[] { K(vk, 0, (Ext(vk) ? 1u : 0u) | (down ? 0u : 2u)) }); }
   public static void Combo(ushort[] vks) {
-    foreach (var vk in vks) { Key(vk, true); Thread.Sleep(15); }
-    for (int i = vks.Length - 1; i >= 0; i--) { Key(vks[i], false); Thread.Sleep(15); }
+    if (vks.Length == 0) return;
+    var events = new INPUT[vks.Length * 2];
+    for (int i = 0; i < vks.Length; i++) {
+      ushort vk = vks[i]; uint flags = Ext(vk) ? 1u : 0u;
+      events[i] = K(vk, 0, flags);
+      events[events.Length - 1 - i] = K(vk, 0, flags | 2u);
+    }
+    Send(events);
   }
   public static void Text(string s) {
     foreach (char ch in s) {
       if (ch == '\n') Combo(new ushort[] { 0x0D });
       else if (ch == '\t') Combo(new ushort[] { 0x09 });
       else if (ch != '\r') Send(new INPUT[] { K(0, ch, 4), K(0, ch, 4 | 2) });
-      Thread.Sleep(4);
     }
   }
   // ---------- the PC's own mouse pointer: hidden while someone uses the PC remotely with a mouse, or behind the cover ----------
@@ -259,7 +278,10 @@ while ($true) {
       }
       "shot" {
         $r = [AlbDesk]::Shot((Num $a.x), (Num $a.y), (Num $a.w 1280), (Num $a.h 720), (Num $a.max 1280), [long](Num $a.q 60))
-        $p = $r.Split(",", 3); $out = '{"w":' + $p[0] + ',"h":' + $p[1] + ',"img":"' + $p[2] + '"}'
+        if ($a.since -eq [AlbDesk]::FrameId) { $out = '{}' }
+        else {
+          $p = $r.Split(",", 3); $out = '{"id":"' + [AlbDesk]::FrameId + '","w":' + $p[0] + ',"h":' + $p[1] + ',"img":"' + $p[2] + '"}'
+        }
       }
       "move" { [AlbDesk]::Move((Num $a.x), (Num $a.y)) }
       "down" { [AlbDesk]::Press((Num $a.x), (Num $a.y), [string]$a.button, $true) }

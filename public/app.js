@@ -3322,6 +3322,7 @@ async function hostCustomTools() {
     await loadHostTools(force);
     const info = hostTools.info, box = $("#ptList");
     $("#ptConn").hidden = !!info; $("#ptNew").disabled = !info;
+    $("#ptStarter").disabled = !info;
     box.replaceChildren();
     if (info && !hostTools.list.length) box.append(mk("div", "note", "No tools yet. Press New tool, or put tools in the folder below."));
     for (const t of hostTools.list) {
@@ -3346,10 +3347,10 @@ async function hostCustomTools() {
   const readIns = () => [...$("#ptIns").children].map((r) => ({ name: r.querySelector(".pn").value.trim(), type: r.querySelector(".pt").value, description: r.querySelector(".pd").value.trim(), required: r.querySelector(".pr").checked })).filter((p) => p.name);
   const readHeaders = () => Object.fromEntries($("#ptHeaders").value.split(NL).map((l) => l.trim()).filter((l) => l.includes(":")).map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]));
   const readForm = () => ({ name: $("#ptName").value, description: $("#ptDesc").value, kind: $("#ptKind").value, params: readIns(), url: $("#ptUrl").value, method: $("#ptMethod").value, headers: readHeaders(), text: $("#ptText").value });
-  async function openEditor(name) {
+  async function openEditor(name, starter) {
     editing = name || ""; $("#ptErr").textContent = ""; $("#ptTestOut").hidden = true; $("#ptTestArgs").value = ""; $("#ptDelete").hidden = !name;
     $("#ptEditTitle").textContent = name ? "pc_" + name : "New tool";
-    let t = { kind: "http", method: "GET", params: [], headers: {} };
+    let t = starter || { kind: "http", method: "GET", params: [], headers: {} };
     if (name) { try { t = (await pcCall("/agent/mytools/get", { name })).tool; } catch (e) { toast("Couldn't open it: " + e.message); return; } }
     $("#ptName").value = t.name || ""; $("#ptDesc").value = t.description || ""; $("#ptKind").value = t.kind === "prompt" ? "prompt" : "http";
     $("#ptUrl").value = t.url || ""; $("#ptMethod").value = t.method || "GET"; $("#ptText").value = t.text || "";
@@ -3374,6 +3375,24 @@ async function hostCustomTools() {
   }
   $("#ptOpen").onclick = () => { dlg.showModal(); showView(false); draw(true); };
   $("#ptNew").onclick = () => openEditor("");
+  const workflows = [
+    { name: "decision_log", title: "Meeting decisions", input: "notes", description: "Extract decisions and follow-ups from meeting notes.", text: "Read these meeting notes. List each decision with a short supporting quote. Then list each follow-up with its owner and due date, marking missing details as unspecified. Keep unresolved proposals under Open questions.\n\n{{notes}}", sample: "Sam will send the draft Tuesday. We chose the smaller venue. Catering is still open." },
+    { name: "project_handoff", title: "Project handoff", input: "updates", description: "Prepare a handoff for the next person working on a project.", text: "Use the updates below to write a handoff. Separate completed work, work in progress, and blockers. Preserve exact filenames and links. End with the first concrete action the next person can take.\n\n{{updates}}", sample: "The mockup in design.pdf is ready. Mobile layout still needs review. Ask Lee for the test phone." },
+    { name: "compare_drafts", title: "Draft comparison", input: "original", description: "Compare two drafts for changes in meaning, commitments and deadlines.", text: "Compare the original and revised drafts. For each change in meaning, quote the matching passages and explain the practical effect. Highlight added or removed commitments and changed dates.\n\nOriginal\n{{original}}\n\nRevised\n{{revised}}", sample: "We will deliver on Friday." },
+  ];
+  for (const w of workflows) $("#ptStarter").append(new Option(w.title, w.name));
+  $("#ptStarter").onchange = (e) => {
+    const w = workflows.find((item) => item.name === e.target.value);
+    e.target.value = "";
+    if (!w) return;
+    let name = w.name;
+    for (let n = 2; hostTools.list.some((t) => t.name === "pc_" + name); n++) name = w.name + "_" + n;
+    const args = { [w.input]: w.sample };
+    if (w.name === "compare_drafts") args.revised = "We expect to deliver next week.";
+    openEditor("", { name, description: w.description, kind: "prompt", text: w.text,
+      params: Object.keys(args).map((key) => ({ name: key, type: "string", required: true, description: key + " from the user" })) });
+    $("#ptTestArgs").value = JSON.stringify(args);
+  };
   $("#ptCancel").onclick = () => { showView(false); draw(false); };
   $("#ptKind").onchange = kindFields; $("#ptName").oninput = nameHint;
   $("#ptAddIn").onclick = () => { if ($("#ptIns").children.length < 10) $("#ptIns").append(insRow()); };
@@ -7682,8 +7701,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.17";
+const APP_VERSION = "2026-12-06.18";
 const WHATS_NEW = [
+  ["2026-12-06.18", ["Shortcuts: a code that connects the phone's glucose readings to this PC"]],
   ["2026-12-06.17", ["Android: diabetes alarm improvements|Windows: a glucose dot when readings from the phone are too low or too high"]],
   ["2026-12-06.16", ["Android app: diabetes alarm settings improved"]],
   ["2026-12-06.15", ["Big glucose number on the always-on display (Android, switched on in Accessibility)|The glucose value no longer shows twice in the Android 16 status bar"]],

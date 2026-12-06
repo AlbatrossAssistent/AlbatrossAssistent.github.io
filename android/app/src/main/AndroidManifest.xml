@@ -22,7 +22,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 16: the glucose notification may be shown as a Live Update chip (GlucoseLive.kt) -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <!-- the link to Gluco Albatross (GlucoLink.kt): only apps signed with the same key; declared in both apps -->
+    <!-- the link to Albatross Gluco (GlucoLink.kt): only apps signed with the same key; declared in both apps -->
     <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
     <queries><package android:name="io.github.albatrossassistent.gluco" /></queries>

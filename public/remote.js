@@ -13,16 +13,16 @@
 //   the keyboard button opens the on-screen keyboard. Special keys and shortcuts are in the bar.
 // Uses the main page's helpers: $, esc, toast, pcCall, pcStream, connected, remotePC.
 (() => {
-const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), moveT: 0, lastMove: null, down: null, keysDown: new Set(), frames: 0, fpsT: 0,
+const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), lastMove: null, down: null, keysDown: new Set(), frames: 0, fpsT: 0,
   pc: null, dc: null, video: false, rtcBadUntil: 0, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
   canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
-const QUAL = { auto: null, sharp: { max: 1920, q: 70, fps: 8 }, normal: { max: 1280, q: 50, fps: 12 }, fast: { max: 960, q: 40, fps: 15 } };
+const QUAL = { auto: null, sharp: { max: 1920, q: 70, fps: 8 }, normal: { max: 1280, q: 50, fps: 12 }, fast: { max: 960, q: 40, fps: 24 } };
 const settings = () => QUAL[R.quality] || (remotePC() ? QUAL.normal : QUAL.sharp);
 // live video: much more for the same data (only changes travel), so higher sizes and rates
 // auto: 60 frames a second (a new picture every 16 ms instead of 33, and decoders that hold a frame or two hold them half as long),
 // with up to 20 Mbit/s so a big change (a window opening) gets through at once; when the video goes over the internet rather than
-// inside your network, it's turned down to 30 and 8 (liveStats)
+// inside your network, Auto adjusts to the available bandwidth (liveStats)
 const VQUAL = { auto: { maxW: 1920, fps: 60, bitrate: 20e6 }, sharp: { maxW: 2560, fps: 30, bitrate: 14e6 }, normal: { maxW: 1920, fps: 30, bitrate: 8e6 }, fast: { maxW: 1280, fps: 60, bitrate: 6e6 } };
 // 120 frames a second (a new picture every 8 ms instead of 16) where it helps: Auto or Fast, this device's screen shows 100 or more
 // pictures a second (screenHz), and it kept up with 120 the last time (if not, 60 here for 14 days). The PC sends no more than its
@@ -47,7 +47,22 @@ function screenHz() {
 }
 const live = () => R.dc && R.dc.readyState === "open";
 // inputs go out one after the other, in order; a slow one never lets the next overtake it
-const send = (o) => { if (live()) { try { R.dc.send(JSON.stringify(o)); return Promise.resolve(); } catch {} } R.queue = R.queue.then(() => pcCall("/pc/desk", { screen: R.screen, ...o }).catch((e) => { if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop"); })); return R.queue; };
+let queuedMove = null;
+function send(o) {
+  if (live()) { try { R.dc.send(JSON.stringify(o)); return Promise.resolve(); } catch {} }
+  const msg = { screen: R.screen, ...o };
+  if (o.t === "move" && queuedMove && queuedMove.screen === msg.screen) {
+    Object.assign(queuedMove, msg);
+    return R.queue;
+  }
+  // Coalesce only adjacent moves. A button or key seals the preceding position.
+  queuedMove = o.t === "move" ? msg : null;
+  R.queue = R.queue.then(() => {
+    if (queuedMove === msg) queuedMove = null;
+    return pcCall("/pc/desk", msg).catch((e) => { if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop"); });
+  });
+  return R.queue;
+}
 const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 
 function shell() {
@@ -120,6 +135,7 @@ function fastStart(sdp, maxKbps) {
 const within = (ms, why, pr) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
 function rtcStop() {
   fingersLift();
+  R.videoScale = 1; R.clearSamples = 0; R.scaleSample = null;
   const { pc, dc } = R; R.pc = null; R.dc = null; R.video = false; R.lastBytes = null; R.touch = false; R.tuned = false; R.pcStat = null; R.canCover = false; R.dcHello = null; coverBtn();
   R.canPointer = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
   try { if (dc && dc.readyState === "open") dc.send(JSON.stringify({ t: "bye" })); } catch {}
@@ -228,7 +244,9 @@ async function liveStats(fps) {
   const show = R.showN ? R.showSum / R.showN : null, pcs = R.pcStat; R.showSum = 0; R.showN = 0;
   let t = "Live · " + fps + " fps", delay = null, parts = "";
   try {
-    const st = [...(await R.pc.getStats()).values()];
+    const pc = R.pc;
+    const st = [...(await pc.getStats()).values()];
+    if (R.pc !== pc) return;
     const i = st.find((x) => x.type === "inbound-rtp" && x.kind === "video") || {};
     const c = st.find((x) => x.type === "codec" && x.id === i.codecId) || {};
     const pair = st.find((x) => x.type === "candidate-pair" && x.nominated && x.state === "succeeded") || {};
@@ -246,12 +264,21 @@ async function liveStats(fps) {
     if (rtt != null && delay == null) t += " · ping " + rtt + " ms";
     if (c.mimeType) t += " · " + c.mimeType.replace("video/", "");
     t += " · " + via;
-    // auto starts for your own network (120 or 60 frames a second, up to 30 or 20 Mbit/s); over the internet it's 30 and 8 Mbit/s,
-    // what a line out of the house can carry without the pictures queueing up (Fast at 120 goes back to its 60)
-    if (!R.tuned && pair.id && live()) {
+    let tune = null;
+    // Keep headroom for input and bursts on internet links. Use separate thresholds to avoid
+    // switching frame rates on every small bandwidth fluctuation.
+    if (pair.id && live() && via !== "in your network" && R.quality === "auto") {
+      const available = pcs && pcs.available;
+      const smooth = available >= (R.tuned && R.fpsWant === 60 ? 8e6 : 12e6) && pcs.wait < 25 && pcs.enc < 16;
+      const target = smooth ? 60 : 30;
+      if (!R.tuned || R.fpsWant !== target) {
+        R.fpsWant = target;
+        tune = { fps: target, bitrate: smooth ? 10e6 : 8e6 };
+      }
       R.tuned = true;
-      if (via !== "in your network" && R.quality === "auto") { R.fpsWant = 30; R.dc.send(JSON.stringify({ t: "tune", fps: 30, bitrate: 8e6 })); }
-      else if (via !== "in your network" && R.fpsWant >= 100) { R.fpsWant = 60; R.dc.send(JSON.stringify({ t: "tune", fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate })); }
+    } else if (!R.tuned && pair.id && live()) {
+      R.tuned = true;
+      if (via !== "in your network" && R.fpsWant >= 100) { R.fpsWant = 60; tune = { fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate }; }
     }
     // 120 frames a second, checked while the PC really sends 90 or more (the screen moves): this device falls behind when it decodes
     // fewer than 80% of them, drops more than 5%, or its screen shows fewer than 75% of the decoded ones. Twice in a row: back to 60
@@ -264,10 +291,25 @@ async function liveStats(fps) {
       R.hiBad = decFps < pcs.fps * 0.8 || drop > dec * 0.05 || fps < decFps * 0.75 ? R.hiBad + 1 : 0;
       if (R.hiBad >= 2) {
         R.hiOff = true; R.fpsWant = 60;
-        R.dc.send(JSON.stringify({ t: "tune", fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate }));
+        tune = { fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate };
         try { localStorage.setItem("burrow.rd120off", String(Date.now())); } catch {}
       }
     }
+    // Reduce pixels per frame when encoding, sending or displaying them takes too long.
+    // Require three fresh low-delay samples before restoring detail.
+    if (live() && pcs && pcs !== R.scaleSample && (R.quality === "auto" || R.quality === "fast")) {
+      R.scaleSample = pcs;
+      const late = pcs.enc > 18 || pcs.wait > 30 || show > 65;
+      const clear = pcs.enc < 10 && pcs.wait < 12 && (show == null || show < 35);
+      R.clearSamples = clear ? R.clearSamples + 1 : 0;
+      const scale = late ? Math.min(2, R.videoScale + 0.5) : R.clearSamples >= 3 ? Math.max(1, R.videoScale - 0.5) : R.videoScale;
+      if (scale !== R.videoScale) {
+        R.videoScale = scale; R.clearSamples = 0;
+        if (!tune) tune = { fps: R.fpsWant };
+        tune.scale = scale;
+      }
+    }
+    if (tune) R.dc.send(JSON.stringify({ t: "tune", ...tune }));
     const kbps = R.lastBytes != null ? Math.round((i.bytesReceived - R.lastBytes) * 8 / 2000) : null; R.lastBytes = i.bytesReceived;
     $("#rdStat").title = parts + (hiOn ? "up to 120 frames a second · " : R.hiOff ? "back to 60 frames a second: this device didn't keep up with 120 · " : "") + (pcs && pcs.limit && pcs.limit !== "none" ? "PC held back by " + pcs.limit + " · " : "") + (kbps != null ? kbps + " kbit/s · " : "") + (i.frameWidth ? i.frameWidth + "×" + i.frameHeight + " · " : "") + "network round trip " + (rtt ?? "?") + " ms · waiting before showing " + (buf ?? "?") + " ms · decoder " + (i.decoderImplementation || "?") + " · frames dropped " + (i.framesDropped ?? 0);
   } catch {}
@@ -342,20 +384,7 @@ function at(e, clamp) {
 }
 function moveSoon(p) {
   R.lastMove = p;
-  // live video: every move goes at once (the PC keeps only the newest while it's busy); the pictures' way, at most 25 a second
-  if (live()) { sendMove(p); return; }
-  if (R.moveT) return;
-  R.moveT = setTimeout(() => { R.moveT = 0; if (R.lastMove) sendMove(R.lastMove); }, 40);    // at most 25 moves a second
-}
-// Each move takes a round trip to the PC (through the Albatross server when you're away). Queued one by one they piled up and the
-// pointer trailed further and further behind; now only the newest position waits while one is on its way.
-let moveWaiting = false;
-function sendMove(p) {
-  if (live()) { try { R.dc.send(JSON.stringify({ t: "move", ...p })); return; } catch {} }
-  R.nextMove = p;
-  if (moveWaiting) return;
-  moveWaiting = true;
-  R.queue = R.queue.then(() => { moveWaiting = false; const m = R.nextMove; R.nextMove = null; return m ? pcCall("/pc/desk", { screen: R.screen, t: "move", ...m }).catch(() => {}) : null; });
+  send({ t: "move", ...p });
 }
 // ---------- fingers as fingers ----------
 // With live video and a new enough Windows app, a finger here is a finger on the PC's screen: Windows touch input, as on a touchscreen
@@ -431,12 +460,11 @@ function wireInput() {
     const p = at(e) || R.lastMove || { x: 0.5, y: 0.5 };
     if (e.pointerType === "touch" && touch && touch.id === e.pointerId) {
       clearTimeout(touch.long);
-      if (touch.dragging) { clearTimeout(R.moveT); R.moveT = 0; send({ t: "up", button: "left", ...p }); }
+      if (touch.dragging) { send({ t: "up", button: "left", ...p }); }
       else if (!touch.longDone) send({ t: "click", button: "left", ...touch.start });
       touch = null; return;
     }
     if (!R.down) return;
-    clearTimeout(R.moveT); R.moveT = 0;
     send({ t: "up", button: R.down, ...p }); R.down = null;
   };
   st.addEventListener("pointerup", up);

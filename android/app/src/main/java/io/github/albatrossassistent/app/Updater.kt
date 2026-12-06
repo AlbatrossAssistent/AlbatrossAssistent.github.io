@@ -96,7 +96,7 @@ object Updater {
         b.show()
     }
 
-    // gluco = true: installs or updates Gluco Albatross (gluco.apk) instead of Albatross itself; its progress goes to GlucoLink
+    // gluco = true: installs or updates Albatross Gluco (gluco.apk) instead of Albatross itself; its progress goes to GlucoLink
     fun install(a: Activity, gluco: Boolean = false) {
         val apk = if (gluco) "gluco.apk" else "albatross.apk"
         val say = { st: String, n: String -> if (gluco) { GlucoLink.state = st; GlucoLink.note = n } else { state = st; note = n } }
@@ -157,7 +157,7 @@ class InstallReceiver : BroadcastReceiver() {
         }
     }
 
-    // Gluco Albatross was being installed: its own status line; once it is in, it gets the current value right away
+    // Albatross Gluco was being installed: its own status line; once it is in, it gets the current value right away
     private fun gluco(c: Context, i: Intent) {
         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -167,7 +167,7 @@ class InstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> { GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.sync(c) }
             PackageInstaller.STATUS_FAILURE_ABORTED -> { GlucoLink.state = ""; GlucoLink.note = "Cancelled. Tap Install to try again." }
-            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { GlucoLink.state = "error"; GlucoLink.note = "Android refused it: a Gluco Albatross signed differently is installed. Uninstall it once, then tap Install." }
+            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { GlucoLink.state = "error"; GlucoLink.note = "Android refused it: a Albatross Gluco signed differently is installed. Uninstall it once, then tap Install." }
             else -> { GlucoLink.state = "error"; GlucoLink.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install it" }
         }
     }

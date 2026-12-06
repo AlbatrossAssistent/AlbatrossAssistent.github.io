@@ -2912,9 +2912,11 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
 #jpBar .jp-x, #plBar .jp-x { border: 0; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font: inherit; padding: 5px 12px; cursor: pointer; flex: none; }
 #jpBar ~ #plBar { top: calc(52px + var(--st, 0px)); }
 
-/* Gluco Albatross in the diabetes alarm settings (shortcuts.js gluAod) */
+/* Albatross Gluco in the diabetes alarm settings (shortcuts.js gluAod) */
 .gluco-head { display: flex; align-items: center; gap: 12px; margin: 16px 0 8px; }
 .gluco-head b { display: block; font-size: 15px; }
 .gluco-head small { color: var(--muted); font-size: 12.5px; }
 .gluco-logo { width: 40px; height: 40px; flex: none; border-radius: 12px; background: #E5484D; display: flex; align-items: center; justify-content: center; }
 .gluco-logo svg { width: 26px; height: 26px; }
+.gluco-qr { width: 220px; padding: 12px; margin: 10px 0; border-radius: 16px; background: #fff; }
+.gluco-qr svg { display: block; width: 100%; height: auto; }
