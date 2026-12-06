@@ -19,7 +19,8 @@ const LANGS = ["ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "it",
 const SIZE = 7e9, MODEL_BYTES = 3.2e9;
 const UV_ZIP = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
 // Chatterbox 0.1.7 asks for exact versions that are too old for new graphics cards; these work with it and with PyTorch 2.8
-const DEPS = ["numpy<2", "librosa==0.11.0", "s3tokenizer", "transformers==5.2.0", "diffusers==0.29.0", "resemble-perth", "conformer==0.3.2",
+// setuptools<81: the watermarker (resemble-perth) still imports pkg_resources, which setuptools 81 removed
+const DEPS = ["numpy<2", "setuptools<81", "librosa==0.11.0", "s3tokenizer", "transformers==5.2.0", "diffusers==0.29.0", "resemble-perth", "conformer==0.3.2",
   "safetensors", "spacy-pkuseg", "pykakasi==2.3.0", "pyloudnorm", "omegaconf", "huggingface_hub", "soundfile"];
 
 const installed = () => fs.existsSync(VPY) && fs.existsSync(path.join(DIR, "ready"));
