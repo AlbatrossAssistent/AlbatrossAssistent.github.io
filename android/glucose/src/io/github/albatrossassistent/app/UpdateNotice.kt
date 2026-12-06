@@ -16,12 +16,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 // "Update ready" notifications, for Albatross and Albatross Gluco alike: about every 6 hours (inexact, so it costs no battery)
-// each app looks at its own version file (version.json or gluco.json) and, once per new version, says so. A tap opens the app,
-// which offers the update as before. Albatross's "Skip this version" and "check automatically: off" are respected.
+// each app looks at its own version file (version.json or gluco.json) and, once per new version, says so. A tap (or "Update now")
+// opens the app and starts the update at once (EXTRA: MainActivity of each app); Android then asks to confirm it. Albatross's "Skip this version" and "check automatically: off" are respected.
 object UpdateNotice {
     private const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
     private const val CH = "app_updates"; private const val NOTE = 7801
     private const val EVERY = 6 * 3600_000L
+    const val EXTRA = "io.github.albatrossassistent.UPDATE_NOW"
 
     private fun gluco(c: Context) = c.packageName.endsWith(".gluco")
     private fun prefs(c: Context) = c.getSharedPreferences("updatenotice", Context.MODE_PRIVATE)
@@ -60,11 +61,12 @@ object UpdateNotice {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When a new version is ready" })
         val app = if (gluco(c)) "Albatross Gluco" else "Albatross"
-        val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)?.putExtra(EXTRA, true) ?: return
+        val go = PendingIntent.getActivity(c, NOTE, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(if (important) "Important update for $app" else "$app $name is ready")
             .setContentText(if (important) "Version $name changes how the app keeps you safe. Tap to update." else "Tap to update.")
-            .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(c, NOTE, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
+            .setAutoCancel(true).setContentIntent(go).addAction(0, "Update now", go).build()
         try { NotificationManagerCompat.from(c).notify(NOTE, n); prefs(c).edit().putLong("code", code).apply() } catch (_: SecurityException) {}
     }
 }

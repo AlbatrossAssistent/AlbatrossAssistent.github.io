@@ -45,6 +45,13 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "Gluco")
         web.loadUrl("file:///android_asset/gluco.html?theme=" + if (light) "light" else "dark")
+        updateNow(intent)
+    }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); updateNow(i) }
+    // "Update now" / a tap on the "update ready" notification: the download starts at once, then Android asks to confirm
+    private fun updateNow(i: Intent?) {
+        if (i?.getBooleanExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA, false) != true) return
+        i.removeExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA); io.github.albatrossassistent.app.UpdateNotice.clear(this); GlucoUpdate.install(this)
     }
     override fun onResume() { super.onResume(); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
 

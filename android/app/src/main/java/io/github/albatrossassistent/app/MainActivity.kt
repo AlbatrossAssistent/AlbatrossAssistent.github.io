@@ -103,6 +103,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { if (fullView != null) leaveFull() else if (web.canGoBack()) web.goBack() else finish() }
         web.loadUrl(intent?.getStringExtra("url") ?: SITE)
         signinBack(intent)
+        updateNow(intent)
         Engine.start(this)
     }
 
@@ -124,7 +125,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (fullView != null) { leaveFull(); return }; if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed() }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("url")?.let { web.loadUrl(it) }; signinBack(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("url")?.let { web.loadUrl(it) }; signinBack(intent); updateNow(intent) }
+    // "Update now" / a tap on the "update ready" notification: the download starts at once, then Android asks to confirm
+    private fun updateNow(i: Intent?) {
+        if (i?.getBooleanExtra(UpdateNotice.EXTRA, false) != true) return
+        i.removeExtra(UpdateNotice.EXTRA); UpdateNotice.clear(this); Updater.visible = true; Updater.install(this)
+    }
 
     // Google sign-in: Google refuses this window, so it happens in the phone's browser (public/signin-android.html) under a one-time
     // code made here; the browser comes back with albatross://signin?s=…&id=…&at=…, and only the code we made is taken
