@@ -61,10 +61,12 @@ const ID_RE = /^[\w-]{6,64}$/;
 function see(d, local) {
   if (!d || typeof d.id !== "string" || !ID_RE.test(d.id)) return null;
   const now = Date.now(), name = String(d.name || "Device").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40) || "Device", kind = /^(phone|tablet|computer)$/.test(d.kind) ? d.kind : "computer";
+  // which Albatross app it came from (Home → Extension apps): the Android app, Albatross Remote, the Windows app, or a browser
+  const app = /^(android|remote|windows|web)$/.test(d.app) ? d.app : "";
   let x = devices.get(d.id);
   const isNew = !x;
-  if (x) { x.last = now; x.requests++; x.name = name; x.kind = kind; if (local) x.local = true; }
-  else devices.set(d.id, (x = { id: d.id, name, kind, first: now, last: now, requests: 1, local: !!local }));
+  if (x) { x.last = now; x.requests++; x.name = name; x.kind = kind; if (local) x.local = true; if (app) x.app = app; }
+  else devices.set(d.id, (x = { id: d.id, name, kind, first: now, last: now, requests: 1, local: !!local, ...(app ? { app } : {}) }));
   saveDevices();
   return isNew ? x : null;
 }

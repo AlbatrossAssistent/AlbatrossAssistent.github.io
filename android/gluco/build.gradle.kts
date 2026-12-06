@@ -43,6 +43,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].java.srcDir("../glucose/src")
+    sourceSets["main"].java.srcDir("../common/src")
 }
 
 dependencies {
