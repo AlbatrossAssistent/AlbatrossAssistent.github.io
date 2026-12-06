@@ -79,9 +79,9 @@ async function install(note) {
 }
 
 // ---------- the helper process (keeps the model loaded for a quarter hour after the last reply) ----------
-let proc = null, buf = "", idle = null;
+let proc = null, buf = "", idle = null, answered = false;   // answered: the model is loaded (it has replied once)
 const waiting = new Map();
-function stop() { if (proc) { try { proc.kill(); } catch {} } proc = null; for (const [, w] of waiting) w.reject(new Error("Your-own-voice stopped")); waiting.clear(); }
+function stop() { if (proc) { try { proc.kill(); } catch {} } proc = null; answered = false; for (const [, w] of waiting) w.reject(new Error("Your-own-voice stopped")); waiting.clear(); }
 function start() {
   if (proc) return;
   const p = spawn(VPY, ["-u", path.join(__dirname, "clone.py")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...uvEnv(), PYTHONIOENCODING: "utf-8", HF_HUB_OFFLINE: "1" } });
@@ -91,6 +91,7 @@ function start() {
     while ((i = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let j; try { j = JSON.parse(line); } catch { continue; }
+      if (proc === p) answered = true;
       const w = waiting.get(j.id); if (!w) continue;
       waiting.delete(j.id); clearTimeout(w.timer); j.error ? w.reject(new Error(j.error)) : w.resolve(j);
     }
@@ -137,7 +138,7 @@ async function handle(method, p, body, note) {
   try {
     if (p === "/agent/clone/status") {
       const c = config();
-      return [200, { installed: installed(), on: c.on, voice: c.voice, exaggeration: c.exaggeration, cfg: c.cfg, voices: voiceList().map(({ id, name, seconds, added, transcript, lang }) => ({ id, name, seconds, added, transcript: transcript || "", lang: lang || "" })),
+      return [200, { installed: installed(), loaded: !!proc && answered, on: c.on, voice: c.voice, exaggeration: c.exaggeration, cfg: c.cfg, voices: voiceList().map(({ id, name, seconds, added, transcript, lang }) => ({ id, name, seconds, added, transcript: transcript || "", lang: lang || "" })),
         langs: LANGS, sizeBytes: SIZE, gpu: await hasNvidia(), install: { ...inst } }];
     }
     if (p === "/agent/clone/get") { install(note); return [200, { started: true }]; }

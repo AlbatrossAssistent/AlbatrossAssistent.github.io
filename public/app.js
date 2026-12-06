@@ -8278,6 +8278,14 @@ async function speechMake(b) {
   const paint = (state) => { b._state = state; document.querySelectorAll(`.speech-card[data-key="${b.key}"]`).forEach((el) => el.replaceWith(speechCard(b))); };
   if (!v) { paint({ error: "This voice isn't on your PC anymore." }); return; }
   const pieces = speechPieces(b.text), wavs = [];
+  // the card's bars (speechwave.js): they sway while the voice loads on the PC, are drawn while it speaks, then are the recording
+  const W = window.speechWave, stUrl = "/agent/" + (v.kind === "designed" ? "qwentts" : "clone") + "/status";
+  let poll = 0;
+  if (W) {
+    const s0 = await pcCall(stUrl, {}).catch(() => null);
+    W.begin(b, pieces, s0 ? s0.loaded : undefined);
+    if (b._wave.phase === "loading") poll = setInterval(() => pcCall(stUrl, {}).then((s) => { if (s && s.loaded) { W.ready(b); clearInterval(poll); } }).catch(() => {}), 1500);
+  }
   try {
     for (let i = 0; i < pieces.length; i++) {
       paint({ busy: pieces.length > 1 ? `Speaking… ${i + 1} of ${pieces.length}` : "Speaking… (the first one after a break takes a few seconds longer)" });
@@ -8285,13 +8293,18 @@ async function speechMake(b) {
         ? await pcCall("/agent/qwentts/try", { text: pieces[i], lang: b.lang, instruct: v.instruct, seed: v.seed })
         : await pcCall("/agent/clone/try", { text: pieces[i], lang: b.lang, voice: v.id });
       wavs.push(Uint8Array.from(atob(r.wav), (ch) => ch.charCodeAt(0)));
+      if (W) W.piece(b, i, wavs[i]);
     }
+    clearInterval(poll);
+    const all = wavs.length > 1 ? wavJoin(wavs) : wavs[0];
+    if (W) W.done(b, all);
     const old = speechAudio.get(b.key); if (old) URL.revokeObjectURL(old);
-    speechAudio.set(b.key, URL.createObjectURL(new Blob([wavs.length > 1 ? wavJoin(wavs) : wavs[0]], { type: "audio/wav" })));
+    speechAudio.set(b.key, URL.createObjectURL(new Blob([all], { type: "audio/wav" })));
     paint({ play: true });
-  } catch (e) { paint({ error: e.message }); }
+  } catch (e) { clearInterval(poll); b._wave = null; paint({ error: e.message }); }
 }
 function speechCard(b) {
+  if (window.speechWave && !(b._state || {}).error && (b._wave || speechAudio.get(b.key))) return speechWave.card(b, speechAudio.get(b.key), () => speechMake(b));
   const el = document.createElement("div"); el.className = "speech-card"; el.dataset.key = b.key;
   const st = b._state || {}, url = speechAudio.get(b.key);
   el.innerHTML = `<div class="sp-head">🔊 <b></b><small></small></div><p class="sp-text"></p><div class="sp-row"></div>`;

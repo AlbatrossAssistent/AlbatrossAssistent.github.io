@@ -107,8 +107,8 @@ async function shrink() {
 }
 
 // ---------- the server (qwentts.cpp's tts-server, only on this PC) ----------
-let proc = null, port = 0, starting = null, idle = null, lastErr = "", loadedTalker = "";
-function stop() { if (proc) { try { proc.kill(); } catch {} } proc = null; port = 0; starting = null; }
+let proc = null, port = 0, starting = null, idle = null, lastErr = "", loadedTalker = "", up = false;   // up: the model is loaded and answers
+function stop() { if (proc) { try { proc.kill(); } catch {} } proc = null; port = 0; starting = null; up = false; }
 const freePort = () => new Promise((ok, fail) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); s.on("error", fail); });
 const get = (p, ms = 2000) => new Promise((ok, fail) => { const r = http.get({ host: "127.0.0.1", port, path: p, timeout: ms }, (res) => { res.resume(); ok(res.statusCode); }); r.on("error", fail); r.on("timeout", () => r.destroy(new Error("timeout"))); });
 function start() {
@@ -122,11 +122,11 @@ function start() {
     proc = p;
     const keep = (d) => { lastErr = (lastErr + d.toString()).slice(-2000); };
     p.stdout.on("data", keep); p.stderr.on("data", keep);
-    p.on("exit", () => { if (proc === p) { proc = null; port = 0; starting = null; } });
+    p.on("exit", () => { if (proc === p) { proc = null; port = 0; starting = null; up = false; } });
     // loading the model takes a few seconds (longer the first time, and for an F32 file)
     for (let i = 0; i < 240; i++) {
       if (!proc) throw new Error("The speech program stopped: " + (lastErr.trim().split(/\r?\n/).pop() || "no reason given"));
-      try { if (await get("/v1/models") === 200) return; } catch {}
+      try { if (await get("/v1/models") === 200) { up = true; return; } } catch {}
       await new Promise((r) => setTimeout(r, 500));
     }
     stop(); throw new Error("The speech program didn't start in two minutes");
@@ -167,7 +167,7 @@ async function handle(method, p, body, note) {
   try {
     if (p === "/agent/qwentts/status") {
       const c = config(), t = findTalker();
-      return [200, { installed: installed(), on: c.on, voice: c.voice, voices: c.voices, langs: Object.keys(LANGS), install: { ...inst },
+      return [200, { installed: installed(), loaded: !!proc && up && loadedTalker === t, on: c.on, voice: c.voice, voices: c.voices, langs: Object.keys(LANGS), install: { ...inst },
         talker: t ? { name: path.basename(t), size: fs.statSync(t).size, own: t.startsWith(MODELS), big: /F32|BF16/i.test(path.basename(t)) } : null,
         sizeBytes: 25e6 + TOKENIZER.size + (t ? 0 : TALKER.size) }];
     }
