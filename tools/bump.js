@@ -19,3 +19,4 @@ fs.writeFileSync(path.join(P, "app.js"), js);
 const htmlFile = path.join(P, "index.html");
 fs.writeFileSync(htmlFile, fs.readFileSync(htmlFile, "utf8").replace(/((?:app\.css|app\.js|account\.js|starfield\.js|agent\.js|hub\.js|remote\.js|shortcuts\.js|aigames\.js)\?v=)[\w.-]+/g, `$1${ver}`));
 console.log(`${old} -> ${ver}`);
+require("./welcome");          // public/welcome.html follows the landing page
