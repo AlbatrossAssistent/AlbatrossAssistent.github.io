@@ -7597,6 +7597,7 @@ $("#search").addEventListener("input", renderSidebar);
 $("#model").onchange = e => {
   if (e.target.value.startsWith("speech:")) {
     if (e.target.value === "speech:new") { fillModelSelect(); openVoiceRecorder(); return; }
+    if (e.target.value === "speech:design" || e.target.value === "speech:getown") { const id = e.target.value === "speech:design" ? "qwentts" : "clone"; fillModelSelect(); openAddon(id); return; }
     S.pickedSpeech = e.target.value; saveSettings();
     const v = speechVoices.find((x) => x.value === e.target.value);
     toast("Every message is now spoken" + (v ? " with " + v.name : "") + ". Pick a chat model to chat again.");
@@ -7649,8 +7650,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.5";
+const APP_VERSION = "2026-12-06.6";
 const WHATS_NEW = [
+  ["2026-12-06.6", ["Speech in the model list shows even before you have a voice: Design a voice and My own voice take you to where you make one"]],
   ["2026-12-06.5", ["Speech in the model list: pick a designed voice or your own voice, and every message is spoken in it, with a player and a download; make your own voice there by reading a few lines (you see what it heard)"]],
   ["2026-12-06.4", ["New in the Android and Windows apps: a scroll-through welcome before you sign up"]],
   ["2026-12-06.3", ["Host on this device now really uses only this device (localhost); darker shopping list with straight lines; Android updater: clearer errors and a download link"]],
@@ -7992,6 +7994,7 @@ function chatModelPick() { const v = ($("#model") && $("#model").value) || ""; r
 document.getElementById("settings")?.addEventListener("close", () => loadSpeechVoices().catch(() => {}));   // voices kept or removed in Add-ons
 var speechVoices = [];                 // [{value, name, kind: "designed" | "own", id, instruct, seed, langs}]
 var speechCanClone = false;
+var speechReached = false;             // the PC answered: the Speech group shows, with ways to make a voice even before there is one
 var speechAudio = new Map();           // block key -> blob URL
 async function loadSpeechVoices() {
   if (guestMode) { if (speechVoices.length) { speechVoices = []; fillModelSelect(); } return; }
@@ -7999,15 +8002,18 @@ async function loadSpeechVoices() {
   const out = [];
   if (q && q.installed) for (const v of q.voices || []) out.push({ value: "speech:d:" + v.id, name: v.name, kind: "designed", id: v.id, instruct: v.instruct, seed: v.seed, langs: q.langs || ["en"] });
   if (c && c.installed) for (const v of c.voices || []) out.push({ value: "speech:c:" + v.id, name: v.name, kind: "own", id: v.id, langs: c.langs || ["en"] });
-  const changed = JSON.stringify(out) !== JSON.stringify(speechVoices) || speechCanClone !== !!(c && c.installed);
-  speechVoices = out; speechCanClone = !!(c && c.installed);
+  const reached = !!(q || c);
+  const changed = JSON.stringify(out) !== JSON.stringify(speechVoices) || speechCanClone !== !!(c && c.installed) || speechReached !== reached;
+  speechVoices = out; speechCanClone = !!(c && c.installed); speechReached = reached;
   if (changed) fillModelSelect();
 }
 function speechOptions(sel) {
-  if (!speechVoices.length && !speechCanClone) return;
+  if (!speechVoices.length && !speechCanClone && !speechReached) return;
   const g = document.createElement("optgroup"); g.label = "Speech (every message is spoken)";
-  for (const v of speechVoices) { const o = document.createElement("option"); o.value = v.value; o.textContent = "🔊 " + v.name + (v.kind === "own" ? " (own voice)" : " (designed voice)"); g.appendChild(o); }
-  if (speechCanClone) { const o = document.createElement("option"); o.value = "speech:new"; o.textContent = "＋ Make a voice from my recording…"; g.appendChild(o); }
+  const add = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; g.appendChild(o); };
+  for (const v of speechVoices) add(v.value, "🔊 " + v.name + (v.kind === "own" ? " (own voice)" : " (designed voice)"));
+  add("speech:design", "＋ Design a voice (describe it)…");
+  add(speechCanClone ? "speech:new" : "speech:getown", speechCanClone ? "＋ Make a voice from my recording…" : "＋ My own voice (add the add-on first)…");
   sel.appendChild(g);
   if (S.pickedSpeech && speechVoices.some((v) => v.value === S.pickedSpeech)) sel.value = S.pickedSpeech;
 }
@@ -8095,6 +8101,17 @@ function speechCard(b) {
     again.onclick = () => speechMake(b); row.appendChild(again);
   }
   return el;
+}
+// Settings → Tools, scrolled to one add-on (its row in Add-ons), opened
+function openAddon(id) {
+  openSettings("tools");
+  const t0 = Date.now(), look = () => {
+    const row = document.querySelector(`#addonsBox .mem-item[data-id="${id}"]`);
+    if (row) { row.scrollIntoView({ block: "start", behavior: "smooth" }); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 1600); return; }
+    if (Date.now() - t0 < 4000) setTimeout(look, 150);
+  };
+  setTimeout(look, 150);
+  toast(id === "qwentts" ? "Describe a voice, press Listen, then Keep it: it shows up under Speech in the model list" : "Install Your own voice here, then come back to the model list to record your voice");
 }
 // read a few lines, see what Albatross heard, keep it as your own voice (host/clone.js)
 function openVoiceRecorder() {

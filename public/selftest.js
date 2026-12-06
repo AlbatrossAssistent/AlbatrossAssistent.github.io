@@ -177,7 +177,7 @@ window.albatrossSelfTest = async function (w) {
     const sel = w.document.createElement("select"); w.speechOptions(sel);
     const vals = [...sel.options].map((o) => o.value);
     w.speechVoices = saved[0]; w.speechCanClone = saved[1];
-    if (!vals.includes("speech:d:dtest") || !vals.includes("speech:new")) return "options " + vals.join(",");
+    if (!vals.includes("speech:d:dtest") || !vals.includes("speech:new") || !vals.includes("speech:design")) return "options " + vals.join(",");
     const card = w.speechCard({ type: "speech", name: "Narrator", lang: "en", text: "Hello there.", key: "k1" });
     if (!card.querySelector(".sp-text") || !/Speak it/.test(card.textContent)) return "card";
   });
