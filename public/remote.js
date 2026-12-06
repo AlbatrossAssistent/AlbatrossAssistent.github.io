@@ -483,7 +483,7 @@ function wireInput() {
   // a physical keyboard. What a key types goes over as text (the PC types it as Unicode), so this keyboard's layout counts, not
   // the key's position: on a German keyboard Z stays Z, and ä, ß, @ (AltGr) come out right whatever layout the PC has. Other keys
   // (Ctrl, arrows, F-keys, Enter ...) go down and up on the PC; a letter in a shortcut is the letter on the key (Ctrl+Z is Ctrl+Z).
-  const liftKey = (id) => { const code = R.keysDown.get(id); if (code) { R.keysDown.delete(id); send({ t: "key", code, down: false }); } };
+  const liftKey = (id) => { const code = R.keysDown.get(id); if (code) { R.keysDown.delete(id); send(keyMsg(code, false)); } };
   st.addEventListener("keydown", (e) => {
     if (e.target && e.target.id === "rdType") return;
     const altGraph = e.key === "AltGraph" || (e.getModifierState && e.getModifierState("AltGraph"));
@@ -494,9 +494,9 @@ function wireInput() {
     if (e.isComposing || ["Dead", "Process", "Unidentified"].includes(e.key)) return;
     if ([...e.key].length === 1 && (altGraph || !(e.ctrlKey || e.altKey || e.metaKey))) { e.preventDefault(); send({ t: "text", text: e.key }); return; }
     e.preventDefault();
-    const code = R.keysDown.get(id) || (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : e.code);
+    const code = R.keysDown.get(id) || (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : SCAN_KEYS.test(e.code) ? "sc:" + e.code : e.code);
     R.keysDown.set(id, code);
-    send({ t: "key", code, down: true });
+    send(keyMsg(code, true));
   });
   st.addEventListener("keyup", (e) => { if (e.target && e.target.id === "rdType") return; const id = e.code || e.key; if (R.keysDown.has(id)) { e.preventDefault(); liftKey(id); } });
   // leaving the page with a key still held would leave it held on the PC: let go of all of them
@@ -511,7 +511,10 @@ function wireInput() {
     else if (e.key === "Escape") { e.preventDefault(); ta.blur(); }
   });
 }
-function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send({ t: "key", code, down: false }); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
+// keys whose character depends on the layout go by position ("sc:" + code, sent with scan: true): the PC's own layout makes the character
+const SCAN_KEYS = /^(Key[A-Z]|Digitd|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash|IntlRo|IntlYen)$/;
+const keyMsg = (code, down) => code.startsWith("sc:") ? { t: "key", code: code.slice(3), scan: true, down } : { t: "key", code, down };
+function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
 
 window.remoteOpen = function () {
   if (R.open) return;

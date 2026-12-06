@@ -124,7 +124,7 @@ async function monOpen({ url, x = 0, y = 0, w = 1280, h = 720 }) {
 }
 
 // ---------- remote desktop: its own PowerShell (remotedesk.ps1), so a stream of pictures never holds up the Hub ----------
-const RD = new Set(["screens", "shot", "move", "down", "up", "click", "wheel", "key", "combo", "text"]);
+const RD = new Set(["screens", "shot", "move", "down", "up", "click", "wheel", "key", "scan", "combo", "text"]);
 let rd = null, rdReady = null, rdBuf = "", rdSeq = 0, rdIdle = 0;
 const rdWait = new Map();
 function rdStart() {

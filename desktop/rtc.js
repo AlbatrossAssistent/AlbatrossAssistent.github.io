@@ -160,7 +160,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   // this app's own remotedesk.ps1: one line per input, answered in order; a mouse move waits only while two are unanswered (then
   // only the newest one goes)
   let ps = null, psBuf = "", pending = 0, moveHeld = null, touchHeld = null, psIdle = 0, seqNo = 0;
-  let vkOf = null; try { vkOf = require(path.join(scriptDir, "remotedesk.js")).vkOf; } catch {}
+  let vkOf = null, scanOf = null; try { ({ vkOf, scanOf } = require(path.join(scriptDir, "remotedesk.js"))); } catch {}
   function psStart() {
     if (ps && ps.exitCode === null && !ps.killed) return ps;
     if (!scriptDir || !vkOf) return null;
@@ -212,6 +212,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     if (o.t === "down" || o.t === "up") return psWrite(o.t, { ...px(o), button });
     if (o.t === "click") return psWrite("click", { ...px(o), button, count: Math.max(1, Math.min(3, Number(o.count) || 1)) });
     if (o.t === "wheel") return psWrite("wheel", { ...px(o), dy: Math.max(-2400, Math.min(2400, Math.round(Number(o.dy) || 0))), horizontal: !!o.horizontal });
+    if (o.t === "key" && o.scan && scanOf && scanOf(o.code)) return psWrite("scan", { sc: scanOf(o.code), down: !!o.down });
     if (o.t === "key") { const vk = vkOf(o.code || o.key); return vk ? psWrite("key", { vk, down: !!o.down }) : true; }
     if (o.t === "combo") { const vks = String(o.combo || "").split("+").map((x) => vkOf(x.trim())).filter(Boolean).slice(0, 4); return vks.length ? psWrite("combo", { vks }) : true; }
     if (o.t === "text") return psWrite("text", { text: String(o.text || "").slice(0, 2000) });

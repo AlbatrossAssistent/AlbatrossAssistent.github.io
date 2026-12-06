@@ -7764,8 +7764,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.31";
+const APP_VERSION = "2026-12-06.32";
 const WHATS_NEW = [
+  ["2026-12-06.32", ["Remote desktop: digits, symbols and umlaut keys (and letters in Physical keys) go by position, so the PC’s own layout types what is printed on the key"]],
   ["2026-12-06.31", ["Remote desktop: typing follows your own keyboard layout (Z stays Z on a German keyboard, AltGr characters work)", "Diabetes alarm: set your own levels (This phone → Diabetes alarm → When it rings); the alarm banner shows the number large"]],
   ["2026-12-06.30", ["The check on a tapped button stays a little longer"]],
   ["2026-12-06.29", ["Voice models: a spoken message gets a card with moving bars while the voice loads and speaks, then plays as a recording; the words light up in your colour as they are spoken"]],

@@ -18,6 +18,16 @@ const pick = (list, i) => list.find((s) => s.i === Number(i)) || list.find((s) =
 const VK = { ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5B, meta: 0x5B, enter: 0x0D, tab: 0x09, esc: 0x1B, escape: 0x1B, space: 0x20, backspace: 0x08,
   delete: 0x2E, insert: 0x2D, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, up: 0x26, down: 0x28, left: 0x25, right: 0x27, capslock: 0x14, printscreen: 0x2C, menu: 0x5D };
 for (let i = 1; i <= 12; i++) VK["f" + i] = 0x6F + i;
+// keys whose character depends on the keyboard layout, by position (KeyboardEvent.code) -> the PC keyboard's scan code (set 1).
+// Sent as a scan code, the PC's own layout makes the character (Y and Z, digits, ö ä ü ß, symbols land where they are printed).
+const SCAN = { Minus: 0x0C, Equal: 0x0D, BracketLeft: 0x1A, BracketRight: 0x1B, Backslash: 0x2B, Semicolon: 0x27, Quote: 0x28, Backquote: 0x29, Comma: 0x33,
+  Period: 0x34, Slash: 0x35, IntlBackslash: 0x56, IntlRo: 0x73, IntlYen: 0x7D };
+"QWERTYUIOP".split("").forEach((c, i) => { SCAN["Key" + c] = 0x10 + i; });
+"ASDFGHJKL".split("").forEach((c, i) => { SCAN["Key" + c] = 0x1E + i; });
+"ZXCVBNM".split("").forEach((c, i) => { SCAN["Key" + c] = 0x2C + i; });
+for (let d = 1; d <= 9; d++) SCAN["Digit" + d] = 0x01 + d;
+SCAN.Digit0 = 0x0B;
+const scanOf = (code) => SCAN[String(code || "")] || 0;
 // a browser's KeyboardEvent.code (or a name) -> a Windows key code
 function vkOf(k) {
   const s = String(k || "");
@@ -47,6 +57,7 @@ async function handle(method, body, note) {
   if (t === "move" || t === "down" || t === "up") { await rd(t, { x, y, button }); return [200, { ok: true }]; }
   if (t === "click") { await rd("click", { x, y, button, count: Math.max(1, Math.min(3, Number(j.count) || 1)) }); return [200, { ok: true }]; }
   if (t === "wheel") { await rd("wheel", { x, y, dy: Math.max(-2400, Math.min(2400, Math.round(Number(j.dy) || 0))), horizontal: !!j.horizontal }); return [200, { ok: true }]; }
+  if (t === "key" && j.scan && scanOf(j.code)) { await rd("scan", { sc: scanOf(j.code), down: !!j.down }); return [200, { ok: true }]; }
   if (t === "key") { const vk = vkOf(j.code || j.key); if (!vk) return [200, { ignored: true }]; await rd("key", { vk, down: !!j.down }); return [200, { ok: true }]; }
   if (t === "combo") {
     const vks = String(j.combo || "").split("+").map((p) => vkOf(p.trim())).filter(Boolean).slice(0, 4);
@@ -117,4 +128,4 @@ async function cover(body) {
   if (!r || !r.ok) return [503, { error: r && r.status === 404 ? "Update the Albatross app on the PC for this." : "The Albatross app on the PC doesn't answer." }];
   return [200, await r.json()];
 }
-module.exports = { handle, stream, rtc, cover, vkOf };
+module.exports = { handle, stream, rtc, cover, vkOf, scanOf };

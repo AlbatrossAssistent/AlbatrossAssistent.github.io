@@ -132,6 +132,8 @@ public class AlbDesk {
   }
   public static void Wheel(int x, int y, int dy, bool horizontal) { SetCursorPos(x, y); Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
   static bool Ext(ushort vk) { return (vk >= 0x21 && vk <= 0x2E) || vk == 0x5B || vk == 0x5C || vk == 0x6F || vk == 0x90; }
+  // a key by its position (scan code): the PC's keyboard layout decides the character, as on a keyboard plugged into it
+  public static void Scan(ushort sc, bool down) { Send(new INPUT[] { K(0, sc, 8u | (down ? 0u : 2u)) }); }
   public static void Key(ushort vk, bool down) { Send(new INPUT[] { K(vk, 0, (Ext(vk) ? 1u : 0u) | (down ? 0u : 2u)) }); }
   public static void Combo(ushort[] vks) {
     if (vks.Length == 0) return;
@@ -290,6 +292,7 @@ while ($true) {
       "wheel" { [AlbDesk]::Wheel((Num $a.x), (Num $a.y), (Num $a.dy), [bool]$a.horizontal) }
       "touch" { $p = @($a.pts); $out = '{"via":"' + [AlbDesk]::Touch([int[]]@($p.id), [int[]]@($p.x), [int[]]@($p.y), [int[]]@($p.s)) + '"}' }
       "key" { [AlbDesk]::Key([uint16](Num $a.vk), [bool]$a.down) }
+      "scan" { [AlbDesk]::Scan([uint16](Num $a.sc), [bool]$a.down) }
       "combo" { [AlbDesk]::Combo([uint16[]]@($a.vks)) }
       "text" { [AlbDesk]::Text([string]$a.text) }
       "pointer" { [AlbDesk]::Pointer([bool]$a.hide) }
