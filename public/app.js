@@ -921,6 +921,8 @@ $("#topFold").onclick = () => { S.topFold = !S.topFold; saveSettings(); applyFol
 let powerWait = null;
 const wake = () => ({ host: store.get("wakeHost", ""), port: store.get("wakePort", "") || 9, mac: store.get("wakeMac", "") });
 const remotePC = () => S.conn.mode === "remote" && CODE_RE.test(S.conn.code);
+// Hosting ("Host on this device" on): this device is the PC. Everything goes to itself on localhost, never through the relay.
+const hosting = () => !!S.hostSelf && S.conn.mode !== "remote";
 function updatePowerBox(online) {
   const box = $("#powerBox"), w = wake();
   const canWake = !guestMode && ((w.host && w.mac) || store.get("powerUrl", ""));
@@ -5489,6 +5491,10 @@ function switchTab(name) {
   $$("#settings .pane[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
 }
 function setConnCards(mode) {
+  if (hosting()) mode = "local";
+  document.body.classList.toggle("hosting", hosting());
+  $("#ollamaUrl").disabled = hosting();
+  if (hosting()) $("#ollamaUrl").value = "http://localhost:11434";
   $$(".mode-card[data-conn]").forEach(c => c.classList.toggle("on", c.dataset.conn === mode));
   $("#connLocal").classList.toggle("on", mode === "local");
   $("#connRemote").classList.toggle("on", mode === "remote");
@@ -5500,7 +5506,7 @@ function formatCode(v) {
 }
 
 $$("#settings .tabs button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
-$$(".mode-card[data-conn]").forEach(c => (c.onclick = () => setConnCards(c.dataset.conn)));
+$$(".mode-card[data-conn]").forEach(c => (c.onclick = () => { if (hosting() && c.dataset.conn === "remote") return toast("This device is hosting, so it only uses itself. Switch off Host on this device to connect to another PC."); setConnCards(c.dataset.conn); }));
 $("#codeInput").addEventListener("input", e => { e.target.value = formatCode(e.target.value); });
 // Scan QR: the camera reads another device's QR code (a link with #code=…), fills in the code and connects. The browser's own
 // barcode reader where there is one (Chrome, Edge, Android), else jsQR (iPhone, iPad, Firefox).
@@ -5589,6 +5595,7 @@ async function useConn(c) {
   const sec = connSecrets()[c.id] || {};
   S.conn.mode = c.mode; S.conn.url = c.url; S.conn.relay = c.relay; S.conn.code = c.mode === "remote" ? sec.code || "" : S.conn.code;
   hostSelfOffIfRemote();
+  if (hosting()) S.conn.url = "http://localhost:11434";        // hosting: only this device itself
   for (const k of ["powerUrl", "wakeHost", "wakePort", "wakeMac"]) { if (sec[k]) store.set(k, sec[k]); else store.del(k); }
   saveSettings(); applyAppearance();
   $("#ollamaUrl").value = S.conn.url; $("#codeInput").value = S.conn.code; $("#relayUrl").value = S.conn.relay; setConnCards(S.conn.mode);
@@ -5619,7 +5626,7 @@ $("#saveConnBtn").onclick = () => {
 const HOST_SELF_TEXT = "This device runs Albatross for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.";
 function hostSelfSay(t, bad) { const s = $("#hostSelfSub"); if (!s) return; s.textContent = t || HOST_SELF_TEXT; s.classList.toggle("bad", !!bad); }
 function hostSelfLocal() {
-  if (S.conn.mode === "local" && isLocalOllama()) return false;
+  if (S.conn.mode === "local" && isLocalOllama()) { setConnCards("local"); return false; }
   S.conn.mode = "local"; S.conn.url = "http://localhost:11434"; saveSettings();
   $("#ollamaUrl").value = S.conn.url; setConnCards("local");
   return true;
@@ -5643,19 +5650,20 @@ $("#hostSelf").checked = !!S.hostSelf;
 $("#hostSelf").onchange = async (e) => {
   S.hostSelf = e.target.checked; saveSettings();
   if (!S.hostSelf) {
-    hostSelfSay("");
+    hostSelfSay(""); setConnCards(S.conn.mode); checkHost();
     if (viaHost && S.conn.mode === "local") { try { await pcCall("/pc/host", { action: "online", on: false }); toast("Stopped hosting: other devices can't reach this one anymore"); } catch (err) { toast(err.message); } }
     return;
   }
   hostSelfSay("Connecting to Albatross on this device…");
-  if (hostSelfLocal() || !viaHost) { await connect(true); checkSearch(); checkHost(); }
+  if (hostSelfLocal() || !viaHost) { await connect(true); checkSearch(); }
+  checkHost();
   await hostSelfOnline();
 };
 function hostSelfOffIfRemote() { if (S.conn.mode === "remote" && S.hostSelf) { S.hostSelf = false; saveSettings(); $("#hostSelf").checked = false; hostSelfSay(""); } }
 $("#connectBtn").onclick = async () => {
   S.conn.mode = $("#connectBtn").dataset.mode || "local";
   hostSelfOffIfRemote();
-  S.conn.url = $("#ollamaUrl").value.trim() || "http://localhost:11434";
+  S.conn.url = hosting() ? "http://localhost:11434" : $("#ollamaUrl").value.trim() || "http://localhost:11434";
   S.conn.code = formatCode($("#codeInput").value);
   S.conn.relay = $("#relayUrl").value.trim().replace(/\/+$/, "") || DEFAULT_SERVER;
   saveSettings(); applyAppearance();
@@ -6576,12 +6584,13 @@ function setHost(kind, text, sub) {
   l.querySelector(".t").innerHTML = "<span></span><small></small>";
   l.querySelector(".t span").textContent = text; l.querySelector(".t small").textContent = sub || "";
   l.querySelectorAll(".btn").forEach(b => b.remove());
-  if (kind !== "ok") l.appendChild(CODE_RE.test(S.conn.code) ? smallBtn("Check again", checkHost) : smallBtn("Enter code", () => { $("#filesDlg").close(); openConnect(); }));
+  if (kind !== "ok" && kind !== "self") l.appendChild(CODE_RE.test(S.conn.code) ? smallBtn("Check again", checkHost) : smallBtn("Enter code", () => { $("#filesDlg").close(); openConnect(); }));
   $("#pcDrop").classList.toggle("disabled", kind !== "ok");
   if (isHome()) renderHomeStatus();
 }
 async function checkHost() {
   if (guestMode) return;
+  if (hosting()) { setHost("self", "This device is the PC", "Hosting: files from your other devices land here directly."); renderOutbox([]); return; }
   if (!CODE_RE.test(S.conn.code)) { setHost("", "No PC linked", "Enter your PC's code in Connect with code to send it files."); renderOutbox([]); return; }
   setHost("wait", "Checking your PC…");
   try {
@@ -6659,6 +6668,7 @@ async function keepAwake(on) {
 }
 document.addEventListener("visibilitychange", () => { if (pcBusy && document.visibilityState === "visible") keepAwake(true); });
 function sendToPc(list) {
+  if (hostState.kind === "self") return toast("This device is the PC: the files are already here");
   if (hostState.kind !== "ok") return toast("Your PC isn't connected");
   const route = splitCode(S.conn.code).route, base = hostBase();
   if (canBg()) e2eKey().then(k => AlbatrossXfer.putKey(route, k)).catch(() => {});
@@ -7325,7 +7335,7 @@ if (matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches
 const jv = { open: false, state: null, seen: 0, poll: 0, live: false, shotBusy: false, raf: 0, orb: null, mouse: null, lastStart: 0 };
 // This PC: through the local host's doorway. Another device: end-to-end encrypted with the code.
 async function jarvisCall(method, path, body) {
-  if (viaHost || (S.conn.mode !== "remote" && !CODE_RE.test(S.conn.code))) {
+  if (viaHost || hosting() || (S.conn.mode !== "remote" && !CODE_RE.test(S.conn.code))) {
     const r = await fetch("http://127.0.0.1:4747/jarvis" + path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(25000) });
     return { status: r.status, j: await r.json().catch(() => ({})) };
   }
@@ -7625,8 +7635,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.2";
+const APP_VERSION = "2026-12-06.3";
 const WHATS_NEW = [
+  ["2026-12-06.3", ["Host on this device now really uses only this device (localhost); darker shopping list with straight lines; Android updater: clearer errors and a download link"]],
   ["2026-12-06.2", ["One shopping list, full screen on blue; app keeps clear of the status bar; faster alarm steps"]],
   ["2026-12-06.1", ["Settings → This phone (works without the PC); CamAPS reader opens CamAPS' own layout"]],
   ["2026-12-05.14", ["Designed voice add-on (Qwen3-TTS through qwentts.cpp)"]],

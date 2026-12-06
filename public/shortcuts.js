@@ -149,7 +149,7 @@ function phonePane() {
     <p class="sc-tip" id="scPhoneState"></p>
     <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div>
     <h4 class="sc-glu-h" style="margin-top:14px">Updates</h4>
-    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
+    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label><p class="sc-tip">If updating here doesn’t work: <a href="${APK}">download the newest app in the browser</a> and open the file (Android asks to allow the browser once).</p>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
 }
 window.phoneSettings = function () {
   const A = window.AlbatrossAndroid, box = document.getElementById("phonePane"); if (!A || !box) return;

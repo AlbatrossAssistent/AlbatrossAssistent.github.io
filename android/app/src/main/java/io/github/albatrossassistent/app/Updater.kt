@@ -21,12 +21,14 @@ import java.net.URL
 // Android shows its own "update this app?" screen; the person confirms it there. Only an APK signed with the same key installs.
 object Updater {
     private const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
-    private const val EVERY = 6 * 60 * 60 * 1000L
+    private const val EVERY = 60 * 60 * 1000L          // at most hourly when the app opens (always again after a failed check)
     @Volatile var state = "idle"     // idle, checking, latest, available, downloading, installing, error
     @Volatile var latest = ""
     @Volatile var note = ""
     @Volatile var important = false   // a safety update (version.json "important": true): no "Skip this version"
     @Volatile private var busy = false
+    @Volatile var visible = false          // the app is on screen (Android only lets it open the confirm screen then)
+    @Volatile var confirm: Intent? = null   // Android's "update this app?" screen, when it couldn't be shown right away
 
     fun code(c: Context): Long = try {
         val p = c.packageManager.getPackageInfo(c.packageName, 0)
@@ -57,7 +59,7 @@ object Updater {
     fun check(a: Activity, force: Boolean) {
         val p = prefs(a)
         if (busy) return
-        if (!force && (!p.getBoolean("auto", true) || System.currentTimeMillis() - p.getLong("at", 0) < EVERY)) return
+        if (!force && (!p.getBoolean("auto", true) || (state != "error" && System.currentTimeMillis() - p.getLong("at", 0) < EVERY))) return
         busy = true; state = "checking"; note = ""
         Thread {
             try {
@@ -66,11 +68,15 @@ object Updater {
                 latest = j.optString("name"); important = j.optBoolean("important")
                 if (j.optLong("code") <= code(a)) { state = "latest"; busy = false; return@Thread }
                 state = "available"; busy = false
-                if (p.getString("skip", "") == latest && !force && !important) return@Thread
+                if (force) return@Thread                     // asked from the page: its Update button installs
+                if (p.getString("skip", "") == latest && !important) return@Thread
                 a.runOnUiThread { if (!a.isFinishing) offer(a) }
             } catch (e: Exception) { state = "error"; note = e.message ?: "No connection"; busy = false }
         }.start()
     }
+
+    // the app opened again: show Android's confirm screen if it was waiting
+    fun resume(a: Activity) { val i = confirm ?: return; confirm = null; try { a.startActivity(i) } catch (e: Exception) { state = "error"; note = "Android didn't show the install screen: " + (e.message ?: "") } }
 
     private fun offer(a: Activity) {
         val b = AlertDialog.Builder(a).setTitle(if (important) "Important safety update" else "Update Albatross")
@@ -121,9 +127,15 @@ class InstallReceiver : BroadcastReceiver() {
         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION") val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                try { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                Updater.state = "installing"; Updater.note = "Confirm the update in Android's window."
+                Updater.confirm = confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (Updater.visible) try { c.startActivity(Updater.confirm); Updater.confirm = null } catch (_: Exception) {}
+                if (Updater.confirm != null) Updater.note = "Open Albatross again to confirm the update."
             }
             PackageInstaller.STATUS_SUCCESS -> Updater.state = "latest"
+            PackageInstaller.STATUS_FAILURE_ABORTED -> { Updater.state = "available"; Updater.note = "The update was cancelled. Tap Update to try again." }
+            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { Updater.state = "error"; Updater.note = "Android refused it: the installed app was signed differently. Uninstall Albatross once, then install it from the download link." }
+            PackageInstaller.STATUS_FAILURE_STORAGE -> { Updater.state = "error"; Updater.note = "Not enough free space on the phone for the update." }
             else -> { Updater.state = "error"; Updater.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install the update" }
         }
     }

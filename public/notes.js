@@ -250,8 +250,8 @@ window.shopFull = function () {
   document.querySelector(".shopx")?.remove();
   const sh = shop();
   const full = document.createElement("div"); full.className = "shopx"; full.setAttribute("role", "dialog"); full.setAttribute("aria-label", "Shopping list");
-  full.innerHTML = `<button class="shopx-x" type="button" aria-label="Close">×</button><ul class="shopx-list"></ul>
-    <form class="shopx-add"><span class="shopx-c add">+</span><input placeholder="Add" enterkeyhint="done" autocomplete="off" aria-label="Add to the shopping list"></form>
+  full.innerHTML = `<button class="shopx-x" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><ul class="shopx-list"></ul>
+    <form class="shopx-add"><span class="shopx-c add"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span><input placeholder="Add" enterkeyhint="done" autocomplete="off" aria-label="Add to the shopping list"></form>
     <button class="shopx-clear" type="button" hidden>Clear ticked</button>`;
   const ul = full.querySelector(".shopx-list"), clear = full.querySelector(".shopx-clear");
   const changed = () => { sh.updated = Date.now(); saveSettings(); synced(); draw(); };

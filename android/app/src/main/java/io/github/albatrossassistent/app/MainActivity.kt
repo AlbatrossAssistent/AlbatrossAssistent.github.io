@@ -134,7 +134,8 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Engine.start(this); Updater.check(this, false); GlucoseListener.rebind(this); askStop() }
+    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); askStop() }
+    override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
     private var stopAsk: android.app.AlertDialog? = null
