@@ -7641,6 +7641,15 @@ $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remo
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
 $("#loadedPill").onclick = () => { refreshLoaded(); openSettings("models"); };
 $("#menuBtn").onclick = () => { if (S.sideGone && matchMedia("(min-width: 821px)").matches) { S.sideGone = false; saveSettings(); applyRail(); return; } $("#sidebar").classList.toggle("open"); };
+// phone: a tap next to the open slide-out sidebar closes it and goes back to the open page (that tap presses nothing else)
+addEventListener("pointerdown", (e) => {
+  const sb = $("#sidebar");
+  if (!sb.classList.contains("open") || matchMedia("(min-width: 821px)").matches || sb.contains(e.target) || $("#menuBtn").contains(e.target)
+    || e.target.closest?.(".modal, dialog, [role=dialog], [role=menu]")) return;
+  sb.classList.remove("open"); e.preventDefault(); e.stopPropagation();
+  const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 600);
+}, true);
 $("#sideIcons").onchange = (e) => { S.sideIcons = e.target.checked; if (S.sideGone && S.sideIcons) { S.sideGone = false; S.sideRail = true; } saveSettings(); applyRail(); };
 $("#openSettings").onclick = () => openSettings();
 function openConnect() { openSettings("connection"); setConnCards("remote"); setTimeout(() => $("#codeInput").focus(), 50); }
@@ -7701,8 +7710,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.18";
+const APP_VERSION = "2026-12-06.19";
 const WHATS_NEW = [
+  ["2026-12-06.19", ["Phone: tap next to the open sidebar to go back to the page"]],
   ["2026-12-06.18", ["Shortcuts: a code that connects the phone's glucose readings to this PC"]],
   ["2026-12-06.17", ["Android: diabetes alarm improvements|Windows: a glucose dot when readings from the phone are too low or too high"]],
   ["2026-12-06.16", ["Android app: diabetes alarm settings improved"]],
