@@ -152,7 +152,7 @@ object Glucose {
         e.apply()
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
-        if (j.has("aodPreview")) GlucoseAod.preview(c) else GlucoseAod.update(c)
+        GlucoLink.send(c, preview = j.has("aodPreview"))
     }
 
     // ---------- ringing ----------

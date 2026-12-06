@@ -45,7 +45,7 @@ object GlucoseLive {
     }
 
     fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
-        GlucoseAod.update(c)                 // the big number on the always-on display, if it is up
+        GlucoLink.send(c)                    // the big number on the always-on display (Gluco Albatross)
         if (!on(c)) { hide(c); return }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -87,7 +87,7 @@ object GlucoseLive {
             .put("notifications", nm.areNotificationsEnabled())
             .put("channel", ch?.importance ?: -1)
             .put("shown", try { nm.activeNotifications.any { it.id == NOTE } } catch (_: Exception) { false })
-            .put("aodEnabled", GlucoseAod.enabled(c)).put("aodRunning", GlucoseAod.running()).put("aod", Glucose.prefs(c).getBoolean("aod", true))
+            .put("gluco", GlucoLink.status(c)).put("aod", Glucose.prefs(c).getBoolean("aod", true))
             .put("aodSize", Glucose.prefs(c).getString("aodSize", "medium")).put("aodY", Glucose.prefs(c).getInt("aodY", 62)).put("aodColour", Glucose.prefs(c).getBoolean("aodColour", true))
             .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
         if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })

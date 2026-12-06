@@ -20,7 +20,7 @@ import java.net.URL
 // version.json; when the code is higher than its own, it asks, downloads the APK and hands it to Android's package installer.
 // Android shows its own "update this app?" screen; the person confirms it there. Only an APK signed with the same key installs.
 object Updater {
-    private const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
+    const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
     private const val EVERY = 60 * 60 * 1000L          // at most hourly when the app opens (always again after a failed check)
     @Volatile var state = "idle"     // idle, checking, latest, available, downloading, installing, error
     @Volatile var latest = ""
@@ -96,39 +96,42 @@ object Updater {
         b.show()
     }
 
-    fun install(a: Activity) {
+    // gluco = true: installs or updates Gluco Albatross (gluco.apk) instead of Albatross itself; its progress goes to GlucoLink
+    fun install(a: Activity, gluco: Boolean = false) {
+        val apk = if (gluco) "gluco.apk" else "albatross.apk"
+        val say = { st: String, n: String -> if (gluco) { GlucoLink.state = st; GlucoLink.note = n } else { state = st; note = n } }
         // Android 8+: apps may only install other APKs after the person allows it once, in the settings page this opens
         if (!a.packageManager.canRequestPackageInstalls()) {
-            note = "Allow Albatross to install updates, then tap Update again."
+            say(state, "Allow Albatross to install updates, then tap " + (if (gluco) "Install" else "Update") + " again.")
             try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) } catch (_: Exception) {}
             return
         }
         if (busy) return
-        busy = true; state = "downloading"; note = ""
+        busy = true; say("downloading", "")
         Thread {
             try {
                 val dir = File(a.cacheDir, "update").apply { mkdirs() }
-                val f = File(dir, "albatross.apk")
-                progress = 0
-                val conn = get(BASE + "albatross.apk"); val total = conn.contentLengthLong
+                val f = File(dir, apk)
+                if (gluco) GlucoLink.progress = 0 else progress = 0
+                val conn = get(BASE + apk); val total = conn.contentLengthLong
                 conn.inputStream.use { inp -> f.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024); var got = 0L
-                    while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; progress = if (total > 0) (got * 100 / total).toInt() else -1 }
+                    while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; val pc = if (total > 0) (got * 100 / total).toInt() else -1; if (gluco) GlucoLink.progress = pc else progress = pc }
                 } }
-                state = "installing"
+                say("installing", "")
                 val pi = a.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                params.setAppPackageName(a.packageName)
+                params.setAppPackageName(if (gluco) GlucoLink.PKG else a.packageName)
                 if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 val id = pi.createSession(params)
                 pi.openSession(id).use { s ->
-                    s.openWrite("albatross.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+                    s.openWrite(apk, 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                    val back = PendingIntent.getBroadcast(a, id, Intent(a, InstallReceiver::class.java).setPackage(a.packageName), flags)
+                    val back = PendingIntent.getBroadcast(a, id, Intent(a, InstallReceiver::class.java).setPackage(a.packageName).putExtra("gluco", gluco), flags)
                     s.commit(back.intentSender)
                 }
                 f.delete()
-            } catch (e: Exception) { state = "error"; note = e.message ?: "The update failed" }
+            } catch (e: Exception) { say("error", e.message ?: "The update failed") }
             busy = false
         }.start()
     }
@@ -137,6 +140,7 @@ object Updater {
 // Android tells the app how the install went; "pending user action" carries the confirm screen, which is shown right away
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.getBooleanExtra("gluco", false)) { gluco(c, i); return }
         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION") val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
@@ -150,6 +154,21 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { Updater.state = "error"; Updater.note = "Android refused it: the installed app was signed differently. Uninstall Albatross once, then install it from the download link." }
             PackageInstaller.STATUS_FAILURE_STORAGE -> { Updater.state = "error"; Updater.note = "Not enough free space on the phone for the update." }
             else -> { Updater.state = "error"; Updater.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install the update" }
+        }
+    }
+
+    // Gluco Albatross was being installed: its own status line; once it is in, it gets the current value right away
+    private fun gluco(c: Context, i: Intent) {
+        when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION") val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                GlucoLink.state = "installing"; GlucoLink.note = "Confirm it in Android's window."
+                try { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { Updater.confirm = confirm }
+            }
+            PackageInstaller.STATUS_SUCCESS -> { GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.send(c) }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> { GlucoLink.state = ""; GlucoLink.note = "Cancelled. Tap Install to try again." }
+            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { GlucoLink.state = "error"; GlucoLink.note = "Android refused it: a Gluco Albatross signed differently is installed. Uninstall it once, then tap Install." }
+            else -> { GlucoLink.state = "error"; GlucoLink.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install it" }
         }
     }
 }

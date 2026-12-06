@@ -1,0 +1,44 @@
+import java.util.Properties
+
+// Gluco Albatross: a small companion app that only draws the glucose value on the always-on display. Albatross (app/) installs
+// and updates it and sends it every reading (GlucoLink.kt there, LinkReceiver.kt here); nothing else talks to it.
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+val ver = Properties().apply { file("version.properties").inputStream().use { load(it) } }
+
+android {
+    namespace = "io.github.albatrossassistent.gluco"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "io.github.albatrossassistent.gluco"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = ver.getProperty("code").toInt()
+        versionName = ver.getProperty("name")
+    }
+    // the same release key as Albatross: the link between the two apps only works between apps signed alike
+    val ks = System.getenv("ALB_KEYSTORE")
+    signingConfigs {
+        if (ks != null && file(ks).exists()) create("release") {
+            storeFile = file(ks)
+            storePassword = System.getenv("ALB_KEY_PASS")
+            keyAlias = System.getenv("ALB_KEY_ALIAS") ?: "albatross"
+            keyPassword = System.getenv("ALB_KEY_PASS")
+            storeType = "pkcs12"
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}

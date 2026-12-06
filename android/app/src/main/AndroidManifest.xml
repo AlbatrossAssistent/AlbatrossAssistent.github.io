@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 16: the glucose notification may be shown as a Live Update chip (GlucoseLive.kt) -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- the link to Gluco Albatross (GlucoLink.kt): only apps signed with the same key; declared in both apps -->
+    <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
+    <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
+    <queries><package android:name="io.github.albatrossassistent.gluco" /></queries>
 
     <application
         android:label="Albatross"
@@ -62,17 +66,6 @@
             android:excludeFromRecents="true"
             android:taskAffinity=".alarm"
             android:theme="@style/AppTheme" />
-        <!-- the big glucose number on the always-on display (an accessibility overlay; reads nothing) -->
-        <service
-            android:name=".GlucoseAod"
-            android:exported="true"
-            android:label="Albatross glucose on the always-on display"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/glucose_aod" />
-        </service>
         <service
             android:name=".GlucoseListener"
             android:exported="true"

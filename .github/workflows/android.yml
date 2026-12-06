@@ -43,7 +43,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: albatross-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/gluco/build/outputs/apk/release/*.apk
       - name: Publish (a new version, signed with the release key)
         if: steps.key.outputs.have == '1'
         env:
@@ -58,3 +60,18 @@ jobs:
           gh release create "android-v$v" albatross.apk -R "$GITHUB_REPOSITORY" --title "Albatross for Android $v" --notes "The Albatross app for Android. Install: open albatross.apk on the phone." --latest=false
           gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
           gh release upload android-app albatross.apk version.json --clobber -R "$GITHUB_REPOSITORY"
+      # Gluco Albatross (android/gluco): the companion app Albatross installs itself. Published next to albatross.apk as
+      # gluco.apk with gluco.json ({code, name}); a new one when android/gluco/version.properties changes.
+      - name: Publish Gluco Albatross (a new version, signed with the release key)
+        if: steps.key.outputs.have == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep '^name=' android/gluco/version.properties | cut -d= -f2)
+          c=$(grep '^code=' android/gluco/version.properties | cut -d= -f2)
+          if gh release view "gluco-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Gluco $v is released already."; exit 0; fi
+          echo "{\"code\":$c,\"name\":\"$v\"}" > gluco.json
+          cp android/gluco/build/outputs/apk/release/gluco-release.apk gluco.apk
+          gh release create "gluco-v$v" gluco.apk -R "$GITHUB_REPOSITORY" --title "Gluco Albatross $v" --notes "Companion app for Albatross; installed from inside the Albatross app." --latest=false
+          gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
+          gh release upload android-app gluco.apk gluco.json --clobber -R "$GITHUB_REPOSITORY"

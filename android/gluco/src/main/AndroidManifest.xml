@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- only apps signed with the same key (Albatross) may send readings; both apps declare it, so the order of install doesn't matter -->
+    <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
+    <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
+    <queries><package android:name="io.github.albatrossassistent.app" /></queries>
+
+    <application
+        android:label="Gluco Albatross"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/GlucoTheme"
+        android:allowBackup="false">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- readings and settings from Albatross -->
+        <receiver android:name=".LinkReceiver" android:exported="true" android:permission="io.github.albatrossassistent.permission.GLUCO">
+            <intent-filter><action android:name="io.github.albatrossassistent.gluco.READING" /></intent-filter>
+        </receiver>
+        <!-- the number on the always-on display (an accessibility overlay; reads nothing) -->
+        <service
+            android:name=".GlucoAod"
+            android:exported="true"
+            android:label="Gluco Albatross"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/glucose_aod" />
+        </service>
+    </application>
+</manifest>

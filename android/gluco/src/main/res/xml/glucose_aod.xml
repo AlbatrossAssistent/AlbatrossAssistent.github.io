@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The always-on glucose number (GlucoseAod.kt): it only draws an overlay, so it asks for no events and no window content. -->
+<!-- The always-on glucose number (GlucoAod.kt): it only draws an overlay, so it asks for no events and no window content. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/aod_description"
     android:summary="@string/aod_summary"

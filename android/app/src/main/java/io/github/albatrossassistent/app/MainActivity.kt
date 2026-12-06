@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); askStop() }
+    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); GlucoLink.send(this); askStop() }
     override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
@@ -184,6 +184,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun update(): String = Updater.json(this@MainActivity)
         @JavascriptInterface fun checkUpdate() { if (ours()) runOnUiThread { Updater.check(this@MainActivity, true) } }
         @JavascriptInterface fun installUpdate() { if (ours()) runOnUiThread { Updater.install(this@MainActivity) } }
+        @JavascriptInterface fun glucoInstall() { if (ours()) runOnUiThread { Updater.install(this@MainActivity, gluco = true) } }
+        @JavascriptInterface fun glucoCheck() { if (ours()) GlucoLink.check(this@MainActivity) }
         @JavascriptInterface fun skipUpdate() { if (ours()) Updater.skip(this@MainActivity) }
         @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
@@ -224,6 +226,7 @@ class MainActivity : Activity() {
                         "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "appinfo" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "aod" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        "gluco" -> packageManager.getLaunchIntentForPackage(GlucoLink.PKG)?.let { GlucoLink.send(this@MainActivity); startActivity(it) }
                         // the glucose notification's own channel (its importance, lock screen, sound)
                         "livechannel" -> { GlucoseLive.refresh(this@MainActivity); startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "glucose_live")) }
                         // Android 16 "Live updates" for this app; older names of the page, then the app's notification page

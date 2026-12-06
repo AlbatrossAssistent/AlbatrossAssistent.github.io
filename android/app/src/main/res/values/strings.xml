@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="aod_summary">Shows your glucose value on the always-on display</string>
-    <string name="aod_description">Albatross draws your current glucose value (from CamAPS FX) on the always-on display while the screen is off. It does not read the screen, what you type, or other apps: it only draws the number. Turn it off here any time.</string>
-</resources>
