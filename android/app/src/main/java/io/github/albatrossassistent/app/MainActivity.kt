@@ -223,6 +223,7 @@ class MainActivity : Activity() {
                         "fullscreen" -> startActivity(if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                         "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "appinfo" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                        "aod" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         // the glucose notification's own channel (its importance, lock screen, sound)
                         "livechannel" -> { GlucoseLive.refresh(this@MainActivity); startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "glucose_live")) }
                         // Android 16 "Live updates" for this app; older names of the page, then the app's notification page

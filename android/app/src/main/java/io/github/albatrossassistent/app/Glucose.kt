@@ -145,9 +145,14 @@ object Glucose {
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
+        if (j.has("aod")) e.putBoolean("aod", j.getBoolean("aod"))
+        if (j.has("aodColour")) e.putBoolean("aodColour", j.getBoolean("aodColour"))
+        if (j.has("aodSize")) e.putString("aodSize", j.getString("aodSize"))
+        if (j.has("aodY")) e.putInt("aodY", j.getInt("aodY").coerceIn(5, 90))
         e.apply()
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
+        if (j.has("aodPreview")) GlucoseAod.preview(c) else GlucoseAod.update(c)
     }
 
     // ---------- ringing ----------

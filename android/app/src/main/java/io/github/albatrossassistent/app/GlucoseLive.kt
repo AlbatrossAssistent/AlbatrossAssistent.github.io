@@ -45,6 +45,7 @@ object GlucoseLive {
     }
 
     fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
+        GlucoseAod.update(c)                 // the big number on the always-on display, if it is up
         if (!on(c)) { hide(c); return }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -58,10 +59,13 @@ object GlucoseLive {
         val title = "$v mg/dL $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
         val text = (if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross"
         val open = PendingIntent.getActivity(c, 11, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val b = Notification.Builder(c, CH).setSmallIcon(icon(if (old) "--" else v.toString())).setContentTitle(title).setContentText(text)
+        // Android 16 shows a "Live Update" chip: the small icon plus the short text. With the number as the icon the value
+        // showed twice there, so with the chip the icon is the Albatross logo and the chip text carries the value.
+        val chip = Build.VERSION.SDK_INT >= 36 && try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { false }
+        val b = Notification.Builder(c, CH).apply { if (chip) setSmallIcon(R.drawable.ic_stat) else setSmallIcon(icon(if (old) "--" else v.toString())) }.setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open).setLocalOnly(true)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (chip) {
             // Android 16 Live Updates: a chip with the value (methods called by name: this app is built against Android 15)
             try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, if (old) "--" else "$v$arrow") } catch (_: Exception) {}
             try { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) } catch (_: Exception) {}
@@ -83,6 +87,8 @@ object GlucoseLive {
             .put("notifications", nm.areNotificationsEnabled())
             .put("channel", ch?.importance ?: -1)
             .put("shown", try { nm.activeNotifications.any { it.id == NOTE } } catch (_: Exception) { false })
+            .put("aodEnabled", GlucoseAod.enabled(c)).put("aodRunning", GlucoseAod.running()).put("aod", Glucose.prefs(c).getBoolean("aod", true))
+            .put("aodSize", Glucose.prefs(c).getString("aodSize", "medium")).put("aodY", Glucose.prefs(c).getInt("aodY", 62)).put("aodColour", Glucose.prefs(c).getBoolean("aodColour", true))
             .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
         if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })
         return j

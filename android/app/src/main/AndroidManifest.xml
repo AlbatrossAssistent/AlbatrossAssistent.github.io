@@ -62,6 +62,17 @@
             android:excludeFromRecents="true"
             android:taskAffinity=".alarm"
             android:theme="@style/AppTheme" />
+        <!-- the big glucose number on the always-on display (an accessibility overlay; reads nothing) -->
+        <service
+            android:name=".GlucoseAod"
+            android:exported="true"
+            android:label="Albatross glucose on the always-on display"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/glucose_aod" />
+        </service>
         <service
             android:name=".GlucoseListener"
             android:exported="true"

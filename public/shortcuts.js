@@ -245,6 +245,31 @@ function gluLiveLine(A, g) {
   const ok = L.shown && !rows.length;
   return `<div class="sc-perms">${ok ? '<div class="sc-perm"><span>✓ Showing on the lock screen. On the always-on display it is the small number icon; some phones (Samsung) need “Show notifications” turned on in the always-on display settings.</span></div>' : rows.map(([t, b]) => `<div class="sc-perm"><span>○ ${esc(t)}</span>${b}</div>`).join("")}</div>`;
 }
+// the big number on the always-on display (GlucoseAod.kt, an accessibility overlay that only draws)
+function gluAod(A, g) {
+  if (!g.on || !A.glucoseLive) return "";
+  let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
+  if (L.aodEnabled === undefined) return "";
+  const head = '<h4 class="sc-glu-h" style="margin-top:14px">Big number on the always-on display</h4>';
+  if (!L.aodEnabled) return head + `<p class="sc-tip">Shows your glucose large on the always-on display, with the trend and how old it is. Android only allows this through an accessibility service: Albatross uses it just to draw the number, it doesn't read the screen.</p>
+    <p class="sc-tip">Tap <b>Turn on</b> → <b>Downloaded apps</b> (or Installed apps) → <b>Albatross glucose on the always-on display</b> → on. If it is greyed out: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ → <b>Allow restricted settings</b>, then try again. The always-on display itself has to be on in the phone's settings.</p>
+    <div class="sc-adds"><button class="btn small primary" data-a="phone-perm" data-perm="aod" type="button">Turn on</button></div>`;
+  const sz = (v, l) => `<option value="${v}"${L.aodSize === v ? " selected" : ""}>${l}</option>`;
+  return head + `<p class="sc-tip">${L.aodRunning ? "✓ On. Lock the phone to see it." : "Switched on in Android, starting… (if this stays, turn it off and on again in Accessibility)"}</p>
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="aodOn"${L.aod ? " checked" : ""}> Show it</label>
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Size <select id="aodSize">${sz("small", "Small")}${sz("medium", "Medium")}${sz("large", "Large")}</select></label>
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY}" style="flex:1"> Lower</label>
+    <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="aodColour"${L.aodColour ? " checked" : ""}> Red when low, orange when high (otherwise white)</label>
+    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="aod" type="button">Accessibility settings</button></div>`;
+}
+function wireAod(A) {
+  const set = (o) => { try { A.glucoseSet(JSON.stringify(o)); } catch {} };
+  const on = $("#aodOn"); if (on) on.onchange = () => set({ aod: on.checked });
+  const sz = $("#aodSize"); if (sz) sz.onchange = () => set({ aodSize: sz.value, aodPreview: true });
+  const y = $("#aodY"); if (y) y.onchange = () => set({ aodY: +y.value, aodPreview: true });
+  const col = $("#aodColour"); if (col) col.onchange = () => set({ aodColour: col.checked });
+  const pv = $("#aodPrev"); if (pv) pv.onclick = () => { set({ aodPreview: true }); toast("Showing it for 6 seconds"); };
+}
 let gluTimer = 0;
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
@@ -274,10 +299,12 @@ function paintGlucose() {
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluLive"${g.live !== false ? " checked" : ""}> Show glucose on the lock screen and always-on display (a silent notification with the number and trend)</label>
     ${gluLiveLine(A, g)}
+    ${gluAod(A, g)}
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
   clearTimeout(gluTimer); gluTimer = setTimeout(() => { if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
   const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
+  wireAod(A);
   const live = $("#gluLive"); live.onchange = () => { try { A.glucoseSet(JSON.stringify({ live: live.checked })); } catch {} setTimeout(paintGlucose, 300); };
 }
 // the app updates itself (android/.../Updater.kt): which version this is, whether a newer one is out, and a button to get it
