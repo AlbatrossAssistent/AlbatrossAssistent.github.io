@@ -34,6 +34,14 @@ class GlucoseListener : NotificationListenerService() {
         private val ONLY_INT = Regex("^\\s*(\\d{2,3})\\s*[↑↓→↗↘⇈⇊⬆⬇➚➘]*\\s*$")
         private val ONLY_DEC = Regex("^\\s*(\\d{1,2}[.,]\\d)\\s*[↑↓→↗↘⇈⇊⬆⬇➚➘]*\\s*$")
         private val BARE_INT = Regex("(?<![\\d.,:])(\\d{2,3})(?![\\d.,:%])")
+        // CamAPS' "insulin given" note: a word for insulin or bolus, and an amount in units (U, IE, E, units, Einheiten…)
+        private val INSULIN_WORD = Regex("insulin|bolus", RegexOption.IGNORE_CASE)
+        private val UNITS = Regex("(?<![\\d.,])(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*(U|IE|E|u|units?|Units?|Einheiten|unidades|unités)(?![A-Za-z])")
+        fun insulin(texts: List<String>): Double? {
+            if (texts.none { INSULIN_WORD.containsMatchIn(it) }) return null
+            for (t in texts) UNITS.find(t)?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.let { if (it > 0 && it <= 50) return it } }
+            return null
+        }
 
         // the glucose in mg/dL from a notification's texts; mmol says the app's unit when the texts don't
         fun parse(texts: List<String>, mmol: Boolean): Int? {
@@ -68,6 +76,17 @@ class GlucoseListener : NotificationListenerService() {
             .mapNotNull { x.getCharSequence(it)?.toString()?.trim() }.filter { it.isNotEmpty() }.forEach { texts.add(it) }
         n.tickerText?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { texts.add(it) }
         val mmol = sbn.packageName.contains("mmol", true)
+        // a note that can be swiped away and talks about insulin: a dose, never read as a glucose value. (The ongoing glucose
+        // notification is never taken for a dose, even if it mentions insulin, so the alarm keeps its readings.)
+        if (!sbn.isOngoing) {
+            @Suppress("DEPRECATION") val all = (texts + listOfNotNull(n.contentView, n.bigContentView).flatMap { viewTexts(it) }).distinct()
+            insulin(all)?.let { u ->
+                val now = System.currentTimeMillis()
+                val at = if (n.`when` > 0 && now - n.`when` in 0..6 * 3600_000L) n.`when` else now
+                Glucose.seen(this, sbn.packageName, "Insulin $u U · " + all.joinToString(" · "), null)
+                Glucose.insulin(this, u, at); return
+            }
+        }
         var v = parse(texts, mmol)
         var fromViews = emptyList<String>()
         if (v == null) {

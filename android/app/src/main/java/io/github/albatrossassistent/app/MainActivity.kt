@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        UpdateNotice.start(this)    // "update ready" notifications
         web = WebView(this)
         // the WebView sits in a frame: padding on the WebView itself moves where taps land but not what is drawn,
         // so the buttons at the top missed. The frame takes the padding and the WebView fills what is left.

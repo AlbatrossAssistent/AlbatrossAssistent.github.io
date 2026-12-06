@@ -50,6 +50,7 @@
             </intent-filter>
         </service>
         <receiver android:name="io.github.albatrossassistent.app.GlucoseReceiver" android:exported="false" />
+        <receiver android:name="io.github.albatrossassistent.app.UpdateCheckReceiver" android:exported="false" />
         <activity
             android:name="io.github.albatrossassistent.app.AlarmActivity"
             android:exported="false"

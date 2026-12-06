@@ -294,7 +294,7 @@ function paintGlucose() {
   const r = { under: 70, underMin: 60, ...(g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 }) };
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const mins = (ms) => Math.round((g.now - ms) / 60000);
-  const now = !g.on ? "Off." : g.alarming ? `🔴 Ringing (${g.urgentNow ? "urgent low" : g.kind === "low" ? "low" : "high"}): ${g.last} mg/dL.` : g.last == null ? (g.listening ? "Waiting for the first reading from CamAPS FX…" : "Allow notification access below, so it can read CamAPS FX.")
+  const now = !g.on ? "Off." : g.alarming ? `🔴 Ringing (${g.kind === "nodata" ? "no sensor reading" : g.urgentNow ? "urgent low" : g.kind === "low" ? "low" : "high"}): ${g.last} mg/dL.` : g.last == null ? (g.listening ? "Waiting for the first reading from CamAPS FX…" : "Allow notification access below, so it can read CamAPS FX.")
     : `Last reading ${g.last} mg/dL at ${t(g.lastAt)} (${mins(g.lastAt)} min ago).` + (g.highSince ? ` Above ${r.high} since ${t(g.highSince)}.` : "") + (g.lowSince ? ` Under ${r.under} since ${t(g.lowSince)}.` : "") + (g.lowQuietUntil > g.now ? ` Low alarm quiet until ${t(g.lowQuietUntil)}.` : "") + (g.quietUntil > g.now ? ` Quiet until ${t(g.quietUntil)}.` : "");
   box.innerHTML = `<h4 class="sc-glu-h">Diabetes alarm <small>CamAPS FX</small></h4>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="gluOn"${g.on ? " checked" : ""}> Ring when glucose stays high or low</label>
@@ -308,6 +308,7 @@ function paintGlucose() {
       <p class="sc-tip"><b>High:</b></p>
       <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${r.hold / 60} hours</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
       <p class="sc-tip">After Stop it is quiet for <b>${r.quiet} minutes</b>. If glucose is still above ${r.high} then (and not coming down), it rings again. Once it has been <b>under ${r.low}</b>, a new high has to last ${r.hold / 60} hours again. Back under ${r.high} while it rings, it stops by itself. No reading for 20 minutes gives a silent warning.</p>
+      <p class="sc-tip"><b>No sensor:</b> no reading from CamAPS FX for <b>${(r.nodata || 120) / 60} hours</b> rings the same way. A new reading stops it by itself; after Stop it rings again an hour later if still nothing comes.</p>
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
 
     </details>

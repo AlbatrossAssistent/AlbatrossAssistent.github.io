@@ -27,7 +27,7 @@ class AlarmActivity : Activity() {
     private fun showValue() {
         val t = Glucose.nowText(this); value?.text = t.ifEmpty { "No reading yet" }
         val at = Glucose.prefs(this).getLong("lastAt", 0); val m = (System.currentTimeMillis() - at) / 60000
-        ago?.text = if (at <= 0) "" else if (m < 1) "just now" else "$m min ago"
+        ago?.text = if (at <= 0) "" else if (m < 1) "just now" else if (m < 60) "$m min ago" else "${m / 60} h ${m % 60} min ago"
     }
 
     override fun onCreate(saved: Bundle?) {
@@ -43,12 +43,13 @@ class AlarmActivity : Activity() {
         fun text(s: String, size: Float, bold: Boolean = false) = TextView(this).apply {
             this.text = s; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER; if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
         }
-        val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this)
-        box.addView(text(if (test) (if (low) "Test: low alarm" else "Test alarm") else if (low) "Glucose LOW" else "Glucose high", 30f, true))
+        val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this); val nd = !test && Glucose.nodata(this)
+        box.addView(text(if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high", 30f, true))
         value = text("", 64f, true).also { box.addView(it) }
         ago = text("", 16f).also { box.addView(it) }
         showValue()
-        if (!test) {
+        if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.NODATA_MIN / 60} hours old. Check the sensor, its connection and CamAPS FX.", 18f))
+        else if (!test) {
             if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
                 box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
         } else box.addView(text("This is how the diabetes alarm looks and sounds.", 18f))

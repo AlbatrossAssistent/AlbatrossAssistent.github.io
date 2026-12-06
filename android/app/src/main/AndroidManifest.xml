@@ -57,6 +57,7 @@
         <receiver android:name=".PlaceReceiver" android:exported="false" />
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".GlucoseReceiver" android:exported="false" />
+        <receiver android:name=".UpdateCheckReceiver" android:exported="false" />
         <activity
             android:name=".AlarmActivity"
             android:exported="false"

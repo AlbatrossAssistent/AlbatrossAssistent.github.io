@@ -38,6 +38,7 @@ object Glucose {
     const val STALE_MIN = 20; const val REPEAT_MIN = 5
     const val UNDER = 70; const val UNDER_MIN = 60          // the low alarm: under 70 mg/dL for an hour
     const val URGENT = 55; const val URGENT_QUIET_MIN = 15  // urgent low: under 55 rings at once
+    const val NODATA_MIN = 120                              // no sensor: no reading from CamAPS for 2 hours rings
     private const val CH = "glucose_alarm"; private const val CH_INFO = "glucose_info"
     const val NOTE_ALARM = 7701; private const val NOTE_STALE = 7702
     private const val MIN = 60_000L
@@ -56,6 +57,21 @@ object Glucose {
     }
     const val ALARM_UPDATE = "io.github.albatrossassistent.app.ALARM_UPDATE"
     fun low(c: Context) = prefs(c).getString("kind", "high") == "low"     // which alarm rings (or rang last)
+    fun nodata(c: Context) = prefs(c).getString("kind", "high") == "nodata"
+
+    // insulin CamAPS FX says it gave (its "insulin given" notification): kept 24 hours, shown on the graph. Not used by the alarms.
+    fun insulinDoses(c: Context): List<Pair<Long, Double>> = try {
+        val a = JSONArray(prefs(c).getString("insulin", "[]")); (0 until a.length()).map { val x = a.getJSONArray(it); x.getLong(0) to x.getDouble(1) }
+    } catch (_: Exception) { emptyList() }
+    @Synchronized fun insulin(c: Context, units: Double, at: Long) {
+        if (!GlucoseHost.active(c) || units <= 0 || units > 50) return
+        val now = System.currentTimeMillis()
+        val l = insulinDoses(c).filter { now - it.first < 24 * 60 * MIN }.toMutableList()
+        if (l.any { abs(it.first - at) < 3 * MIN && abs(it.second - units) < 0.01 }) return   // the same notification again
+        l.add(at to units); l.sortBy { it.first }
+        prefs(c).edit().putString("insulin", JSONArray(l.map { JSONArray().put(it.first).put(it.second) }).toString()).apply()
+        GlucoseHost.changed(c, false)
+    }
     fun urgent(c: Context) = low(c) && prefs(c).getBoolean("urgent", false)
 
     fun readings(c: Context): MutableList<Pair<Long, Int>> {
@@ -68,6 +84,7 @@ object Glucose {
 
     // a value from CamAPS (mg/dL)
     @Synchronized fun reading(c: Context, v: Int, raw: String) {
+        UpdateNotice.start(c)    // keeps the "update ready" check set up (cleared by updates)
         if (v < 20 || v > 600) return
         // Albatross hands the alarm to Albatross Gluco once Gluco reads CamAPS itself: then this copy stays out of the way
         if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); if (alarming(c)) stop(c, quiet = false); return }
@@ -120,6 +137,7 @@ object Glucose {
         if (!on(c) || l.isEmpty()) return
         val p = prefs(c); val v = l.last().second
         if (v < LOW) p.edit().putBoolean("episode", false).apply()
+        if (alarming(c) && nodata(c)) { stop(c, quiet = false); GlucoseHost.note(c, "Sensor readings are back", "Glucose is ${fmt(c, v)} ${unitName(c)} now.", NOTE_STALE + 1) }
         if (alarming(c)) {
             // back in range while it rings: it stops by itself, and says so
             if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); GlucoseHost.note(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
@@ -150,7 +168,8 @@ object Glucose {
             .put("seen", try { JSONArray(p.getString("seen", "[]")) } catch (_: Exception) { JSONArray() })
             .put("connectedAt", p.getLong("connectedAt", 0))
             .put("others", JSONArray((p.getString("others", "") ?: "").split(",").filter { it.isNotEmpty() }))
-            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN))
+            .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
+            .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
     }
     fun set(c: Context, j: JSONObject) {
@@ -178,9 +197,9 @@ object Glucose {
     }
 
     // ---------- ringing ----------
-    private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false) {
-        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
-        if (!low) e.putBoolean("episode", true)
+    private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false, nodata: Boolean = false) {
+        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
+        if (!low && !nodata) e.putBoolean("episode", true)
         e.apply()
         ringNow(c)
     }
@@ -196,7 +215,7 @@ object Glucose {
         if (quiet) {
             val now = System.currentTimeMillis()
             if (urgent(c)) { e.putLong("urgentQuietUntil", now + URGENT_QUIET_MIN * MIN); e.putLong("lowQuietUntil", maxOf(prefs(c).getLong("lowQuietUntil", 0), now + URGENT_QUIET_MIN * MIN)) }
-            else e.putLong(if (low(c)) "lowQuietUntil" else "quietUntil", now + QUIET_MIN * MIN)
+            else e.putLong(if (nodata(c)) "nodataQuietUntil" else if (low(c)) "lowQuietUntil" else "quietUntil", now + QUIET_MIN * MIN)
         }
         e.apply()
         cancel(c, "ring")
@@ -205,6 +224,7 @@ object Glucose {
     }
     // after a restart of the phone: keep ringing, keep watching for missing readings
     fun resume(c: Context) {
+        UpdateNotice.start(c)    // after a restart: the "update ready" check again
         if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); cancel(c, "stale"); if (alarming(c)) stop(c, quiet = false); return }
         if (alarming(c)) ringNow(c)
         val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
@@ -224,7 +244,11 @@ object Glucose {
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 7, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE)).build()
         try { NotificationManagerCompat.from(c).notify(NOTE_STALE, n) } catch (_: SecurityException) {}
-        schedule(c, "stale", System.currentTimeMillis() + STALE_MIN * MIN)   // and again, while nothing comes
+        val now = System.currentTimeMillis(); val p = prefs(c)
+        if (at > 0 && now - at >= NODATA_MIN * MIN - MIN && !alarming(c) && now >= p.getLong("nodataQuietUntil", 0)) start(c, p.getInt("last", 0), at, nodata = true)
+        // and again while nothing comes: every 20 minutes, and exactly when the 2 hours are up
+        val due = at + NODATA_MIN * MIN
+        schedule(c, "stale", if (at > 0 && due > now + MIN && due < now + STALE_MIN * MIN) due else now + STALE_MIN * MIN)
     }
 
     private fun channels(c: Context) {
@@ -237,12 +261,13 @@ object Glucose {
     }
     private fun showAlarm(c: Context, test: Boolean = false, testLow: Boolean = false, quietly: Boolean = false) {
         channels(c)
-        val lo = if (test) testLow else low(c); val now = nowText(c)
-        val text = if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)} for an hour." else "Above ${fmt(c, HIGH)} ${unitName(c)} for 2 hours and not coming down."
+        val lo = if (test) testLow else low(c); val nd = !test && nodata(c); val now = nowText(c)
+        val gone = (System.currentTimeMillis() - prefs(c).getLong("lastAt", 0)) / MIN
+        val text = if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)} for an hour." else "Above ${fmt(c, HIGH)} ${unitName(c)} for 2 hours and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle((if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high") + if (now.isNotEmpty()) ": $now" else "")
+        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (nd) "No sensor reading" + (if (now.isNotEmpty()) " (last $now)" else "") else (if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high") + if (now.isNotEmpty()) ": $now" else "")
             .setOnlyAlertOnce(quietly)
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        io.github.albatrossassistent.app.UpdateNotice.start(this)    // "update ready" notifications
         // black or white only, as the phone is set (dark or light)
         val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
         val bg = if (light) Color.WHITE else Color.BLACK
