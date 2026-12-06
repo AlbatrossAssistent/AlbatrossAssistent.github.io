@@ -87,19 +87,42 @@ class MainActivity : Activity() {
                 if (need.isNotEmpty()) { mediaAsk?.deny(); mediaAsk = request; requestPermissions(need.toTypedArray(), 2); return }
                 grantMedia(request)
             }
+            // the pages' full-screen buttons (remote desktop, video, games): a WebView only goes full screen when the app shows it
+            override fun onShowCustomView(view: android.view.View, cb: CustomViewCallback) {
+                if (fullView != null) { cb.onCustomViewHidden(); return }
+                fullView = view; fullCb = cb
+                (window.decorView as android.widget.FrameLayout).addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+                bars(false)
+            }
+            override fun onHideCustomView() { leaveFull() }
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null); fileCb = cb
                 return try { startActivityForResult(params.createIntent(), 9); true } catch (_: Exception) { fileCb = null; false }
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { if (web.canGoBack()) web.goBack() else finish() }
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { if (fullView != null) leaveFull() else if (web.canGoBack()) web.goBack() else finish() }
         web.loadUrl(intent?.getStringExtra("url") ?: SITE)
         signinBack(intent)
         Engine.start(this)
     }
 
+    private var fullView: android.view.View? = null
+    private var fullCb: WebChromeClient.CustomViewCallback? = null
+    private fun leaveFull() {
+        val v = fullView ?: return; fullView = null
+        (window.decorView as android.widget.FrameLayout).removeView(v)
+        bars(true); fullCb?.onCustomViewHidden(); fullCb = null
+    }
+    // the status and navigation bars: hidden in full screen (a swipe from the edge shows them for a moment)
+    private fun bars(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.let { c ->
+            if (show) c.show(android.view.WindowInsets.Type.systemBars())
+            else { c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; c.hide(android.view.WindowInsets.Type.systemBars()) }
+        } else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (show) 0 else (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) }
+    }
+
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() { if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onBackPressed() { if (fullView != null) { leaveFull(); return }; if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed() }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("url")?.let { web.loadUrl(it) }; signinBack(intent) }
 

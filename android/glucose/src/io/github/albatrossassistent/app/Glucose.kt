@@ -274,6 +274,9 @@ object Glucose {
             .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)
             .addAction(0, "Stop alarm", stopPi).build()
         try { NotificationManagerCompat.from(c).notify(NOTE_ALARM, n) } catch (_: SecurityException) {}
+        // Android shows a full-screen intent only on a locked or dark screen; while the phone is in use it is just a banner. So the page
+        // is opened directly too: Android allows that when Albatross Gluco's always-on service is on, or the app is open (else it is ignored)
+        if (!quietly) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
     }
 
     // five rising notes (C D E F G), twice, then three vibrations; on the alarm sound, loud, and through Do not disturb if allowed
