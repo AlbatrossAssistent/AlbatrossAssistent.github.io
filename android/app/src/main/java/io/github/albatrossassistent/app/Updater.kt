@@ -165,7 +165,7 @@ class InstallReceiver : BroadcastReceiver() {
                 GlucoLink.state = "installing"; GlucoLink.note = "Confirm it in Android's window."
                 try { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { Updater.confirm = confirm }
             }
-            PackageInstaller.STATUS_SUCCESS -> { GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.send(c) }
+            PackageInstaller.STATUS_SUCCESS -> { GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.sync(c) }
             PackageInstaller.STATUS_FAILURE_ABORTED -> { GlucoLink.state = ""; GlucoLink.note = "Cancelled. Tap Install to try again." }
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { GlucoLink.state = "error"; GlucoLink.note = "Android refused it: a Gluco Albatross signed differently is installed. Uninstall it once, then tap Install." }
             else -> { GlucoLink.state = "error"; GlucoLink.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install it" }

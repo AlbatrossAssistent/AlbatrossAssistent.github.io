@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- only apps signed with the same key (Albatross) may send readings; both apps declare it, so the order of install doesn't matter -->
+    <!-- only apps signed with the same key (Albatross) may use the link; both apps declare it, so the order of install doesn't matter -->
     <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
     <queries><package android:name="io.github.albatrossassistent.app" /></queries>
+
+    <!-- the diabetes alarm (the shared engine in android/glucose) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
         android:label="Gluco Albatross"
@@ -11,19 +25,48 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/GlucoTheme"
         android:allowBackup="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name="io.github.albatrossassistent.gluco.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- readings and settings from Albatross -->
-        <receiver android:name=".LinkReceiver" android:exported="true" android:permission="io.github.albatrossassistent.permission.GLUCO">
-            <intent-filter><action android:name="io.github.albatrossassistent.gluco.READING" /></intent-filter>
+        <!-- opens a permission page; Albatross' settings use it too -->
+        <activity android:name="io.github.albatrossassistent.gluco.AskActivity" android:exported="true"
+            android:permission="io.github.albatrossassistent.permission.GLUCO" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
+        <!-- Albatross mirrors Gluco through this (call() only) -->
+        <provider android:name="io.github.albatrossassistent.gluco.GlucoProvider" android:authorities="io.github.albatrossassistent.gluco.link"
+            android:exported="true" android:permission="io.github.albatrossassistent.permission.GLUCO" />
+
+        <service
+            android:name="io.github.albatrossassistent.app.GlucoseListener"
+            android:exported="true"
+            android:label="Gluco Albatross (reads CamAPS FX)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver android:name="io.github.albatrossassistent.app.GlucoseReceiver" android:exported="false" />
+        <activity
+            android:name="io.github.albatrossassistent.app.AlarmActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=".alarm"
+            android:theme="@style/GlucoTheme" />
+        <receiver android:name="io.github.albatrossassistent.gluco.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
+
         <!-- the number on the always-on display (an accessibility overlay; reads nothing) -->
         <service
-            android:name=".GlucoAod"
+            android:name="io.github.albatrossassistent.gluco.GlucoAod"
             android:exported="true"
             android:label="Gluco Albatross"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

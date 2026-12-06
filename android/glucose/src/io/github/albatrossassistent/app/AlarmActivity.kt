@@ -55,7 +55,7 @@ class AlarmActivity : Activity() {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
                 val km = getSystemService(KeyguardManager::class.java)
-                val go = { startActivity(Intent(this@AlarmActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                val go = { startActivity(GlucoseHost.openIntent(this@AlarmActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
                 if (km.isKeyguardLocked) km.requestDismissKeyguard(this@AlarmActivity, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { go() } }) else go()
             }
         }

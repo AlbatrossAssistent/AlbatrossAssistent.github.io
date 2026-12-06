@@ -10,7 +10,8 @@ plugins {
 val ver = Properties().apply { file("version.properties").inputStream().use { load(it) } }
 
 android {
-    namespace = "io.github.albatrossassistent.gluco"
+    // the shared engine (android/glucose) lives in io.github.albatrossassistent.app and uses R from there
+    namespace = "io.github.albatrossassistent.app"
     compileSdk = 35
     defaultConfig {
         applicationId = "io.github.albatrossassistent.gluco"
@@ -41,4 +42,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets["main"].java.srcDir("../glucose/src")
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
 }

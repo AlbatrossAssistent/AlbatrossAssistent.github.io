@@ -45,8 +45,8 @@ object GlucoseLive {
     }
 
     fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
-        GlucoLink.send(c)                    // the big number on the always-on display (Gluco Albatross)
-        if (!on(c)) { hide(c); return }
+        GlucoseHost.changed(c)               // the always-on number (Gluco Albatross), the PC
+        if (!on(c) || !GlucoseHost.active(c)) { hide(c); return }      // Albatross: Gluco shows it once it runs the alarm
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "The current glucose value on the lock screen and the always-on display"; setSound(null, null); enableVibration(false); setShowBadge(false)
@@ -56,9 +56,9 @@ object GlucoseLive {
         val arrow = if (old) "" else trend(l)
         val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
         val state = when { v < 55 -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
-        val title = "$v mg/dL $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
+        val title = "${Glucose.fmt(c, v)} ${Glucose.unitName(c)} $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
         val text = (if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross"
-        val open = PendingIntent.getActivity(c, 11, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(c, 11, GlucoseHost.openIntent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         // Android 16 shows a "Live Update" chip: the small icon plus the short text. With the number as the icon the value
         // showed twice there, so with the chip the icon is the Albatross logo and the chip text carries the value.
         val chip = Build.VERSION.SDK_INT >= 36 && try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { false }
@@ -87,8 +87,10 @@ object GlucoseLive {
             .put("notifications", nm.areNotificationsEnabled())
             .put("channel", ch?.importance ?: -1)
             .put("shown", try { nm.activeNotifications.any { it.id == NOTE } } catch (_: Exception) { false })
-            .put("gluco", GlucoLink.status(c)).put("aod", Glucose.prefs(c).getBoolean("aod", true))
+            .put("host", GlucoseHost.extra(c)).put("aod", Glucose.prefs(c).getBoolean("aod", true))
             .put("aodSize", Glucose.prefs(c).getString("aodSize", "medium")).put("aodY", Glucose.prefs(c).getInt("aodY", 62)).put("aodColour", Glucose.prefs(c).getBoolean("aodColour", true))
+            .put("aodArrow", Glucose.prefs(c).getBoolean("aodArrow", true)).put("aodTime", Glucose.prefs(c).getBoolean("aodTime", true)).put("aodLogo", Glucose.prefs(c).getBoolean("aodLogo", true))
+            .put("aodShift", Glucose.prefs(c).getBoolean("aodShift", true)).put("aodDim", Glucose.prefs(c).getInt("aodDim", 85)).put("unit", Glucose.unit(c)).put("hook", (Glucose.prefs(c).getString("hook", "") ?: "").isNotEmpty())
             .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
         if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })
         return j

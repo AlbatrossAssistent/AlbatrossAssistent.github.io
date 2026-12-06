@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); GlucoLink.send(this); askStop() }
+    override fun onResume() { super.onResume(); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); Thread { GlucoLink.sync(this) }.start(); askStop() }
     override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun version(): String = BuildConfigLite.version(this@MainActivity)
 
-        @JavascriptInterface fun glucoseLive(): String = GlucoseLive.status(this@MainActivity).toString()
+        @JavascriptInterface fun glucoseLive(): String = (if (GlucoLink.engine(this@MainActivity)) GlucoLink.call(this@MainActivity, "live") else null) ?: GlucoseLive.status(this@MainActivity).toString()
         @JavascriptInterface fun permissions(): String = Actions.permissions(this@MainActivity).toString()
 
         @JavascriptInterface fun state(): String = JSONObject().put("text", Engine.stateText(this@MainActivity)).toString()
@@ -189,12 +189,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun skipUpdate() { if (ours()) Updater.skip(this@MainActivity) }
         @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
-        // the diabetes alarm (Glucose.kt): its state, switching it on and off, a test, and stopping it
-        @JavascriptInterface fun glucose(): String = Glucose.state(this@MainActivity).toString()
-        @JavascriptInterface fun glucoseSet(json: String) { if (ours()) try { Glucose.set(this@MainActivity, JSONObject(json)); Glucose.resume(this@MainActivity) } catch (_: Exception) {} }
-        @JavascriptInterface fun glucoseTest() { if (ours()) Glucose.test(this@MainActivity) }
-        @JavascriptInterface fun glucoseTestLow() { if (ours()) Glucose.test(this@MainActivity, low = true) }
-        @JavascriptInterface fun glucoseStop() { if (ours()) Glucose.stop(this@MainActivity) }
+        // the diabetes alarm: with Gluco Albatross 1.1+ installed it runs there and this mirrors it (GlucoLink); otherwise the
+        // copy in this app (android/glucose). Settings go to both, so this copy matches while Gluco is being set up.
+        private val me get() = this@MainActivity
+        @JavascriptInterface fun glucose(): String {
+            val g = if (GlucoLink.engine(me)) GlucoLink.state(me) else null
+            return (g ?: Glucose.state(me)).put("gluco", GlucoLink.status(me)).put("via", if (g != null) "gluco" else "albatross").toString()
+        }
+        @JavascriptInterface fun glucoseSet(json: String) {
+            if (!ours()) return
+            try { Glucose.set(me, JSONObject(json)); Glucose.resume(me) } catch (_: Exception) {}
+            if (GlucoLink.engine(me)) GlucoLink.call(me, "set", json)
+        }
+        @JavascriptInterface fun glucoseTest() { if (ours()) { if (GlucoLink.engine(me)) GlucoLink.call(me, "test") else Glucose.test(me) } }
+        @JavascriptInterface fun glucoseTestLow() { if (ours()) { if (GlucoLink.engine(me)) GlucoLink.call(me, "testLow") else Glucose.test(me, low = true) } }
+        @JavascriptInterface fun glucoseStop() { if (ours()) { Glucose.stop(me); if (GlucoLink.engine(me)) GlucoLink.call(me, "stop") } }
+        @JavascriptInterface fun glucoAsk(what: String) { if (ours()) runOnUiThread { GlucoLink.ask(me, what) } }
 
         @JavascriptInterface fun googleSignIn() {
             if (!ours()) return
@@ -226,7 +236,7 @@ class MainActivity : Activity() {
                         "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "appinfo" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                         "aod" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        "gluco" -> packageManager.getLaunchIntentForPackage(GlucoLink.PKG)?.let { GlucoLink.send(this@MainActivity); startActivity(it) }
+                        "gluco" -> packageManager.getLaunchIntentForPackage(GlucoLink.PKG)?.let { GlucoLink.sync(this@MainActivity); startActivity(it) }
                         // the glucose notification's own channel (its importance, lock screen, sound)
                         "livechannel" -> { GlucoseLive.refresh(this@MainActivity); startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "glucose_live")) }
                         // Android 16 "Live updates" for this app; older names of the page, then the app's notification page

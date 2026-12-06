@@ -22,6 +22,9 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.ImageView
+import io.github.albatrossassistent.app.Glucose
+import io.github.albatrossassistent.app.GlucoseLive
+import io.github.albatrossassistent.app.R
 import kotlin.math.max
 
 // The glucose value on the always-on display. Android gives apps no place there, but an accessibility service may draw an
@@ -48,38 +51,52 @@ class GlucoAod : AccessibilityService() {
             return Typeface.create("sans-serif", style)
         }
 
-        // the value big, the arrow beside it at the middle of the digits, a small line under it
-        fun picture(c: Context, preview: Boolean = false): Bitmap? {
-            val p = Link.prefs(c); if (!p.contains("v")) return null
-            val v = p.getInt("v", 0); val at = p.getLong("at", 0)
+        // the value big, the arrow beside it at the middle of the digits, and under it the Albatross logo and "MG/DL · 3 MIN"
+        fun picture(c: Context): Bitmap? {
+            val p = Glucose.prefs(c); if (!p.contains("last")) return null
+            val v = p.getInt("last", 0); val at = p.getLong("lastAt", 0)
             val dp = c.resources.displayMetrics.density
-            val size = when (p.getString("size", "medium")) { "small" -> 46f; "large" -> 100f; else -> 70f } * dp
+            val size = when (p.getString("aodSize", "medium")) { "small" -> 46f; "large" -> 100f; else -> 70f } * dp
             val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
-            val old = mins >= p.getInt("stale", 20)
-            val arrow = if (old) "" else (p.getString("arrow", "") ?: "")
+            val old = mins >= Glucose.STALE_MIN
+            val arrow = if (old || !p.getBoolean("aodArrow", true)) "" else GlucoseLive.trend(Glucose.readings(c))
+            val dim = p.getInt("aodDim", 85) / 100f
+            val shade = { col: Int -> Color.argb((255 * dim).toInt(), Color.red(col), Color.green(col), Color.blue(col)) }
             val grey = Color.rgb(236, 236, 240)
-            val colour = if (!p.getBoolean("colour", true)) grey
-                else when { v < p.getInt("low", 70) -> Color.rgb(255, 99, 99); v > p.getInt("high", 250) -> Color.rgb(255, 190, 80); else -> grey }
+            val colour = shade(if (!p.getBoolean("aodColour", true)) grey
+                else when { v < Glucose.UNDER -> Color.rgb(255, 99, 99); v > Glucose.HIGH -> Color.rgb(255, 190, 80); else -> grey })
             val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour; textSize = size; typeface = font(Typeface.BOLD); letterSpacing = -0.03f }
             val arr = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour; textSize = size * 0.55f; typeface = font(Typeface.NORMAL) }
-            val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 236, 236, 240); textSize = size * 0.21f; typeface = font(Typeface.NORMAL); letterSpacing = 0.04f }
-            val num = v.toString()
-            val line = if (old) "NO NEW READING · $mins MIN" else if (mins == 0L) "MG/DL · NOW" else "MG/DL · $mins MIN AGO"
+            val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shade(Color.rgb(180, 180, 188)); textSize = size * 0.21f; typeface = font(Typeface.BOLD); letterSpacing = 0.06f }
+            val num = Glucose.fmt(c, v)
+            val unit = Glucose.unitName(c).uppercase()
+            val line = if (!p.getBoolean("aodTime", true)) unit else if (old) "$unit · NO NEW READING" else if (mins == 0L) "$unit · NOW" else "$unit · $mins MIN"
+            val logo = if (p.getBoolean("aodLogo", true)) c.getDrawable(R.drawable.ic_face)?.mutate() else null
+            val logoS = (small.textSize * 1.9f).toInt()          // the face is drawn in the middle 28 of 56 units: it shows at about half
             val nb = Rect(); big.getTextBounds(num, 0, num.length, nb)
             val ab = Rect(); if (arrow.isNotEmpty()) arr.getTextBounds(arrow, 0, arrow.length, ab)
             val gap = size * 0.1f
             val topW = big.measureText(num) + (if (arrow.isEmpty()) 0f else gap + ab.width())
+            val lineW = small.measureText(line) + (if (logo != null) logoS * 0.62f else 0f)
             val pad = (8 * dp).toInt()
-            val w = max(topW, small.measureText(line)).toInt() + pad * 2
-            val h = nb.height() + (small.textSize * 2.1f).toInt() + pad * 2
+            val w = max(topW, lineW).toInt() + pad * 2
+            val h = nb.height() + (small.textSize * 2.3f).toInt() + pad * 2
             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val cv = Canvas(b)
-            val x0 = (w - topW) / 2f; val base = pad - nb.top.toFloat()           // the digits' top sits at the padding
+            val x0 = (w - topW) / 2f; val base = pad - nb.top.toFloat()
             cv.drawText(num, x0, base, big)
             if (arrow.isNotEmpty()) {
-                val mid = base + (nb.top + nb.bottom) / 2f                          // middle of the digits
+                val mid = base + (nb.top + nb.bottom) / 2f
                 cv.drawText(arrow, x0 + big.measureText(num) + gap - ab.left, mid - (ab.top + ab.bottom) / 2f, arr)
             }
-            cv.drawText(line, (w - small.measureText(line)) / 2f, base + nb.bottom + small.textSize * 1.7f, small)
+            val lb = base + nb.bottom + small.textSize * 1.8f
+            var lx = (w - lineW) / 2f
+            if (logo != null) {
+                val cy = lb - small.textSize * 0.36f
+                val l = (lx - logoS * 0.19f).toInt(); val t = (cy - logoS / 2f).toInt()
+                logo.setBounds(l, t, l + logoS, t + logoS); logo.setTint(colour); logo.draw(cv)
+                lx += logoS * 0.62f
+            }
+            cv.drawText(line, lx, lb, small)
             return b
         }
     }
@@ -127,7 +144,7 @@ class GlucoAod : AccessibilityService() {
         return s == Display.STATE_DOZE || s == Display.STATE_DOZE_SUSPEND
     }
     private fun later() { main.removeCallbacksAndMessages(null); main.postDelayed({ if (dozing()) show() }, 1000) }
-    private fun wanted() = Link.has(this) && Link.prefs(this).getBoolean("show", true)
+    private fun wanted() = Glucose.on(this) && Glucose.prefs(this).contains("last") && Glucose.prefs(this).getBoolean("aod", true)
     private fun redraw() { if (view != null) { if (wanted()) show(force = true, move = false) else remove() } }
 
     fun show(force: Boolean = false, move: Boolean = true) {
@@ -136,7 +153,7 @@ class GlucoAod : AccessibilityService() {
         val bmp = picture(this) ?: return
         val wm = getSystemService(WindowManager::class.java)
         val w = resources.displayMetrics.widthPixels; val h = resources.displayMetrics.heightPixels
-        if (move) { if (kotlin.math.abs(shift) >= 12) step = -step; shift += step }
+        if (move && Glucose.prefs(this).getBoolean("aodShift", true)) { if (kotlin.math.abs(shift) >= 12) step = -step; shift += step }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -145,7 +162,7 @@ class GlucoAod : AccessibilityService() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = max(0, (w - bmp.width) / 2 + shift)
-            y = max(0, ((h - bmp.height) * Link.prefs(this@GlucoAod).getInt("y", 62) / 100) + shift)
+            y = max(0, ((h - bmp.height) * Glucose.prefs(this@GlucoAod).getInt("aodY", 62) / 100) + shift)
         }
         try {
             val v = view

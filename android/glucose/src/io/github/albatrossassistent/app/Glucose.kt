@@ -42,6 +42,10 @@ object Glucose {
     const val NOTE_ALARM = 7701; private const val NOTE_STALE = 7702
     private const val MIN = 60_000L
 
+    // mg/dL (as CamAPS sends it here) or mmol/L, only for showing it
+    fun unit(c: Context) = prefs(c).getString("unit", "mgdl") ?: "mgdl"
+    fun unitName(c: Context) = if (unit(c) == "mmol") "mmol/L" else "mg/dL"
+    fun fmt(c: Context, v: Int) = if (unit(c) == "mmol") String.format(java.util.Locale.ROOT, "%.1f", v / 18.0) else v.toString()
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
     fun on(c: Context) = prefs(c).getBoolean("on", false)
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
@@ -59,6 +63,8 @@ object Glucose {
     // a value from CamAPS (mg/dL)
     @Synchronized fun reading(c: Context, v: Int, raw: String) {
         if (v < 20 || v > 600) return
+        // Albatross hands the alarm to Gluco Albatross once Gluco reads CamAPS itself: then this copy stays out of the way
+        if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); if (alarming(c)) stop(c, quiet = false); return }
         val now = System.currentTimeMillis()
         val l = readings(c).filter { now - it.first < 5 * 60 * MIN }.toMutableList()
         // the same notification is updated often: one reading per minute at most
@@ -109,7 +115,7 @@ object Glucose {
         if (v < LOW) p.edit().putBoolean("episode", false).apply()
         if (alarming(c)) {
             // back in range while it rings: it stops by itself, and says so
-            if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); Actions.notify(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
+            if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); GlucoseHost.note(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
             return
         }
         // urgent low: under 55 rings at once (after Stop, quiet for 15 minutes)
@@ -145,14 +151,15 @@ object Glucose {
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
-        if (j.has("aod")) e.putBoolean("aod", j.getBoolean("aod"))
-        if (j.has("aodColour")) e.putBoolean("aodColour", j.getBoolean("aodColour"))
-        if (j.has("aodSize")) e.putString("aodSize", j.getString("aodSize"))
+        // the look of the always-on number, units, and where readings go on the PC (Gluco Albatross)
+        for (k in listOf("aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        for (k in listOf("aodSize", "unit", "hook")) if (j.has(k)) e.putString(k, j.getString(k))
         if (j.has("aodY")) e.putInt("aodY", j.getInt("aodY").coerceIn(5, 90))
+        if (j.has("aodDim")) e.putInt("aodDim", j.getInt("aodDim").coerceIn(20, 100))
         e.apply()
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
-        GlucoLink.send(c, preview = j.has("aodPreview"))
+        GlucoseHost.changed(c, preview = j.has("aodPreview"))
     }
 
     // ---------- ringing ----------
@@ -183,6 +190,7 @@ object Glucose {
     }
     // after a restart of the phone: keep ringing, keep watching for missing readings
     fun resume(c: Context) {
+        if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); cancel(c, "stale"); if (alarming(c)) stop(c, quiet = false); return }
         if (alarming(c)) ringNow(c)
         val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
@@ -190,7 +198,7 @@ object Glucose {
     fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c) } catch (_: Exception) {} }.start() }
 
     fun stale(c: Context) {
-        if (!on(c)) return
+        if (!on(c) || !GlucoseHost.active(c)) return
         val at = prefs(c).getLong("lastAt", 0)
         if (System.currentTimeMillis() - at < STALE_MIN * MIN - MIN) return
         if (at > 0) GlucoseLive.show(c, prefs(c).getInt("last", 0), readings(c), at)    // the lock screen says the value is old
@@ -199,7 +207,7 @@ object Glucose {
             else "No glucose reading from CamAPS FX for ${(System.currentTimeMillis() - at) / MIN} minutes. The diabetes alarm can't watch until readings come again."
         val n = NotificationCompat.Builder(c, CH_INFO).setSmallIcon(R.drawable.ic_stat).setContentTitle("Diabetes alarm: no readings")
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(c, 7, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
+            .setContentIntent(PendingIntent.getActivity(c, 7, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE)).build()
         try { NotificationManagerCompat.from(c).notify(NOTE_STALE, n) } catch (_: SecurityException) {}
         schedule(c, "stale", System.currentTimeMillis() + STALE_MIN * MIN)   // and again, while nothing comes
     }

@@ -1,0 +1,74 @@
+package io.github.albatrossassistent.app
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import io.github.albatrossassistent.gluco.GlucoAod
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+// Gluco Albatross's side of the shared diabetes alarm engine (android/glucose): here the engine always runs, readings go to the
+// always-on display (GlucoAod) and to the PC (the phone link Albatross handed over, so the Windows app can show them).
+object GlucoseHost {
+    fun active(c: Context) = true
+    fun openIntent(c: Context): Intent = Intent().setClassName(c, "io.github.albatrossassistent.gluco.MainActivity")
+
+    fun note(c: Context, title: String, text: String, id: Int) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel("gluco_info") == null) nm.createNotificationChannel(NotificationChannel("gluco_info", "Messages", NotificationManager.IMPORTANCE_DEFAULT))
+        val n = NotificationCompat.Builder(c, "gluco_info").setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(c, 3, openIntent(c), PendingIntent.FLAG_IMMUTABLE)).build()
+        try { NotificationManagerCompat.from(c).notify(id, n) } catch (_: SecurityException) {}
+    }
+
+    fun changed(c: Context, preview: Boolean = false) {
+        if (preview) GlucoAod.preview() else GlucoAod.update()
+        push(c)
+    }
+
+    fun extra(c: Context): JSONObject = JSONObject().put("app", "gluco").put("aodEnabled", GlucoAod.enabled(c)).put("aodRunning", GlucoAod.running())
+
+    // what Gluco is allowed to do, for its own page and Albatross' settings
+    fun perms(c: Context): JSONObject {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        return JSONObject()
+            .put("notifaccess", GlucoseListener.allowed(c))
+            .put("notifications", (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) && nm.areNotificationsEnabled())
+            .put("fullscreen", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())
+            .put("exact", Glucose.canExact(c))
+            .put("dnd", nm.isNotificationPolicyAccessGranted)
+            .put("battery", c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName))
+            .put("aod", GlucoAod.enabled(c))
+    }
+
+    // each new reading to the PC, through the phone link (POST <hook>/glucose; host/shortcuts.js); the value stays in the body
+    @Volatile private var pushedAt = 0L
+    private fun push(c: Context) {
+        val p = Glucose.prefs(c); val hook = p.getString("hook", "") ?: ""
+        val at = p.getLong("lastAt", 0)
+        if (!hook.startsWith("https://") || !p.contains("last") || at == pushedAt || !Glucose.on(c)) return
+        pushedAt = at
+        val v = p.getInt("last", 0)
+        val body = JSONObject().put("v", v).put("at", at).put("arrow", GlucoseLive.trend(Glucose.readings(c)))
+            .put("low", Glucose.UNDER).put("high", Glucose.HIGH).put("urgent", Glucose.URGENT).put("unit", Glucose.unit(c)).toString()
+        Thread {
+            try {
+                val conn = URL("$hook/glucose").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 20000
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+                conn.inputStream.use { it.readBytes() }
+            } catch (_: Exception) { pushedAt = 0 }
+        }.start()
+    }
+}

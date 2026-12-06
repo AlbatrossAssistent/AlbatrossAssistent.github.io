@@ -1,39 +1,60 @@
 package io.github.albatrossassistent.app
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import org.json.JSONObject
 
-// The link to Gluco Albatross (android/gluco), the small companion app that draws the glucose value on the always-on display.
-// Albatross installs and updates it (Updater.install(gluco = true)) and sends it every reading and the look picked here, as a
-// broadcast only apps signed with the same key may receive or send (the GLUCO signature permission in both manifests).
+// The link to Gluco Albatross (android/gluco), the companion app that runs the diabetes alarm and draws the value on the
+// always-on display. Albatross installs and updates it (Updater.install(gluco = true)), mirrors it (its state and settings,
+// through Gluco's provider; only apps signed with the same key get in) and hands it the phone's link to the PC.
 object GlucoLink {
     const val PKG = "io.github.albatrossassistent.gluco"
+    private val URI = Uri.parse("content://io.github.albatrossassistent.gluco.link")
     @Volatile var state = ""; @Volatile var note = ""; @Volatile var progress = -1; @Volatile var latest = ""
 
     fun installed(c: Context) = version(c) != null
     fun version(c: Context): String? = try { c.packageManager.getPackageInfo(PKG, 0).versionName } catch (_: Exception) { null }
     fun code(c: Context): Long = try { c.packageManager.getPackageInfo(PKG, 0).longVersionCode } catch (_: Exception) { 0 }
-    fun enabled(c: Context): Boolean = try {
-        (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").split(':').any { it.startsWith("$PKG/") }
-    } catch (_: Exception) { false }
+    // Gluco 1.1+ runs the alarm itself (1.0 only drew the number)
+    fun engine(c: Context) = code(c) >= 2
 
-    // the current value and settings to Gluco (nothing happens when it isn't installed)
-    fun send(c: Context, preview: Boolean = false) {
-        if (!installed(c)) return
-        val p = Glucose.prefs(c)
-        val i = Intent("$PKG.READING").setPackage(PKG)
-            .putExtra("show", p.getBoolean("aod", true)).putExtra("size", p.getString("aodSize", "medium")).putExtra("y", p.getInt("aodY", 62))
-            .putExtra("colour", p.getBoolean("aodColour", true)).putExtra("low", Glucose.UNDER).putExtra("high", Glucose.HIGH).putExtra("stale", Glucose.STALE_MIN)
-            .putExtra("preview", preview)
-        if (!Glucose.on(c)) i.putExtra("off", true)
-        else if (p.contains("last")) i.putExtra("v", p.getInt("last", 0)).putExtra("at", p.getLong("lastAt", 0)).putExtra("arrow", GlucoseLive.trend(Glucose.readings(c)))
-        try { c.sendBroadcast(i, "io.github.albatrossassistent.permission.GLUCO") } catch (_: Exception) {}
+    fun call(c: Context, method: String, arg: String? = null): String? =
+        try { c.contentResolver.call(URI, method, arg, null)?.getString("json") } catch (_: Exception) { null }
+    fun state(c: Context): JSONObject? = call(c, "state")?.let { try { JSONObject(it) } catch (_: Exception) { null } }
+
+    // has Gluco taken over: installed, alarm on, and it reads CamAPS (asked at most once a minute)
+    @Volatile private var readyAt = 0L; @Volatile private var isReady = false
+    fun ready(c: Context): Boolean {
+        if (!engine(c)) return false
+        val now = System.currentTimeMillis()
+        if (now - readyAt < 60_000) return isReady
+        val j = state(c); isReady = j != null && j.optBoolean("on") && j.optBoolean("listening"); readyAt = now
+        return isReady
     }
 
-    fun status(c: Context): JSONObject = JSONObject().put("installed", installed(c)).put("version", version(c) ?: "").put("enabled", enabled(c))
-        .put("state", state).put("note", note).put("progress", progress).put("latest", latest)
+    // Albatross opened: Gluco gets the phone's link to the PC, and once (the first time) the alarm settings made here
+    fun sync(c: Context) {
+        if (!engine(c)) return
+        val p = Glucose.prefs(c)
+        val j = JSONObject().put("hook", Store.rules(c).optString("hook"))
+        if (!p.getBoolean("handedToGluco", false)) {
+            j.put("on", Glucose.on(c)).put("dnd", p.getBoolean("dnd", true)).put("live", p.getBoolean("live", true)).put("aod", p.getBoolean("aod", true))
+                .put("aodSize", p.getString("aodSize", "medium")).put("aodY", p.getInt("aodY", 62)).put("aodColour", p.getBoolean("aodColour", true))
+            p.edit().putBoolean("handedToGluco", true).apply()
+        }
+        call(c, "set", j.toString()); readyAt = 0
+    }
+
+    fun ask(a: Activity, what: String) {
+        try { a.startActivity(Intent().setClassName(PKG, "$PKG.AskActivity").putExtra("what", what)) }
+        catch (_: Exception) { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$PKG"))) }
+    }
+
+    fun status(c: Context): JSONObject = JSONObject().put("installed", installed(c)).put("version", version(c) ?: "").put("engine", engine(c))
+        .put("ready", ready(c)).put("state", state).put("note", note).put("progress", progress).put("latest", latest)
 
     // is there a newer Gluco than the one installed (gluco.json next to albatross.apk)
     fun check(c: Context) {
