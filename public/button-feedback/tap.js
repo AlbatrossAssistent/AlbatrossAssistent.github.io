@@ -47,7 +47,7 @@ window.bindTapFeedback = function (root, selector) {
       state.face.parentElement?.classList.remove("tap-confirmed");
       state.face.remove();
       active.delete(key);
-    }, 950);
+    }, 1800);
   }, true);
   return restore;
 };
