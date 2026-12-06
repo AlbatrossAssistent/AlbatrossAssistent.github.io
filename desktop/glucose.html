@@ -34,7 +34,7 @@
   const q = new URLSearchParams(location.search), k = q.get("k") || "low";
   document.getElementById("v").textContent = q.get("v") || "";
   document.getElementById("a").textContent = q.get("a") || "";
-  document.getElementById("u").textContent = (q.get("u") || "mg/dL") + " · " + ({ urgent: "urgent low", low: "low", high: "high" }[k] || "");
+  document.getElementById("u").textContent = (q.get("u") || "mg/dL") + " · " + ({ urgent: "urgent low", low: "low", high: "high" }[k] || "") + (q.get("x") ? " · test" : "");
   const p = document.getElementById("p"); if (k === "high") p.classList.add("high");
   // the open width: the logo plus the text
   const t = document.getElementById("t"); t.style.position = "absolute"; const w = 56 + t.getBoundingClientRect().width; t.style.position = "";

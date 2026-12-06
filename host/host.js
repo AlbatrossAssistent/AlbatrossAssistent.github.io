@@ -1114,7 +1114,7 @@ panel = startPanel({
   port: PANEL_PORT,
   monitor,
   getState: () => ({ ...stats, files: files.state(), guestRecaps: guestTool.listForOwner(), now: Date.now() }),
-  glucose: () => shortcuts.glucose(),
+  glucose: () => ({ ...shortcuts.glucose(), link: stats.connection }),     // + whether this PC is online, for the Windows app's hello
   files,
   guestFile: (recapId, fileId) => guestTool.getFile(recapId, fileId),
   code: (method, p, body) => codeTool.handle(method, p, body, note),

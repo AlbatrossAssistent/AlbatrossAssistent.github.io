@@ -7710,8 +7710,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.19";
+const APP_VERSION = "2026-12-06.20";
 const WHATS_NEW = [
+  ["2026-12-06.20", ["Shortcuts: test the PC's glucose dot from the Albatross Gluco section"]],
   ["2026-12-06.19", ["Phone: tap next to the open sidebar to go back to the page"]],
   ["2026-12-06.18", ["Shortcuts: a code that connects the phone's glucose readings to this PC"]],
   ["2026-12-06.17", ["Android: diabetes alarm improvements|Windows: a glucose dot when readings from the phone are too low or too high"]],

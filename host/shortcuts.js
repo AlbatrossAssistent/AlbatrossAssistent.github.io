@@ -355,6 +355,7 @@ function alexa(raw) {
 
 // ---------- glucose from the phone (Albatross Gluco POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
 let glucose = null;
+let glucoseTest = 0;            // "Test on this PC" (Shortcuts → Albatross Gluco): the Windows app shows a test dot
 function glucoseIn(body) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
   const v = Number(j.v), at = Number(j.at);
@@ -414,6 +415,7 @@ async function handle(method, body) {
     if (i >= 0) { it.last = db.items[i].last; db.items[i] = it; } else db.items.push(it);
     save(); return [200, view()];
   }
+  if (a === "gluco-test") { glucoseTest = Date.now(); return [200, view()]; }
   if (a === "toggle") { const it = db.items.find((x) => x.id === j.id); if (it) { it.on = !!j.on; save(); } return [200, view()]; }
   if (a === "delete") { db.items = db.items.filter((x) => x.id !== j.id); save(); return [200, view()]; }
   if (a === "run") {
@@ -448,4 +450,4 @@ function start(d) {
   setTimeout(() => { for (const it of db.items) if (it.on && it.when.some((w) => w.t === "start")) run(it, "the PC started", true); }, 60e3).unref();
 }
 
-module.exports = { glucose: () => glucose, KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };
+module.exports = { glucose: () => ({ ...(glucose || {}), test: glucoseTest }), KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };

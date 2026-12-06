@@ -385,7 +385,7 @@ function glucoSec(d) {
   const g = d.glucose, ago = g ? Math.round((Date.now() - g.got) / 60000) : 0;
   return `<details class="sc-sec" data-sec="gluco"><summary>Albatross Gluco <small>${g ? `last reading ${g.v} · ${ago < 1 ? "just now" : ago + " min ago"}` : "not connected yet"}</small></summary><div class="sc-secb">
     <p class="sc-tip">Albatross Gluco on your phone sends each glucose reading to this PC, and the Windows app shows a small red dot in the corner when it is too low or too high. In Albatross Gluco: <b>Connection → Your PC → Connect</b>, then scan this code.</p>
-    <div class="sc-adds"><button class="btn small primary" data-a="gluco-qr" type="button">Show the code</button></div>
+    <div class="sc-adds"><button class="btn small primary" data-a="gluco-qr" type="button">Show the code</button><button class="btn small" data-a="gluco-test" type="button">Test on this PC</button></div>
     <div id="glucoQr" class="gluco-qr" hidden></div>
     <p class="sc-tip">The code holds this PC's secret link: only show it to your own phone. Making new links (at the bottom of this page) disconnects it.</p>
   </div></details>`;
@@ -444,6 +444,7 @@ document.addEventListener("click", async (e) => {
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
+    if (a === "gluco-test") { try { await call({ action: "gluco-test" }); toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds"); } catch { toast("Update Albatross on your PC first"); } return; }
     if (a === "gluco-qr") { const q = document.getElementById("glucoQr"); if (q && window.qrSvg) { q.hidden = !q.hidden; q.innerHTML = q.hidden ? "" : window.qrSvg("albatross-gluco:" + SC.data.hook, { dark: "#000", light: "#fff" }); } return; }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {
