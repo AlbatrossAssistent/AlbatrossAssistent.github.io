@@ -8,7 +8,7 @@
 //             (qwen-talker-1.7b-voicedesign, 2 GB in Q8_0). A talker already on the PC (Downloads\Albatross\Models, or dropped
 //             into Settings → Models) is used instead of downloading one.
 // The same description gives a slightly different voice each time; a voice is kept as description + seed, so it stays the same.
-// qwentts.cpp's own server (tts-server.exe, 127.0.0.1 on a free port) runs while it is used and stops after 15 minutes.
+// qwentts.cpp's own server (tts-server.exe, 127.0.0.1 on a free port) runs while it is used and stops 5 minutes after the last sentence (it holds the model in memory).
 //   /agent/qwentts/status  /get  /remove  /try {instruct, lang, seed?, text?}  /addvoice {name, instruct, seed}  /delvoice {id}
 //   /agent/qwentts/use {voice, on}
 const fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto"), http = require("http"), net = require("net");
@@ -74,6 +74,7 @@ async function install(note) {
     if (!okSize(tokenizer(), TOKENIZER.size * 0.99)) { inst.step = "Downloading the sound decoder (291 MB)…"; await download(HF + TOKENIZER.name, tokenizer(), TOKENIZER.size); }
     else inst.got += TOKENIZER.size;
     if (!haveTalker) { inst.step = "Downloading the voice model (2 GB)…"; await download(HF + TALKER.name, path.join(MODELS, TALKER.name), TALKER.size); }
+    await shrink();
     inst.step = "Trying it out…"; inst.total = 0;
     fs.writeFileSync(path.join(DIR, "ready"), new Date().toISOString());
     const r = await synth("Hello, this is a designed voice.", "en", "female, adult, warm and calm", 1, 5 * 60e3)
@@ -82,6 +83,27 @@ async function install(note) {
     note && note("Voice: installed the designed voice (Qwen3-TTS)");
   } catch (e) { inst.error = e.message; try { fs.rmSync(path.join(DIR, "ready"), { force: true }); } catch {} }
   finally { inst.running = false; inst.step = ""; }
+}
+
+// An F32 or BF16 talker (7.7 or 3.8 GB) fills the memory while the server runs: a Q8_0 copy (2 GB, sounds the same) is made from
+// it with qwentts.cpp's own quantize tool, in our models folder, and used from then on. The original file stays where it is.
+const QUANT = path.join(BIN, "quantize.exe");
+async function shrink() {
+  const t = findTalker(); if (!t || !/F32|BF16/i.test(path.basename(t))) return false;
+  const dest = path.join(MODELS, path.basename(t).replace(/-(F32|BF16)\.gguf$/i, "-Q8_0.gguf"));
+  if (okSize(dest, 5e8)) return false;
+  if (!fs.existsSync(QUANT)) {     // installed before the program had the tool: get the newer program
+    inst.step = "Updating the speech program…";
+    const zip = path.join(DIR, "qwentts-win.zip"); stop();
+    await download(ZIP_URL, zip, 1e6); await run(TAR, ["-xf", zip, "-C", BIN]); fs.rmSync(zip, { force: true });
+    if (!fs.existsSync(QUANT)) return false;
+  }
+  inst.step = "Making a smaller copy of the voice model (uses a quarter of the memory, a minute or two)…";
+  const tmp = dest + ".part";
+  await run(QUANT, [t, tmp, "Q8_0"], { cwd: BIN, timeout: 30 * 60e3, maxBuffer: 64e6 });
+  if (!okSize(tmp, 5e8)) { fs.rmSync(tmp, { force: true }); throw new Error("The smaller copy didn't come out right"); }
+  fs.renameSync(tmp, dest); stop();
+  return true;
 }
 
 // ---------- the server (qwentts.cpp's tts-server, only on this PC) ----------
@@ -114,7 +136,7 @@ function start() {
 // {wav: base64, seed} for one text, in the voice that description + seed make
 async function synth(text, lang, instruct, seed, ms = 100e3) {
   await start();
-  clearTimeout(idle); idle = setTimeout(stop, 15 * 60e3); idle.unref?.();
+  clearTimeout(idle); idle = setTimeout(stop, 5 * 60e3); idle.unref?.();
   const body = JSON.stringify({ input: String(text).slice(0, 4000), language: langOf(lang) || "auto", instructions: String(instruct || "").slice(0, 500), seed, response_format: "wav" });
   return new Promise((ok, fail) => {
     const r = http.request({ host: "127.0.0.1", port, path: "/v1/audio/speech", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) }, timeout: ms }, (res) => {
@@ -146,10 +168,16 @@ async function handle(method, p, body, note) {
     if (p === "/agent/qwentts/status") {
       const c = config(), t = findTalker();
       return [200, { installed: installed(), on: c.on, voice: c.voice, voices: c.voices, langs: Object.keys(LANGS), install: { ...inst },
-        talker: t ? { name: path.basename(t), size: fs.statSync(t).size, own: t.startsWith(MODELS) } : null,
+        talker: t ? { name: path.basename(t), size: fs.statSync(t).size, own: t.startsWith(MODELS), big: /F32|BF16/i.test(path.basename(t)) } : null,
         sizeBytes: 25e6 + TOKENIZER.size + (t ? 0 : TALKER.size) }];
     }
     if (p === "/agent/qwentts/get") { install(note); return [200, { started: true }]; }
+    if (p === "/agent/qwentts/shrink") {
+      if (inst.running) throw new Error("It is busy: wait a moment");
+      Object.assign(inst, { running: true, step: "Starting…", got: 0, total: 0, error: "" });
+      shrink().then((did) => note && did && note("Voice: made a smaller copy of the designed voice's model")).catch((e) => { inst.error = e.message; }).finally(() => { inst.running = false; inst.step = ""; });
+      return [200, { started: true }];
+    }
     if (p === "/agent/qwentts/try") {
       if (!installed()) throw new Error("The designed voice isn't installed");
       const instruct = String(j.instruct || "").trim(); if (!instruct) throw new Error("Describe the voice first");

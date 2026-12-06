@@ -8075,6 +8075,7 @@ const QT_HELP = `<details class="clone-help"><summary>How to describe a voice</s
 let qtLast = null;
 function qwenUi(box, q) {
   if (!q.installed) { box.innerHTML = QT_HELP; return; }
+  const big = q.talker && q.talker.big ? `<div class="note" style="margin:0">The voice model is the big ${esc(q.talker.name)} (${(q.talker.size / 1073741824).toFixed(1)} GB): it fills the memory while it speaks. <button class="btn small qt-shrink" type="button">Make a smaller copy</button> (2 GB, sounds the same, no download).</div>` : "";
   const voices = q.voices || [], LN = { en: "English", de: "Deutsch", fr: "Français", es: "Español", it: "Italiano", pt: "Português", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
   box.innerHTML = `<div class="clone-voices">${voices.length ? voices.map((v) => `<div class="clone-v" data-v="${esc(v.id)}"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1;min-width:0"><input type="radio" name="qtVoice" value="${esc(v.id)}"${v.id === q.voice ? " checked" : ""}><span>${esc(v.name)}<br><small>${esc(v.instruct)}</small></span></label><button class="btn small" data-c="play" type="button" title="Listen">▶</button><button class="sc-x" data-c="del" type="button" aria-label="Remove this voice">×</button></div>`).join("") : "<small>No voice kept yet: describe one below.</small>"}</div>
     ${voices.length ? `<label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="checkbox" class="qt-on"${q.on !== false ? " checked" : ""}><small>Read answers with it</small></label>` : ""}
@@ -8082,7 +8083,9 @@ function qwenUi(box, q) {
       <textarea class="qt-desc" rows="2" maxlength="500" placeholder="e.g. a calm, deep male voice, middle-aged, slight British accent">${esc(qtLast?.instruct || "")}</textarea>
       <span class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><select class="qt-lang">${Object.entries(LN).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><button class="btn small primary qt-try" type="button">Listen</button><small class="qt-msg"></small></span>
       <span class="row qt-keep" style="gap:6px;flex-wrap:wrap;align-items:center" hidden><input class="qt-name" maxlength="40" placeholder="Name, e.g. Narrator"><button class="btn small qt-save" type="button">Keep this voice</button></span>
-    </div>${QT_HELP}`;
+    </div>${big}${QT_HELP}`;
+  const sh = box.querySelector(".qt-shrink");
+  if (sh) sh.onclick = async () => { sh.disabled = true; try { await pcCall("/agent/qwentts/shrink", {}); toast("Making a smaller copy: a minute or two"); } catch (e) { toast(e.message); } paintAddons(); };
   const lang = box.querySelector(".qt-lang"); lang.value = /^de/i.test(navigator.language) ? "de" : "en";
   const play = (b64) => new Audio("data:audio/wav;base64," + b64).play();
   box.querySelectorAll('input[name="qtVoice"]').forEach((r) => r.onchange = () => pcCall("/agent/qwentts/use", { voice: r.value }).catch((e) => toast(e.message)));
