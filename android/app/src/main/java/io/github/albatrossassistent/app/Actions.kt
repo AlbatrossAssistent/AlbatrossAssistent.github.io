@@ -123,6 +123,7 @@ object Actions {
             .put("battery", c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName))
             .put("notifaccess", GlucoseListener.allowed(c))
             .put("fullscreen", Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent())
+            .put("overlay", Settings.canDrawOverlays(c))
             .put("exact", Glucose.canExact(c))
     }
 }

@@ -169,6 +169,13 @@ document.addEventListener("click", (e) => {
     if (a === "phone-test") { A.test(); return; }
     if (a === "glu-test") { A.glucoseTest(); return; }
     if (a === "glu-testlow") { if (A.glucoseTestLow) A.glucoseTestLow(); else toast("Update the app first (Settings → This phone)"); return; }
+    if (a === "glu-levels" || a === "glu-levels-reset") {
+      const v = (id) => Math.round(Number(($("#" + id) || {}).value));
+      const lv = a === "glu-levels-reset" ? { reset: true } : { urgent: v("lvUrgent"), under: v("lvUnder"), underMin: v("lvUnderMin"), high: v("lvHigh"), hold: v("lvHold"), nodata: v("lvNodata") };
+      if (!lv.reset && Object.values(lv).some((x) => !Number.isFinite(x))) return toast("Fill in every level as a number");
+      try { A.glucoseSet(JSON.stringify({ levels: lv })); } catch {}
+      toast(lv.reset ? "Back to the default levels" : "Levels saved"); setTimeout(paintGlucose, 400); return;
+    }
     if (a === "glu-stop") { A.glucoseStop(); setTimeout(paintGlucose, 300); return; }
     if (a === "phone-check" || a === "phone-install") { A[a === "phone-check" ? "checkUpdate" : "installUpdate"](); setTimeout(paintUpdate, 400); return; }
   } catch (err) { toast(err.message); }
@@ -182,7 +189,7 @@ function paintPhone() {
   paintUpdate(); paintGlucose();
 }
 // ---------- the diabetes alarm (android/.../Glucose.kt): reads CamAPS FX's notifications, rings on a long high ----------
-const GLU_PERMS = [["notifaccess", "Read CamAPS FX's notifications (notification access)"], ["notifications", "Notifications"], ["fullscreen", "Full-screen alarm on the lock screen"], ["exact", "Alarms on time"], ["dnd", "Ring through Do not disturb"], ["battery", "Run in the background (battery)"]];
+const GLU_PERMS = [["notifaccess", "Read CamAPS FX's notifications (notification access)"], ["notifications", "Notifications"], ["fullscreen", "Full-screen alarm on the lock screen"], ["overlay", "Alarm page over other apps (Display over other apps)"], ["exact", "Alarms on time"], ["dnd", "Ring through Do not disturb"], ["battery", "Run in the background (battery)"]];
 // the preview: the newest value, the last 5 hours as a line (250 and 180 marked), and how close it is to ringing
 function gluPreview(g, r) {
   const rd = g.readings || [];
@@ -287,6 +294,21 @@ function wireAod(A) {
   const pv = $("#aodPrev"); if (pv) pv.onclick = () => { set({ aodPreview: true }); toast("Showing it for 6 seconds"); };
 }
 let gluTimer = 0;
+// "2 h", "1 h 30 min", "45 min", "0 min" = at once
+const gluDur = (m) => !m ? "any time (at once)" : m < 60 ? m + " minutes" : m % 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : (m / 60) + (m === 60 ? " hour" : " hours");
+// your own levels: they go to the alarm in Albatross and in Albatross Gluco (glucoseSet hands them on)
+function gluLevels(r, g) {
+  const d = g.defaults || { high: 250, hold: 120, under: 70, underMin: 60, urgent: 55, nodata: 120 };
+  const n = (id, v, min, max) => `<input type="number" inputmode="numeric" id="${id}" value="${v}" min="${min}" max="${max}" step="1" style="width:5.2em">`;
+  return `<div class="glu-levels">
+    <p class="sc-tip"><b>Your levels</b> ${g.ownLevels ? "(your own)" : "(the defaults)"} · mg/dL, minutes (0 = at once)</p>
+    <p class="sc-tip">Urgent low: under ${n("lvUrgent", r.urgent || 55, 40, 70)} rings at once</p>
+    <p class="sc-tip">Low: under ${n("lvUnder", r.under, 50, 120)} for ${n("lvUnderMin", r.underMin, 0, 240)} min</p>
+    <p class="sc-tip">High: above ${n("lvHigh", r.high, 140, 400)} for ${n("lvHold", r.hold, 0, 480)} min</p>
+    <p class="sc-tip">No sensor reading for ${n("lvNodata", r.nodata || 120, 30, 480)} min</p>
+    <div class="sc-adds"><button class="btn small primary" data-a="glu-levels" type="button">Save levels</button>${g.ownLevels ? `<button class="btn small" data-a="glu-levels-reset" type="button">Back to the defaults (${d.urgent} · ${d.under} for ${d.underMin} min · ${d.high} for ${d.hold} min)</button>` : ""}</div>
+  </div>`;
+}
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
@@ -296,19 +318,21 @@ function paintGlucose() {
   const mins = (ms) => Math.round((g.now - ms) / 60000);
   const now = !g.on ? "Off." : g.alarming ? `🔴 Ringing (${g.kind === "nodata" ? "no sensor reading" : g.urgentNow ? "urgent low" : g.kind === "low" ? "low" : "high"}): ${g.last} mg/dL.` : g.last == null ? (g.listening ? "Waiting for the first reading from CamAPS FX…" : "Allow notification access below, so it can read CamAPS FX.")
     : `Last reading ${g.last} mg/dL at ${t(g.lastAt)} (${mins(g.lastAt)} min ago).` + (g.highSince ? ` Above ${r.high} since ${t(g.highSince)}.` : "") + (g.lowSince ? ` Under ${r.under} since ${t(g.lowSince)}.` : "") + (g.lowQuietUntil > g.now ? ` Low alarm quiet until ${t(g.lowQuietUntil)}.` : "") + (g.quietUntil > g.now ? ` Quiet until ${t(g.quietUntil)}.` : "");
+  const gluRulesOpen = !!(document.getElementById("gluRules") || {}).open;   // stays open when it repaints
   box.innerHTML = `<h4 class="sc-glu-h">Diabetes alarm <small>CamAPS FX</small></h4>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600"><input type="checkbox" id="gluOn"${g.on ? " checked" : ""}> Ring when glucose stays high or low</label>
     <p class="sc-tip">${esc(now)}</p>
     ${gluPreview(g, r)}
     ${gluSeen(g)}
     ${g.alarming ? '<div class="sc-adds"><button class="btn small primary" data-a="glu-stop" type="button">Stop alarm</button></div>' : ""}
-    <details class="sc-glu-rules"><summary>When it rings</summary>
+    <details class="sc-glu-rules" id="gluRules"${gluRulesOpen ? " open" : ""}><summary>When it rings</summary>
+      ${gluLevels(r, g)}
       <p class="sc-tip"><b>Urgent low:</b> under <b>${r.urgent || 55} mg/dL</b> it rings <b>at once</b>, blinking red. After Stop it is quiet for ${r.urgentQuiet || 15} minutes, then rings again if it is still under ${r.urgent || 55}.</p>
-      <p class="sc-tip"><b>Low:</b> when glucose has been <b>under ${r.under} mg/dL for ${r.underMin} minutes</b>, the same sound and vibrations every 5 minutes, and the full-screen page <b>blinks red</b>, over the lock screen too. Back at ${r.under} or above, it stops by itself. After Stop it is quiet for ${r.quiet} minutes, then rings again if it is still under ${r.under}.</p>
+      <p class="sc-tip"><b>Low:</b> when glucose has been <b>under ${r.under} mg/dL for ${gluDur(r.underMin)}</b>, the same sound and vibrations every 5 minutes, and the full-screen page <b>blinks red</b>, over the lock screen too. Back at ${r.under} or above, it stops by itself. After Stop it is quiet for ${r.quiet} minutes, then rings again if it is still under ${r.under}.</p>
       <p class="sc-tip"><b>High:</b></p>
-      <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${r.hold / 60} hours</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
-      <p class="sc-tip">After Stop it is quiet for <b>${r.quiet} minutes</b>. If glucose is still above ${r.high} then (and not coming down), it rings again. Once it has been <b>under ${r.low}</b>, a new high has to last ${r.hold / 60} hours again. Back under ${r.high} while it rings, it stops by itself. No reading for 20 minutes gives a silent warning.</p>
-      <p class="sc-tip"><b>No sensor:</b> no reading from CamAPS FX for <b>${(r.nodata || 120) / 60} hours</b> rings the same way. A new reading stops it by itself; after Stop it rings again an hour later if still nothing comes.</p>
+      <p class="sc-tip">When glucose has been <b>above ${r.high} mg/dL for ${gluDur(r.hold)}</b> and hasn't come down by <b>${r.drop} mg/dL in the last ${r.dropMin} minutes</b>: five rising notes twice, then three vibrations, every 5 minutes, until you press <b>Stop alarm</b> (on the lock screen, in the notification, or here when the app opens). It rings on the alarm sound, so silent mode doesn't stop it.</p>
+      <p class="sc-tip">After Stop it is quiet for <b>${r.quiet} minutes</b>. If glucose is still above ${r.high} then (and not coming down), it rings again. Once it has been <b>under ${r.low}</b>, a new high has to last ${gluDur(r.hold)} again. Back under ${r.high} while it rings, it stops by itself. No reading for 20 minutes gives a silent warning.</p>
+      <p class="sc-tip"><b>No sensor:</b> no reading from CamAPS FX for <b>${gluDur(r.nodata || 120)}</b> rings the same way. A new reading stops it by itself; after Stop it rings again an hour later if still nothing comes.</p>
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
 
     </details>
@@ -319,7 +343,7 @@ function paintGlucose() {
     ${gluLiveLine(A, g)}
     ${gluAod(A, g)}
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
-  clearTimeout(gluTimer); gluTimer = setTimeout(() => { if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
+  clearTimeout(gluTimer); gluTimer = setTimeout(function again() { const ae = document.activeElement; if (ae && ae.closest && ae.closest(".glu-levels")) { gluTimer = setTimeout(again, 10000); return; } if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
   const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
   wireAod(A);

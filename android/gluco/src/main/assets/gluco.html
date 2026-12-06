@@ -140,7 +140,7 @@ function chart(rs, r) {
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join("")}</div>`;
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
-const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
+const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
 function paint() {
   read(); const r = S.rules || {}, lv = L(), p = S.perms || {}, rs = S.readings || [], up = S.update || {};

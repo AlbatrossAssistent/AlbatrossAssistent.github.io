@@ -55,7 +55,7 @@ object GlucoseLive {
         val old = System.currentTimeMillis() - at > Glucose.STALE_MIN * 60_000L
         val arrow = if (old) "" else trend(l)
         val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
-        val state = when { v < 55 -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
+        val state = when { v < Glucose.URGENT -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
         val title = "${Glucose.fmt(c, v)} ${Glucose.unitName(c)} $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
         val text = (if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross"
         val open = PendingIntent.getActivity(c, 11, GlucoseHost.openIntent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)

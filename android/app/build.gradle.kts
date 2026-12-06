@@ -42,6 +42,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // the diabetes alarm engine, shared with Gluco Albatross (android/glucose)
     sourceSets["main"].java.srcDir("../glucose/src")
+    sourceSets["main"].res.srcDir("../glucose/res")
     sourceSets["main"].java.srcDir("../common/src")
 }
 

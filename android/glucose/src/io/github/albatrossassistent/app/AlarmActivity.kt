@@ -48,7 +48,7 @@ class AlarmActivity : Activity() {
         value = text("", 64f, true).also { box.addView(it) }
         ago = text("", 16f).also { box.addView(it) }
         showValue()
-        if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.NODATA_MIN / 60} hours old. Check the sensor, its connection and CamAPS FX.", 18f))
+        if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
         else if (!test) {
             if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
                 box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }

@@ -45,6 +45,7 @@ object GlucoseHost {
             .put("notifaccess", GlucoseListener.allowed(c))
             .put("notifications", (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) && nm.areNotificationsEnabled())
             .put("fullscreen", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())
+            .put("overlay", android.provider.Settings.canDrawOverlays(c))
             .put("exact", Glucose.canExact(c))
             .put("dnd", nm.isNotificationPolicyAccessGranted)
             .put("battery", c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName))

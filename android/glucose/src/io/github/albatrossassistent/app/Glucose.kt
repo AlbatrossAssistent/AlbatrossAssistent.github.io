@@ -34,11 +34,22 @@ import kotlin.math.sin
 // above it stops by itself; after Stop it is quiet for an hour, then rings again if it is still under 70.
 // Under 55 it rings at once (urgent low); after Stop that one is quiet for 15 minutes.
 object Glucose {
-    const val HIGH = 250; const val DROP = 27; const val DROP_MIN = 30; const val HOLD_MIN = 120; const val QUIET_MIN = 60; const val LOW = 180
-    const val STALE_MIN = 20; const val REPEAT_MIN = 5
-    const val UNDER = 70; const val UNDER_MIN = 60          // the low alarm: under 70 mg/dL for an hour
-    const val URGENT = 55; const val URGENT_QUIET_MIN = 15  // urgent low: under 55 rings at once
-    const val NODATA_MIN = 120                              // no sensor: no reading from CamAPS for 2 hours rings
+    const val DROP = 27; const val DROP_MIN = 30; const val QUIET_MIN = 60
+    const val STALE_MIN = 20; const val REPEAT_MIN = 5; const val URGENT_QUIET_MIN = 15
+    // The levels it rings at. These are the defaults; the user can set their own (Albatross → This phone → Diabetes alarm → When it
+    // rings), kept in prefs as t*. prefs() reads them, so they are current wherever the engine runs.
+    const val DEF_HIGH = 250; const val DEF_HOLD = 120         // high: above 250 mg/dL for 2 hours
+    const val DEF_UNDER = 70; const val DEF_UNDER_MIN = 60     // low: under 70 mg/dL for an hour
+    const val DEF_URGENT = 55                                  // urgent low: under 55 rings at once
+    const val DEF_NODATA = 120                                 // no sensor: no reading from CamAPS for 2 hours rings
+    @Volatile var HIGH = DEF_HIGH; private set
+    @Volatile var HOLD_MIN = DEF_HOLD; private set
+    @Volatile var UNDER = DEF_UNDER; private set
+    @Volatile var UNDER_MIN = DEF_UNDER_MIN; private set
+    @Volatile var URGENT = DEF_URGENT; private set
+    @Volatile var NODATA_MIN = DEF_NODATA; private set
+    val LOW: Int get() = minOf(180, HIGH - 30)                 // under this a high is over (a new one has to last the full time again)
+    private val LEVEL_KEYS = listOf("tHigh", "tHold", "tUnder", "tUnderMin", "tUrgent", "tNodata")
     private const val CH = "glucose_alarm"; private const val CH_INFO = "glucose_info"
     const val NOTE_ALARM = 7701; private const val NOTE_STALE = 7702
     private const val MIN = 60_000L
@@ -47,7 +58,14 @@ object Glucose {
     fun unit(c: Context) = prefs(c).getString("unit", "mgdl") ?: "mgdl"
     fun unitName(c: Context) = if (unit(c) == "mmol") "mmol/L" else "mg/dL"
     fun fmt(c: Context, v: Int) = if (unit(c) == "mmol") String.format(java.util.Locale.ROOT, "%.1f", v / 18.0) else v.toString()
-    fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
+    fun prefs(c: Context): SharedPreferences {
+        val p = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
+        HIGH = p.getInt("tHigh", DEF_HIGH); HOLD_MIN = p.getInt("tHold", DEF_HOLD); UNDER = p.getInt("tUnder", DEF_UNDER)
+        UNDER_MIN = p.getInt("tUnderMin", DEF_UNDER_MIN); URGENT = p.getInt("tUrgent", DEF_URGENT); NODATA_MIN = p.getInt("tNodata", DEF_NODATA)
+        return p
+    }
+    // durations for the texts: "2 h", "1 h 30 min", "45 min", "at once"
+    fun dur(m: Int) = if (m <= 0) "at once" else if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
     fun on(c: Context) = prefs(c).getBoolean("on", false)
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
     // the newest value as the alarm shows it, in the chosen unit with the trend arrow: "62 mg/dL ↓"
@@ -156,6 +174,8 @@ object Glucose {
         if (long && !dropping) start(c, v, since)
     }
 
+    // "Display over other apps": with it Android lets the alarm page open over whatever app is in use, not just as a banner
+    fun canOverlay(c: Context) = android.provider.Settings.canDrawOverlays(c)
     fun state(c: Context): JSONObject {
         val p = prefs(c); val l = readings(c); val now = System.currentTimeMillis()
         return JSONObject().put("on", on(c)).put("alarming", alarming(c)).put("dnd", p.getBoolean("dnd", true))
@@ -169,6 +189,8 @@ object Glucose {
             .put("connectedAt", p.getLong("connectedAt", 0))
             .put("others", JSONArray((p.getString("others", "") ?: "").split(",").filter { it.isNotEmpty() }))
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
+            .put("defaults", JSONObject().put("high", DEF_HIGH).put("hold", DEF_HOLD).put("under", DEF_UNDER).put("underMin", DEF_UNDER_MIN).put("urgent", DEF_URGENT).put("nodata", DEF_NODATA))
+            .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
     }
@@ -190,7 +212,20 @@ object Glucose {
             e.putString("readings", JSONArray(have.toSortedMap().map { JSONArray().put(it.key).put(it.value) }).toString())
         }
         if (j.has("aodDim")) e.putInt("aodDim", j.getInt("aodDim").coerceIn(20, 100))
+        // the user's own levels (mg/dL and minutes), kept sensible: urgent < low < high, with room between them
+        j.optJSONObject("levels")?.let { t ->
+            if (t.optBoolean("reset")) LEVEL_KEYS.forEach { e.remove(it) }
+            else {
+                val urgent = t.optInt("urgent", URGENT).coerceIn(40, 70)
+                val under = t.optInt("under", UNDER).coerceIn(50, 120).coerceAtLeast(urgent + 5)
+                val high = t.optInt("high", HIGH).coerceIn(140, 400).coerceAtLeast(under + 40)
+                e.putInt("tUrgent", urgent).putInt("tUnder", under).putInt("tHigh", high)
+                    .putInt("tHold", t.optInt("hold", HOLD_MIN).coerceIn(0, 480)).putInt("tUnderMin", t.optInt("underMin", UNDER_MIN).coerceIn(0, 240))
+                    .putInt("tNodata", t.optInt("nodata", NODATA_MIN).coerceIn(30, 480))
+            }
+        }
         e.apply()
+        prefs(c)                                               // the new levels count at once
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
         GlucoseHost.changed(c, preview = j.has("aodPreview"))
@@ -263,13 +298,23 @@ object Glucose {
         channels(c)
         val lo = if (test) testLow else low(c); val nd = !test && nodata(c); val now = nowText(c)
         val gone = (System.currentTimeMillis() - prefs(c).getLong("lastAt", 0)) / MIN
-        val text = if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)} for an hour." else "Above ${fmt(c, HIGH)} ${unitName(c)} for 2 hours and not coming down."
+        val text = if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)}" + (if (UNDER_MIN > 0) " for ${dur(UNDER_MIN)}." else ".") else "Above ${fmt(c, HIGH)} ${unitName(c)}" + (if (HOLD_MIN > 0) " for ${dur(HOLD_MIN)}" else "") + " and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (nd) "No sensor reading" + (if (now.isNotEmpty()) " (last $now)" else "") else (if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high") + if (now.isNotEmpty()) ": $now" else "")
+        // the banner Android shows while the phone is in use is small and doesn't expand by itself: so the number is drawn large in it
+        val kind = if (nd) "No sensor reading" else if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high"
+        val pv = prefs(c).getInt("last", prefs(c).getInt("alarmV", 0))
+        val rv = android.widget.RemoteViews(c.packageName, R.layout.glu_alarm_note).apply {
+            setTextViewText(R.id.glu_v, if (pv > 0) "${fmt(c, pv)} ${GlucoseLive.trend(readings(c))}".trim() else "—")
+            setTextColor(R.id.glu_v, if (nd) android.graphics.Color.rgb(140, 140, 140) else if (lo || (test && testLow)) android.graphics.Color.rgb(217, 48, 37) else android.graphics.Color.rgb(227, 116, 0))
+            setTextViewText(R.id.glu_t, kind + " · " + unitName(c) + if (nd && now.isNotEmpty()) " (last reading)" else "")
+            setTextViewText(R.id.glu_s, text)
+        }
+        val n = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (now.isNotEmpty()) "$now · $kind" else kind)
             .setOnlyAlertOnce(quietly)
-            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentText(text).setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(rv).setCustomBigContentView(rv).setCustomHeadsUpContentView(rv)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)
             .addAction(0, "Stop alarm", stopPi).build()
