@@ -268,7 +268,7 @@ function paintGlucose() {
 function paintUpdate() {
   const A = window.AlbatrossAndroid, box = $("#scUpd"); if (!A || !A.update || !box) return;
   let u = {}; try { u = JSON.parse(A.update()); } catch {}
-  const says = { checking: "looking for updates…", latest: "the newest version", available: `version ${u.latest} is out${u.important ? " (important safety update)" : ""}`, downloading: "downloading the update…", installing: "installing: confirm it in Android's window", error: "couldn't update" }[u.state] || "";
+  const says = { checking: "looking for updates…", latest: "up to date", available: `version ${u.latest} is ready${u.important ? " (safety update)" : ""}`, downloading: u.progress >= 0 ? `downloading the update… ${u.progress}%` : "downloading the update…", installing: "installing: confirm it in Android's window", error: "couldn't update" }[u.state] || "";
   box.innerHTML = `<span>App ${esc(u.current || "")}${says ? " · " + esc(says) : ""}${u.note ? `<br><small>${esc(u.note)}</small>` : ""}</span>` +
     (u.state === "available" || (u.state === "error" && u.latest && u.latest !== u.current) ? '<button class="btn small primary" data-a="phone-install" type="button">Update</button>' : u.state === "checking" || u.state === "downloading" || u.state === "installing" ? "" : '<button class="btn small" data-a="phone-check" type="button">Look for updates</button>');
   const auto = $("#scUpdAuto"); if (auto) { auto.checked = u.auto !== false; auto.onchange = () => { try { A.autoUpdate(auto.checked); } catch {} }; }

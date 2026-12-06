@@ -2691,7 +2691,8 @@ if (window.albatrossDesktop) window.albatrossDesktop.onUpdate((u) => {
   paintDeskVer();
   if (!u || !u.ready) return;
   if (deskWantsInstall) { deskWantsInstall = false; toast("Installing Albatross " + u.version + "… it opens again by itself."); return window.albatrossDesktop.installUpdate(); }
-  updatePop("Albatross " + u.version + " is ready", ["Updating takes a few seconds: the app closes, installs the new version and opens again by itself.", "Or later: it updates when you close the window."], [["Later", null, false], ["Update now", () => window.albatrossDesktop.installUpdate(), true]]);
+  const card = updatePop("A new version is ready", [], [["When I close it", null, false], ["Restart and update", () => window.albatrossDesktop.installUpdate(), true]], { kicker: "Albatross for Windows", from: "", to: u.version, note: "Downloaded. Updating takes a few seconds: the app restarts by itself. Or it updates the next time you close it." });
+  window.albatrossDesktop.version().then((v) => { const f = card.el.querySelector(".up-from"); if (f && v && v.app) { f.textContent = v.app; f.hidden = false; } }).catch(() => {});
 });
 // an update that failed (the check, the download, or an install that never happened): the app says so instead of staying quiet
 if (window.albatrossDesktop && window.albatrossDesktop.onUpdateError) { const upErr = (e) => { if (e && e.message) toast("Albatross couldn't update: " + e.message, { action: "OK" }); }; window.albatrossDesktop.onUpdateError(upErr); setTimeout(() => window.albatrossDesktop.lastUpdateError().then(upErr).catch(() => {}), 9000); }
@@ -6033,28 +6034,42 @@ function renderHome() {
     ]],
   ];
   const show = ([k, , , , only]) => (only === "desk" ? !guestMode && (k === "sidepanel" ? panelOk : desk) : only === "owner" ? !guestMode : k === "install" ? !isAppWindow() : true);
-  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}">${ic}<span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></button>`;
+  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
-  const hello = (h < 5 ? "Late night" : h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening") + name + ".";
+  const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
+  const today = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  // the four things people start most, as big cards; everything else is in the tile grid below
+  const quick = [["chat", TYPE_ICON.chat, "New chat", "Ask, write, code"], ["image", I.image, "New picture", "Describe it, get it drawn"], ...(guestMode ? [] : [["jarvis", I.jarvis, "Talk", "Jarvis, by voice"], ["notes", I.notes, "Notes", "Lists and to-dos"]])];
+  const gluOn = (() => { try { return !!(window.AlbatrossAndroid && window.AlbatrossAndroid.glucose && JSON.parse(window.AlbatrossAndroid.glucose()).on); } catch { return false; } })();
   home.innerHTML = `<div class="hm">
     <header class="hm-top">
-      <span class="hm-brand">${LOGO.replace("<svg ", '<svg aria-hidden="true" ')}Albatross</span>
+      <span class="hm-brand">${LOGO.replace("<svg ", '<svg aria-hidden="true" ')}<span>Albatross</span></span>
       <span class="hm-sp"></span>
-      <button class="hm-link" type="button" data-go="search">Search chats</button>
-      <button class="hm-link" type="button" data-go="settings">Settings</button>
+      <span class="hm-pill" id="homePill"><i></i><span></span></span>
+      <button class="hm-ib" type="button" data-go="search" aria-label="Search chats" title="Search chats"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+      <button class="hm-ib" type="button" data-go="settings" aria-label="Settings" title="Settings">${I.settings}</button>
     </header>
-    <p class="hm-hello"></p>
-    <form class="hm-cmd" autocomplete="off" role="search">
-      <textarea rows="1" placeholder="${guestMode ? "Ask anything" : "Ask anything, or type a tool and press Enter"}" aria-label="Ask Albatross or find a tool"></textarea>
-      <kbd class="hm-enter" aria-hidden="true">Enter</kbd>
-    </form>
-    ${guestMode ? `<p class="hm-note">Guest mode: private and PC tools are off. The PC's owner gets a summary of each chat and can see pictures you make here.</p>` : ""}
+    <section class="hm-hero">
+      <p class="hm-date"></p>
+      <h1 class="hm-hello"></h1>
+      <form class="hm-cmd" autocomplete="off" role="search">
+        <textarea rows="1" placeholder="${guestMode ? "Ask anything" : "Ask anything, or type a tool's name"}" aria-label="Ask Albatross or find a tool"></textarea>
+        <kbd class="hm-enter" aria-hidden="true">Enter</kbd>
+        <button class="hm-go" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </form>
+      ${guestMode ? `<p class="hm-note">Guest mode: private and PC tools are off. The PC's owner gets a summary of each chat and can see pictures you make here.</p>` : ""}
+    </section>
+    <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
-      <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2>${list.map(row).join("")}</section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
-      <section class="hm-recent" aria-label="Recent chats"><h2>Recent</h2><div id="homeRecent"></div></section>
+      <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
+      <div class="hm-side">
+        ${gluOn ? '<section class="hm-card hm-glu" id="homeGlu"></section>' : ""}
+        <section class="hm-card" aria-label="Recent chats"><h2>Recent <button class="hm-link" type="button" data-go="search">All</button></h2><div id="homeRecent"></div></section>
+        <section class="hm-card" aria-label="Status"><h2>Status</h2><div id="homeStatus"></div>${desk ? `<div class="hm-desk"><button class="hm-link" type="button" data-desk="cc">Control center</button><button class="hm-link" type="button" data-desk="upd">Check for updates</button><small class="desk-ver" id="deskVer"></small></div>` : ""}</section>
+      </div>
     </div>
-    <footer class="hm-foot"><div id="homeStatus"></div>${desk ? `<span class="hm-desk"><button class="hm-link" type="button" data-desk="cc">Control center</button><button class="hm-link" type="button" data-desk="upd">Check for updates</button><small class="desk-ver" id="deskVer"></small></span>` : ""}</footer>
   </div>`;
+  home.querySelector(".hm-date").textContent = today;
   home.querySelector(".hm-hello").textContent = hello;
   if (desk) wireDeskCard(home);
   const go = (g) => {
@@ -6085,7 +6100,7 @@ function renderHome() {
     else openSettings();
   };
   home.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
-  const jv = home.querySelector('[data-go="jarvis"]'); if (jv) jv.dataset.needsPc = "1";
+  home.querySelectorAll('[data-go="jarvis"]').forEach((jv) => (jv.dataset.needsPc = "1"));
   // the box: typing narrows the tools down; Enter opens the one that's picked (arrows move), or asks the AI
   const form = home.querySelector(".hm-cmd"), ta = form.querySelector("textarea"), rows = [...home.querySelectorAll(".hm-row")];
   let pick = -1;
@@ -6098,6 +6113,7 @@ function renderHome() {
     rows.forEach((r) => (r.hidden = !!findMode && !r.dataset.find.includes(q)));
     home.querySelectorAll(".hm-group").forEach((g) => (g.hidden = !g.querySelector(".hm-row:not([hidden])")));
     home.querySelector(".hm-none").hidden = !findMode || visible().length > 0;
+    home.querySelector(".hm-quick").hidden = !!findMode;
     pick = findMode && visible().length ? 0 : -1; mark();
     home.querySelector(".hm-enter").textContent = pick >= 0 ? "Enter · open" : q ? "Enter · ask" : "Enter";
   };
@@ -6120,11 +6136,11 @@ function renderHome() {
   };
   // recent chats: a plain list
   const rec = $("#homeRecent");
-  const list = chats.filter((c) => c.messages.length).sort((a, b) => b.updated - a.updated).slice(0, 8);
-  if (!list.length) rec.innerHTML = '<p class="hm-empty">Nothing yet.</p>';
+  const list = chats.filter((c) => c.messages.length).sort((a, b) => b.updated - a.updated).slice(0, 6);
+  if (!list.length) rec.innerHTML = '<p class="hm-empty">Your chats show up here.</p>';
   for (const c of list) {
     const b = document.createElement("button"); b.type = "button"; b.className = "hm-chat";
-    b.innerHTML = `<span class="tt"></span><small></small>`;
+    b.innerHTML = `<span class="hm-ci">${TYPE_ICON[c.type] || TYPE_ICON.chat}</span><span class="tt"></span><small></small>`;
     b.querySelector(".tt").textContent = c.title; b.querySelector("small").textContent = ago(c.updated);
     b.onclick = () => openChat(c);
     rec.appendChild(b);
@@ -6134,16 +6150,32 @@ function renderHome() {
 }
 function renderHomeStatus() {
   const el = $("#homeStatus"); if (!el) return;
-  const parts = [["AI", $("#dot").className.replace("dot", "").trim(), $("#statusText").textContent], ["Model", loadedInfo.length ? "ok" : "", $("#loadedText").textContent]];
+  const ai = $("#dot").className.replace("dot", "").trim();
+  const parts = [["AI", ai, $("#statusText").textContent], ["Model", loadedInfo.length ? "ok" : "", $("#loadedText").textContent]];
   if (guestMode) parts.push(["Access", "ok", "guest"]);
   else { parts.push(["PC", hostState.kind, hostText().split(" · ")[0]]); parts.push(["People", peer.status === "on" ? "ok" : peer.status === "connecting" ? "wait" : "", pubText()]); }
   el.innerHTML = "";
   for (const [k, cls, v] of parts) {
-    const r = document.createElement("span"); r.className = "hm-stat " + (cls || "");
-    r.innerHTML = '<span class="k"></span> <span class="v"></span>';
+    const r = document.createElement("div"); r.className = "hm-stat " + (cls || "");
+    r.innerHTML = '<i></i><span class="k"></span><span class="v"></span>';
     r.querySelector(".k").textContent = k; r.querySelector(".v").textContent = v;
     el.appendChild(r);
   }
+  const pill = $("#homePill");
+  if (pill) { pill.className = "hm-pill " + (ai || ""); pill.querySelector("span").textContent = ai === "ok" ? "Connected" : ai === "wait" ? "Connecting…" : ai === "self" ? "This PC" : "Offline"; }
+  paintHomeGlucose();
+}
+// Android with the diabetes alarm on: the last reading as a card on Home
+function paintHomeGlucose() {
+  const el = $("#homeGlu"), A = window.AlbatrossAndroid; if (!el || !A || !A.glucose) return;
+  let g = {}; try { g = JSON.parse(A.glucose()); } catch { return; }
+  const r = g.rules || {}, v = g.last, min = v == null ? 0 : Math.round((g.now - g.lastAt) / 60000);
+  const kind = v == null ? "" : v < (r.urgent || 55) ? "urgent" : v < (r.under || 70) ? "low" : v > (r.high || 250) ? "high" : "ok";
+  const pts = (g.readings || []).slice(-24), lo = 40, hi = 300;
+  const path = pts.length > 1 ? pts.map(([t, y], i) => (i ? "L" : "M") + (i / (pts.length - 1) * 100).toFixed(1) + " " + (30 - (Math.min(hi, Math.max(lo, y)) - lo) / (hi - lo) * 30).toFixed(1)).join(" ") : "";
+  el.className = "hm-card hm-glu " + kind;
+  el.innerHTML = `<h2>Glucose <small>CamAPS FX</small></h2><div class="hm-gv"><b>${v == null ? "–" : v}</b><span>mg/dL</span><small>${v == null ? "waiting for a reading" : min < 1 ? "just now" : min + " min ago"}${g.alarming ? " · ringing" : ""}</small></div>${path ? `<svg class="hm-gs" viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${path}"/></svg>` : ""}`;
+  el.onclick = () => setView("shortcuts");
 }
 setInterval(() => { if (isHome()) renderHomeStatus(); }, 2000);
 
@@ -7650,8 +7682,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.11";
+const APP_VERSION = "2026-12-06.12";
 const WHATS_NEW = [
+  ["2026-12-06.12", ["A new Home: greeting, quick cards, tool tiles, recent and status side by side, glucose on Android|A cleaner update card with versions, changes and a download bar (also in the Android app)"]],
   ["2026-12-06.11", ["Urgent low under 55 rings at once; glucose on the lock screen and always-on display"]],
   ["2026-12-06.10", ["Diabetes alarm: lows too. Under 70 mg/dL for an hour it rings the same way and the screen blinks red, also on the lock screen"]],
   ["2026-12-06.9", ["Your phone as the PC's speaker and microphone for every app (Settings → Input & Output): the PC's sound plays on the phone, and with VB-CABLE the phone is a microphone Teams, Discord or games can pick; the webcam button opens Windows' own Phone Link camera"]],
@@ -7813,24 +7846,67 @@ const WHATS_NEW = [
 ];
 // "2026-10-26.10" is newer than "2026-10-26.3": compared part by part as numbers
 const newerVersion = (a, b) => { const x = String(a).split(/\D+/).map(Number), y = String(b).split(/\D+/).map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
-function updatePop(title, items, actions) {
+// One card for every update message (website, Windows app, Android app): a small label, the title, "from → to" versions,
+// the list of changes with check marks, and the buttons. opts: { kicker, from, to, badge, note }.
+// The card it returns can turn into a progress card: .progress(pct or null, text), .fail(text, retry), .close().
+const UP_CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function updatePop(title, items, actions, opts = {}) {
   document.querySelector(".update-pop")?.remove();
   const p = document.createElement("div"); p.className = "update-pop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", title);
-  p.innerHTML = `<div class="up-head"><span class="up-ic">${LOGO}</span><b></b><button class="icon-btn up-x" type="button" aria-label="Close">✕</button></div><ul></ul><div class="up-acts"></div>`;
-  p.querySelector("b").textContent = title;
-  for (const t of items) { const li = document.createElement("li"); li.textContent = t; p.querySelector("ul").appendChild(li); }
-  p.querySelector("ul").hidden = !items.length;
+  p.innerHTML = `<div class="up-head"><span class="up-ic">${LOGO}</span><div class="up-tt"><small class="up-k"></small><b></b></div><button class="icon-btn up-x" type="button" aria-label="Close">✕</button></div>
+    <div class="up-ver" hidden><span class="up-from"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M9 4.5L12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="up-to"></span><em class="up-badge" hidden></em></div>
+    <ul class="up-list"></ul><p class="up-note" hidden></p>
+    <div class="up-prog" hidden><div class="up-bar"><i></i></div><small class="up-st"></small></div>
+    <div class="up-acts"></div>`;
+  const q = (s) => p.querySelector(s);
+  q("b").textContent = title;
+  q(".up-k").textContent = opts.kicker || "Albatross";
+  if (opts.to) { q(".up-ver").hidden = false; const from = opts.from === undefined ? APP_VERSION : opts.from; q(".up-from").textContent = from || ""; q(".up-from").hidden = !from; q(".up-to").textContent = opts.to; }
+  if (opts.badge) { q(".up-badge").hidden = false; q(".up-badge").textContent = opts.badge; }
+  if (opts.note) { q(".up-note").hidden = false; q(".up-note").textContent = opts.note; }
+  for (const t of items) { const li = document.createElement("li"); li.innerHTML = UP_CHECK; li.append(document.createTextNode(t)); q(".up-list").appendChild(li); }
+  q(".up-list").hidden = !items.length;
   const close = () => { p.classList.remove("in"); setTimeout(() => p.remove(), 400); };
-  for (const [label, fn, primary] of actions) { const b = document.createElement("button"); b.type = "button"; b.className = "btn small" + (primary ? " primary" : ""); b.textContent = label; b.onclick = () => { close(); fn && fn(); }; p.querySelector(".up-acts").appendChild(b); }
-  p.querySelector(".up-x").onclick = close;
+  const setActs = (list) => {
+    q(".up-acts").innerHTML = "";
+    for (const [label, fn, primary] of list) { const b = document.createElement("button"); b.type = "button"; b.className = "btn small" + (primary ? " primary" : ""); b.textContent = label; b.onclick = () => { if (!fn || fn() !== false) close(); }; q(".up-acts").appendChild(b); }
+  };
+  setActs(actions);
+  q(".up-x").onclick = close;
   document.body.appendChild(p); requestAnimationFrame(() => requestAnimationFrame(() => p.classList.add("in")));
+  return {
+    el: p, close,
+    progress(pct, text) { p.classList.add("busy"); q(".up-list").hidden = true; q(".up-prog").hidden = false; q(".up-acts").innerHTML = "";
+      q(".up-bar").classList.toggle("spin", pct == null); q(".up-bar i").style.width = pct == null ? "" : Math.max(2, Math.min(100, pct)) + "%"; q(".up-st").textContent = text || ""; },
+    fail(text, retry) { p.classList.remove("busy"); q(".up-prog").hidden = true; q(".up-note").hidden = false; q(".up-note").classList.add("bad"); q(".up-note").textContent = text;
+      setActs([["Close", null, false], ...(retry ? [["Try again", () => { retry(); return false; }, true]] : [])]); },
+  };
 }
+// the Android app found a new version (Updater.kt offer): this card replaces Android's plain dialog, and shows the download
+window.albatrossAndroidUpdate = (j) => {
+  const A = window.AlbatrossAndroid; if (!A || !j || !j.latest) return false;
+  let card;
+  const watch = () => {
+    let u = {}; try { u = JSON.parse(A.update()); } catch {}
+    if (!card.el.isConnected) return;
+    if (u.state === "downloading") card.progress(u.progress >= 0 ? u.progress : null, u.progress >= 0 ? `Downloading… ${u.progress}%` : "Downloading…");
+    else if (u.state === "installing") card.progress(100, u.note || "Installing: confirm it in Android's window");
+    else if (u.state === "error") return card.fail(u.note || "The update didn't go through.", go);
+    else if (u.state === "available" && u.note) return card.fail(u.note, go);      // e.g. "allow Albatross to install updates"
+    setTimeout(watch, 500);
+  };
+  const go = () => { try { A.installUpdate(); } catch {} card.progress(0, "Starting the download…"); setTimeout(watch, 400); };
+  card = updatePop(j.important ? "Important update" : "A new version is ready", j.important ? ["It changes how the app keeps you safe, so please install it now."] : [],
+    [...(j.important ? [] : [["Skip this version", () => { try { A.skipUpdate(); } catch {} }, false]]), ["Later", null, false], ["Update", () => { go(); return false; }, true]],
+    { kicker: "Albatross for Android", from: j.current, to: j.latest, badge: j.important ? "Safety" : "", note: "Downloads in the background. Android asks you to confirm once, then the app opens again." });
+  return true;
+};
 function showWhatsNew() {
   const seen = store.get("seenVersion", "");
   store.set("seenVersion", APP_VERSION);
   if (!seen || seen === APP_VERSION) return;                         // the very first visit has nothing "new" to show
   const items = WHATS_NEW.filter(([v]) => newerVersion(v, seen)).flatMap(([, l]) => l).slice(0, 8);
-  if (items.length) setTimeout(() => updatePop("Albatross was updated", items, [["Nice", null, true]]), S.intro ? 3600 : 900);
+  if (items.length) setTimeout(() => updatePop("What's new", items, [["Got it", null, true]], { kicker: "Updated", from: seen, to: APP_VERSION }), S.intro ? 3600 : 900);
 }
 let updateOffered = false;
 async function checkForUpdate() {
@@ -7838,7 +7914,7 @@ async function checkForUpdate() {
   try {
     const html = await (await fetch(new URL("app.js?v=" + Date.now(), location.href), { cache: "no-store" })).text();   // the version lives in app.js
     const v = (/const APP_VERSION = "([^"]+)"/.exec(html) || [])[1];
-    if (v && newerVersion(v, APP_VERSION)) { updateOffered = true; updatePop("A new version of Albatross is ready", ["Version " + v + ". Updating takes a few seconds."], [["Later", null, false], ["Update now", () => updateNow(v), true]]); }
+    if (v && newerVersion(v, APP_VERSION)) { updateOffered = true; updatePop("A new version is ready", [], [["Later", null, false], ["Update now", () => updateNow(v), true]], { kicker: "Update available", to: v, note: "Takes a few seconds. Your chats and settings stay as they are." }); }
   } catch {}
 }
 setInterval(checkForUpdate, 10 * 60 * 1000);
@@ -7865,21 +7941,21 @@ async function checkLive() {
   paintVersion();
   // a message for everyone, shown once per text
   if (typeof cfg.notice === "string" && cfg.notice.trim() && store.get("liveNotice", "") !== cfg.notice) {
-    store.set("liveNotice", cfg.notice); updatePop("Albatross", [cfg.notice.trim()], [["OK", null, true]]);
+    store.set("liveNotice", cfg.notice); updatePop("A message from Albatross", [], [["OK", null, true]], { kicker: "Notice", note: cfg.notice.trim() });
   }
   if (window.albatrossDesktop) return;                 // the Windows app tells about its own new versions (onUpdate above)
   const tooOld = typeof cfg.minVersion === "string" && newerVersion(cfg.minVersion, APP_VERSION);
   const behind = j.version && newerVersion(j.version, APP_VERSION);
   if ((tooOld || behind) && !updateOffered) {
     updateOffered = true;
-    updatePop(tooOld ? "Please update Albatross" : "A newer version of Albatross is out", [`You have ${APP_VERSION}, the newest is ${j.version || cfg.minVersion}.`, "If nothing changes after reloading, this website is still being published. Try again in a few minutes."],
-      [["Later", null, false], ["Update now", () => updateNow(j.version || cfg.minVersion), true]]);
+    updatePop(tooOld ? "Please update Albatross" : "A new version is ready", [],
+      [["Later", null, false], ["Update now", () => updateNow(j.version || cfg.minVersion), true]], { kicker: tooOld ? "Update needed" : "Update available", to: j.version || cfg.minVersion, badge: tooOld ? "Required" : "", note: "If nothing changes after updating, the website is still being published: try again in a few minutes." });
   }
 }
 setTimeout(checkLive, 5000); setInterval(checkLive, 10 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - liveSeen.at > 60e3) checkLive(); });
 setTimeout(paintVersion, 0);
-$("#appVer").onclick = () => updatePop("What changed lately", WHATS_NEW.slice(0, 3).flatMap(([v, l]) => l.map((t) => t)).slice(0, 10), [["OK", null, true]]);
+$("#appVer").onclick = () => updatePop("Recent changes", WHATS_NEW.slice(0, 3).flatMap(([v, l]) => l).slice(0, 10), [["Close", null, true]], { kicker: "Version " + APP_VERSION });
 
 // ---------- start ----------
 // Links look like …/#code=K7QM-4XPT-9F2C-HW3D: the part after # is never sent to any server, so the key stays private.

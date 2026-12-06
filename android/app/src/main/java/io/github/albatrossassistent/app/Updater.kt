@@ -27,6 +27,7 @@ object Updater {
     @Volatile var note = ""
     @Volatile var important = false   // a safety update (version.json "important": true): no "Skip this version"
     @Volatile private var busy = false
+    @Volatile var progress = -1      // download percent, -1 when unknown
     @Volatile var visible = false          // the app is on screen (Android only lets it open the confirm screen then)
     @Volatile var confirm: Intent? = null   // Android's "update this app?" screen, when it couldn't be shown right away
 
@@ -36,7 +37,7 @@ object Updater {
     } catch (_: Exception) { 0 }
 
     fun json(c: Context): String = JSONObject().put("current", BuildConfigLite.version(c)).put("latest", latest)
-        .put("state", state).put("note", note).put("auto", prefs(c).getBoolean("auto", true)).put("important", important).toString()
+        .put("state", state).put("progress", progress).put("note", note).put("auto", prefs(c).getBoolean("auto", true)).put("important", important).toString()
 
     private fun prefs(c: Context) = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun setAuto(c: Context, on: Boolean) = prefs(c).edit().putBoolean("auto", on).apply()
@@ -78,7 +79,14 @@ object Updater {
     // the app opened again: show Android's confirm screen if it was waiting
     fun resume(a: Activity) { val i = confirm ?: return; confirm = null; try { a.startActivity(i) } catch (e: Exception) { state = "error"; note = "Android didn't show the install screen: " + (e.message ?: "") } }
 
+    fun skip(c: Context) { prefs(c).edit().putString("skip", latest).apply() }
+
+    // the page shows its own update card (app.js albatrossAndroidUpdate); Android's dialog only when the page can't
     private fun offer(a: Activity) {
+        if (a is MainActivity) { a.offerUpdate(json(a)) { shown -> if (!shown && !a.isFinishing) dialog(a) }; return }
+        dialog(a)
+    }
+    private fun dialog(a: Activity) {
         val b = AlertDialog.Builder(a).setTitle(if (important) "Important safety update" else "Update Albatross")
             .setMessage((if (important) "Please install this one: it changes how the app keeps you safe. " else "") +
                 "Version $latest is out (this is ${BuildConfigLite.version(a)}). Update now? Android asks you to confirm it once more.")
@@ -101,7 +109,12 @@ object Updater {
             try {
                 val dir = File(a.cacheDir, "update").apply { mkdirs() }
                 val f = File(dir, "albatross.apk")
-                get(BASE + "albatross.apk").inputStream.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                progress = 0
+                val conn = get(BASE + "albatross.apk"); val total = conn.contentLengthLong
+                conn.inputStream.use { inp -> f.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024); var got = 0L
+                    while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; progress = if (total > 0) (got * 100 / total).toInt() else -1 }
+                } }
                 state = "installing"
                 val pi = a.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)

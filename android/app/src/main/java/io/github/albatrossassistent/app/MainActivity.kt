@@ -114,6 +114,10 @@ class MainActivity : Activity() {
         signinPending = JSONObject().put("idToken", u.getQueryParameter("id") ?: "").put("accessToken", u.getQueryParameter("at") ?: "").toString()
         deliverSignin()
     }
+    fun offerUpdate(j: String, done: (Boolean) -> Unit) {
+        if (Uri.parse(web.url ?: "").host != HOST) return done(false)
+        web.evaluateJavascript("(function(){try{return !!(window.albatrossAndroidUpdate&&window.albatrossAndroidUpdate($j))}catch(e){return false}})()") { r -> done(r == "true") }
+    }
     private fun deliverSignin() {
         val c = signinPending ?: return
         if (Uri.parse(web.url ?: "").host != HOST) return
@@ -175,6 +179,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun update(): String = Updater.json(this@MainActivity)
         @JavascriptInterface fun checkUpdate() { if (ours()) runOnUiThread { Updater.check(this@MainActivity, true) } }
         @JavascriptInterface fun installUpdate() { if (ours()) runOnUiThread { Updater.install(this@MainActivity) } }
+        @JavascriptInterface fun skipUpdate() { if (ours()) Updater.skip(this@MainActivity) }
         @JavascriptInterface fun autoUpdate(on: Boolean) { if (ours()) Updater.setAuto(this@MainActivity, on) }
 
         // the diabetes alarm (Glucose.kt): its state, switching it on and off, a test, and stopping it
