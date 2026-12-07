@@ -107,20 +107,20 @@ function send(o) {
 const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 
 // Almost full screen: the PC's screen fills the window (a small margin, the browser stays); the bar, the keys and the clipboard
-// and files are in a drawer behind the tab at the bottom (Full screen in it is the real one).
+// and files are in a drawer behind the tab at the top (Full screen in it is the real one).
 const RD_CSS = `
-body.remote-view #remotePage { position: fixed; inset: 0; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
+body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
 #remotePage .rd-stage { border-radius: 12px; }
-.rd-tab { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-bottom: 0;
-  border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px 3px; font: inherit; font-size: 12px; cursor: pointer;
+.rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
+  border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
   opacity: .5; transition: opacity .2s; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .rd-tab:hover, .rd-tab:focus-visible, .rd-tab[aria-expanded="true"] { opacity: 1; }
 .rd-tab svg { width: 14px; height: 14px; transition: transform .25s; }
 .rd-tab[aria-expanded="true"] svg { transform: rotate(180deg); }
-.rd-drawer { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 5; max-height: min(70%, 520px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
-  padding: 12px 12px 34px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--bg) 90%, transparent);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 -10px 40px rgba(0,0,0,.35); transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
-.rd-drawer[hidden] { display: flex; transform: translateY(calc(100% + 12px)); opacity: 0; pointer-events: none; visibility: hidden; }
+.rd-drawer { position: absolute; left: 6px; right: 6px; top: var(--rd-options-top); z-index: 5; max-height: min(70%, 520px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 34px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 10px 40px rgba(0,0,0,.35); transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+.rd-drawer[hidden] { display: flex; transform: translateY(calc(-100% - var(--rd-options-top))); opacity: 0; pointer-events: none; visibility: hidden; }
 .rd-share { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 .rd-share > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rd-share h4 { margin: 0; font-size: 13px; }
@@ -145,7 +145,7 @@ function shell() {
       <div class="rd-msg" id="rdMsg">Connecting to the PC's screen…</div>
       <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
     </div>
-    <button type="button" class="rd-tab" id="rdTab" aria-expanded="false" aria-controls="rdDrawer">${I('<path d="M6 15l6-6 6 6"/>')}<span>Options</span></button>
+    <button type="button" class="rd-tab" id="rdTab" aria-expanded="false" aria-controls="rdDrawer">${I('<path d="M6 9l6 6 6-6"/>')}<span>Options</span></button>
     <div class="rd-drawer" id="rdDrawer" hidden>
     <div class="rd-bar">
       <button class="icon-btn" type="button" data-rd="back" title="Back" aria-label="Back">${I('<path d="M15 18l-6-6 6-6"/>')}</button>
