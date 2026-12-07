@@ -15,13 +15,24 @@ function say(o) { try { if (chan && chan.readyState === "open") chan.send(JSON.s
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 // all candidates gathered (or 4 seconds): one answer with everything in it, no back and forth
 const gathered = (p) => new Promise((ok) => { if (p.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 4000); p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
+const candidates = [], added = new Set();
+async function exchangeIce(update) {
+  for (const c of update.candidates) {
+    if (!c || typeof c.candidate !== "string" || c.candidate.length > 2048) continue;
+    const key = c.sdpMid + "|" + c.candidate;
+    if (added.has(key)) continue;
+    try { await pc.addIceCandidate(c); added.add(key); } catch {}
+  }
+  return { candidates: candidates.slice(update.after), complete: pc.iceGatheringState === "complete" };
+}
 async function start(o) {
   capFps = o.fps;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
   const track = stream.getVideoTracks()[0];
   // a desktop: sharp text matters, but so does moving smoothly; frames are dropped before the picture gets blurry
   try { track.contentHint = "detail"; } catch {}
-  pc = new RTCPeerConnection({ iceServers: ICE });
+  pc = new RTCPeerConnection({ iceServers: o.turn ? [...ICE, o.turn] : ICE });
+  if (o.trickle) pc.onicecandidate = e => { if (e.candidate && candidates.length < 128) candidates.push(e.candidate.toJSON()); };
   pc.onconnectionstatechange = () => { rtcApp.state(pc.connectionState); if (pc.connectionState === "failed" || pc.connectionState === "closed") stream.getTracks().forEach((t) => t.stop()); };
   let epoch = 0, lastHover = 0;
   const hover = (o) => {
@@ -37,7 +48,7 @@ async function start(o) {
     const ch = chan = e.channel;
     // tell the other device what this app can do: fingers as touch input, covering the PC's monitors, and how many frames a second
     // the screen gives (120 on a 120 Hz monitor if it asked for that); an older app says nothing, and touch imitates the mouse
-    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", hover: true, touch: true, cover: true, pointer: true, fit: true, fps: o.fps, hz: o.hz })); } catch {} };
+    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", hover: true, touch: true, cover: true, pointer: true, fit: true, adaptiveVideo: true, fps: o.fps, hz: o.hz })); } catch {} };
     if (ch.readyState === "open") hello(); else ch.addEventListener("open", hello);
     ch.onmessage = (m) => {
       const s = String(m.data);
@@ -60,31 +71,35 @@ async function start(o) {
     p.encodings[0].maxFramerate = o.fps;
     await sender.setParameters(p);
   } catch {}
-  await gathered(pc);
+  if (!o.trickle) await gathered(pc);
   pcStats();
   return pc.localDescription.sdp;
 }
-// every 2 seconds, how long a frame takes on this side (encoding, then waiting to be sent) and how many frames the screen gives,
-// for the other device's delay figure
+// Report even when the encoder sends zero frames. That is when the viewer most needs a fresh bandwidth estimate.
 function pcStats() {
-  const me = pc; let last = null;
+  const me = pc; let last = null, lastSource = null;
   const t = setInterval(async () => {
     if (pc !== me || me.connectionState === "closed" || me.connectionState === "failed") return clearInterval(t);
     try {
       const st = [...(await me.getStats()).values()];
-      const o = st.find((x) => x.type === "outbound-rtp" && x.kind === "video"), m = st.find((x) => x.type === "media-source" && x.kind === "video") || {};
+      const o = st.find((x) => x.type === "outbound-rtp" && x.kind === "video");
       if (!o) return;
-      if (last && o.framesEncoded > last.framesEncoded) {
-        const enc = (o.totalEncodeTime - last.totalEncodeTime) / (o.framesEncoded - last.framesEncoded) * 1000;
-        const wait = o.packetsSent > last.packetsSent ? (o.totalPacketSendDelay - last.totalPacketSendDelay) / (o.packetsSent - last.packetsSent) * 1000 : 0;
+      const m = st.find(x => x.type === "media-source" && x.id === o.mediaSourceId) || {};
+      if (last?.id === o.id && o.timestamp > last.timestamp) {
+        const dt = (o.timestamp - last.timestamp) / 1000;
+        const frames = o.framesEncoded - last.framesEncoded, packets = o.packetsSent - last.packetsSent;
+        const enc = frames > 0 ? (o.totalEncodeTime - last.totalEncodeTime) * 1000 / frames : null;
+        const wait = packets > 0 ? (o.totalPacketSendDelay - last.totalPacketSendDelay) * 1000 / packets : null;
+        const fps = lastSource?.id === m.id && Number.isFinite(m.frames - lastSource?.frames)
+          ? Math.round((m.frames - lastSource.frames) / dt) : m.framesPerSecond;
         const transport = st.find((x) => x.id === o.transportId);
         const pair = transport && st.find((x) => x.id === transport.selectedCandidatePairId);
-        say({ t: "pc", enc: Math.round(enc * 10) / 10, wait: Math.round(wait * 10) / 10, fps: m.framesPerSecond || 0,
+        say({ t: "pc", enc, wait, fps, sent: Math.round((o.framesSent - last.framesSent) / dt),
           sourceWidth: m.width, sourceHeight: m.height, limit: o.qualityLimitationReason || "", available: pair && pair.availableOutgoingBitrate });
       }
-      last = o;
+      last = o; lastSource = m;
     } catch {}
-  }, 2000);
+  }, 1000);
 }
 // the other device found which way the video takes (over the internet, fewer frames and less data than inside your own network),
 // or that it can't keep up with 120 frames a second (back to 60)
@@ -93,8 +108,9 @@ async function tune(o) {
   try {
     const p = sender.getParameters(); if (!p.encodings || !p.encodings.length) return;
     p.encodings[0].maxFramerate = Math.max(5, Math.min(capFps, Number(o.fps) || 30));
-    if (o.bitrate) p.encodings[0].maxBitrate = Math.max(5e5, Math.min(5e7, Number(o.bitrate)));
-    if ([1, 1.5, 2].includes(o.scale)) p.encodings[0].scaleResolutionDownBy = o.scale;
+    if (o.bitrate) p.encodings[0].maxBitrate = Math.max(25e4, Math.min(5e7, Number(o.bitrate)));
+    if ([1, 1.5, 2, 3, 4].includes(o.scale)) p.encodings[0].scaleResolutionDownBy = o.scale;
+    if (typeof o.motion === "boolean") sender.track.contentHint = o.motion ? "motion" : "detail";
     await sender.setParameters(p);
   } catch {}
 }

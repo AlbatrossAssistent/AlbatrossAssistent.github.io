@@ -14,7 +14,7 @@
 // Uses the main page's helpers: $, esc, toast, pcCall, pcStream, connected, remotePC.
 (() => {
 const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), lastMove: null, down: null, keysDown: new Map(), frames: 0, fpsT: 0,
-  pc: null, dc: null, video: false, rtcBadUntil: 0, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
+  pc: null, dc: null, video: false, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
   canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
 const desktopPeer = () => remotePC() ? hostBase() : "local";
@@ -55,7 +55,11 @@ const live = () => R.dc && R.dc.readyState === "open";
 let queuedInputs = null;
 let motionChannel = null, hoverTimer = 0, hoverSeq = 0, pointerEpoch = 0, dragging = false;
 function send(o) {
-  if (live()) {
+  if (R.video && live()) {
+    if (R.handoff) {
+      const dc = R.dc;
+      return R.handoff.then(() => { if (R.dc === dc) return send(o); });
+    }
     if (["move", "wheel", "touch", "down", "click", "key", "text"].includes(o.t)) R.inputAt = performance.now();
     try {
       if (motionChannel?.readyState === "open" && o.t === "move" && !dragging) {
@@ -180,7 +184,7 @@ function shell() {
     $("#rdStat").setAttribute("aria-expanded", String(!details.hidden));
     $("#rdDetails span").textContent = $("#rdStat").title || $("#rdStat").textContent;
   };
-  $("#rdRetry").onclick = () => { if (R.open) { R.rtcBadUntil = 0; watch(); } };
+  $("#rdRetry").onclick = () => R.retryLive?.();
   $("#rdTab").onclick = () => drawer();
   wireShare();
   page().querySelector('[data-rd="full"]').onclick = () => { const st = $("#rdStage"); (document.fullscreenElement ? document.exitFullscreen() : st.requestFullscreen && st.requestFullscreen()).catch?.(() => {}); };
@@ -199,7 +203,7 @@ function shell() {
   page().querySelector('[data-rd="kbd"]').onclick = () => { const t = $("#rdType"); t.inputMode = "text"; t.focus(); };
   page().querySelectorAll("[data-combo]").forEach((b) => (b.onclick = () => { send({ t: "combo", combo: b.dataset.combo }); $("#rdStage").focus({ preventScroll: true }); }));
   $("#rdQual").value = R.quality;
-  $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} R.rtcBadUntil = 0; watch(); };
+  $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} watch(); };
   $("#rdScreen").onchange = (e) => { R.screen = Number(e.target.value); watch(); };
   wireInput();
 }
@@ -298,7 +302,43 @@ async function getFile(x) {
 
 // ---------- live video (WebRTC) ----------
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
-const gathered = (p) => new Promise((ok) => { if (p.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
+function gatherOffer(pc, early) {
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      pc.removeEventListener("icecandidate", check);
+      pc.removeEventListener("icegatheringstatechange", check);
+      if (R.gatherReady === check) R.gatherReady = null;
+      resolve();
+    };
+    const check = () => {
+      if (pc.iceGatheringState === "complete" || (early && R.trickleKnown && pc.localDescription?.sdp.includes("a=candidate:"))) finish();
+    };
+    const timer = setTimeout(finish, 3000);
+    R.gatherReady = check;
+    pc.addEventListener("icecandidate", check);
+    pc.addEventListener("icegatheringstatechange", check);
+    check();
+  });
+}
+async function exchangeIce(pc, dc, iceSession, local) {
+  let sent = 0, after = 0, delay = 200;
+  while (pc === R.pc && dc.readyState === "connecting") {
+    const end = local.length;
+    try {
+      const out = await pcCall("/pc/rtc", { iceSession, candidates: local.slice(sent, end), after });
+      if (pc !== R.pc || !Array.isArray(out.candidates)) return;
+      sent = end;
+      for (const candidate of out.candidates) {
+        try { await pc.addIceCandidate(candidate); } catch {}
+      }
+      after += out.candidates.length;
+      if (out.complete && pc.iceGatheringState === "complete" && sent === local.length) return;
+    } catch { if (pc !== R.pc) return; }
+    await new Promise(resolve => setTimeout(resolve, delay));
+    delay = Math.min(1200, delay * 1.5);
+  }
+}
 // WebRTC starts slowly (about 0.3 Mbit/s) and works its way up; a desktop's big pictures then wait in a queue, which is the delay
 // you feel. Request a fast start, while letting the encoder drop its bitrate on a slow connection.
 function fastStart(sdp, maxKbps) {
@@ -317,10 +357,15 @@ function fastStart(sdp, maxKbps) {
   }
   return out.join("\r\n");
 }
-const within = (ms, why, pr) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
-function rtcStop() {
-  releaseKeys();
-  queuedInputs = null; R.inputBatch = false; R.rateSample = null; R.route = null;
+function within(ms, why, promise) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(why)), ms);
+  })]).finally(() => clearTimeout(timer));
+}
+function rtcStop(keepPictures = false) {
+  if (!keepPictures) { releaseKeys(); queuedInputs = null; R.inputBatch = false; }
+  R.handoff = null; R.rateSample = null; R.route = null;
   R.adaptiveVideo = false; R.motion = false; R.inputAt = -Infinity; clearTimeout(R.statsTimer);
   R.inboundSample = null; R.showSum = 0; R.showN = 0;
   clearTimeout(hoverTimer); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
@@ -332,13 +377,15 @@ function rtcStop() {
   const v = $("#rdVid"); if (v) { v.srcObject = null; v.hidden = true; }
   const i = $("#rdImg"); if (i) i.hidden = false;
 }
-async function rtcStart(seq) {
+async function rtcStart(seq, early = true) {
   if (!window.RTCPeerConnection) { R.rtcWhy = "Live video is unavailable in this viewer"; return false; }
-  if (Date.now() < R.rtcBadUntil) return false;
   let pc;
   try {
-    pc = new RTCPeerConnection({ iceServers: ICE });
+    const initialTurn = R.turn;
+    pc = new RTCPeerConnection({ iceServers: initialTurn ? [...ICE, initialTurn] : ICE });
     R.pc = pc;
+    const local = [];
+    pc.onicecandidate = e => { if (e.candidate && local.length < 128) local.push(e.candidate.toJSON()); };
     const tr = pc.addTransceiver("video", { direction: "recvonly" });
     // H.264 first: the PC encodes it on the graphics card, and phones and laptops decode it in hardware (VP8 is decoded in software,
     // which on a phone can't keep up at this size: fewer frames and a growing delay)
@@ -369,41 +416,56 @@ async function rtcStart(seq) {
       try { e.receiver.playoutDelayHint = 0; } catch {}
       ok(e.streams[0] || new MediaStream([e.track]));
     }));
-    msg("Connecting to the PC's screen (live video)…");
     await pc.setLocalDescription(await pc.createOffer());
-    await gathered(pc);
+    await gatherOffer(pc, early);
     if (R.hzP) await R.hzP;
     if (seq !== R.seq) throw new Error("replaced");
+    if (!initialTurn && R.turn) {
+      pc.setConfiguration({ iceServers: [...ICE, R.turn] });
+      local.length = 0;
+      await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
+      await gatherOffer(pc, early);
+      if (seq !== R.seq) throw new Error("replaced");
+    }
     const q = vq(); R.fpsWant = q.fps;
     // no bigger than this device can show (a phone gets fewer pixels to decode)
     const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1)))) : q.maxW;
     const fit = R.fitWant ? { w: Math.round(screen.width * (devicePixelRatio || 1)), h: Math.round(screen.height * (devicePixelRatio || 1)) } : null;
-    const r = await pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate, fit });
+    const r = await within(30000, "Live video setup timed out", pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), trickle: true, screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate, fit }));
     if (seq !== R.seq) throw new Error("replaced");
     if (r.screens && r.screens.length) screensList(r.screens, r.screen);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
-    // connected, the data channel open and a first picture within 12 seconds each, or it's the pictures
-    const stream = await within(12000, "no direct connection", track);
-    await within(12000, "no direct connection", new Promise((ok) => { if (dc.readyState === "open") ok(); else dc.onopen = ok; }));
-    if (seq !== R.seq) throw new Error("replaced");
+    if (r.iceSession) exchangeIce(pc, dc, r.iceSession, local);
+    // Track, first picture and input can become ready in any order. Give them one shared deadline.
+    const channel = new Promise((ok, no) => {
+      if (dc.readyState === "open") return ok();
+      dc.onopen = ok;
+      dc.addEventListener("close", () => no(new Error("Live connection closed")), { once: true });
+    });
     const v = $("#rdVid");
-    R.dc = dc;
-    v.srcObject = stream; v.hidden = false; $("#rdImg").hidden = true;
-    countFrames(v, seq);
-    await within(12000, "no picture", new Promise((ok) => { if (v.readyState >= 2) ok(); else v.onloadeddata = ok; }));
+    const picture = track.then(stream => {
+      if (seq !== R.seq || pc !== R.pc) throw new Error("replaced");
+      v.srcObject = stream;
+      v.play().catch(() => {});
+      return new Promise(ok => { if (v.readyState >= 2) ok(); else v.onloadeddata = ok; });
+    });
+    R.dc = dc; countFrames(v, seq);
+    await within(14000, "Live video could not reach this device", Promise.all([channel, picture]));
     if (seq !== R.seq) throw new Error("replaced");
-    R.video = true; R.rtcWhy = ""; msg("");
+    R.handoff = R.queue;
+    R.handoff.then(() => { if (R.pc === pc) R.handoff = null; });
+    R.video = true; v.hidden = false; $("#rdImg").hidden = true; R.rtcWhy = ""; msg("");
     $("#rdStat").textContent = "Live video";
     $("#rdStat").title = "Connected. Waiting for video timing.";
     $("#rdDetails span").textContent = $("#rdStat").title;
     pc.onconnectionstatechange = () => {
       if (seq !== R.seq || !R.open) return;
-      if (pc.connectionState === "failed" || pc.connectionState === "closed") { R.rtcBadUntil = Date.now() + 60e3; watch(); }
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") watch();
     };
     return true;
   } catch (e) {
-    if (pc && pc === R.pc) rtcStop();
-    if (seq === R.seq && e.message !== "replaced") { R.rtcBadUntil = Date.now() + 2 * 60e3; R.rtcWhy = e.message || "it didn't connect"; }     // not again for a while: the pictures
+    if (pc && pc === R.pc) rtcStop(true);
+    if (seq === R.seq && e.message !== "replaced") R.rtcWhy = e.message || "Live video disconnected";
     return false;
   }
 }
@@ -491,7 +553,7 @@ async function liveStats(fps) {
     }
     const buf = recentMs("jitterBufferDelay", "jitterBufferEmittedCount");
     const decode = recentMs("totalDecodeTime", "framesDecoded");
-    const elapsed = previous?.id === i.id ? (i.timestamp - previous.timestamp) / 1000 : 0;
+    const elapsed = previous && previous.id === i.id ? (i.timestamp - previous.timestamp) / 1000 : 0;
     const decoded = elapsed > 0 && Number.isFinite(i.framesDecoded - previous.framesDecoded) ? Math.round((i.framesDecoded - previous.framesDecoded) / elapsed) : null;
     const lost = elapsed > 0 ? Math.max(0, i.packetsLost - previous.packetsLost) : 0;
     const received = elapsed > 0 ? i.packetsReceived - previous.packetsReceived : 0;
@@ -629,22 +691,41 @@ async function watch() {
   $("#rdStat").title = "";
   $("#rdDetails span").textContent = "Connecting…";
   if (R.ctrl) R.ctrl.abort();
-  R.ctrl = null;
   rtcStop();
   const seq = ++R.seq;
-  if (await rtcStart(seq)) return;
-  if (seq !== R.seq || !R.open) return;
-  const ctrl = R.ctrl = new AbortController(), dec = new TextDecoder();
-  $("#rdRetry").hidden = !window.RTCPeerConnection;
-  $("#rdStat").textContent = "Pictures";
-  $("#rdStat").title = R.rtcWhy || "Live video disconnected";
-  $("#rdDetails span").textContent = $("#rdStat").title;
+  const ctrl = R.ctrl = new AbortController();
+  R.rtcWhy = "Connecting live video"; R.frame = null;
+  let preview = window.RTCPeerConnection ? new AbortController() : null;
+  if (preview) ctrl.signal.addEventListener("abort", () => preview?.abort(), { once: true });
+  pictures(preview || ctrl, !!preview);
+  let trying = false;
+  const attempt = async (retry = false) => {
+    if (trying || ctrl.signal.aborted || !R.open) return;
+    trying = true;
+    $("#rdRetry").hidden = true;
+    const ok = await rtcStart(seq, !retry);
+    if (seq !== R.seq || !R.open) return;
+    if (ok) { ctrl.abort(); R.retryLive = null; return; }
+    if (preview) { preview.abort(); preview = null; pictures(ctrl, false); }
+    trying = false;
+    $("#rdStat").title = R.rtcWhy; $("#rdDetails span").textContent = R.rtcWhy;
+    $("#rdRetry").hidden = !window.RTCPeerConnection;
+    if (!retry && window.RTCPeerConnection && !/isn't open|unavailable in this viewer/i.test(R.rtcWhy)) {
+      const timer = setTimeout(() => attempt(true), 2500);
+      ctrl.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    }
+  };
+  R.retryLive = () => attempt(true);
+  await attempt();
+}
+async function pictures(ctrl, preview) {
   let fails = 0;
   while (R.open && !ctrl.signal.aborted) {
     try {
-      const res = await pcStream("/pc/deskstream", { screen: R.screen, ...settings() }, ctrl.signal);
+      const q = preview ? { fps: 2, max: 800, q: 35 } : settings();
+      const res = await pcStream("/pc/deskstream", { screen: R.screen, ...q }, ctrl.signal);
       if (!res.ok) throw new Error(res.status === 404 ? "This PC's Albatross is too old for remote desktop: update it." : "HTTP " + res.status);
-      const rd = res.body.getReader(); let buf = ""; fails = 0;
+      const rd = res.body.getReader(), dec = new TextDecoder(); let buf = ""; fails = 0;
       for (;;) {
         const { value, done } = await rd.read(); if (done) break;
         buf += dec.decode(value, { stream: true });
@@ -654,6 +735,7 @@ async function watch() {
           const line = buf.slice(0, k); buf = buf.slice(k + 1);
           if (!line.trim()) continue;
           let o; try { o = JSON.parse(line); } catch { continue; }
+          if (o.rtcTrickle) { R.trickleKnown = true; R.turn = o.turn; R.gatherReady?.(); }
           if (o.screens) { R.inputBatch = o.inputBatch === true; screensList(o.screens, o.screen); }
           if (o.img) latest = o;
           if (o.error) { latest = null; msg(o.error); }
@@ -667,9 +749,11 @@ async function watch() {
 }
 function msg(t) { const m = $("#rdMsg"); if (!m) return; m.hidden = !t; m.textContent = t || ""; if (t) $("#rdStat").textContent = "Not connected"; }
 function frame(o) {
+  const first = !R.frame;
   R.frame = { w: o.w, h: o.h };
   $("#rdImg").src = "data:image/jpeg;base64," + o.img;
   msg("");
+  if (first) { $("#rdStat").textContent = "Pictures"; $("#rdStat").title = R.rtcWhy; $("#rdDetails span").textContent = R.rtcWhy; }
   R.frames++;
   const now = Date.now();
   if (now - R.fpsT > 2000) {
@@ -707,7 +791,7 @@ function moveSoon(p) {
 // the mouse pointer while you touch, so it isn't in the picture. Without that, touch imitates the mouse (in wireInput).
 const fingers = new Map();        // pointerId -> { id (0..9 on the PC), x, y }
 let fingerSent = 0, fingerBeat = 0;
-const fingerMode = () => live() && R.touch;
+const fingerMode = () => R.video && live() && R.touch;
 // one frame: every finger that's down, where it is now; the one that just went down or up says so
 function fingerFrame(changed) {
   // A later frame contains every active finger's current coordinates. Send
@@ -904,7 +988,7 @@ window.remoteOpen = function () {
   sessionPeer = desktopPeer();
   lastPing = null;
   R.open = true;
-  R.rtcBadUntil = 0;
+  R.trickleKnown = false; R.turn = null;
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
@@ -919,6 +1003,7 @@ window.remoteClose = function () {
   if (!R.open) return;
   releaseKeys();
   R.open = false; R.seq++;
+  R.retryLive = null;
   if (R.ctrl) R.ctrl.abort(); R.ctrl = null;
   rtcStop();
   if (document.fullscreenElement && document.fullscreenElement.id === "rdStage") document.exitFullscreen().catch(() => {});

@@ -63,25 +63,31 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
     const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
     if (!src) throw new Error("No screen to show");
-    const id = Date.now();
+    const id = crypto.randomBytes(16).toString("hex");
     cur = { screen: o.screen, id, rect: o.rect && o.rect.w > 0 ? o.rect : null };
     // the mouse and keyboard's PowerShell starts now, not at the first click (starting it takes a second or two); HDR goes off before
     // the capture starts, so the video starts with the right colours
-    if (psStart()) { psKeep(); clearTimeout(restoreT); restoreT = 0; await psAsk("hdr", { off: true }, 6000).then((r) => { if (r && r.changed) { hdrOff = true; log("remote desktop: HDR off on " + r.changed + " monitor(s)"); } }, () => {}); }
+    let hdrReady;
+    if (psStart()) {
+      psKeep(); clearTimeout(restoreT); restoreT = 0;
+      hdrReady = psAsk("hdr", { off: true }, 6000).then(r => {
+        if (r?.changed) { hdrOff = true; log("remote desktop: HDR off on " + r.changed + " monitor(s)"); }
+      }, () => {});
+    }
     win = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { session: ses, preload: path.join(assetsDir, "rtc-preload.js"), contextIsolation: true, sandbox: false, backgroundThrottling: false } });
     win.on("closed", () => { if (cur && cur.id === id) { win = null; cur = null; } });
-    await win.loadFile(path.join(assetsDir, "rtc.html"));
+    await Promise.all([win.loadFile(path.join(assetsDir, "rtc.html")), hdrReady]);
     const phys = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
     const maxW = Math.min(phys.width, Math.max(640, Number(o.maxW) || 1920)), maxH = Math.round(maxW * phys.height / phys.width);
     // up to 120 frames a second (the most Chromium's screen capture gives), but never more than the monitor shows: a 60 Hz
     // monitor has nothing new between its own 60 pictures
     const hz = Math.round(Number(d.displayFrequency) || 60), top = Math.max(60, Math.min(120, hz));
     const fps = Math.max(5, Math.min(top, Number(o.fps) || 30));
-    const sdp = await win.webContents.executeJavaScript(`start(${JSON.stringify({ sdp: String(o.sdp || ""), sourceId: src.id, maxW, maxH, fps, hz, bitrate: Number(o.bitrate) || 0 })})`);
+    const sdp = await win.webContents.executeJavaScript(`start(${JSON.stringify({ sdp: String(o.sdp || ""), sourceId: src.id, maxW, maxH, fps, hz, bitrate: Number(o.bitrate) || 0, trickle: o.trickle === true, turn: o.turn })})`);
     log("remote desktop video: " + maxW + "x" + maxH + " up to " + fps + " fps (monitor " + hz + " Hz)");
     // nobody connected within 30 seconds (the other device gave up, or no direct way between the two): close it
     setTimeout(() => { if (cur && cur.id === id && !cur.connected) stop("never connected"); }, 30000);
-    return { sdp };
+    return { sdp, iceSession: o.trickle ? id : undefined };
   }
 
   // ---------- the cover: the PC's monitors show a cover screen, the video doesn't ----------
@@ -263,14 +269,31 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   });
 
   // ---------- the little server the host talks to ----------
+  let offers = Promise.resolve(), latestOffer = 0;
   const server = http.createServer((req, res) => {
     const done = (st, j) => { res.writeHead(st, { "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
     if (req.method !== "POST" || req.headers["x-token"] !== token) return done(403, { error: "no" });
     let body = ""; req.on("data", (c) => { body += c; if (body.length > 2e5) req.destroy(); });
     req.on("end", async () => {
       let o = {}; try { o = JSON.parse(body || "{}"); } catch {}
+      if (req.url === "/offer") {
+        const order = ++latestOffer;
+        // A retry can arrive while Windows is still opening a capture window for the previous offer.
+        // Let that setup finish before replacing it and skip superseded requests in the queue.
+        offers = offers.then(async () => {
+          if (order !== latestOffer) return done(409, { error: "Live session changed" });
+          try { done(200, await offer(o)); }
+          catch (e) { stop("offer failed"); done(500, { error: e.message }); }
+        });
+        return;
+      }
+      if (req.url === "/ice") {
+        if (!cur || cur.id !== o.iceSession || !win || win.isDestroyed()) return done(409, { error: "Live session changed" });
+        const update = { after: Math.max(0, Math.min(128, Number(o.after) || 0)), candidates: Array.isArray(o.candidates) ? o.candidates.slice(0, 128) : [] };
+        try { return done(200, await win.webContents.executeJavaScript(`exchangeIce(${JSON.stringify(update)})`)); }
+        catch { return done(409, { error: "Live session ended" }); }
+      }
       try {
-        if (req.url === "/offer") return done(200, await offer(o));
         // "Disable screen" on the Monitor page: the cover on its own, without remote desktop (it stays until switched off or the keys)
         if (req.url === "/cover") { if (o.on === true) { coverOn(); clearTimeout(coverOff); coverOff = 0; } else if (o.on === false) coverDrop(); return done(200, { on: covers.length > 0 }); }
         if (req.url === "/stop") { stop("stopped"); return done(200, { ok: true }); }

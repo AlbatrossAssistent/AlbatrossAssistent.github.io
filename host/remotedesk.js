@@ -6,13 +6,25 @@
 //   POST /pc/desk { t, ... }                       t: screens | move | down | up | click | wheel | key | combo | text
 //        x, y are where in the picture, from 0 to 1 (so the device never needs to know the PC's resolution)
 const pcDesk = require("./pcdesk");
+const crypto = require("node:crypto");
+
+function turnTicket() {
+  const secret = process.env.ALBATROSS_TURN_SECRET;
+  const urls = (process.env.ALBATROSS_TURN_URLS || "").split(/[\s,]+/).filter(url => /^turns?:[\w.:[\]-]+(?:\?transport=(?:udp|tcp))?$/i.test(url)).slice(0, 8);
+  if (!secret || !urls.length) return undefined;
+  const username = (Math.floor(Date.now() / 1000) + 12 * 3600) + ":" + crypto.randomBytes(12).toString("hex");
+  return { urls, username, credential: crypto.createHmac("sha1", secret).update(username).digest("base64") };
+}
 
 const rd = (cmd, arg) => pcDesk.call("rd", { cmd, arg });
 const inputListeners = new Set();
-let screens = null, screensAt = 0;
+let screens = null, screensAt = 0, pendingScreens = null;
 async function getScreens(fresh) {
-  if (!screens || fresh || Date.now() - screensAt > 15000) { screens = (await rd("screens")).screens || []; screensAt = Date.now(); }
-  return screens;
+  if (screens && !fresh && Date.now() - screensAt <= 15000) return screens;
+  if (!pendingScreens) pendingScreens = rd("screens").then(r => {
+    screens = r.screens || []; screensAt = Date.now(); return screens;
+  }).finally(() => { pendingScreens = null; });
+  return pendingScreens;
 }
 const pick = (list, i) => list.find((s) => s.i === Number(i)) || list.find((s) => s.primary) || list[0];
 
@@ -103,6 +115,7 @@ async function stream(j, write, signal, busy, note) {
   const notify = id => { if (screenId === id) { dirty = true; wake?.(); } };
   inputListeners.add(notify);
   try {
+    write(JSON.stringify({ rtcTrickle: true, turn: turnTicket() }) + "\n");
     const list = await getScreens(true);
     let s = pick(list, j.screen);
     write(JSON.stringify({ screens: list, screen: s ? s.i : 0, inputBatch: true }) + "\n");
@@ -144,16 +157,22 @@ const RTC_INFO = path.join(process.env.LOCALAPPDATA || "", "Albatross", "rtc.jso
 async function rtc(body) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
   let info; try { info = JSON.parse(fs.readFileSync(RTC_INFO, "utf8")); } catch { return [503, { error: "The Albatross app isn't open on the PC (live video needs it)." }]; }
+  const headers = { "Content-Type": "application/json", "x-token": info.token };
+  if (j.iceSession) {
+    if (!/^[a-f0-9]{32}$/.test(j.iceSession)) return [400, { error: "Invalid live session" }];
+    const r = await fetch("http://127.0.0.1:" + info.port + "/ice", { method: "POST", headers, body: JSON.stringify(j), signal: AbortSignal.timeout(4000) }).catch(() => null);
+    return r ? [r.status, await r.json()] : [503, { error: "Windows app unavailable" }];
+  }
   let list = []; try { list = await getScreens(true); } catch {}
   const s = pick(list, j.screen);
   const r = await fetch("http://127.0.0.1:" + info.port + "/offer", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-token": info.token }, signal: AbortSignal.timeout(25000),
-    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), screen: s ? s.i : 0, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate, fit: j.fit && typeof j.fit === "object" ? { w: Number(j.fit.w) || 0, h: Number(j.fit.h) || 0 } : null }),
+    method: "POST", headers, signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), trickle: j.trickle === true, turn: turnTicket(), screen: s ? s.i : 0, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate, fit: j.fit && typeof j.fit === "object" ? { w: Number(j.fit.w) || 0, h: Number(j.fit.h) || 0 } : null }),
   }).catch(() => null);
   if (!r) return [503, { error: "The Albatross app on the PC doesn't answer (live video needs it open, also in the tray)." }];
   const out = await r.json().catch(() => ({}));
   if (!r.ok || !out.sdp) return [502, { error: out.error || "HTTP " + r.status }];
-  return [200, { sdp: out.sdp, screens: list, screen: s ? s.i : 0 }];
+  return [200, { sdp: out.sdp, iceSession: out.iceSession, screens: list, screen: s ? s.i : 0 }];
 }
 // POST /pc/cover { on: true | false } (or nothing: just ask): the Monitor page's "Disable screen", the cover on the PC's monitors,
 // done by the Windows app (desktop/rtc.js)
