@@ -1594,6 +1594,11 @@ function phaseInfo(m, phase = m.phase) {
   }
 }
 function paintHead(d, m) {
+  const panel = d.querySelector(".content")?._live;
+  if (panel) {
+    updateActivity(panel, m);
+    return;
+  }
   const info = phaseInfo(m, displayPhase(m));
   d.querySelector(".mstat").textContent = info ? info.t : "";
   d.querySelector(".pdot").dataset.s = info ? info.dot : "idle";
@@ -1603,6 +1608,7 @@ function paintHead(d, m) {
 }
 function fillHead(d, m, live) {
   const head = d.querySelector(".mhead"); if (!head) return;
+  head.parentElement.classList.toggle("has-activity", !!live && m.genImage === undefined);
   head.querySelector(".mname").textContent = m.model || "";
   head.hidden = !m.model;
   if (!live || !m.phase) { liveHeads.delete(d); d.querySelector(".mstat").textContent = ""; d.querySelector(".pdot").dataset.s = "idle"; d.querySelector(".mbar").hidden = true; return; }
@@ -1685,6 +1691,39 @@ function askCard(ask, active) {
   box.appendChild(other);
   return c;
 }
+const activityOpen = new WeakSet();
+function activityBar(m) {
+  const panel = document.createElement("details");
+  panel.className = "chat-activity";
+  panel.open = activityOpen.has(m);
+  panel.innerHTML = `<summary>${BRAIN}<span class="activity-label">Activity</span>${CHEV}</summary><div class="activity-history"></div>`;
+  panel.querySelector("summary").onclick = () => {
+    if (panel.open) activityOpen.delete(m); else activityOpen.add(m);
+  };
+  return panel;
+}
+function isActivity(b) {
+  return ["thinking", "search", "docs", "fetch", "mytool", "agent"].includes(b.type);
+}
+function activityLabel(m) {
+  const last = m.blocks?.at(-1);
+  if (last?.pending) return "Waiting for your input";
+  if (last?.active) return last.status || ({
+    search: "Searching the web", docs: "Reading documents", fetch: "Reading a page", images: "Searching for images",
+    deck: "Creating slides", agent: "Working on your PC", mytool: last.name
+  })[last.type] || m.phaseText || "Working?";
+  return phaseInfo(m)?.t || "Thinking?";
+}
+function updateActivity(L, m) {
+  const label = activityLabel(m);
+  if (L.label.textContent !== label) L.label.textContent = label;
+  const last = m.blocks?.at(-1);
+  const icon = last?.active && ["search", "docs", "images", "fetch"].includes(last.type) ? MAG : m.phase === "answering" ? ICON.edit : BRAIN;
+  if (L.icon !== icon) {
+    L.panel.querySelector("summary > svg").outerHTML = icon;
+    L.icon = icon;
+  }
+}
 function fillBot(d, m, idx, live) {
   fillHead(d, m, !!live);
   const c = d.querySelector(".content");
@@ -1707,11 +1746,16 @@ function fillBot(d, m, idx, live) {
     } else c.innerHTML = `<div style="color:var(--muted)">(image not stored)</div>`;
   } else {
     const blocks = m.blocks || (m.thinking ? [{ type: "thinking", text: m.thinking }] : []);
-    // thoughts on top, then the drafts (every circuit the AI made, each one usable), then the other cards, then the answer
-    for (const b of blocks) if (b.type === "thinking") c.appendChild(renderBlock(b, false));
+    const steps = blocks.filter(isActivity);
+    if (steps.length) {
+      const panel = activityBar(m);
+      const history = panel.querySelector(".activity-history");
+      for (const step of steps) history.appendChild(renderBlock(step, false));
+      c.appendChild(panel);
+    }
     const drafts = blocks.filter(isDraft);
     if (drafts.length) c.appendChild(draftsCard(drafts));
-    for (const b of blocks) if (b.type !== "thinking" && !isDraft(b)) c.appendChild(renderBlock(b, false));
+    for (const b of blocks) if (!isActivity(b) && !isDraft(b)) c.appendChild(renderBlock(b, false));
     const body = document.createElement("div"); body.className = "md";
     body.innerHTML = m.content ? md(stripAsk(m.content)) : "";
     c.appendChild(body);
@@ -1742,28 +1786,35 @@ function fillLive(c, m) {
   let L = c._live;
   if (!L) {
     c.innerHTML = "";
-    // while the AI is thinking its thoughts sit at the bottom of the reply; when it is done they move to the top, above the drafts
-    L = c._live = { blocks: [], top: document.createElement("div"), drafts: document.createElement("div"), wrap: document.createElement("div"), body: document.createElement("div"), bottom: document.createElement("div"), draftKey: "", done: 0, n: 0, tail: null };
+    const panel = activityBar(m);
+    L = c._live = { blocks: [], panel, history: panel.querySelector(".activity-history"), label: panel.querySelector(".activity-label"),
+      drafts: document.createElement("div"), wrap: document.createElement("div"), body: document.createElement("div"), draftKey: "", done: 0, n: 0, tail: null };
     L.body.className = "md";
-    c.append(L.top, L.drafts, L.wrap, L.body, L.bottom);
+    c.append(panel, L.drafts, L.wrap, L.body);
     c.closest(".msg").querySelector(".actions").innerHTML = "";
   }
   const blocks = m.blocks || [];
+  updateActivity(L, m);
+  if (!blocks.length) L.history.textContent = L.label.textContent;
+  else if (!L.blocks.length) L.history.replaceChildren();
   blocks.forEach((b, i) => {
     const active = !b.done && i === blocks.length - 1, e = L.blocks[i];
     if (isDraft(b)) { L.blocks[i] = { skip: true }; return; }      // drafts: built below
     if (b.type === "thinking") {
-      const host = b.done ? L.top : L.bottom;                                // done: top; still thinking: bottom
+      const host = L.history;
       if (e) { updateThink(e, b, active); if (e.el.parentNode !== host) host.appendChild(e.el); return; }
       const el = renderBlock(b, active); host.appendChild(el);
       L.blocks[i] = { el, tt: el.querySelector(".think-text"), sum: el.querySelector("summary"), len: el.querySelector(".think-text").textContent.length, active };
       return;
     }
-    const key = [b.active, b.error, b.title, (b.results || b.images || []).length, b.progress, b.status].join("|");
+    const key = [b.active, b.error, b.title, (b.results || b.images || []).length, b.progress, b.status, b.pending?.kind, b.steps?.length].join("|");
     if (e && e.key === key) return;
     const el = renderBlock(b, active);
-    if (e) e.el.replaceWith(el); else L.wrap.appendChild(el);
-    L.blocks[i] = { el, key };
+    const host = isActivity(b) || b.active ? L.history : L.wrap;
+    if (e && e.el.parentNode === host) e.el.replaceWith(el);
+    else { e?.el.remove(); host.appendChild(el); }
+    if (b.pending && e?.pending !== b.pending) L.panel.open = true;
+    L.blocks[i] = { el, key, pending: b.pending };
   });
   const drafts = blocks.filter(isDraft);
   const dKey = drafts.length + ":" + drafts.map((b) => (b.userOpen === undefined ? "-" : b.userOpen ? 1 : 0)).join("");
@@ -1838,7 +1889,7 @@ function updateThink(e, b, active) {
   if (active !== e.active) {
     e.active = active;
     e.sum.innerHTML = BRAIN + thinkLabel(b, active) + CHEV;
-    e.el.open = b.userOpen ?? active;
+    e.el.open = b.userOpen ?? true;
   }
 }
 // Every circuit the AI makes in one reply is a draft of its own and works on its own (levers, 3D build, schematic). They sit under the
@@ -1884,7 +1935,7 @@ function renderBlock(b, active) {
   if (b.type === "thinking") {
     const det = document.createElement("details");
     det.className = "think-block";
-    det.open = b.userOpen ?? active;
+    det.open = b.userOpen ?? true;
     det.innerHTML = `<summary>${BRAIN}${thinkLabel(b, active)}${CHEV}</summary><div class="think-text"></div>`;
     const tt = det.querySelector(".think-text");
     tt.textContent = b.text.trim();
