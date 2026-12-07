@@ -949,17 +949,27 @@ function updatePowerBox(online) {
   }
   box.hidden = false;
 }
-// while the PC is connected, remember what Wake-on-LAN needs (its network card and the home's address)
-let learned = false;
+// while the PC is connected, remember what Wake-on-LAN needs (its network card and the home's address), and keep it current: when
+// the PC is somewhere else (another home, another network card) the next look (every 10 minutes while connected) follows it. What
+// was filled in here is marked (wakeHostAuto / wakeMacAuto); something typed in by hand is left alone, except an old plain IP address
+// as the home address (a name such as a MyFRITZ! address stays).
+let learnedAt = 0;
 async function learnPC() {
-  if (learned || guestMode) return;
-  learned = true;
+  if (guestMode || Date.now() - learnedAt < 10 * 60e3) return;
+  learnedAt = Date.now();
   try {
     const r = remotePC() ? await e2eFetch("/pc/info", { base: hostBase() }) : await fetch("http://127.0.0.1:4747/pc/info", { signal: AbortSignal.timeout(3000) });
     const j = await r.json();
-    if (j.mac && !store.get("wakeMac", "")) store.set("wakeMac", j.mac);
-    if (j.publicIp && !store.get("wakeHost", "")) store.set("wakeHost", j.publicIp);
-  } catch { learned = false; }
+    const ip4 = (x) => /^d{1,3}(.d{1,3}){3}$/.test(x || "");
+    let moved = false;
+    const mac = store.get("wakeMac", ""), macAuto = store.get("wakeMacAuto", "");
+    if (j.mac && j.mac !== mac && (!mac || mac === macAuto)) { store.set("wakeMac", j.mac); if (mac) moved = true; }
+    if (j.mac && (!mac || mac === macAuto || mac === j.mac)) store.set("wakeMacAuto", j.mac);
+    const host = store.get("wakeHost", ""), hostAuto = store.get("wakeHostAuto", "");
+    if (j.publicIp && j.publicIp !== host && (!host || host === hostAuto || ip4(host))) { store.set("wakeHost", j.publicIp); if (host) moved = true; }
+    if (j.publicIp && (!host || host === hostAuto || ip4(host) || host === j.publicIp)) store.set("wakeHostAuto", j.publicIp);
+    if (moved) toast("Your PC is on a different network now: Wake-on-LAN uses its new address");
+  } catch { learnedAt = 0; }
 }
 function waitForPC(msg, how) {
   const started = Date.now();
@@ -7773,8 +7783,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.1";
+const APP_VERSION = "2026-12-07.2";
 const WHATS_NEW = [
+  ["2026-12-07.2", ["Wake-on-LAN follows your PC when it moves to another network: the home address and network card update by themselves while it is connected"]],
   ["2026-12-07.1", ["Home: the extension apps only show once you use them", "Voice messages: the card looks like the other cards (bars and words in your colour)"]],
   ["2026-12-06.32", ["Remote desktop: digits, symbols and umlaut keys (and letters in Physical keys) go by position, so the PC’s own layout types what is printed on the key"]],
   ["2026-12-06.31", ["Remote desktop: typing follows your own keyboard layout (Z stays Z on a German keyboard, AltGr characters work)", "Diabetes alarm: set your own levels (This phone → Diabetes alarm → When it rings); the alarm banner shows the number large"]],
