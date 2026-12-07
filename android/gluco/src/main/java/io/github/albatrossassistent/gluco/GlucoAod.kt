@@ -129,6 +129,19 @@ class GlucoAod : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, f, RECEIVER_NOT_EXPORTED) else registerReceiver(screen, f)
     }
     // an app or the lock screen opening a window: the phone is in use, so the picture goes
+    private var stoppedWith = 0
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        val key = event.keyCode
+        if (key != android.view.KeyEvent.KEYCODE_VOLUME_UP && key != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (event.action == android.view.KeyEvent.ACTION_UP && stoppedWith == key) { stoppedWith = 0; return true }
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return stoppedWith == key
+        if (!Glucose.highSoundActive(this) || !Glucose.prefs(this).getBoolean("keyStop", true)) return false
+        stoppedWith = key
+        Glucose.stopHigh(this)
+        return true
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) { if (view != null && !allowed()) remove() }
     override fun onInterrupt() {}
     override fun onDestroy() {

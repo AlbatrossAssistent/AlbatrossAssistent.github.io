@@ -314,7 +314,7 @@ object Glucose {
     fun canOverlay(c: Context) = android.provider.Settings.canDrawOverlays(c)
     fun state(c: Context): JSONObject {
         val p = prefs(c); val l = readings(c); val now = System.currentTimeMillis()
-        return JSONObject().put("on", on(c)).put("alarming", alarming(c)).put("dnd", p.getBoolean("dnd", true))
+        return JSONObject().put("on", on(c)).put("alarming", alarming(c) || highTest).put("dnd", p.getBoolean("dnd", true))
             .put("last", if (p.contains("last")) p.getInt("last", 0) else JSONObject.NULL).put("lastAt", p.getLong("lastAt", 0))
             .put("highSince", highSince(l) ?: JSONObject.NULL).put("lowSince", lowSince(l) ?: JSONObject.NULL)
             .put("lowQuietUntil", p.getLong("lowQuietUntil", 0)).put("kind", p.getString("kind", "high")).put("quietUntil", p.getLong("quietUntil", 0)).put("episode", p.getBoolean("episode", false))
@@ -398,19 +398,59 @@ object Glucose {
 
     // ---------- ringing ----------
     private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false, nodata: Boolean = false, own: String = "") {
+        highTest = false
         val e = prefs(c).edit().putString("customId", own).putBoolean("alarming", true).putString("kind", if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
         if (!low && !nodata && own.isEmpty()) e.putBoolean("episode", true)
         e.apply()
         ringNow(c)
     }
+    @Volatile private var highTest = false
+    private var highWorker: Thread? = null
+    fun highSoundActive(c: Context) = GlucoseHost.notificationOnlyHigh && (highTest ||
+        (alarming(c) && !low(c) && !nodata(c) && prefs(c).getString("customId", "").isNullOrEmpty()))
+
+    @Synchronized private fun repeatHigh(context: Context) {
+        if (highWorker != null) return
+        val c = context.applicationContext
+        highWorker = Thread {
+            try {
+                while (highSoundActive(c)) {
+                    try { play(c, lowSound = false, repeatHighSound = true) } catch (_: Exception) {}
+                    Thread.sleep(500)
+                }
+            } catch (_: Exception) {
+            } finally {
+                synchronized(this) {
+                    highWorker = null
+                    // A new alarm can start while the previous sound is winding down.
+                    if (highSoundActive(c)) repeatHigh(c)
+                }
+            }
+        }.also { it.start() }
+    }
+
+    fun stopHigh(c: Context) {
+        if (highTest && !alarming(c)) finishTest(c) else stop(c)
+    }
+
+    fun finishTest(c: Context) {
+        highTest = false
+        if (alarming(c)) return
+        hush(c)
+        NotificationManagerCompat.from(c).cancel(NOTE_ALARM)
+        c.sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(c.packageName))
+    }
+
     // called now and then every 5 minutes (GlucoseReceiver) until it is stopped
     fun ringNow(c: Context, async: Boolean = true) {
         if (!alarming(c)) return
         schedule(c, "ring", System.currentTimeMillis() + REPEAT_MIN * MIN)
         showAlarm(c)
+        if (highSoundActive(c)) { repeatHigh(c); return }
         if (async) Thread { try { play(c) } catch (_: Exception) {} }.start() else try { play(c) } catch (_: Exception) {}
     }
     fun stop(c: Context, quiet: Boolean = true) {
+        if (highTest && !alarming(c)) { finishTest(c); return }
         val e = prefs(c).edit().putBoolean("alarming", false)
         val own = ownNow(c); e.remove("customId")
         if (quiet && own != null) e.putLong("cq_" + own.id, System.currentTimeMillis() + QUIET_MIN * MIN)     // that own alarm is quiet now
@@ -433,7 +473,12 @@ object Glucose {
         val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
     }
-    fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c, low) } catch (_: Exception) {} }.start() }
+    fun test(c: Context, low: Boolean = false) {
+        if (alarming(c)) return
+        highTest = GlucoseHost.notificationOnlyHigh && !low
+        showAlarm(c, test = true, testLow = low)
+        if (highTest) repeatHigh(c) else Thread { try { play(c, low) } catch (_: Exception) {} }.start()
+    }
 
     fun stale(c: Context) {
         if (!on(c) || !GlucoseHost.active(c)) return
@@ -467,6 +512,7 @@ object Glucose {
         val lo = if (test) testLow else low(c); val nd = !test && nodata(c); val now = nowText(c)
         val gone = (System.currentTimeMillis() - prefs(c).getLong("lastAt", 0)) / MIN
         val own = if (test || nd) null else ownNow(c)
+        val screenless = GlucoseHost.notificationOnlyHigh && !lo && !nd && own == null
         val text = if (own != null) ownText(c, own) + "." else if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)}" + (if (UNDER_MIN > 0) " for ${dur(UNDER_MIN)}." else ".") else "Above ${fmt(c, HIGH)} ${unitName(c)}" + (if (HOLD_MIN > 0) " for ${dur(HOLD_MIN)}" else "") + " and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -485,12 +531,16 @@ object Glucose {
             .setContentText(text).setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(rv).setCustomBigContentView(rv).setCustomHeadsUpContentView(rv)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(!test).setAutoCancel(test).setFullScreenIntent(full, true).setContentIntent(full)
+            .setOngoing(!test || screenless).setAutoCancel(test && !screenless)
+            .apply {
+                if (screenless) setContentIntent(PendingIntent.getActivity(c, 9, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE))
+                else { setFullScreenIntent(full, true); setContentIntent(full) }
+            }
             .addAction(0, "Stop alarm", stopPi).build()
         try { NotificationManagerCompat.from(c).notify(NOTE_ALARM, n) } catch (_: SecurityException) {}
         // Android shows a full-screen intent only on a locked or dark screen; while the phone is in use it is just a banner. So the page
         // is opened directly too: Android allows that when Albatross Gluco's always-on service is on, or the app is open (else it is ignored)
-        if (!quietly) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
+        if (!quietly && !screenless) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
     }
 
     // The alarm sounds, picked separately for the high alarm (and no sensor) and the low ones (Albatross → This phone → Diabetes
@@ -536,9 +586,10 @@ object Glucose {
     }
     private fun nap(ms: Long) { val end = System.currentTimeMillis() + ms; while (!cut && System.currentTimeMillis() < end) Thread.sleep(50) }
     fun preview(c: Context, name: String, low: Boolean = false) { if (name in SOUNDS) Thread { try { play(c, low, name) } catch (_: Exception) {} }.start() }
-    private fun play(c: Context, lowSound: Boolean = low(c), preview: String? = null) {
+    private fun play(c: Context, lowSound: Boolean = low(c), preview: String? = null, repeatHighSound: Boolean = false) {
         if (!playing.compareAndSet(false, true)) return
         cut = false
+        if (repeatHighSound && !highSoundActive(c)) { playing.set(false); return }
         val am = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -597,7 +648,7 @@ class GlucoseReceiver : android.content.BroadcastReceiver() {
             "ring" -> { val done = goAsync(); Thread { try { Glucose.ringNow(c, false) } finally { done.finish() } }.start() }
             "stale" -> Glucose.stale(c)
             "stop" -> Glucose.stop(c)
-            "testdone" -> { NotificationManagerCompat.from(c).cancel(Glucose.NOTE_ALARM); c.sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(c.packageName)) }
+            "testdone" -> Glucose.finishTest(c)
         }
     }
 }

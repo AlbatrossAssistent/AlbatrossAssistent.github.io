@@ -19,6 +19,7 @@ import java.net.URL
 // Albatross Gluco's side of the shared diabetes alarm engine (android/glucose): here the engine always runs, readings go to the
 // always-on display (GlucoAod) and to the PC (the phone link Albatross handed over, so the Windows app can show them).
 object GlucoseHost {
+    const val notificationOnlyHigh = true
     fun active(c: Context) = true
     fun openIntent(c: Context): Intent = Intent().setClassName(c, "io.github.albatrossassistent.gluco.MainActivity")
 

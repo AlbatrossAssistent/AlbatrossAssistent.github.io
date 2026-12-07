@@ -9,5 +9,5 @@
         <item name="android:navigationBarColor">#000000</item>
     </style>
     <string name="aod_summary">Shows your glucose value from Albatross on the always-on display</string>
-    <string name="aod_description">Albatross Gluco draws your current glucose value, which the Albatross app sends it, on the always-on display while the screen is off. It does not read the screen, what you type, or other apps: it only draws the number.</string>
+    <string name="aod_description">Albatross Gluco draws your current glucose value, which the Albatross app sends it, on the always-on display while the screen is off. While a high alarm sounds, either volume button can stop it.</string>
 </resources>

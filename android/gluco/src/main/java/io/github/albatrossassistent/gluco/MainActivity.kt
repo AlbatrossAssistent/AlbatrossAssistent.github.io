@@ -19,6 +19,15 @@ import org.json.JSONObject
 // alarm, the always-on display and its options, the lock-screen value, units, permissions and the connection to Albatross.
 // It loads nothing from the internet; the page talks to the app through window.Gluco.
 class MainActivity : Activity() {
+    override fun onKeyDown(code: Int, event: android.view.KeyEvent): Boolean {
+        if ((code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            event.repeatCount == 0 && Glucose.highSoundActive(this) && Glucose.prefs(this).getBoolean("keyStop", true)) {
+            Glucose.stopHigh(this)
+            return true
+        }
+        return super.onKeyDown(code, event)
+    }
+
     private lateinit var web: WebView
 
     @SuppressLint("SetJavaScriptEnabled")

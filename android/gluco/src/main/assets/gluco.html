@@ -271,7 +271,7 @@ function paint() {
   </section>
 
   <section><h2>Alarm levels</h2>
-    ${sw("alarmHigh", S.alarmHigh !== false, "High alarm", "Off: only the low alarms ring")}
+    ${sw("alarmHigh", S.alarmHigh !== false, "High alarm", "Sounds until stopped or glucose recovers. Tap Stop in the notification. With Quick stop and Gluco accessibility enabled, either volume button stops it.")}
     ${sw("alarmNodata", S.alarmNodata !== false, "No sensor alarm", "When CamAPS sends nothing for a while")}
     ${levels(r, S.defaults || {})}
   </section>

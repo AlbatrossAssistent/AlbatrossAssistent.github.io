@@ -7,6 +7,7 @@ import org.json.JSONObject
 // Albatross's side of the shared diabetes alarm engine (android/glucose). Albatross Gluco runs the alarm; this copy only keeps
 // watching until Gluco reads CamAPS FX itself (it was here first), so the alarm never has a gap while Gluco is being set up.
 object GlucoseHost {
+    const val notificationOnlyHigh = false
     fun active(c: Context) = !GlucoLink.ready(c)
     fun openIntent(c: Context): Intent = Intent(c, MainActivity::class.java)
     fun note(c: Context, title: String, text: String, id: Int) = Actions.notify(c, title, text, id)
