@@ -216,6 +216,41 @@ object Glucose {
         for (i in l.indices.reversed()) { if (l[i].second < UNDER) t = l[i].first else break }
         return t
     }
+    // ---------- your own alarms ----------
+    // Alarms the user adds (Gluco → Your own alarms): a name, under or over a level, for some minutes (0 = at once), with its own sound.
+    // They ring like the others (full screen, every few minutes, through silent mode) and stop by themselves when the value is back;
+    // after Stop that alarm is quiet for the quiet time. Kept in prefs as "custom" (a JSON list, at most 10).
+    data class Own(val id: String, val name: String, val below: Boolean, val level: Int, val min: Int, val sound: String, val on: Boolean)
+    fun owns(c: Context): List<Own> = try {
+        val a = JSONArray(prefs(c).getString("custom", "[]"))
+        (0 until a.length()).map { a.getJSONObject(it) }.map { o -> Own(o.optString("id"), o.optString("name", "My alarm").take(40), o.optBoolean("below"),
+            o.optInt("level", 100).coerceIn(40, 400), o.optInt("min", 0).coerceIn(0, 240), o.optString("sound", "trill").takeIf { it in SOUNDS } ?: "trill", o.optBoolean("on", true)) }
+            .filter { it.id.isNotEmpty() }
+    } catch (_: Exception) { emptyList() }
+    private fun ownsJson(l: List<Own>) = JSONArray(l.map { JSONObject().put("id", it.id).put("name", it.name).put("below", it.below).put("level", it.level).put("min", it.min).put("sound", it.sound).put("on", it.on) })
+    // the own alarm that rings now (or null)
+    fun ownNow(c: Context): Own? { val id = prefs(c).getString("customId", "") ?: ""; return if (id.isEmpty()) null else owns(c).find { it.id == id } }
+    // since when the readings have been under (or over) a level without a break
+    private fun since(l: List<Pair<Long, Int>>, below: Boolean, level: Int): Long? {
+        val hit = { v: Int -> if (below) v < level else v > level }
+        if (l.isEmpty() || !hit(l.last().second)) return null
+        var t = l.last().first
+        for (i in l.indices.reversed()) { if (hit(l[i].second)) t = l[i].first else break }
+        return t
+    }
+    private fun checkOwn(c: Context, l: List<Pair<Long, Int>>, now: Long): Boolean {
+        val p = prefs(c)
+        for (o in owns(c)) {
+            if (!o.on) continue
+            val s = since(l, o.below, o.level) ?: continue
+            if (now - s < o.min * MIN || now < p.getLong("cq_" + o.id, 0)) continue
+            start(c, l.last().second, s, low = o.below, own = o.id)
+            return true
+        }
+        return false
+    }
+    fun ownText(c: Context, o: Own) = (if (o.below) "Under " else "Over ") + "${fmt(c, o.level)} ${unitName(c)}" + if (o.min > 0) " for ${dur(o.min)}" else ""
+
     // the reading about 30 minutes ago (20 to 40 minutes back), if there is one
     private fun ago(l: List<Pair<Long, Int>>, now: Long): Int? =
         l.filter { now - it.first in (DROP_MIN - 10) * MIN..(DROP_MIN + 10) * MIN }.minByOrNull { abs(now - it.first - DROP_MIN * MIN) }?.second
@@ -226,8 +261,9 @@ object Glucose {
         if (v < LOW) p.edit().putBoolean("episode", false).apply()
         if (alarming(c) && nodata(c)) { stop(c, quiet = false); GlucoseHost.note(c, "Sensor readings are back", "Glucose is ${fmt(c, v)} ${unitName(c)} now.", NOTE_STALE + 1) }
         if (alarming(c)) {
-            // back in range while it rings: it stops by itself, and says so
-            if (if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); GlucoseHost.note(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
+            // back in range while it rings: it stops by itself, and says so (an own alarm: back over / under its own level)
+            val own = ownNow(c)
+            if (if (own != null) (if (own.below) v >= own.level else v <= own.level) else if (low(c)) v >= UNDER else v <= HIGH) { stop(c, quiet = false); GlucoseHost.note(c, "Glucose alarm stopped", "Glucose is $v mg/dL now.", NOTE_STALE + 1) }
             return
         }
         // urgent low: under 55 rings at once (after Stop, quiet for 15 minutes)
@@ -235,6 +271,7 @@ object Glucose {
         // low: under 70 for an hour (after Stop, quiet for an hour)
         val under = lowSince(l)
         if (under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0)) { start(c, v, under, low = true); return }
+        if (checkOwn(c, l, now)) return
         if (!p.getBoolean("alarmHigh", true) || v <= HIGH || now < p.getLong("quietUntil", 0)) return
         val since = highSince(l) ?: return
         val long = p.getBoolean("episode", false) || now - since >= HOLD_MIN * MIN
@@ -262,6 +299,7 @@ object Glucose {
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
             .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true))
             .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
+            .put("custom", ownsJson(owns(c))).put("customNow", ownNow(c)?.takeIf { alarming(c) }?.id ?: JSONObject.NULL)
             .put("fallOn", fallOn(c)).put("fallRate", fallRate(c)).put("perMin", perMin(l) ?: JSONObject.NULL)
             .put("eatTarget", eatTarget(c)).put("eatPerG", eatPerG(c).toDouble()).put("eatSport", p.getInt("eatSport", 50)).put("eatRound", p.getBoolean("eatRound", true))
             .put("sportUntil", p.getLong("sportUntil", 0)).put("sportLen", p.getInt("sportLen", 60)).put("eatG", if (p.contains("last")) eatGrams(c, p.getInt("last", 0)) ?: JSONObject.NULL else JSONObject.NULL)
@@ -274,6 +312,13 @@ object Glucose {
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
         for (k in listOf("alarmHigh", "alarmNodata", "vibrate", "fallOn", "eatRound")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        // your own alarms: the whole list (at most 10)
+        j.optJSONArray("custom")?.let { a ->
+            val l = (0 until minOf(a.length(), 10)).mapNotNull { a.optJSONObject(it) }.map { o -> Own(o.optString("id").ifEmpty { java.util.UUID.randomUUID().toString().take(8) }.take(16),
+                o.optString("name", "My alarm").trim().ifEmpty { "My alarm" }.take(40), o.optBoolean("below"), o.optInt("level", 100).coerceIn(40, 400), o.optInt("min", 0).coerceIn(0, 240),
+                o.optString("sound", "trill").takeIf { it in SOUNDS } ?: "trill", o.optBoolean("on", true)) }
+            e.putString("custom", ownsJson(l).toString())
+        }
         if (j.has("fallRate")) e.putInt("fallRate", j.optInt("fallRate", 2).coerceIn(1, 5))
         if (j.has("eatTarget")) e.putInt("eatTarget", j.optInt("eatTarget", 100).coerceIn(70, 200))
         if (j.has("eatPerG")) e.putFloat("eatPerG", j.optDouble("eatPerG", 3.0).toFloat().coerceIn(0.5f, 20f))
@@ -322,9 +367,9 @@ object Glucose {
     }
 
     // ---------- ringing ----------
-    private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false, nodata: Boolean = false) {
-        val e = prefs(c).edit().putBoolean("alarming", true).putString("kind", if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
-        if (!low && !nodata) e.putBoolean("episode", true)
+    private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false, nodata: Boolean = false, own: String = "") {
+        val e = prefs(c).edit().putString("customId", own).putBoolean("alarming", true).putString("kind", if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
+        if (!low && !nodata && own.isEmpty()) e.putBoolean("episode", true)
         e.apply()
         ringNow(c)
     }
@@ -337,7 +382,9 @@ object Glucose {
     }
     fun stop(c: Context, quiet: Boolean = true) {
         val e = prefs(c).edit().putBoolean("alarming", false)
-        if (quiet) {
+        val own = ownNow(c); e.remove("customId")
+        if (quiet && own != null) e.putLong("cq_" + own.id, System.currentTimeMillis() + QUIET_MIN * MIN)     // that own alarm is quiet now
+        else if (quiet) {
             val now = System.currentTimeMillis()
             if (urgent(c)) { e.putLong("urgentQuietUntil", now + URGENT_QUIET_MIN * MIN); e.putLong("lowQuietUntil", maxOf(prefs(c).getLong("lowQuietUntil", 0), now + URGENT_QUIET_MIN * MIN)) }
             else e.putLong(if (nodata(c)) "nodataQuietUntil" else if (low(c)) "lowQuietUntil" else "quietUntil", now + QUIET_MIN * MIN)
@@ -388,12 +435,13 @@ object Glucose {
         channels(c)
         val lo = if (test) testLow else low(c); val nd = !test && nodata(c); val now = nowText(c)
         val gone = (System.currentTimeMillis() - prefs(c).getLong("lastAt", 0)) / MIN
-        val text = if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)}" + (if (UNDER_MIN > 0) " for ${dur(UNDER_MIN)}." else ".") else "Above ${fmt(c, HIGH)} ${unitName(c)}" + (if (HOLD_MIN > 0) " for ${dur(HOLD_MIN)}" else "") + " and not coming down."
+        val own = if (test || nd) null else ownNow(c)
+        val text = if (own != null) ownText(c, own) + "." else if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)}" + (if (UNDER_MIN > 0) " for ${dur(UNDER_MIN)}." else ".") else "Above ${fmt(c, HIGH)} ${unitName(c)}" + (if (HOLD_MIN > 0) " for ${dur(HOLD_MIN)}" else "") + " and not coming down."
         val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // the banner Android shows while the phone is in use is small and doesn't expand by itself: so the number is drawn large in it
-        val kind = if (nd) "No sensor reading" else if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high"
+        val kind = if (own != null) own.name else if (nd) "No sensor reading" else if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high"
         val pv = prefs(c).getInt("last", prefs(c).getInt("alarmV", 0))
         val rv = android.widget.RemoteViews(c.packageName, R.layout.glu_alarm_note).apply {
             setTextViewText(R.id.glu_v, if (pv > 0) "${fmt(c, pv)} ${GlucoseLive.trend(readings(c))}".trim() else "—")
@@ -419,7 +467,7 @@ object Glucose {
     val SOUNDS = linkedMapOf("trill" to "Rising trill", "beeps" to "Beeps", "siren" to "Siren", "chime" to "Chime", "phone" to "The phone's alarm tone")
     // how loud, in % of the phone's alarm volume range (10 to 100, 100 = as loud as it goes, the default)
     fun volume(c: Context, low: Boolean) = prefs(c).getInt(if (low) "volLow" else "volHigh", 100).coerceIn(10, 100)
-    fun sound(c: Context, low: Boolean) = prefs(c).getString(if (low) "soundLow" else "soundHigh", "trill")?.takeIf { it in SOUNDS } ?: "trill"
+    fun sound(c: Context, low: Boolean) = ownNow(c)?.takeIf { alarming(c) }?.sound ?: prefs(c).getString(if (low) "soundLow" else "soundHigh", "trill")?.takeIf { it in SOUNDS } ?: "trill"
     // the sound as samples (44.1 kHz); "phone" plays the phone's alarm tone instead
     private fun pcmFor(name: String, rate: Int): ShortArray {
         fun tone(out: ShortArray, off: Int, len: Int, f: (Double) -> Double, amp: (Int) -> Double, bright: Boolean = true) {

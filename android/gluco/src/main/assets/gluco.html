@@ -43,6 +43,12 @@
 
   section { margin-top: 36px; }
   h2 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  /* sections fold: a tap on the heading (remembered) */
+  section > h2 { display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 6px 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  section > h2::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .2s; margin-right: 4px; }
+  section.shut > h2::after { transform: rotate(-45deg); }
+  section.shut > :not(h2) { display: none !important; }
+  .own-on { color: var(--red); font-weight: 600; }
   .row { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
   .row > div:first-child { flex: 1; min-width: 0; }
   .row small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.35; }
@@ -191,6 +197,21 @@ function eatShow() {
   const v = +($("#eatNow") || {}).value, opts = eatOpts(), g = eatCalc(v, opts);
   o.innerHTML = !(v > 0) ? "Type in a glucose value" : g == null ? `No sugar needed: ${v} is at or above ${opts.target}` : `Eat <b>${gTxt(g)}</b> of sugar${opts.sport ? " (with the sports extra)" : ""}`;
 }
+// your own alarms: under or over a level, for some minutes, with their own sound (Glucose.kt owns()); the list goes back whole
+function ownList() {
+  const l = S.custom || [], sn = S.sounds || {};
+  return l.map((o) => row(esc(o.name) + (S.customNow === o.id ? ' <span class="own-on">· ringing</span>' : ""),
+      `${o.below ? "Under" : "Over"} ${fmt(o.level)} ${unit()}${o.min ? " for " + spLabel(o.min) : ", at once"} · ${esc(sn[o.sound] || o.sound)}`,
+      `<label class="sw"><input type="checkbox" data-own-on="${esc(o.id)}"${o.on !== false ? " checked" : ""}><i></i></label><button class="btn" data-own-del="${esc(o.id)}" aria-label="Delete">✕</button>`)).join("")
+    + (l.length >= 10 ? row("10 alarms at most", "Delete one to add another") : `
+    <div class="row col lv">
+      <div>New alarm <input class="lvn" id="ownName" placeholder="Name, e.g. Before bed" maxlength="40" style="width:13em;text-align:left;padding:4px 8px"></div>
+      <div>When it is <select id="ownBelow" class="snd"><option value="1">under</option><option value="0">over</option></select> ${lvN("ownLevel", 100, 40, 400, 5)} mg/dL</div>
+      <div>for ${lvN("ownMin", 0, 0, 240, 5)} min <small style="display:inline;color:var(--muted)">(0 = at once)</small></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Sound ${sndPick("ownSound", "trill")}</div>
+      <div class="lvb"><button class="btn solid" id="ownAdd">Add alarm</button></div>
+    </div>`);
+}
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -235,6 +256,10 @@ function paint() {
 
   <section><h2>Sugar to eat</h2>
     ${eatCard()}
+  </section>
+
+  <section><h2>Your own alarms</h2>
+    ${ownList()}
   </section>
 
   <section><h2>Alarm levels</h2>
@@ -307,6 +332,23 @@ function wire() {
   const en = $("#eatNow"); if (en) en.oninput = eatShow;
   const er = $("#eatRound"); if (er) er.onchange = () => { eatShow(); set({ eatRound: er.checked }); };
   eatShow();
+  // your own alarms
+  const owns = () => (S.custom || []).map((o) => ({ ...o }));
+  on("ownAdd", () => {
+    const name = ($("#ownName").value || "").trim() || "My alarm", level = +$("#ownLevel").value, min = +$("#ownMin").value || 0;
+    if (!(level >= 40 && level <= 400)) { $("#ownLevel").focus(); return; }
+    set({ custom: [...owns(), { id: Math.random().toString(36).slice(2, 10), name, below: $("#ownBelow").value === "1", level, min, sound: $("#ownSound").value, on: true }] });
+  });
+  document.querySelectorAll("[data-own-on]").forEach((e) => (e.onchange = () => set({ custom: owns().map((o) => (o.id === e.dataset.ownOn ? { ...o, on: e.checked } : o)) })));
+  document.querySelectorAll("[data-own-del]").forEach((b) => (b.onclick = () => set({ custom: owns().filter((o) => o.id !== b.dataset.ownDel) })));
+  // sections fold (remembered on this phone)
+  let shut = []; try { shut = JSON.parse(localStorage.getItem("gluShut") || "[]"); } catch {}
+  document.querySelectorAll("#app section > h2").forEach((h) => {
+    const sec = h.parentElement, k = h.textContent.trim();
+    sec.classList.toggle("shut", shut.includes(k));
+    h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!shut.includes(k)));
+    h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); localStorage.setItem("gluShut", JSON.stringify(shut)); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); };
+  });
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());

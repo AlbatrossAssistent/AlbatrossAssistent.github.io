@@ -169,6 +169,16 @@ document.addEventListener("click", (e) => {
     if (a === "phone-test") { A.test(); return; }
     if (a === "glu-test") { A.glucoseTest(); return; }
     if (a === "glu-testlow") { if (A.glucoseTestLow) A.glucoseTestLow(); else toast("Update the app first (Settings → This phone)"); return; }
+    if (a === "glu-own-add" || a === "glu-own-del") {
+      const l = ((gluLast && gluLast.custom) || []).map((o) => ({ ...o }));
+      if (a === "glu-own-add") {
+        const level = +$("#ownLevel").value;
+        if (!(level >= 40 && level <= 400)) return toast("Give a level from 40 to 400 mg/dL");
+        l.push({ id: Math.random().toString(36).slice(2, 10), name: $("#ownName").value.trim() || "My alarm", below: $("#ownBelow").value === "1", level, min: +$("#ownMin").value || 0, sound: $("#ownSound").value, on: true });
+      }
+      try { A.glucoseSet(JSON.stringify({ custom: a === "glu-own-del" ? l.filter((o) => o.id !== b.dataset.id) : l })); } catch {}
+      toast(a === "glu-own-add" ? "Alarm added" : "Alarm deleted"); setTimeout(paintGlucose, 400); return;
+    }
     if (a === "glu-fall-try") { try { A.glucoseSet(JSON.stringify({ testFall: true })); } catch {} toast("Shows the falling-quickly screen on the phone"); return; }
     if (a === "glu-sport") {
       // Stop (data-min="0"), or Start / Change: for the time on the bar, from now
@@ -308,16 +318,36 @@ const gluDur = (m) => !m ? "any time (at once)" : m < 60 ? m + " minutes" : m % 
 function gluLevels(r, g) {
   const d = g.defaults || { high: 250, hold: 120, under: 70, underMin: 60, urgent: 55, nodata: 120 };
   const n = (id, v, min, max) => `<input type="number" inputmode="numeric" id="${id}" value="${v}" min="${min}" max="${max}" step="1" style="width:5.2em">`;
+  // folding groups, open or shut as last left (remembered on this device)
+  let open = ["levels"]; try { open = JSON.parse(localStorage.getItem("burrow.gluOpen")) || open; } catch {}
+  const grp = (k, title, html) => `<details class="glu-grp" data-k="${k}"${open.includes(k) ? " open" : ""}><summary><b>${title}</b></summary>${html}</details>`;
   return `<div class="glu-levels">
+    <style>.glu-grp { border-top: 1px solid var(--line); padding: 6px 0; } .glu-grp > summary { cursor: pointer; padding: 6px 0; list-style-position: inside; } .glu-grp[open] > summary { margin-bottom: 4px; }</style>
+    <details class="glu-grp" data-k="levels"${open.includes("levels") ? " open" : ""}><summary><b>Levels</b></summary>
     <p class="sc-tip"><b>Your levels</b> ${g.ownLevels ? "(your own)" : "(the defaults)"} · mg/dL, minutes (0 = at once)</p>
     <p class="sc-tip">Urgent low: under ${n("lvUrgent", r.urgent || 55, 40, 70)} rings at once</p>
     <p class="sc-tip">Low: under ${n("lvUnder", r.under, 50, 120)} for ${n("lvUnderMin", r.underMin, 0, 240)} min</p>
     <p class="sc-tip">High: above ${n("lvHigh", r.high, 140, 400)} for ${n("lvHold", r.hold, 0, 480)} min</p>
     <p class="sc-tip">No sensor reading for ${n("lvNodata", r.nodata || 120, 30, 480)} min</p>
-    ${gluSounds(g)}
-    ${gluExtra(g)}
     <div class="sc-adds"><button class="btn small primary" data-a="glu-levels" type="button">Save levels</button>${g.ownLevels ? `<button class="btn small" data-a="glu-levels-reset" type="button">Back to the defaults (${d.urgent} · ${d.under} for ${d.underMin} min · ${d.high} for ${d.hold} min)</button>` : ""}</div>
+    </details>
+    ${grp("own", "Your own alarms", gluOwn(g))}
+    ${grp("sounds", "Sounds and volume", gluSounds(g))}
+    ${grp("extra", "Falling quickly and sugar to eat", gluExtra(g))}
   </div>`;
+}
+// your own alarms (Glucose.kt owns()): a name, under or over a level, for some minutes, with its own sound; the list goes back whole
+function gluOwn(g) {
+  const l = g.custom || [], sn = g.sounds || { trill: "Rising trill" };
+  const rows = l.map((o) => `<p class="sc-tip" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="check" style="margin:0"><input type="checkbox" class="switch" data-own-on="${esc(o.id)}"${o.on !== false ? " checked" : ""}></label>
+    <b>${esc(o.name)}</b>${g.customNow === o.id ? ' <span style="color:var(--danger)">ringing</span>' : ""} · ${o.below ? "under" : "over"} ${o.level} mg/dL${o.min ? " for " + gluSpLabel(o.min) : ", at once"} · ${esc(sn[o.sound] || o.sound)}
+    <button class="btn small" data-a="glu-own-del" data-id="${esc(o.id)}" type="button">Delete</button></p>`).join("");
+  return (rows || `<p class="sc-tip">None yet. They ring like the other alarms, with their own sound.</p>`) + (l.length >= 10 ? "" : `
+    <p class="sc-tip" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">New: <input id="ownName" placeholder="Name, e.g. Before bed" maxlength="40" style="width:12em">
+      when <select id="ownBelow"><option value="1">under</option><option value="0">over</option></select>
+      <input type="number" id="ownLevel" value="100" min="40" max="400" step="5" style="width:5em"> mg/dL for <input type="number" id="ownMin" value="0" min="0" max="240" step="5" style="width:4.5em"> min
+      <select id="ownSound">${Object.entries(sn).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select>
+      <button class="btn small primary" data-a="glu-own-add" type="button">Add</button></p>`);
 }
 // the alarm sounds and how loud: one for the high alarm (and no sensor), one for the low ones; changed at once, Listen plays it on
 // the phone at that volume
@@ -344,9 +374,11 @@ function gluSounds(g) {
     <p class="sc-tip" style="display:flex;gap:8px;align-items:center">Volume <input type="range" id="${vid}" min="10" max="100" step="5" value="${vol}" style="flex:1;max-width:240px;accent-color:var(--accent)"><b id="${vid}T" style="min-width:3.2em">${vol} %</b></p>`;
   return `<p class="sc-tip" style="margin-top:10px"><b>Sounds</b> <small>(volume: share of the phone's alarm volume)</small></p>${pick("lvSoundHigh", g.soundHigh || "trill", "lvVolHigh", g.volHigh || 100, false, "High and no sensor:")}${pick("lvSoundLow", g.soundLow || "trill", "lvVolLow", g.volLow || 100, true, "Low and urgent low:")}`;
 }
+let gluLast = null;       // the newest glucose state painted (the own alarms list goes back whole)
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
+  gluLast = g;
   const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Albatross Gluco runs it: its permissions
   const r = { under: 70, underMin: 60, ...(g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 }) };
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -380,6 +412,15 @@ function paintGlucose() {
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
   clearTimeout(gluTimer); gluTimer = setTimeout(function again() { const ae = document.activeElement; if (ae && ae.closest && ae.closest(".glu-levels")) { gluTimer = setTimeout(again, 10000); return; } if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
+  document.querySelectorAll(".glu-grp").forEach((d) => (d.ontoggle = () => {
+    let open = []; try { open = JSON.parse(localStorage.getItem("burrow.gluOpen")) || ["levels"]; } catch {}
+    open = open.filter((k) => k !== d.dataset.k); if (d.open) open.push(d.dataset.k);
+    localStorage.setItem("burrow.gluOpen", JSON.stringify(open));
+  }));
+  document.querySelectorAll("[data-own-on]").forEach((e) => (e.onchange = () => {
+    const l = ((gluLast && gluLast.custom) || []).map((o) => (o.id === e.dataset.ownOn ? { ...o, on: e.checked } : o));
+    try { A.glucoseSet(JSON.stringify({ custom: l })); } catch {}
+  }));
   { const sl = $("#gluSportLen"); if (sl) sl.oninput = () => { $("#gluSportLenT").textContent = gluSpLabel(+sl.value); }; }
   for (const [id, key, bool] of [["gluFallOn", "fallOn", 1], ["gluEatRound", "eatRound", 1], ["gluFallRate", "fallRate"], ["gluEatTarget", "eatTarget"], ["gluEatPerG", "eatPerG"], ["gluEatSport", "eatSport"]]) {
     const el = $("#" + id); if (!el) continue;
