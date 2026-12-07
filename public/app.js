@@ -7816,8 +7816,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.7";
+const APP_VERSION = "2026-12-07.8";
 const WHATS_NEW = [
+  ["2026-12-07.8", ["Diabetes alarm: a heads-up when glucose falls quickly (a blue screen or a notification), and how much sugar to eat when low; adding your voice gives new lines to read each time"]],
   ["2026-12-07.7", ["Remote desktop opens a picture preview while live video connects, retries missed connections, and adjusts scrolling quality on slower networks."]],
   ["2026-12-07.6", ["Remote desktop: almost full screen, with an Options tab at the bottom for the clipboard and files; one new chat at a time; Wake-on-LAN settings shared by all your devices"]],
   ["2026-12-07.5", ["Diabetes alarm: set how loud the high and the low alarm are, next to their sounds"]],
@@ -8402,16 +8403,51 @@ function openAddon(id) {
 // Adding your own voice (host/clone.js): a screen shows a few lines one after the other and you read them out. So the recording
 // comes with its exact words (kept with the voice) and with the different ways you say things: telling, asking, excited, calm.
 // Whisper on the PC then checks that the lines came through clearly. Opened from the model list and from Settings → Add-ons.
-const VREC_LINES = {
-  en: ["Hello! This is my voice, and I'm recording it for Albatross.",
-    "I usually wake up around seven, make a cup of coffee and read the news.",
-    "Wait, are you serious? That's amazing, I can't believe it!",
-    "Let me think about it for a moment... okay, let's do it tomorrow."],
-  de: ["Hallo! Das ist meine Stimme, und ich nehme sie für Albatross auf.",
-    "Normalerweise stehe ich gegen sieben auf, koche mir einen Kaffee und lese die Nachrichten.",
-    "Moment, ist das dein Ernst? Das ist ja großartig, ich kann es kaum glauben!",
-    "Lass mich kurz darüber nachdenken... okay, machen wir es morgen."],
+// Lines to read, one of each way of saying things (in the order of VREC_HOW), picked at random each time, so every recording is a
+// little different; "Other lines" picks again.
+const VREC_POOL = {
+  en: [
+    ["Hello! This is my voice, and I'm recording it for Albatross.", "Hi there, it's me. I'm just checking how my voice sounds today.",
+      "Good morning! Thanks for calling, I'll be with you in a minute.", "Hey, nice to meet you. My friends say I talk a little too fast.",
+      "Hello again! I hope your week has been going well so far.", "Hi, this is a quick message to say I'm running ten minutes late.",
+      "Good evening, and welcome. Please make yourself comfortable.", "Hey! I just wanted to tell you that dinner is almost ready."],
+    ["I usually wake up around seven, make a cup of coffee and read the news.", "Yesterday I took the long way home, past the river and the old bakery.",
+      "On Sundays we cook together, and the whole kitchen smells of garlic and bread.", "The train was quiet this morning, so I watched the fields go by.",
+      "After work I like to go for a short walk before it gets dark.", "My grandmother always kept a jar of sweets on the kitchen table.",
+      "The meeting went fine, and we agreed to look at it again next week.", "Last summer we spent two weeks by the sea, and it rained only once."],
+    ["Wait, are you serious? That's amazing, I can't believe it!", "No way! We actually won? This is the best day ever!",
+      "Look at that! The whole sky is turning orange and pink!", "You found my keys? Oh, thank you so much, you're a lifesaver!",
+      "Yes! It finally works, after three whole days of trying!", "What a surprise! I had no idea you were coming today!",
+      "Did you hear that? They're playing our song right now!", "Incredible! I've never seen a dog that big in my life!"],
+    ["Let me think about it for a moment... okay, let's do it tomorrow.", "Hmm, I'm not sure. Maybe we should ask someone who knows more about it.",
+      "Well... if we leave early, we might just make it in time.", "I suppose you're right. It's not perfect, but it will have to do.",
+      "Let me see... the blue one, or perhaps the green one after all.", "That's a good question. I've never really thought about it that way.",
+      "Honestly... I think we should wait and see what happens.", "Give me a second... yes, I remember now, it was a Tuesday."],
+  ],
+  de: [
+    ["Hallo! Das ist meine Stimme, und ich nehme sie für Albatross auf.", "Hallo, ich bin's. Ich probiere nur aus, wie meine Stimme heute klingt.",
+      "Guten Morgen! Danke für deinen Anruf, ich bin gleich für dich da.", "Hey, schön dich kennenzulernen. Meine Freunde sagen, ich rede etwas zu schnell.",
+      "Hallo nochmal! Ich hoffe, deine Woche war bisher gut.", "Hallo, nur kurz: Ich komme etwa zehn Minuten später.",
+      "Guten Abend und herzlich willkommen. Mach es dir bequem.", "Hey! Ich wollte nur sagen, dass das Essen gleich fertig ist."],
+    ["Normalerweise stehe ich gegen sieben auf, koche mir einen Kaffee und lese die Nachrichten.", "Gestern bin ich den langen Weg nach Hause gegangen, am Fluss und an der alten Bäckerei vorbei.",
+      "Sonntags kochen wir zusammen, und die ganze Küche riecht nach Knoblauch und Brot.", "Im Zug war es heute Morgen ruhig, also habe ich aus dem Fenster auf die Felder geschaut.",
+      "Nach der Arbeit gehe ich gern noch ein Stück spazieren, bevor es dunkel wird.", "Meine Oma hatte immer ein Glas mit Bonbons auf dem Küchentisch.",
+      "Die Besprechung lief gut, und wir schauen es uns nächste Woche noch einmal an.", "Letzten Sommer waren wir zwei Wochen am Meer, und es hat nur einmal geregnet."],
+    ["Moment, ist das dein Ernst? Das ist ja großartig, ich kann es kaum glauben!", "Nicht zu fassen! Wir haben wirklich gewonnen? Das ist der beste Tag überhaupt!",
+      "Schau mal! Der ganze Himmel wird orange und rosa!", "Du hast meine Schlüssel gefunden? Danke, du rettest mir den Tag!",
+      "Ja! Endlich funktioniert es, nach drei ganzen Tagen!", "Was für eine Überraschung! Ich wusste gar nicht, dass du heute kommst!",
+      "Hörst du das? Die spielen gerade unser Lied!", "Unglaublich! So einen großen Hund habe ich noch nie gesehen!"],
+    ["Lass mich kurz darüber nachdenken... okay, machen wir es morgen.", "Hm, ich bin mir nicht sicher. Vielleicht fragen wir jemanden, der sich besser auskennt.",
+      "Na ja... wenn wir früh losfahren, schaffen wir es vielleicht gerade noch.", "Du hast wohl recht. Es ist nicht perfekt, aber es muss reichen.",
+      "Mal sehen... das blaue, oder vielleicht doch das grüne.", "Gute Frage. So habe ich das ehrlich gesagt noch nie gesehen.",
+      "Ehrlich gesagt... ich glaube, wir sollten abwarten, was passiert.", "Einen Moment... ja, jetzt weiß ich es wieder, es war ein Dienstag."],
+  ],
 };
+// one line of each kind, at random; with "not": different ones from those (Other lines)
+function vrecPick(lang, not = []) {
+  return (VREC_POOL[lang] || VREC_POOL.en).map((pool, i) => { const opts = pool.filter((l) => l !== not[i]); return opts[Math.floor(Math.random() * opts.length)]; });
+}
+const VREC_LINES = { en: VREC_POOL.en.map((p) => p[0]), de: VREC_POOL.de.map((p) => p[0]) };
 const VREC_HOW = ["normally, like saying hello", "calmly, like telling someone about your day", "excited and surprised", "slowly and thoughtfully"];
 // how many of the expected words were heard (0..1), in order-independent counts
 function vrecMatch(expected, heard) {
@@ -8432,7 +8468,7 @@ function openVoiceRecorder(opts = {}) {
       <p class="vr-line"></p>
       <p class="vr-how muted"></p>
       <div class="vr-dots" aria-hidden="true"></div>
-      <div class="row vr-btns"><button class="btn primary vr-go" type="button">● Start</button><button class="btn vr-back" type="button" hidden>Start over</button><span class="vr-msg muted"></span></div>
+      <div class="row vr-btns"><button class="btn primary vr-go" type="button">● Start</button><button class="btn vr-back" type="button" hidden>Start over</button><button class="btn vr-new" type="button" title="Other lines to read">↻ Other lines</button><span class="vr-msg muted"></span></div>
     </div>
     <div class="vr-after" hidden>
       <audio class="vr-play" controls></audio>
@@ -8447,7 +8483,8 @@ function openVoiceRecorder(opts = {}) {
   const $d = (s) => d.querySelector(s), go = $d(".vr-go"), msg = $d(".vr-msg"), save = $d(".vr-save");
   $d(".vr-lang").value = lang; if (opts.name) $d(".vr-name").value = opts.name;
   let mr = null, stream = null, parts = [], line = 0, t0 = 0, tick = 0, wav = null, cancelled = false;
-  const lines = () => VREC_LINES[lang];
+  let picked = vrecPick(lang);
+  const lines = () => picked;
   const show = () => {
     const L = lines(), recording = !!(mr && mr.state === "recording");
     $d(".vr-step").textContent = recording ? `Line ${line + 1} of ${L.length}` : `${L.length} short lines, about 20 seconds`;
@@ -8455,12 +8492,13 @@ function openVoiceRecorder(opts = {}) {
     $d(".vr-how").textContent = "Say it " + VREC_HOW[line];
     $d(".vr-dots").innerHTML = L.map((_, i) => `<i class="${i < line ? "done" : i === line && recording ? "now" : ""}"></i>`).join("");
     go.textContent = !recording ? "● Start" : line < L.length - 1 ? "Next line →" : "■ Done";
-    $d(".vr-back").hidden = !recording; $d(".vr-intro").hidden = recording; $d(".vr-lang").disabled = recording;
+    $d(".vr-back").hidden = !recording; $d(".vr-intro").hidden = recording; $d(".vr-lang").disabled = recording; $d(".vr-new").hidden = recording;
   };
   const stopAll = () => { clearInterval(tick); if (mr && mr.state !== "inactive") mr.stop(); stream && stream.getTracks().forEach((t) => t.stop()); };
   const close = () => { cancelled = true; stopAll(); d.close(); d.remove(); };
   $d(".vr-close").onclick = close; d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  $d(".vr-lang").onchange = (e) => { lang = e.target.value; line = 0; show(); };
+  $d(".vr-lang").onchange = (e) => { lang = e.target.value; picked = vrecPick(lang); line = 0; show(); };
+  $d(".vr-new").onclick = () => { picked = vrecPick(lang, picked); line = 0; show(); };
   const start = async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
     catch { return toast("The microphone isn't allowed: allow it for this page"); }
@@ -8479,7 +8517,7 @@ function openVoiceRecorder(opts = {}) {
   // space or Enter goes to the next line while recording
   d.addEventListener("keydown", (e) => { if (mr && mr.state === "recording" && (e.key === " " || e.key === "Enter") && e.target.tagName !== "INPUT") { e.preventDefault(); go.click(); } });
   $d(".vr-back").onclick = () => { cancelled = true; stopAll(); mr = null; line = 0; msg.textContent = ""; show(); };
-  $d(".vr-again").onclick = () => { $d(".vr-after").hidden = true; $d(".vr-read").hidden = false; save.disabled = true; wav = null; mr = null; line = 0; msg.textContent = ""; show(); };
+  $d(".vr-again").onclick = () => { picked = vrecPick(lang, picked); $d(".vr-after").hidden = true; $d(".vr-read").hidden = false; save.disabled = true; wav = null; mr = null; line = 0; msg.textContent = ""; show(); };
   const finish = async (blob) => {
     clearInterval(tick);
     const said = line + 1, L = lines();

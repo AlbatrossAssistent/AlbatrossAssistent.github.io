@@ -121,8 +121,72 @@ object Glucose {
         schedule(c, "stale", now + STALE_MIN * MIN)
         GlucoseLive.show(c, v, l, now)
         evaluate(c, l, now)
+        checkFall(c, l, now)
         if (alarming(c)) { showAlarm(c, quietly = true); c.sendBroadcast(Intent(ALARM_UPDATE).setPackage(c.packageName)) }    // the alarm shows the newest value
     }
+    // ---------- falling quickly: a heads-up, not an alarm ----------
+    // When glucose drops by fallRate mg/dL a minute or more (2 by default, or 3), measured over the last 10 to 25 minutes: with the
+    // screen off a blue page comes up over the lock screen (the screen turns on), with the phone in use a notification says so.
+    // No sound, a short buzz; at most once every 30 minutes, and not while an alarm rings. Settable: fallOn, fallRate.
+    const val NOTE_FALL = 7705; private const val CH_FALL = "glucose_fall"
+    fun fallOn(c: Context) = prefs(c).getBoolean("fallOn", true)
+    fun fallRate(c: Context) = prefs(c).getInt("fallRate", 2)
+    // mg/dL a minute (negative = falling), from the newest reading and the newest one at least 10 minutes older
+    fun perMin(l: List<Pair<Long, Int>>): Double? {
+        if (l.size < 2) return null
+        val last = l.last(); val ref = l.lastOrNull { last.first - it.first >= 10 * MIN } ?: return null
+        if (last.first - ref.first > 25 * MIN) return null
+        return (last.second - ref.second).toDouble() / ((last.first - ref.first).toDouble() / MIN)
+    }
+    private fun checkFall(c: Context, l: List<Pair<Long, Int>>, now: Long) {
+        if (!on(c) || !fallOn(c) || alarming(c)) return
+        val r = perMin(l) ?: return
+        val p = prefs(c)
+        if (r > -fallRate(c) || now < p.getLong("fallQuietUntil", 0)) return
+        p.edit().putLong("fallQuietUntil", now + 30 * MIN).apply()
+        fallAlert(c, l.last().second, r)
+    }
+    fun rateText(c: Context, r: Double) = if (unit(c) == "mmol") String.format(java.util.Locale.ROOT, "%.2f mmol/L", abs(r) / 18.0) else "${Math.round(abs(r))} mg/dL"
+    fun fallAlert(c: Context, v: Int, r: Double, test: Boolean = false) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH_FALL) == null) nm.createNotificationChannel(NotificationChannel(CH_FALL, "Glucose falling quickly", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "A heads-up, not an alarm: glucose is dropping fast"; setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 250, 150, 250)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
+        val title = (if (test) "Test: " else "") + "Falling quickly: ${fmt(c, v)} ${unitName(c)} " + GlucoseLive.trend(readings(c))
+        val eat = eatText(c, v)
+        val text = "Down about ${rateText(c, r)} a minute." + (if (eat.isNotEmpty()) " $eat" else "")
+        val full = PendingIntent.getActivity(c, 5, Intent(c, FallActivity::class.java).putExtra("v", v).putExtra("r", r).putExtra("test", test)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val screenOn = c.getSystemService(android.os.PowerManager::class.java).isInteractive
+        val b = NotificationCompat.Builder(c, CH_FALL).setSmallIcon(R.drawable.ic_stat).setContentTitle(title.trim()).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true).setTimeoutAfter(30 * MIN)
+            .setContentIntent(PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE))
+        // screen off: the blue page (Android opens a full-screen intent right away on a dark screen); in use: just the notification
+        if (!screenOn) b.setFullScreenIntent(full, true)
+        try { NotificationManagerCompat.from(c).notify(NOTE_FALL, b.build()) } catch (_: SecurityException) {}
+        if (test) try { c.startActivity(Intent(c, FallActivity::class.java).putExtra("v", v).putExtra("r", r).putExtra("test", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+    }
+
+    // ---------- sugar to eat ----------
+    // When glucose is under the level you want: (wanted - now) / how much 1 g of sugar raises you, plus extra while doing sports.
+    // Your own numbers (eatTarget mg/dL, eatPerG mg/dL a gram, eatSport % extra); exact to 0.5 g or rounded up to whole grams.
+    // "Doing sports now" turns itself off after the time chosen (sportUntil). Only a rule of thumb: the user sets the numbers.
+    fun eatTarget(c: Context) = prefs(c).getInt("eatTarget", 100)
+    fun eatPerG(c: Context) = prefs(c).getFloat("eatPerG", 3f)
+    fun sporting(c: Context) = System.currentTimeMillis() < prefs(c).getLong("sportUntil", 0)
+    fun eatGrams(c: Context, v: Int): Double? {
+        val t = eatTarget(c); if (v <= 0 || v >= t) return null
+        val g = (t - v) / eatPerG(c).toDouble() * (if (sporting(c)) 1 + prefs(c).getInt("eatSport", 50) / 100.0 else 1.0)
+        return if (prefs(c).getBoolean("eatRound", true)) Math.ceil(g) else Math.round(g * 2) / 2.0
+    }
+    fun gramsText(g: Double) = if (g % 1.0 == 0.0) "${g.toInt()} g" else String.format(java.util.Locale.ROOT, "%.1f g", g)
+    fun eatText(c: Context, v: Int): String {
+        val g = eatGrams(c, v) ?: return ""
+        return "Eat about ${gramsText(g)} of sugar to get to ${fmt(c, eatTarget(c))}" + (if (sporting(c)) " (with the extra for sports)." else ".")
+    }
+
     // names (only) of apps with ongoing notifications that aren't CamAPS: shows CamAPS under another name if it has one
     fun otherApp(c: Context, pkg: String) {
         val l = (prefs(c).getString("others", "") ?: "").split(",").filter { it.isNotEmpty() && it != pkg }.toMutableList()
@@ -198,6 +262,9 @@ object Glucose {
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
             .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true))
             .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
+            .put("fallOn", fallOn(c)).put("fallRate", fallRate(c)).put("perMin", perMin(l) ?: JSONObject.NULL)
+            .put("eatTarget", eatTarget(c)).put("eatPerG", eatPerG(c).toDouble()).put("eatSport", p.getInt("eatSport", 50)).put("eatRound", p.getBoolean("eatRound", true))
+            .put("sportUntil", p.getLong("sportUntil", 0)).put("eatG", if (p.contains("last")) eatGrams(c, p.getInt("last", 0)) ?: JSONObject.NULL else JSONObject.NULL)
             .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("volHigh", volume(c, false)).put("volLow", volume(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
@@ -206,7 +273,14 @@ object Glucose {
         val e = prefs(c).edit()
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
-        for (k in listOf("alarmHigh", "alarmNodata", "vibrate")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        for (k in listOf("alarmHigh", "alarmNodata", "vibrate", "fallOn", "eatRound")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        if (j.has("fallRate")) e.putInt("fallRate", j.optInt("fallRate", 2).coerceIn(1, 5))
+        if (j.has("eatTarget")) e.putInt("eatTarget", j.optInt("eatTarget", 100).coerceIn(70, 200))
+        if (j.has("eatPerG")) e.putFloat("eatPerG", j.optDouble("eatPerG", 3.0).toFloat().coerceIn(0.5f, 20f))
+        if (j.has("eatSport")) e.putInt("eatSport", j.optInt("eatSport", 50).coerceIn(0, 300))
+        // doing sports now: for that many minutes (0 = stop)
+        if (j.has("sport")) e.putLong("sportUntil", if (j.optInt("sport", 0) > 0) System.currentTimeMillis() + j.optInt("sport").coerceAtMost(600) * MIN else 0)
+        if (j.optBoolean("testFall")) { val p0 = prefs(c); Thread { try { Thread.sleep(400); fallAlert(c, if (p0.contains("last")) p0.getInt("last", 110) else 110, -3.0, test = true) } catch (_: Exception) {} }.start() }
         if (j.has("repeat")) e.putInt("tRepeat", j.optInt("repeat", DEF_REPEAT).coerceIn(2, 30))
         if (j.has("quiet")) e.putInt("tQuiet", j.optInt("quiet", DEF_QUIET).coerceIn(15, 240))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))

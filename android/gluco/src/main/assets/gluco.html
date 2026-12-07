@@ -83,6 +83,8 @@
   .lvn { font: inherit; width: 4.2em; text-align: center; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 10px; padding: 4px 2px; }
   html:not(.light) .lvn { border-color: rgba(255,255,255,.2); }
   .lvb { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .eat-out { font-size: 18px; margin-top: 6px; } .eat-out b { font-size: 26px; }
+  .eat-hero { margin: 8px auto 2px; padding: 8px 14px; border-radius: 14px; background: rgba(21,101,192,.18); font-size: 16px; width: fit-content; } .eat-hero b { font-size: 22px; }
   .snd option { color: #000; }
 </style>
 <link rel="stylesheet" href="tap.css">
@@ -157,6 +159,34 @@ const levels = (r, d) => `
       <div>High over ${lvN("lvHigh", r.high, 140, 400, 5)} mg/dL for ${lvN("lvHold", r.hold, 0, 480, 15)} min</div>
       <div>No sensor for ${lvN("lvNodata", r.nodata, 30, 480, 15)} min</div>
       <div class="lvb"><button class="btn solid" id="lvSave">Save levels</button>${S.ownLevels ? `<button class="btn" id="lvReset">Defaults (${d.urgent} · ${d.under}/${d.underMin} min · ${d.high}/${d.hold} min)</button>` : ""}</div></div>`;
+// sugar to eat: (wanted - now) / how much 1 g raises you, plus the extra while doing sports; exact (to 0.5 g) or rounded up
+function eatCalc(v, o) {
+  if (!(v > 0) || !(o.target > 0) || !(o.perG > 0) || v >= o.target) return null;
+  const g = (o.target - v) / o.perG * (o.sport ? 1 + (o.extra || 0) / 100 : 1);
+  return o.round ? Math.ceil(g) : Math.round(g * 2) / 2;
+}
+const eatOpts = () => ({ target: +($("#eatTarget") || {}).value || S.eatTarget || 100, perG: +($("#eatPerG") || {}).value || S.eatPerG || 3,
+  extra: +(($("#eatSport") || {}).value ?? S.eatSport ?? 50), round: ($("#eatRound") || { checked: S.eatRound !== false }).checked, sport: (S.sportUntil || 0) > Date.now() });
+const gTxt = (g) => (g % 1 ? g.toFixed(1) : String(g)) + " g";
+function eatCard() {
+  const sp = (S.sportUntil || 0) > Date.now(), until = sp ? new Date(S.sportUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return `
+    ${row("Doing sports now", sp ? "Until " + until + ": more sugar is counted" : "Counts the extra below", sp ? '<button class="btn" data-sport="0">Stop</button>' : '<button class="btn" data-sport="60">1 h</button><button class="btn" data-sport="120">2 h</button><button class="btn" data-sport="180">3 h</button>', sp ? "ok" : null)}
+    <div class="row col lv">
+      <div>Glucose now ${lvN("eatNow", S.last ?? "", 20, 400)} mg/dL</div>
+      <div>Wanted level ${lvN("eatTarget", S.eatTarget || 100, 70, 200, 5)} mg/dL</div>
+      <div>1 g of sugar raises me by ${lvN("eatPerG", S.eatPerG || 3, 0.5, 20, 0.5)} mg/dL</div>
+      <div>Extra while doing sports ${lvN("eatSport", S.eatSport ?? 50, 0, 300, 10)} %</div>
+      <div class="eat-out" id="eatOut"></div>
+    </div>
+    ${sw("eatRound", S.eatRound !== false, "Round up to whole grams", "Off: to half a gram")}
+    <div class="row"><small>A rule of thumb with your own numbers, not medical advice. Check again 15 minutes after eating.</small></div>`;
+}
+function eatShow() {
+  const o = $("#eatOut"); if (!o) return;
+  const v = +($("#eatNow") || {}).value, opts = eatOpts(), g = eatCalc(v, opts);
+  o.innerHTML = !(v > 0) ? "Type in a glucose value" : g == null ? `No sugar needed: ${v} is at or above ${opts.target}` : `Eat <b>${gTxt(g)}</b> of sugar${opts.sport ? " (with the sports extra)" : ""}`;
+}
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -173,6 +203,7 @@ function paint() {
     ${v == null ? `<div class="val"><b>–</b></div><div class="sub">${S.listening ? "Waiting for the first reading" : "Allow “Read CamAPS FX” below"}</div>`
       : `<div class="val"><b>${fmt(v)}</b><span>${old ? "" : trend(rs)}</span></div>
          <div class="sub"><em>${S.alarming ? (S.kind === "nodata" ? "No sensor: alarm ringing" : "Alarm ringing") : label}</em> · ${unit()} · ${old ? "no new reading for " + mins + " min" : ago(S.lastAt)}</div>
+         ${S.eatG != null ? `<div class="eat-hero">Eat about <b>${gTxt(S.eatG)}</b> of sugar to get to ${fmt(S.eatTarget || 100)}${(S.sportUntil || 0) > S.now ? " · sports" : ""}</div>` : ""}
          ${chart(rs, { under: r.under || 70, high: r.high || 250 })}`}
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
@@ -190,6 +221,16 @@ function paint() {
     ${row("Ring again", "While it isn't stopped", seg("repeat", String(S.repeat || 5), [["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]))}
     ${row("Quiet after Stop", "Urgent low: 15 min", seg("quiet", String(S.quiet || 60), [["30", "30 min"], ["60", "1 h"], ["120", "2 h"], ["240", "4 h"]]))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
+  </section>
+
+  <section><h2>Falling quickly</h2>
+    ${sw("fallOn", S.fallOn !== false, "Tell me when it falls quickly", "Not an alarm, no sound: a blue screen when the screen is off, a notification when it is on. At most every 30 min.")}
+    ${row("From", "Per minute, over the last 10 to 25 min", seg("fallRate", String(S.fallRate || 2), [["2", "2 mg/dL"], ["3", "3 mg/dL"]]))}
+    ${row("Try it", "", '<button class="btn" id="testFall">Show</button>')}
+  </section>
+
+  <section><h2>Sugar to eat</h2>
+    ${eatCard()}
   </section>
 
   <section><h2>Alarm levels</h2>
@@ -237,14 +278,14 @@ function paint() {
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
-  ["on", "dnd", "vibrate", "alarmHigh", "alarmNodata", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
-  for (const id of ["aodSize", "unit", "repeat", "quiet"]) {
+  ["on", "dnd", "vibrate", "alarmHigh", "alarmNodata", "fallOn", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
+  for (const id of ["aodSize", "unit", "repeat", "quiet", "fallRate"]) {
     const group = $("#" + id);
     if (group) group.onclick = ev => {
       const selected = ev.target.closest("button");
       if (!selected) return;
       for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === selected));
-      set({ [id]: /repeat|quiet/.test(id) ? +selected.dataset.v : selected.dataset.v, aodPreview: id === "aodSize" });
+      set({ [id]: /repeat|quiet|fallRate/.test(id) ? +selected.dataset.v : selected.dataset.v, aodPreview: id === "aodSize" });
     };
   }
   for (const id of ["soundHigh", "soundLow"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.value }); }
@@ -254,6 +295,12 @@ function wire() {
   const lvv = (id) => +($("#" + id) || {}).value || 0;
   on("lvSave", () => { set({ levels: { urgent: lvv("lvUrgent"), under: lvv("lvUnder"), underMin: lvv("lvUnderMin"), high: lvv("lvHigh"), hold: lvv("lvHold"), nodata: lvv("lvNodata") } }); setTimeout(paint, 300); });
   on("lvReset", () => { set({ levels: { reset: true } }); setTimeout(paint, 300); });
+  on("testFall", () => set({ testFall: true }));
+  document.querySelectorAll("[data-sport]").forEach((b) => (b.onclick = () => set({ sport: +b.dataset.sport })));
+  for (const id of ["eatTarget", "eatPerG", "eatSport"]) { const e = $("#" + id); if (!e) continue; e.oninput = eatShow; e.onchange = () => { if (e.value !== "") set({ [id]: +e.value }); }; }
+  const en = $("#eatNow"); if (en) en.oninput = eatShow;
+  const er = $("#eatRound"); if (er) er.onchange = () => { eatShow(); set({ eatRound: er.checked }); };
+  eatShow();
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());

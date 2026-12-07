@@ -61,6 +61,16 @@
             android:excludeFromRecents="true"
             android:taskAffinity=".alarm"
             android:theme="@style/GlucoTheme" />
+        <!-- glucose falling quickly: the blue page over the lock screen (not an alarm) -->
+        <activity
+            android:name="io.github.albatrossassistent.app.FallActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=".fall"
+            android:theme="@style/GlucoTheme" />
         <receiver android:name="io.github.albatrossassistent.gluco.UpdateReceiver" android:exported="false" />
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <receiver android:name="io.github.albatrossassistent.gluco.BootReceiver" android:exported="true">

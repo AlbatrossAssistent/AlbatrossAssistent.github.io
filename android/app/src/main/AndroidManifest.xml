@@ -71,6 +71,16 @@
             android:excludeFromRecents="true"
             android:taskAffinity=".alarm"
             android:theme="@style/AppTheme" />
+        <!-- glucose falling quickly: the blue page over the lock screen (not an alarm) -->
+        <activity
+            android:name=".FallActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=".fall"
+            android:theme="@style/AppTheme" />
         <service
             android:name=".GlucoseListener"
             android:exported="true"
