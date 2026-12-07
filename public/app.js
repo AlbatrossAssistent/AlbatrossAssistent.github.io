@@ -7816,8 +7816,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.8";
+const APP_VERSION = "2026-12-07.9";
 const WHATS_NEW = [
+  ["2026-12-07.9", ["The Remote desktop Options tab is now at the top center. Tap it to open the controls below."]],
   ["2026-12-07.8", ["Diabetes alarm: a heads-up when glucose falls quickly (a blue screen or a notification), and how much sugar to eat when low; adding your voice gives new lines to read each time"]],
   ["2026-12-07.7", ["Remote desktop opens a picture preview while live video connects, retries missed connections, and adjusts scrolling quality on slower networks."]],
   ["2026-12-07.6", ["Remote desktop: almost full screen, with an Options tab at the bottom for the clipboard and files; one new chat at a time; Wake-on-LAN settings shared by all your devices"]],
