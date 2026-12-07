@@ -125,7 +125,7 @@ const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 // Almost full screen: the PC's screen fills the window (a small margin, the browser stays); the bar, the keys and the clipboard
 // and files are in a drawer behind the tab at the top (Full screen in it is the real one).
 const RD_CSS = `
-body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; height: 100dvh; box-sizing: border-box; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
+body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; height: 100dvh; height: var(--rd-visible-height, 100dvh); box-sizing: border-box; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
 #remotePage .rd-stage { border-radius: 12px; }
 .rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
   border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
@@ -493,7 +493,7 @@ async function rtcStart(seq, early = true) {
 function fitBtn() {
   const b = page() && page().querySelector('[data-rd="fit"]'); if (!b) return;
   b.hidden = !R.canFit && !R.fitWant; b.classList.toggle("on", R.fitWant); b.setAttribute("aria-pressed", String(R.fitWant));
-  b.title = R.fitWant ? "The PC's screen fits this one. Click to give it back its own size." : "Fit the PC's screen to this one: the PC switches to the resolution nearest this screen's shape (no black bars) while you use it";
+  b.title = R.fitWant ? "The PC's screen fits this one. Click to give it back its own size." : "Fit the PC's screen to this one: the PC switches to the resolution nearest the visible area while you use it";
   b.setAttribute("aria-label", b.title);
 }
 // "Hide the PC's monitor": only with live video from an app that can do it; on, the PC's monitors show a cover screen
@@ -1025,6 +1025,13 @@ function stagePixels() {
   return { w: Math.round(stage.clientWidth * scale), h: Math.round(stage.clientHeight * scale) };
 }
 
+function syncVisibleHeight() {
+  const viewport = window.visualViewport;
+  if (!viewport || viewport.scale !== 1) return;
+  page().style.setProperty("--rd-visible-height", viewport.height + "px");
+  stageResized();
+}
+
 function stageResized() {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(() => {
@@ -1044,6 +1051,8 @@ window.remoteOpen = function () {
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
   shell();
   if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
+  syncVisibleHeight();
+  window.visualViewport?.addEventListener("resize", syncVisibleHeight);
   if (window.ResizeObserver) {
     fitObserver = new ResizeObserver(stageResized);
     fitObserver.observe($("#rdStage"));
@@ -1057,6 +1066,8 @@ window.remoteClose = function () {
   if (!R.open) return;
   releaseKeys();
   fitObserver?.disconnect();
+  window.visualViewport?.removeEventListener("resize", syncVisibleHeight);
+  page().style.removeProperty("--rd-visible-height");
   window.removeEventListener("resize", stageResized);
   clearTimeout(fitTimer); requestedFit = null;
   R.open = false; R.seq++;

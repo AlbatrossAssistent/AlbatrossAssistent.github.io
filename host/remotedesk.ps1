@@ -225,20 +225,33 @@ public class AlbDesk {
   // its own size); "W,H" of what it is now, or "" when nothing changed
   public static string Fit(int x, int y, int w, int h) {
     if (w <= 0 || h <= 0) return "";
-    double want = Math.Log((double)Math.Max(w, h) / Math.Min(w, h));         // landscape: a phone held either way
+    double want = Math.Log((double)w / h);
     var dd = new DISPDEV(); dd.cb = Marshal.SizeOf(typeof(DISPDEV));
     for (uint i = 0; EnumDisplayDevices(null, i, ref dd, 0); i++, dd.cb = Marshal.SizeOf(typeof(DISPDEV))) {
       if ((dd.StateFlags & 1) == 0) continue;                                  // attached to the desktop
       var cur = NewMode(); if (!EnumDisplaySettings(dd.DeviceName, -1, ref cur)) continue;
       if (cur.dmPositionX != x || cur.dmPositionY != y) continue;
-      DEVMODE best = cur; double bestScore = double.MaxValue;
+      var native = NewMode();
+      if (!EnumDisplaySettings(dd.DeviceName, -2, ref native)) native = cur;
+      DEVMODE best = cur; double bestShape = double.MaxValue, bestSize = double.MaxValue;
       var m = NewMode();
       for (int k = 0; EnumDisplaySettings(dd.DeviceName, k, ref m); k++, m = NewMode()) {
-        if (m.dmBitsPerPel != 32 || m.dmPelsWidth > cur.dmPelsWidth || m.dmPelsHeight > cur.dmPelsHeight || m.dmPelsHeight < 600 || m.dmPelsWidth < m.dmPelsHeight) continue;
+        if (m.dmBitsPerPel != 32 || Math.Max(m.dmPelsWidth, m.dmPelsHeight) > Math.Max(native.dmPelsWidth, native.dmPelsHeight) || Math.Min(m.dmPelsWidth, m.dmPelsHeight) < 600) continue;
         double diff = Math.Abs(Math.Log((double)m.dmPelsWidth / m.dmPelsHeight) - want);
-        double score = Math.Round(diff * 40) - (double)m.dmPelsWidth * m.dmPelsHeight / ((double)cur.dmPelsWidth * cur.dmPelsHeight) - (m.dmDisplayFrequency == cur.dmDisplayFrequency ? 0.05 : 0);
-        if (score < bestScore) { bestScore = score; best = m; }
+        double size = Math.Abs(Math.Log((double)m.dmPelsWidth * m.dmPelsHeight / ((double)w * h)));
+        if (diff < bestShape || (diff == bestShape && (size < bestSize ||
+            (size == bestSize && m.dmDisplayFrequency == cur.dmDisplayFrequency)))) {
+          bestShape = diff; bestSize = size; best = m;
+        }
       }
+      // Some drivers accept a viewport-sized mode even when their enumerated list contains only presets.
+      double scale = Math.Min(1.0, Math.Min((double)native.dmPelsWidth / w, (double)native.dmPelsHeight / h));
+      var exact = cur;
+      exact.dmPelsWidth = 2 * (int)Math.Round(w * scale / 2);
+      exact.dmPelsHeight = 2 * (int)Math.Round(h * scale / 2);
+      exact.dmFields = 0x80000 | 0x100000 | 0x400000;
+      if (bestShape > 0.001 && Math.Min(exact.dmPelsWidth, exact.dmPelsHeight) >= 600 &&
+          ChangeDisplaySettingsEx(dd.DeviceName, ref exact, IntPtr.Zero, 0x2, IntPtr.Zero) == 0) best = exact; // CDS_TEST
       if (best.dmPelsWidth == cur.dmPelsWidth && best.dmPelsHeight == cur.dmPelsHeight) return "";
       best.dmFields = 0x80000 | 0x100000 | 0x400000;                         // width, height, refresh rate
       if (ChangeDisplaySettingsEx(dd.DeviceName, ref best, IntPtr.Zero, 0x4, IntPtr.Zero) != 0) return "";   // CDS_FULLSCREEN: temporary

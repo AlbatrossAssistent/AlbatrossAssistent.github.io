@@ -195,7 +195,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     ps.stdout.on("data", (d) => {
       psBuf += d; let k;
       while ((k = psBuf.indexOf("\n")) >= 0) {
-        const line = psBuf.slice(0, k); psBuf = psBuf.slice(k + 1);
+        const line = psBuf.slice(0, k).trimEnd(); psBuf = psBuf.slice(k + 1);
         const match = /^@@(\d+) (.*)$/.exec(line);
         if (!match) continue;
         const reply = asks.get(match[1]);
