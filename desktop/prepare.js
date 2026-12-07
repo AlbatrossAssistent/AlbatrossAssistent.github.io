@@ -13,4 +13,6 @@ copy("public", "public");
 copy("extension", "extension");
 for (const dep of ["ws", "pdfjs-dist", "@napi-rs"]) fs.cpSync(path.join(ROOT, "node_modules", dep), path.join(OUT, "node_modules", dep), { recursive: true });
 fs.writeFileSync(path.join(OUT, "package.json"), JSON.stringify({ name: "albatross-files", private: true }, null, 2));
+// which version this is: Update host (host/hostupdate.js) compares it with the newest release
+fs.writeFileSync(path.join(OUT, "version.json"), JSON.stringify({ version: require("./package.json").version, built: new Date().toISOString() }, null, 2));
 console.log("bundle ready:", OUT);

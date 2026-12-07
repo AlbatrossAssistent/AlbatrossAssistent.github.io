@@ -114,6 +114,9 @@ const pcPower = {
     // (+ glucoLink, so the website can read Gluco's mailbox on the server while this PC is off)
     if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
+    if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
+    if (p === "/pc/hostupdate") return hostUpdate.handle(method, body);
+    if (method === "POST" && p === "/pc/handover") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return hostUpdate.stepAside(String(j.token || "")); }
     if (method === "POST" && p === "/pc/forgetdevice") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: drops.forget(j.id) }]; }
     if (p.startsWith("/pc/drop")) return drops.handle(method, p, body, note);
     // remote desktop's bottom tab: the clipboard and files (rdshare.js)
@@ -202,6 +205,10 @@ const remoteDesk = require("./remotedesk");
 const codeTool = require("./code");
 const chatStore = require("./chats");
 const jobStore = require("./jobs");
+// Update host (hostupdate.js): while handing over to a new version this host stops reconnecting (retiring); if the new one doesn't
+// come, it takes its port and connection back (reclaiming)
+const hostUpdate = require("./hostupdate");
+let retiring = false, reclaiming = false, listenedOnce = false;
 const loadTimes = require("./loadtimes");
 const browserTool = require("./browser");
 setImmediate(() => browserTool.listenExtension((t) => note(t)));   // the Albatross Agent extension in your own Chrome connects here (browserext.js)
@@ -892,6 +899,7 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
 }
 
 function connect() {
+  if (retiring) return;
   if (state.sharingOff) { setConnection("off"); return; }
   const ws = new WebSocket(wsUrl, { maxPayload: 80 * 1024 * 1024 });
   mainWs = ws;
@@ -977,7 +985,7 @@ function connect() {
 
 // Separate relay registration for the Guest connection code (XXXX-XXXX-YYYY-YYYY), so guests use a completely different 16-char code.
 function connectGuest() {
-  if (state.guestEnabled === false || guestWs || state.sharingOff) return;
+  if (retiring || state.guestEnabled === false || guestWs || state.sharingOff) return;
   const ws = new WebSocket(wsUrl, { maxPayload: 80 * 1024 * 1024 });
   guestWs = ws;
   const send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
@@ -1036,6 +1044,18 @@ function connectGuest() {
   });
   ws.on("error", () => {});
 }
+
+hostUpdate.init({
+  port: PANEL_PORT, note: (t, k) => note(t, k), changed: () => changed(), active: () => jobStore.active(),
+  retire: () => {
+    retiring = true;
+    note("Handing over to the new version of the host…");
+    try { panel.close && panel.close(); } catch {}
+    for (const ws of [mainWs, guestWs]) try { if (ws) ws.close(); } catch {}
+    mainWs = null; guestWs = null;
+  },
+  unretire: () => { retiring = false; reclaiming = true; note("The new host didn't start: this one carries on", "error"); try { panel.relisten(); } catch {} },
+});
 
 // ---------- Ollama status ----------
 async function pollOllama() {
@@ -1181,6 +1201,9 @@ panel = startPanel({
   },
   // Only start sharing once we hold the panel's port, so two hosts never fight over the same code.
   onListening: (url) => {
+    reclaiming = false;
+    if (listenedOnce) { console.log("  Took the port back"); connect(); connectGuest(); return; }      // after a handover that didn't happen
+    listenedOnce = true;
     console.log(`  Control center: ${url}`);
     if (!args.includes("--no-panel")) openWindow(url);
     keepAwake();
@@ -1198,6 +1221,9 @@ panel = startPanel({
     connectGuest();
   },
   onBusy: async (url) => {
+    // a new version taking over from the running one (Update host), or this one taking its port back after a failed handover
+    if (hostUpdate.takeover(PANEL_PORT, () => panel.relisten())) return;
+    if (reclaiming) { setTimeout(() => panel.relisten(), 500); return; }
     let needsRestart = args.includes("--restart") || args.includes("--new") || args.includes("--new-guest");
     if (!needsRestart) {
       try {

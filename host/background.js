@@ -7,6 +7,13 @@ const path = require("path");
 const util = require("util");
 const { spawn } = require("child_process");
 
+// Update host (hostupdate.js): a newer host downloaded by it runs instead of this one (this file is then only the way in)
+{
+  const next = !process.env.ALBATROSS_NO_REDIRECT && require("./hostupdate").pick(__dirname);
+  delete process.env.ALBATROSS_NO_REDIRECT;
+  if (next) { require(next); return; }
+}
+
 const LOG = path.join(process.env.ALBATROSS_DATA || __dirname, "background.log");
 try { if (fs.statSync(LOG).size > 5e6) fs.renameSync(LOG, LOG + ".old"); } catch {}
 const out = fs.createWriteStream(LOG, { flags: "a" });

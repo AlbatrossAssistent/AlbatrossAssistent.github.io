@@ -7816,8 +7816,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.12";
+const APP_VERSION = "2026-12-07.13";
 const WHATS_NEW = [
+  ["2026-12-07.13", ["PC → Host → Update host: the host on your PC updates while it runs and switches to the new version in about a second"]],
   ["2026-12-07.12", ["Live video uses Windows Graphics Capture for smoother motion, and remote typing handles hardware and phone keyboards more reliably."]],
   ["2026-12-07.11", ["Remote desktop can now recover when Windows captures only one frame per second while you scroll or move."]],
   ["2026-12-07.10", ["The AI can read your glucose data (value, readings, insulin, alarm and its settings) when you ask about your sugar|Doing sports: choose how long on a bar, up to 10 hours"]],

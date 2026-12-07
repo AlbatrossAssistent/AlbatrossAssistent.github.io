@@ -339,7 +339,7 @@ function startPanel({ port, getState, glucose, actions, files, guestFile, load, 
   server.on("listening", () => onListening(`http://127.0.0.1:${port}/`));
   server.listen(port, "127.0.0.1");
 
-  return { push, close: () => server.close() };
+  return { push, close: () => server.close(), relisten: () => server.listen(port, "127.0.0.1") };
 }
 
 module.exports = { startPanel };

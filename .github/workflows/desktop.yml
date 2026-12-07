@@ -57,3 +57,14 @@ jobs:
         run: |
           node prepare.js
           npx electron-builder --win nsis --publish always
+      # the host on its own, for Update host (host/hostupdate.js): it updates a running host without reinstalling the app
+      - name: Publish the host package
+        working-directory: desktop
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          tar -czf albatross-host.tar.gz -C bundle .
+          node -e "const c=require('crypto'),f=require('fs');f.writeFileSync('albatross-host.tar.gz.sha256',c.createHash('sha256').update(f.readFileSync('albatross-host.tar.gz')).digest('hex')+'  albatross-host.tar.gz')"
+          gh release upload "v$v" albatross-host.tar.gz albatross-host.tar.gz.sha256 --clobber -R "$GITHUB_REPOSITORY"
