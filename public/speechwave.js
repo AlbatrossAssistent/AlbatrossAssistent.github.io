@@ -1,33 +1,35 @@
-// The card a message gets when a voice is picked in the model list (app.js speechMake / speechCard), in the style of the picture
-// card: while the voice loads on the PC the bars sway on their own; while it speaks, the bars are drawn from left to right (a
+// The card a message gets when a voice is picked in the model list (app.js speechMake / speechCard), in the look of the other cards
+// (.viz: the chart, chances and song cards; the bars in the appearance colour): while the voice loads on the PC the bars sway on their own; while it speaks, the bars are drawn from left to right (a
 // finished piece turns into its real sound); when it is done the card is the recording: play, tap the bars to jump, download.
 (function () {
   const N = 72;                                    // bars across the card
   const css = `
-.sw-box { position: relative; width: min(460px, 100%); height: 132px; border-radius: 24px; overflow: hidden; margin-top: 4px;
-  background: radial-gradient(110% 120% at 50% 40%, #0e1d42 0%, #050a17 60%, #020308 100%); border: 1px solid var(--glass-edge, rgba(255,255,255,.12)); box-shadow: var(--shadow, none); }
-.sw-box canvas { position: absolute; left: 16px; right: 16px; top: 14px; height: 74px; width: calc(100% - 32px); display: block; }
-.sw-box.has-play canvas { left: 64px; width: calc(100% - 80px); cursor: pointer; }
-.sw-play { position: absolute; left: 14px; top: 31px; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
-  background: #6fa8ff; color: #04102a; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 18px rgba(111,168,255,.45);
-  animation: sw-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
+.speech-card.sw { max-width: 560px; padding: 16px 16px 14px; border-radius: 20px; border: 1px solid var(--glass-edge); background: var(--surface); color: var(--t1); }
+.speech-card.sw .viz-sub .sw-lbl:not(:empty)::before { content: " · "; }
+.sw-wave { position: relative; display: flex; align-items: center; gap: 12px; margin: 12px 0 6px; }
+.sw-wave canvas { flex: 1; min-width: 0; height: 64px; display: block; }
+.sw-wave.has-play canvas { cursor: pointer; }
+.sw-play { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: var(--accent); color: var(--accent-fg, #fff);
+  display: flex; align-items: center; justify-content: center; animation: sw-pop .4s cubic-bezier(.2,.9,.3,1.3) both; }
 .sw-play svg { width: 18px; height: 18px; fill: currentColor; }
-.sw-play:hover { filter: brightness(1.1); }
-.sw-foot { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: rgba(225,235,255,.8); }
-.sw-foot .sw-line { display: flex; justify-content: space-between; gap: 8px; }
-.sw-foot .sw-time { font-variant-numeric: tabular-nums; color: rgba(225,235,255,.6); }
-.sw-foot .progress { width: 100%; margin: 0; background: rgba(255,255,255,.12); }
-.sw-foot .progress div { background: #6fa8ff; }
-.sw-box.has-play .sw-foot .progress { display: none; }
-.speech-card.sw .sp-row { margin-top: 10px; }
-.speech-card.sw, .speech-card.sw .sp-text { background: transparent; }
-.speech-card.sw .sp-text { color: var(--muted); }
+.sw-play:hover { filter: brightness(1.08); }
+.sw-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sw-meta { display: flex; align-items: center; gap: 12px; min-height: 16px; font-size: 12.5px; color: var(--t2); }
+.sw-meta .progress { flex: 1; width: auto; margin: 0; height: 3px; background: var(--grid); }
+.sw-meta .progress div { background: var(--accent); }
+.sw-meta .progress[hidden] { display: none; }
+.sw-meta .sw-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.speech-card.sw .sp-text { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--grid); color: var(--t2); font-size: 14.5px; line-height: 1.55;
+  white-space: pre-wrap; max-height: 10.5em; overflow: auto; background: none; }
+.speech-card.sw .sp-row { margin-top: 12px; }
+.speech-card.sw .sp-row:empty { display: none; }
+.speech-card.sw .sp-row a.btn { text-decoration: none; }
 .sw-w { transition: color .18s, background-color .18s; border-radius: 4px; }
 .sw-on .sw-w { cursor: pointer; }
 .sw-w.said { color: var(--accent); }
 .sw-w.now { color: var(--accent); background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent)); box-shadow: 0 0 0 2px var(--accent-soft, transparent); }
 @keyframes sw-pop { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sw-play { animation: none; } }`;
+@media (prefers-reduced-motion: reduce) { .sw-play { animation: none; } .sw-w { transition: none; } }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   const now = () => performance.now() / 1000;
@@ -114,7 +116,12 @@
     }
     return p;
   }
-  function draw(cv, b) {
+  // the card's colours (appearance colour, and the chart cards' greys), read from the page
+  function palette(el) {
+    const cs = getComputedStyle(el), v = (k, d) => (cs.getPropertyValue(k) || "").trim() || d;
+    return { acc: v("--accent", "#0A84FF"), dim: v("--t3", "#7a7974"), faint: v("--grid", "#e9e8e4"), at: now() };
+  }
+  function draw(cv, b, pal) {
     const w = b._wave, t = now(), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     if (!r.width) return;
     if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
@@ -124,31 +131,31 @@
     const reveal = w.phase === "done" ? (t - w.doneT) / 0.8 * (N + 6) - 6 : N;
     for (let i = 0; i < N; i++) {
       const hh = Math.max(bw, w.h[i] * H * 0.92), cx = (i + 0.5) * gap;
-      let col;
-      if (w.phase === "loading") col = `rgba(111,168,255,${0.35 + 0.3 * w.h[i]})`;
-      else if (w.phase === "done") col = i < played ? "#6fa8ff" : i < reveal ? "rgba(205,222,255,.62)" : "rgba(111,168,255,.9)";
-      else col = w.real[i] ? "#6fa8ff" : i < p ? "rgba(140,185,255,.7)" : "rgba(225,235,255,.16)";
-      x.fillStyle = col;
+      let col = pal.acc, al = 1;
+      if (w.phase === "loading") al = 0.3 + 0.45 * w.h[i];
+      else if (w.phase === "done") { if (i >= played) { if (i < reveal) { col = pal.dim; al = 0.55; } else al = 0.85; } }
+      else if (!w.real[i]) { if (i < p) al = 0.5; else col = pal.faint; }
+      x.fillStyle = col; x.globalAlpha = al;
       x.beginPath(); (x.roundRect ? x.roundRect(cx - bw / 2, (H - hh) / 2, bw, hh, bw / 2) : x.rect(cx - bw / 2, (H - hh) / 2, bw, hh)); x.fill();
     }
-    if (w.phase === "making" && p < N) {             // the glowing pen
-      const px = p * gap, g = x.createRadialGradient(px, H / 2, 0, px, H / 2, 26);
-      g.addColorStop(0, "rgba(140,190,255,.55)"); g.addColorStop(1, "rgba(140,190,255,0)");
-      x.fillStyle = g; x.fillRect(px - 26, 0, 52, H);
+    x.globalAlpha = 1;
+    if (w.phase === "making" && p < N) {             // the pen: a thin line in the appearance colour where the bars are being drawn
+      x.fillStyle = pal.acc; x.globalAlpha = 0.9; x.beginPath(); (x.roundRect ? x.roundRect(p * gap - 1, 2, 2, H - 4, 1) : x.rect(p * gap - 1, 2, 2, H - 4)); x.fill(); x.globalAlpha = 1;
     }
   }
   const fmt = (s) => !isFinite(s) ? "0:00" : Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
-  // the whole card: voice name, the text, the dark box with the bars, and (when it's done) Download and Make it again
+  // the whole card: voice name, the bars (with the play button once it's done), the text, and Download and Make it again
   function card(b, url, again) {
-    const el = document.createElement("div"); el.className = "speech-card sw"; el.dataset.key = b.key;
+    const el = document.createElement("div"); el.className = "viz speech-card sw"; el.dataset.key = b.key;
     const st = b._state || {};
     if (!b._wave && url) b._wave = { phase: "done", spans: [], cur: 0, curT: 0, doneT: 0, h: new Float32Array(N), tgt: new Float32Array(N), real: new Uint8Array(N).fill(1), last: now(), lazy: true };
     const w = b._wave;
-    el.innerHTML = `<div class="sp-head">🔊 <b></b><small></small></div><p class="sp-text"></p>
-      <div class="sw-box"><canvas aria-hidden="true"></canvas><div class="sw-foot"><div class="sw-line"><span class="sw-lbl"></span><span class="sw-time"></span></div><div class="progress"><div></div></div></div></div>
-      <div class="sp-row"></div>`;
-    el.querySelector("b").textContent = b.name; el.querySelector("small").textContent = " · " + String(b.lang || "").toUpperCase();
+    el.innerHTML = `<div class="viz-head"><div class="viz-title"></div><div class="viz-sub"><span class="sw-kind"></span><span class="sw-lbl"></span></div></div>
+      <div class="sw-wave"><canvas aria-hidden="true"></canvas></div>
+      <div class="sw-meta"><div class="progress"><div></div></div><span class="sw-time"></span></div>
+      <p class="sp-text"></p><div class="sp-row"></div>`;
+    el.querySelector(".viz-title").textContent = b.name; el.querySelector(".sw-kind").textContent = "Voice · " + String(b.lang || "").toUpperCase();
     const tx = el.querySelector(".sp-text"), words = [];
     (w.pieces && w.pieces.length ? w.pieces : [b.text]).forEach((pc, pi) => {
       const ws = String(pc).match(/\S+\s*/g) || [];
@@ -166,7 +173,8 @@
       return words.map((x) => d[x.pi] + (known ? known[x.pi] * k : total * lens[x.pi] / all) * x.f);
     };
     let wStart = null, wIdx = -2;
-    const box = el.querySelector(".sw-box"), cv = box.querySelector("canvas"), lbl = box.querySelector(".sw-lbl"), tm = box.querySelector(".sw-time"), bar = box.querySelector(".progress div"), row = el.querySelector(".sp-row");
+    const box = el.querySelector(".sw-wave"), cv = box.querySelector("canvas"), lbl = el.querySelector(".sw-lbl"), tm = el.querySelector(".sw-time"), bar = el.querySelector(".progress div"), row = el.querySelector(".sp-row");
+    let pal = null;
     let a = null, btn = null;
     if (w.phase === "done" && url) {
       a = players.get(b.key);
@@ -176,7 +184,7 @@
       tx.onclick = (e) => { const i = words.findIndex((x) => x.sp === e.target); if (i < 0 || !a.duration) return; wStart = wStart || starts(a.duration); a.currentTime = Math.max(0, wStart[i] - 0.05); if (a.paused) { for (const [k, o] of players) if (k !== b.key) o.pause(); a.play().catch(() => {}); } };
       box.classList.add("has-play");
       btn = document.createElement("button"); btn.type = "button"; btn.className = "sw-play"; btn.setAttribute("aria-label", "Play");
-      box.appendChild(btn);
+      box.insertBefore(btn, cv); bar.parentNode.hidden = true;
       btn.onclick = () => { if (a.paused) { for (const [k, o] of players) if (k !== b.key) o.pause(); a.play().catch(() => {}); } else a.pause(); };
       cv.onclick = (e) => { const r = cv.getBoundingClientRect(); if (a.duration) { a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * a.duration; if (a.paused) a.play().catch(() => {}); } };
       if (st.play) { st.play = false; a.currentTime = 0; a.play().catch(() => {}); }
@@ -195,11 +203,11 @@
         let idx = -1;
         if (a.duration && a.currentTime > 0 && !a.ended) { wStart = wStart || starts(a.duration); const ct = a.currentTime; while (idx + 1 < words.length && wStart[idx + 1] <= ct) idx++; }
         if (idx !== wIdx) { words.forEach((x, i) => { x.sp.classList.toggle("said", i < idx); x.sp.classList.toggle("now", i === idx); }); wIdx = idx; }
-        lbl.textContent = "Recording"; tm.textContent = (a.currentTime > 0 ? fmt(a.currentTime) + " / " : "") + fmt(a.duration);
-      } else { lbl.textContent = "Done"; tm.textContent = ""; }
+        lbl.textContent = ""; tm.textContent = (a.currentTime > 0 ? fmt(a.currentTime) + " / " : "") + fmt(a.duration);
+      } else { lbl.textContent = ""; tm.textContent = ""; }
     };
     const born = now();                             // stops once the card leaves the page (or was never put on it)
-    const loop = () => { if (!el.isConnected) { if (el._seen || now() - born > 3) return; } else { el._seen = true; draw(cv, b); paint(); } requestAnimationFrame(loop); };
+    const loop = () => { if (!el.isConnected) { if (el._seen || now() - born > 3) return; } else { el._seen = true; if (!pal || now() - pal.at > 1) pal = palette(el); draw(cv, b, pal); paint(); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     return el;
   }

@@ -6215,8 +6215,17 @@ async function paintHomeExt() {
     remote: { on: rems.some((d) => fresh(d.last)), html: (rems.length && j ? rems.slice(0, 3).map((d, i) => row("#5E5CE6", "square", "Albatross Remote · " + d.name, dev(d), fresh(d.last), i ? "" : remBtn)).join("")
       : row("#5E5CE6", "square", "Albatross Remote", !j ? off : A ? (rem && rem.installed ? "Installed: open it to connect" : "Not installed yet") : "Install it from the Albatross app on Android (Home → Remote)", false, remBtn)) },
   };
-  const cur = tabs[store.get("extTab", "albatross")] ? store.get("extTab", "albatross") : "albatross";
-  box.innerHTML = `<div class="hm-ext-tabs" role="tablist">${EXT_APPS.map(([k, n, c, f]) => `<button class="hm-ext-tab${k === cur ? " on" : ""}" type="button" role="tab" aria-selected="${k === cur}" data-tab="${k}">${icon(c, f)}${esc(n)}<span class="hm-ext-d${tabs[k].on ? " on" : ""}"></span></button>`).join("")}</div><div role="tabpanel">${tabs[cur].html}</div>`;
+  // only the apps in use show: each one's last sign of life (a device connecting, a reading) is kept on this device, so the tabs stay
+  // while the PC isn't connected; an app not seen for 30 days goes away again. None in use: no section at all.
+  const seen = store.get("extSeen", {}) || {}, mark = (k, t) => { if (t && t > (seen[k] || 0)) seen[k] = t; };
+  if (j) { mark("albatross", Math.max(0, ...alb.map((d) => d.last || 0))); mark("gluco", j.gluco || 0); mark("remote", Math.max(0, ...rems.map((d) => d.last || 0))); }
+  if (rem && rem.installed) mark("remote", now);
+  store.set("extSeen", seen);
+  const shown = EXT_APPS.filter(([k]) => seen[k] && now - seen[k] < 30 * 864e5);
+  box.style.display = shown.length ? "" : "none";
+  if (!shown.length) { box.innerHTML = ""; return; }
+  const want = store.get("extTab", "albatross"), cur = shown.some(([k]) => k === want) ? want : shown[0][0];
+  box.innerHTML = `<div class="hm-ext-tabs" role="tablist">${shown.map(([k, n, c, f]) => `<button class="hm-ext-tab${k === cur ? " on" : ""}" type="button" role="tab" aria-selected="${k === cur}" data-tab="${k}">${icon(c, f)}${esc(n)}<span class="hm-ext-d${tabs[k].on ? " on" : ""}"></span></button>`).join("")}</div><div role="tabpanel">${tabs[cur].html}</div>`;
   box.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { store.set("extTab", b.dataset.tab); paintHomeExt(); openExtPage(b.dataset.tab); }; });
   box.querySelectorAll("[data-ext]").forEach((b) => { b.onclick = () => { if (b.dataset.ext === "open") A.remoteOpen(); else { A.remoteInstall(); toast("Installing Albatross Remote: Android asks you to confirm"); } setTimeout(paintHomeExt, 800); }; });
   if (busy) setTimeout(() => { if (isHome()) paintHomeExt(); }, 1000);
@@ -7764,8 +7773,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-06.32";
+const APP_VERSION = "2026-12-07.1";
 const WHATS_NEW = [
+  ["2026-12-07.1", ["Home: the extension apps only show once you use them", "Voice messages: the card looks like the other cards (bars and words in your colour)"]],
   ["2026-12-06.32", ["Remote desktop: digits, symbols and umlaut keys (and letters in Physical keys) go by position, so the PC’s own layout types what is printed on the key"]],
   ["2026-12-06.31", ["Remote desktop: typing follows your own keyboard layout (Z stays Z on a German keyboard, AltGr characters work)", "Diabetes alarm: set your own levels (This phone → Diabetes alarm → When it rings); the alarm banner shows the number large"]],
   ["2026-12-06.30", ["The check on a tapped button stays a little longer"]],
