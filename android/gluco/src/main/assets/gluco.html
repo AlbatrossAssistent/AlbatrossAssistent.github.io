@@ -245,6 +245,7 @@ function paint() {
     ${row("Sound when low", "And urgent low", sndPick("soundLow", S.soundLow))}
     ${row("Volume when low", `<span id="volLowT">${S.volLow || 100} %</span> of the phone's alarm volume`, volPick("volLow", S.volLow))}
     ${sw("vibrate", S.vibrate !== false, "Vibrate", "Three times after the sound")}
+    ${sw("keyStop", S.keyStop !== false, "Quick stop", "One press of power or volume up / down stops a ringing alarm")}
     ${row("Ring again", "While it isn't stopped", seg("repeat", String(S.repeat || 5), [["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]))}
     ${row("Quiet after Stop", "Urgent low: 15 min", seg("quiet", String(S.quiet || 60), [["30", "30 min"], ["60", "1 h"], ["120", "2 h"], ["240", "4 h"]]))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
@@ -309,7 +310,7 @@ function paint() {
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
-  ["on", "dnd", "vibrate", "alarmHigh", "alarmNodata", "fallOn", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
+  ["on", "dnd", "vibrate", "keyStop", "alarmHigh", "alarmNodata", "fallOn", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
   for (const id of ["aodSize", "unit", "repeat", "quiet", "fallRate"]) {
     const group = $("#" + id);
     if (group) group.onclick = ev => {

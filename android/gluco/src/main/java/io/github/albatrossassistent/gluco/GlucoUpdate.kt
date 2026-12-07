@@ -55,7 +55,7 @@ object GlucoUpdate {
             return
         }
         if (busy) return
-        busy = true; state = "downloading"; note = ""; progress = 0
+        busy = true; retries = 0; retryGen++; state = "downloading"; note = ""; progress = 0
         Thread {
             try {
                 val f = File(File(a.cacheDir, "update").apply { mkdirs() }, "gluco.apk")
@@ -65,20 +65,33 @@ object GlucoUpdate {
                     while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; progress = if (total > 0) (got * 100 / total).toInt() else -1 }
                 } }
                 state = "installing"
-                val pi = a.packageManager.packageInstaller
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                params.setAppPackageName(a.packageName)
-                if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                val id = pi.createSession(params)
-                pi.openSession(id).use { s ->
-                    s.openWrite("gluco.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                    s.commit(PendingIntent.getBroadcast(a, id, Intent(a, UpdateReceiver::class.java).setPackage(a.packageName), flags).intentSender)
-                }
-                f.delete()
+                commitApk(a.applicationContext, f)     // the file stays until it is in: a closed confirm window asks again
             } catch (e: Exception) { state = "error"; note = e.message ?: "The update failed" }
             busy = false
         }.start()
+    }
+    fun commitApk(c: Context, f: File) {
+        val pi = c.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(c.packageName)
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = pi.createSession(params)
+        pi.openSession(id).use { s ->
+            s.openWrite("gluco.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            s.commit(PendingIntent.getBroadcast(c, id, Intent(c, UpdateReceiver::class.java).setPackage(c.packageName), flags).intentSender)
+        }
+    }
+    // Android's confirm window was closed (often by a tap next to it): it opens again after 20 seconds, twice at most
+    @Volatile var retries = 0; @Volatile var retryGen = 0
+    fun apk(c: Context) = File(File(c.cacheDir, "update"), "gluco.apk")
+    fun retryLater(c: Context): Boolean {
+        val f = apk(c)
+        if (retries >= 2 || !f.exists()) { retries = 0; f.delete(); return false }
+        retries++
+        val app = c.applicationContext; val gen = retryGen
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (gen == retryGen) Thread { try { commitApk(app, f) } catch (_: Exception) {} }.start() }, 20_000)
+        return true
     }
 }
 
@@ -90,8 +103,10 @@ class UpdateReceiver : BroadcastReceiver() {
                 GlucoUpdate.note = "Confirm it in Android's window."
                 try { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { GlucoUpdate.note = "Open Albatross Gluco again to confirm the update." }
             }
-            PackageInstaller.STATUS_SUCCESS -> { GlucoUpdate.state = ""; GlucoUpdate.latest = "" }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> { GlucoUpdate.state = ""; GlucoUpdate.note = "Cancelled. Tap Update to try again." }
+            PackageInstaller.STATUS_SUCCESS -> { GlucoUpdate.retries = 0; GlucoUpdate.apk(c).delete(); GlucoUpdate.state = ""; GlucoUpdate.latest = "" }
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (GlucoUpdate.retryLater(c)) { GlucoUpdate.state = "installing"; GlucoUpdate.note = "The confirm window was closed: it opens again in 20 seconds." }
+                else { GlucoUpdate.state = ""; GlucoUpdate.note = "Cancelled. Tap Update to try again." }
             else -> { GlucoUpdate.state = "error"; GlucoUpdate.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install the update" }
         }
     }

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -22,6 +23,16 @@ import android.widget.TextView
 class AlarmActivity : Activity() {
     companion object { const val CLOSE = "io.github.albatrossassistent.app.ALARM_CLOSE" }
     private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Glucose.ALARM_UPDATE) showValue() else finish() } }
+    // quick stop: one press of power or volume up / down is the same as Stop (the screen stays on while this rings, so
+    // the screen going off means the power button). Can be turned off in the settings ("keyStop").
+    private var test = false
+    private fun stopNow() { if (test) sendBroadcast(Intent(this, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this); finish() }
+    private fun keyStop() = Glucose.prefs(this).getBoolean("keyStop", true)
+    private val power = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (keyStop() && !isFinishing) stopNow() } }
+    override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
+        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && keyStop()) { if (e.repeatCount == 0 && !isFinishing) stopNow(); return true }
+        return super.onKeyDown(code, e)
+    }
     private var value: TextView? = null; private var ago: TextView? = null
     // the newest sugar level, big, with unit and arrow, and how old it is (updated with every reading while it rings)
     private fun showValue() {
@@ -35,7 +46,7 @@ class AlarmActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val test = intent.getBooleanExtra("test", false)
+        test = intent.getBooleanExtra("test", false)
         val low = intent.getBooleanExtra("low", false) || (!test && Glucose.low(this))
         val p = Glucose.prefs(this)
         val dp = { n: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, n.toFloat(), resources.displayMetrics).toInt() }
@@ -59,10 +70,10 @@ class AlarmActivity : Activity() {
             text = "Stop alarm"; textSize = 26f; setTextColor(Color.parseColor("#B3261E")); isAllCaps = false
             background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(40).toFloat() }
             setPadding(dp(24), dp(20), dp(24), dp(20))
-            setOnClickListener { if (test) sendBroadcast(Intent(this@AlarmActivity, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this@AlarmActivity); finish() }
+            setOnClickListener { stopNow() }
         }
         box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
-        if (!test) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
+        if (!test) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop${if (keyStop()) " (or one press of power or volume)" else ""}. A backup only: keep CamAPS FX's own alerts on.", 14f))
         val open = Button(this).apply {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
@@ -82,8 +93,10 @@ class AlarmActivity : Activity() {
         val f = IntentFilter(CLOSE).apply { addAction(Glucose.ALARM_UPDATE) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(closer, f)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF))
         blinker.postDelayed(object : Runnable { override fun run() { showValue(); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
     }
     private val blinker = android.os.Handler(android.os.Looper.getMainLooper())
-    override fun onDestroy() { blinker.removeCallbacksAndMessages(null); try { unregisterReceiver(closer) } catch (_: Exception) {}; super.onDestroy() }
+    override fun onDestroy() { blinker.removeCallbacksAndMessages(null); try { unregisterReceiver(closer) } catch (_: Exception) {}; try { unregisterReceiver(power) } catch (_: Exception) {}; super.onDestroy() }
 }

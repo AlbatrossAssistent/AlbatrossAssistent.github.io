@@ -297,7 +297,7 @@ object Glucose {
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
             .put("defaults", JSONObject().put("high", DEF_HIGH).put("hold", DEF_HOLD).put("under", DEF_UNDER).put("underMin", DEF_UNDER_MIN).put("urgent", DEF_URGENT).put("nodata", DEF_NODATA))
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
-            .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true))
+            .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true)).put("keyStop", p.getBoolean("keyStop", true))
             .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
             .put("custom", ownsJson(owns(c))).put("customNow", ownNow(c)?.takeIf { alarming(c) }?.id ?: JSONObject.NULL)
             .put("fallOn", fallOn(c)).put("fallRate", fallRate(c)).put("perMin", perMin(l) ?: JSONObject.NULL)
@@ -311,7 +311,7 @@ object Glucose {
         val e = prefs(c).edit()
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
-        for (k in listOf("alarmHigh", "alarmNodata", "vibrate", "fallOn", "eatRound")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        for (k in listOf("alarmHigh", "alarmNodata", "vibrate", "keyStop", "fallOn", "eatRound")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
         // your own alarms: the whole list (at most 10)
         j.optJSONArray("custom")?.let { a ->
             val l = (0 until minOf(a.length(), 10)).mapNotNull { a.optJSONObject(it) }.map { o -> Own(o.optString("id").ifEmpty { java.util.UUID.randomUUID().toString().take(8) }.take(16),
@@ -390,6 +390,7 @@ object Glucose {
             else e.putLong(if (nodata(c)) "nodataQuietUntil" else if (low(c)) "lowQuietUntil" else "quietUntil", now + QUIET_MIN * MIN)
         }
         e.apply()
+        hush(c)
         cancel(c, "ring")
         NotificationManagerCompat.from(c).cancel(NOTE_ALARM)
         c.sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(c.packageName))
@@ -493,9 +494,21 @@ object Glucose {
     // the chosen sound at the chosen volume, then three vibrations; on the alarm sound, and through Do not disturb if allowed.
     // preview: just this sound (Listen in the settings), at its volume, without vibrating
     private val playing = java.util.concurrent.atomic.AtomicBoolean(false)
+    // what sounds right now, so Stop (or a press of power / volume) silences it at once instead of letting it finish
+    @Volatile private var track: AudioTrack? = null; @Volatile private var player: android.media.MediaPlayer? = null; @Volatile private var cut = false
+    private fun vibrator(c: Context) = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java)
+    fun hush(c: Context) {
+        if (!playing.get()) return
+        cut = true
+        try { track?.pause(); track?.flush() } catch (_: Exception) {}
+        try { player?.stop() } catch (_: Exception) {}
+        try { vibrator(c).cancel() } catch (_: Exception) {}
+    }
+    private fun nap(ms: Long) { val end = System.currentTimeMillis() + ms; while (!cut && System.currentTimeMillis() < end) Thread.sleep(50) }
     fun preview(c: Context, name: String, low: Boolean = false) { if (name in SOUNDS) Thread { try { play(c, low, name) } catch (_: Exception) {} }.start() }
     private fun play(c: Context, lowSound: Boolean = low(c), preview: String? = null) {
         if (!playing.compareAndSet(false, true)) return
+        cut = false
         val am = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -512,14 +525,13 @@ object Glucose {
                 val uri = android.media.RingtoneManager.getActualDefaultRingtoneUri(c, android.media.RingtoneManager.TYPE_ALARM)
                     ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
                 val mp = try { android.media.MediaPlayer().apply { setAudioAttributes(attrs); setDataSource(c, uri); isLooping = true; prepare(); start() } } catch (_: Exception) { null }
-                if (mp != null) { Thread.sleep(5000); try { mp.stop() } catch (_: Exception) {}; mp.release() }
+                if (mp != null) { player = mp; nap(5000); player = null; try { mp.stop() } catch (_: Exception) {}; mp.release() }
                 else play2(c, attrs, pcmFor("trill", 44100), 44100)
             } else play2(c, attrs, pcmFor(name, 44100), 44100)
-            if (preview != null || !prefs(c).getBoolean("vibrate", true)) return
-            val vib = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java)
-            @Suppress("DEPRECATION") vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1),
+            if (cut || preview != null || !prefs(c).getBoolean("vibrate", true)) return
+            @Suppress("DEPRECATION") vibrator(c).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-            Thread.sleep(2600)
+            nap(2600)
         } finally {
             try { am.setStreamVolume(AudioManager.STREAM_ALARM, vol, 0) } catch (_: Exception) {}
             if (filter > 0) try { nm.setInterruptionFilter(filter) } catch (_: Exception) {}
@@ -531,9 +543,10 @@ object Glucose {
         val track = AudioTrack.Builder().setAudioAttributes(attrs)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
-        track.write(pcm, 0, pcm.size); track.play()
-        Thread.sleep(pcm.size * 1000L / rate + 150)
-        track.release()
+        if (cut) { track.release(); return }
+        track.write(pcm, 0, pcm.size); this.track = track; track.play()
+        nap(pcm.size * 1000L / rate + 150)
+        this.track = null; track.release()
     }
 
     // ---------- timers (exact, also in battery saving) ----------

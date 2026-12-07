@@ -107,7 +107,7 @@ object Updater {
             return
         }
         if (busy) return
-        busy = true; say("downloading", "")
+        busy = true; retries = 0; retryGen++; say("downloading", "")
         Thread {
             try {
                 val dir = File(a.cacheDir, "update").apply { mkdirs() }
@@ -119,21 +119,35 @@ object Updater {
                     while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; val pc = if (total > 0) (got * 100 / total).toInt() else -1; if (gluco) GlucoLink.progress = pc else progress = pc }
                 } }
                 say("installing", "")
-                val pi = a.packageManager.packageInstaller
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                params.setAppPackageName(if (gluco) GlucoLink.PKG else a.packageName)
-                if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                val id = pi.createSession(params)
-                pi.openSession(id).use { s ->
-                    s.openWrite(apk, 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                    val back = PendingIntent.getBroadcast(a, id, Intent(a, InstallReceiver::class.java).setPackage(a.packageName).putExtra("gluco", gluco), flags)
-                    s.commit(back.intentSender)
-                }
-                f.delete()
+                commitApk(a.applicationContext, f, apk, gluco)     // the file stays until it is in: a closed confirm window asks again
             } catch (e: Exception) { say("error", e.message ?: "The update failed") }
             busy = false
         }.start()
+    }
+    // hands the downloaded APK to Android's installer (again, after a closed confirm window)
+    fun commitApk(c: Context, f: File, apk: String, gluco: Boolean) {
+        val pi = c.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(if (gluco) GlucoLink.PKG else c.packageName)
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = pi.createSession(params)
+        pi.openSession(id).use { s ->
+            s.openWrite(apk, 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val back = PendingIntent.getBroadcast(c, id, Intent(c, InstallReceiver::class.java).setPackage(c.packageName).putExtra("gluco", gluco), flags)
+            s.commit(back.intentSender)
+        }
+    }
+    // Android's confirm window was closed (often by a tap next to it): it opens again after 20 seconds, twice at most. false: no more
+    @Volatile var retries = 0; @Volatile var retryGen = 0
+    fun installed(c: Context, gluco: Boolean) { retries = 0; File(File(c.cacheDir, "update"), if (gluco) "gluco.apk" else "albatross.apk").delete() }
+    fun retryLater(c: Context, gluco: Boolean): Boolean {
+        val apk = if (gluco) "gluco.apk" else "albatross.apk"; val f = File(File(c.cacheDir, "update"), apk)
+        if (retries >= 2 || !f.exists()) { retries = 0; f.delete(); return false }
+        retries++
+        val app = c.applicationContext; val gen = retryGen
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (gen == retryGen) Thread { try { commitApk(app, f, apk, gluco) } catch (_: Exception) {} }.start() }, 20_000)
+        return true
     }
 }
 
@@ -149,8 +163,10 @@ class InstallReceiver : BroadcastReceiver() {
                 if (Updater.visible) try { c.startActivity(Updater.confirm); Updater.confirm = null } catch (_: Exception) {}
                 if (Updater.confirm != null) Updater.note = "Open Albatross again to confirm the update."
             }
-            PackageInstaller.STATUS_SUCCESS -> Updater.state = "latest"
-            PackageInstaller.STATUS_FAILURE_ABORTED -> { Updater.state = "available"; Updater.note = "The update was cancelled. Tap Update to try again." }
+            PackageInstaller.STATUS_SUCCESS -> { Updater.state = "latest"; Updater.installed(c, false) }
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (Updater.retryLater(c, false)) { Updater.state = "installing"; Updater.note = "The confirm window was closed: it opens again in 20 seconds." }
+                else { Updater.state = "available"; Updater.note = "The update was cancelled. Tap Update to try again." }
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { Updater.state = "error"; Updater.note = "Android refused it: the installed app was signed differently. Uninstall Albatross once, then install it from the download link." }
             PackageInstaller.STATUS_FAILURE_STORAGE -> { Updater.state = "error"; Updater.note = "Not enough free space on the phone for the update." }
             else -> { Updater.state = "error"; Updater.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install the update" }
@@ -165,8 +181,10 @@ class InstallReceiver : BroadcastReceiver() {
                 GlucoLink.state = "installing"; GlucoLink.note = "Confirm it in Android's window."
                 try { c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { Updater.confirm = confirm }
             }
-            PackageInstaller.STATUS_SUCCESS -> { GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.sync(c) }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> { GlucoLink.state = ""; GlucoLink.note = "Cancelled. Tap Install to try again." }
+            PackageInstaller.STATUS_SUCCESS -> { Updater.installed(c, true); GlucoLink.state = ""; GlucoLink.note = ""; GlucoLink.latest = ""; GlucoLink.sync(c) }
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (Updater.retryLater(c, true)) { GlucoLink.state = "installing"; GlucoLink.note = "The confirm window was closed: it opens again in 20 seconds." }
+                else { GlucoLink.state = ""; GlucoLink.note = "Cancelled. Tap Install to try again." }
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> { GlucoLink.state = "error"; GlucoLink.note = "Android refused it: a Albatross Gluco signed differently is installed. Uninstall it once, then tap Install." }
             else -> { GlucoLink.state = "error"; GlucoLink.note = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install it" }
         }
