@@ -355,12 +355,28 @@ function alexa(raw) {
 
 // ---------- glucose from the phone (Albatross Gluco POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
 let glucose = null;
+let screenReadings = {};
+let screenReadingAt = 0;
+function recentScreenReadings(input, now = Date.now()) {
+  const result = {};
+  for (const key of ["activeInsulin", "infusionRate", "carbsShown", "bolusDelivered"]) {
+    const item = input?.[key];
+    if (Number.isFinite(item?.value) && item.value >= 0 && item.value < 10000 &&
+        Number.isSafeInteger(item.seenAt) && item.seenAt <= now && now - item.seenAt < 86400000)
+      result[key] = { value: item.value, seenAt: item.seenAt };
+  }
+  return result;
+}
 let glucoseHist = [];          // [[at, v]] of the last 3 hours, for the Gluco page on Home (memory only)
 let glucoseTest = 0;            // "Test on this PC" (Shortcuts → Albatross Gluco): the Windows app shows a test dot
 function glucoseIn(body) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
   const v = Number(j.v), at = Number(j.at);
   if (!(v >= 20 && v <= 600) || !(at > 0)) return [400, { error: "No reading" }];
+  if (at >= screenReadingAt && at <= Date.now() + 60000) {
+    screenReadings = recentScreenReadings(j.screenReadings);
+    screenReadingAt = at;
+  }
   const n = (x, d) => (Number(x) > 0 ? Number(x) : d);
   glucose = { v, at, arrow: String(j.arrow || "").slice(0, 2), low: n(j.low, 70), high: n(j.high, 250), urgent: n(j.urgent, 55), unit: j.unit === "mmol" ? "mmol" : "mgdl", got: Date.now() };
   glucoseHist = glucoseHist.filter(([t]) => t !== at && Date.now() - t < 3 * 3600e3).concat([[at, v]]).sort((a, b) => a[0] - b[0]).slice(-200);
@@ -402,6 +418,7 @@ function view() {
     holidays: { ...db.holidays, regions: holidays.regions(db.holidays.country), today: holidays.on(holidays.ymd(new Date()), db.holidays), next: holidays.upcoming(db.holidays, 8) },
     alexa: { endpoint: `${base}/alexa`, linked: !!db.alexa.app },
     glucose,                                           // the newest reading Albatross Gluco sent (memory only)
+    screenReadings: recentScreenReadings(screenReadings),
     glucoseHist: glucoseHist.filter(([t]) => Date.now() - t < 3 * 3600e3),
     kinds: KINDS, hook: base,                          // for the Android app: kinds of places, and where its links start
     sun: db.places[0] ? (() => { const t = sunTimes(new Date(), db.places[0].lat, db.places[0].lon); return t ? { place: db.places[0].name, sunrise: t.sunrise.toTimeString().slice(0, 5), sunset: t.sunset.toTimeString().slice(0, 5) } : null; })() : null,
@@ -433,7 +450,7 @@ async function handle(method, body) {
   }
   if (a === "holidays") { db.holidays = cleanHolidays(j.holidays || {}); save(); await holidays.prepare(db.holidays); return [200, view()]; }
   if (a === "where") return [200, where(j.device, Number(j.lat), Number(j.lon), Number(j.acc))];
-  if (a === "newkey") { db.key = newKey(); save(); deps.note("Shortcuts: new links made, the old ones stopped working"); return [200, view()]; }
+  if (a === "newkey") { db.key = newKey(); screenReadings = {}; screenReadingAt = 0; save(); deps.note("Shortcuts: new links made, the old ones stopped working"); return [200, view()]; }
   if (a === "alexa-unlink") { db.alexa.app = ""; save(); return [200, view()]; }
   return [400, { error: "Unknown shortcuts request" }];
 }

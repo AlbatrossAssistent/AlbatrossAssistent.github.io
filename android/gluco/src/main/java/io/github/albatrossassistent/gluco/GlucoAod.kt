@@ -36,7 +36,7 @@ class GlucoAod : AccessibilityService() {
         @Volatile private var self: GlucoAod? = null
         fun enabled(c: Context): Boolean = try {
             (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
-                .split(':').any { it.startsWith(c.packageName + "/") }
+                .split(':').any { android.content.ComponentName.unflattenFromString(it) == android.content.ComponentName(c, GlucoAod::class.java) }
         } catch (_: Exception) { false }
         fun running() = self != null
         fun update() { val s = self ?: return; s.main.post { s.redraw() } }

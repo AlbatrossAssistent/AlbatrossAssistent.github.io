@@ -67,6 +67,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun test(low: Boolean) { Glucose.test(c, low) }
         @JavascriptInterface fun stop() { Glucose.stop(c) }
         @JavascriptInterface fun preview() { GlucoseHost.changed(c, preview = true) }
+        @JavascriptInterface fun captureChart() { runOnUiThread { CamapsScreen.arm(); web.evaluateJavascript("paint()", null) } }
+        @JavascriptInterface fun chartImage() = CamapsScreen.preview()
+        @JavascriptInterface fun clearChart() { runOnUiThread { CamapsScreen.clearChart(); web.evaluateJavascript("paint()", null) } }
+        @JavascriptInterface fun shareScreen(on: Boolean) {
+            val p = Glucose.prefs(c)
+            p.edit().putString("screenShareHook", if (on) p.getString("hook", "") else "").apply()
+            GlucoseHost.pushNow(c)
+        }
         // the PC: scan the code Albatross shows on the PC (Shortcuts → Albatross Gluco); it holds that PC's link
         @JavascriptInterface fun scanPc() { runOnUiThread {
             try {
@@ -80,7 +88,7 @@ class MainActivity : Activity() {
                     .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
             } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
         } }
-        @JavascriptInterface fun disconnectPc() { Glucose.set(c, JSONObject().put("hook", "")); }
+        @JavascriptInterface fun disconnectPc() { Glucose.prefs(c).edit().remove("screenShareHook").apply(); Glucose.set(c, JSONObject().put("hook", "")); }
         @JavascriptInterface fun update() { runOnUiThread { GlucoUpdate.install(c) } }
         @JavascriptInterface fun checkUpdate() { GlucoUpdate.check(c, force = true) }
         @JavascriptInterface fun albatross() { runOnUiThread { packageManager.getLaunchIntentForPackage("io.github.albatrossassistent.app")?.let { startActivity(it) } } }

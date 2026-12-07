@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camaps_packages" translatable="false">com.camdiab.fx_alert.mmoll,com.camdiab.fx_alert.mgdl,com.camdiab.fx_alert.hx.mmoll,com.camdiab.fx_alert.hx.mgdl,com.camdiab.fx_alert.mmoll.ca,com.camdiab.fx_alert.mgdl.ca</string>
+    <string name="camaps_reader_description">Reads labeled insulin and carbohydrate values while CamAPS FX is visible. Gluco saves the values and observation times. On Android 14 or newer you can request a local preview of the next CamAPS landscape window. Syncing labeled values to a paired PC is optional.</string>
     <color name="icon_bg">#E5484D</color>
     <style name="GlucoTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>

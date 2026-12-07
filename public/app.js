@@ -7804,8 +7804,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.15";
+const APP_VERSION = "2026-12-07.16";
 const WHATS_NEW = [
+  ["2026-12-07.16", ["Gluco can read labeled values from the visible CamAPS screen, preview the landscape view on Android 14+, and share timestamped readings with your paired PC."]],
   ["2026-12-07.15", ["The remote pointer follows continuous movement and changes in display size.","Windows updates show download progress and installation status. On the website, reload the page to update."]],
   ["2026-12-07.14", ["Diabetes alarm: your own alarms (under or over a level, for a time, with their own sound); the settings fold into groups"]],
   ["2026-12-07.13", ["PC → Host → Update host: the host on your PC updates while it runs and switches to the new version in about a second"]],

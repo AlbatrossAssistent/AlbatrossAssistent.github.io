@@ -90,7 +90,11 @@ object GlucoseHost {
                 val conn = URL("$hook/glucose").openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 20000
                 conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
+                val payload = JSONObject(body)
+                if (p.getString("screenShareHook", "") == hook) {
+                    payload.put("screenReadings", io.github.albatrossassistent.gluco.CamapsScreen.state(c).getJSONObject("readings"))
+                }
+                conn.outputStream.use { it.write(payload.toString().toByteArray()) }
                 val code = conn.responseCode
                 if (code in 200..299) Glucose.prefs(c).edit().putLong("pcAt", System.currentTimeMillis()).putString("pcErr", "").apply()
                 else Glucose.prefs(c).edit().putString("pcErr", if (code == 403) "The PC refused it: scan the code again (new links were made)" else if (code == 504 || code == 502 || code == 404) "Your PC is off or Albatross isn't running on it" else "The PC answered $code").apply()

@@ -81,6 +81,12 @@
         </receiver>
 
         <!-- the number on the always-on display (an accessibility overlay; reads nothing) -->
+        <service android:name="io.github.albatrossassistent.gluco.CamapsScreen"
+            android:exported="true" android:label="Gluco · CamAPS screen reader"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/camaps_screen" />
+        </service>
         <service
             android:name="io.github.albatrossassistent.gluco.GlucoAod"
             android:exported="true"

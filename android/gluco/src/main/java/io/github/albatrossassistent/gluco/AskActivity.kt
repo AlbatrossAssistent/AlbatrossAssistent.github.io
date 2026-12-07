@@ -24,7 +24,7 @@ class AskActivity : Activity() {
                 "exact" -> startActivity(if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                 "dnd" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 "battery" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
-                "aod" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                "aod", "screenReader" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 "livechannel" -> startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "glucose_live"))
                 "promoted" -> { val tries = listOf("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS", "android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS")
                     if (tries.none { a -> try { startActivity(Intent(a).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).setData(pkg)); true } catch (_: Exception) { false } })
