@@ -31,6 +31,7 @@ const store = {
 };
 
 let S = deepMerge(structuredClone(DEFAULTS), store.get("settings", {}));
+const hasHostSwitch = !!(window.albatrossDesktop || window.AlbatrossAndroid || window.AlbatrossRemote);
 // Inside the Albatross sidebar in Chrome (extension/sidepanel.html): the AI browses in that Chrome, and knows the page you're on
 window.EMBED_CHROME = new URLSearchParams(location.search).get("embed") === "chrome" && window.parent !== window;
 window.chromeTab = null;
@@ -474,25 +475,9 @@ function playIntro(mode = {}) {
     if ((ready && el >= minT) || el >= maxT) { if (!ready) say("Opening…", 100); setTimeout(end, ready ? 350 : 150); clearInterval(sp._tick); }
   }, 100);
 }
-// a new version: the updating screen, the new files fetched ahead (with the bar), then the reload
-async function updateNow(version) {
+function updateNow() {
   if (window.albatrossDesktop) return desktopUpdateNow();
-  for (const d of $$("dialog[open]")) d.close();          // open windows would sit above the updating screen
-  const ui = playIntro({ update: version || "the newest" });
-  try {
-    const html = await (await fetch(new URL("./?fresh=" + Date.now(), location.href), { cache: "no-store" })).text();
-    const files = [...new Set([...html.matchAll(/(?:src|href)="([^"]+\?v=[^"]+)"/g)].map((m) => m[1]))];
-    let done = 0;
-    ui.say("Getting the new version…", 8);
-    await Promise.race([
-      Promise.all(files.map((u) => fetch(new URL(u, location.href), { cache: "reload" }).catch(() => {}).then(() => { done++; ui.say("Getting the new version… " + done + " of " + files.length, 8 + done / files.length * 80); }))),
-      new Promise((r) => setTimeout(r, 15000)),
-    ]);
-    ui.say("Installing…", 94);
-    await Promise.race([navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
-  } catch {}
-  ui.say("Starting the new version…", 100);
-  setTimeout(() => location.reload(), 500);
+  location.reload();
 }
 $("#splash").style.display = "none"; document.body.classList.remove("intro");     // no opening animation: straight to the app (or to signing in)
 
@@ -635,7 +620,7 @@ async function connect(quiet) {
       loadOwnerGuestInfo();
     }
     setTimeout(pickupJobs, 2000);      // a picture the PC finished while this device was away
-    if (S.hostSelf && !guestMode) setTimeout(hostSelfOnline, 300);
+    if (hasHostSwitch && S.hostSelf && !guestMode) setTimeout(hostSelfOnline, 300);
     loadSpeechVoices().catch(() => {});
     if (window.EMBED_CHROME) sidebarModel();
     return true;
@@ -644,7 +629,7 @@ async function connect(quiet) {
     connected = false; models = []; loadedInfo = []; updateLoadedPill();
     fillModelSelect(); renderModelTable();
     setStatus("bad", S.conn.mode === "remote" ? "Remote device not reachable" : "Can't reach Ollama");
-    if (S.hostSelf) hostSelfOnline();
+    if (hasHostSwitch && S.hostSelf) hostSelfOnline();
     if (document.body.classList.contains("home-view")) renderHome();
     updatePowerBox(false);
     if (!quiet) showConnHelp(e.message);
@@ -934,7 +919,7 @@ let powerWait = null;
 const wake = () => ({ host: store.get("wakeHost", ""), port: store.get("wakePort", "") || 9, mac: store.get("wakeMac", "") });
 const remotePC = () => S.conn.mode === "remote" && CODE_RE.test(S.conn.code);
 // Hosting ("Host on this device" on): this device is the PC. Everything goes to itself on localhost, never through the relay.
-const hosting = () => !!S.hostSelf && S.conn.mode !== "remote";
+const hosting = () => hasHostSwitch && !!S.hostSelf && S.conn.mode !== "remote";
 function updatePowerBox(online) {
   const box = $("#powerBox"), w = wake();
   const canWake = !guestMode && ((w.host && w.mac) || store.get("powerUrl", ""));
@@ -5701,7 +5686,7 @@ function hostSelfLocal() {
 }
 let hostSelfBusy = false;
 async function hostSelfOnline() {
-  if (!S.hostSelf || hostSelfBusy) return;
+  if (!hasHostSwitch || !S.hostSelf || hostSelfBusy) return;
   if (S.conn.mode === "remote") return hostSelfOffIfRemote();     // opened with someone's code link: that wins
   if (!viaHost) return hostSelfSay(window.albatrossDesktop ? "Albatross isn't running on this device right now. Restart the app (tray icon → Quit, then open it)." : "Albatross isn't running on this device. Install and open the Albatross app for Windows here, then switch this on again.", true);
   hostSelfBusy = true;
@@ -5714,8 +5699,11 @@ async function hostSelfOnline() {
   } catch (e) { hostSelfSay(/Unknown|404/.test(e.message) ? "Albatross on this device is too old for this: update it." : "Couldn't go online: " + e.message, true); }
   finally { hostSelfBusy = false; }
 }
-$("#hostSelf").checked = !!S.hostSelf;
+$("#hostSelf").closest("label").hidden = !hasHostSwitch;
+$("#hostSelf").disabled = !hasHostSwitch;
+$("#hostSelf").checked = hasHostSwitch && !!S.hostSelf;
 $("#hostSelf").onchange = async (e) => {
+  if (!hasHostSwitch) return;
   S.hostSelf = e.target.checked; saveSettings();
   if (!S.hostSelf) {
     hostSelfSay(""); setConnCards(S.conn.mode); checkHost();
@@ -5727,7 +5715,7 @@ $("#hostSelf").onchange = async (e) => {
   checkHost();
   await hostSelfOnline();
 };
-function hostSelfOffIfRemote() { if (S.conn.mode === "remote" && S.hostSelf) { S.hostSelf = false; saveSettings(); $("#hostSelf").checked = false; hostSelfSay(""); } }
+function hostSelfOffIfRemote() { if (hasHostSwitch && S.conn.mode === "remote" && S.hostSelf) { S.hostSelf = false; saveSettings(); $("#hostSelf").checked = false; hostSelfSay(""); } }
 $("#connectBtn").onclick = async () => {
   S.conn.mode = $("#connectBtn").dataset.mode || "local";
   hostSelfOffIfRemote();
@@ -7816,8 +7804,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.14";
+const APP_VERSION = "2026-12-07.15";
 const WHATS_NEW = [
+  ["2026-12-07.15", ["The remote pointer follows continuous movement and changes in display size.","Windows updates show download progress and installation status. On the website, reload the page to update."]],
   ["2026-12-07.14", ["Diabetes alarm: your own alarms (under or over a level, for a time, with their own sound); the settings fold into groups"]],
   ["2026-12-07.13", ["PC → Host → Update host: the host on your PC updates while it runs and switches to the new version in about a second"]],
   ["2026-12-07.12", ["Live video uses Windows Graphics Capture for smoother motion, and remote typing handles hardware and phone keyboards more reliably."]],
@@ -8079,7 +8068,7 @@ async function checkForUpdate() {
   try {
     const html = await (await fetch(new URL("app.js?v=" + Date.now(), location.href), { cache: "no-store" })).text();   // the version lives in app.js
     const v = (/const APP_VERSION = "([^"]+)"/.exec(html) || [])[1];
-    if (v && newerVersion(v, APP_VERSION)) { updateOffered = true; updatePop("A new version is ready", [], [["Later", null, false], ["Update now", () => updateNow(v), true]], { kicker: "Update available", to: v, note: "Takes a few seconds. Your chats and settings stay as they are." }); }
+    if (v && newerVersion(v, APP_VERSION)) { updateOffered = true; updatePop("A new version is ready", [], [["Later", null, false], [window.albatrossDesktop ? "Update now" : "Reload page", updateNow, true]], { kicker: "Update available", to: v }); }
   } catch {}
 }
 setInterval(checkForUpdate, 10 * 60 * 1000);
@@ -8114,7 +8103,7 @@ async function checkLive() {
   if ((tooOld || behind) && !updateOffered) {
     updateOffered = true;
     updatePop(tooOld ? "Please update Albatross" : "A new version is ready", [],
-      [["Later", null, false], ["Update now", () => updateNow(j.version || cfg.minVersion), true]], { kicker: tooOld ? "Update needed" : "Update available", to: j.version || cfg.minVersion, badge: tooOld ? "Required" : "", note: "If nothing changes after updating, the website is still being published: try again in a few minutes." });
+      [["Later", null, false], ["Reload page", updateNow, true]], { kicker: tooOld ? "Update needed" : "Update available", to: j.version || cfg.minVersion, badge: tooOld ? "Required" : "" });
   }
 }
 setTimeout(checkLive, 5000); setInterval(checkLive, 10 * 60 * 1000);
@@ -8202,7 +8191,7 @@ function remoteConnectPage() {
   inp.onkeydown = (e) => { if (e.key === "Enter") use(inp.value); };
 }
 if (!window.AlbatrossRemote) {
-  if (S.hostSelf && !urlCode) hostSelfLocal();
+  if (hasHostSwitch && S.hostSelf && !urlCode) hostSelfLocal();
   checkHost();
   connect();
   checkSearch();

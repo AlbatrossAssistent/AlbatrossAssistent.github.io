@@ -160,13 +160,14 @@ function openSplash() {
   try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(LAST_VER, app.getVersion()); } catch {}
 }
 // the updating screen: the same window, in its "update" look; the main window steps aside
-function showUpdating(text, pct) {
+function showUpdating(title, percent, detail) {
   if (!splash || splash.isDestroyed()) openSplash();
   if (win && !win.isDestroyed()) win.hide();
   splash.show();
-  splashJs(`setMode("update", "Updating Albatross")`);
-  splashJs(`setVersion(${JSON.stringify("Version " + app.getVersion() + (update ? " → " + update.version : ""))})`);
-  status(text, pct);
+  paintUpdate(title, percent, detail);
+}
+function paintUpdate(title, percent, detail, speed) {
+  splashJs(`setUpdate(${JSON.stringify({ title, percent, detail, speed, current: app.getVersion(), target: update?.version })})`);
 }
 function makeTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
@@ -219,7 +220,7 @@ function installUpdate(opts = {}) {
   installUpdate.busy = true; quitting = true;
   try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(UPDATE_TARGET, update.version); } catch {}     // checked at the next start: did it really install?
   if (opts.hidden) { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIDDEN_MARK, "1"); } catch {} }
-  else showUpdating("Installing version " + update.version + "… Albatross opens again by itself.", null);
+  else showUpdating("Installing update", null, "Albatross will reopen automatically.");
   // the host started at boot runs with admin rights and holds the install folder; the installer can't end it, ending its task
   // can (this app runs as you, which is enough). The new version starts the host again right after.
   const go = () => autoUpdater.quitAndInstall(true, true);
@@ -235,10 +236,16 @@ function updateAtStart() {
       ["error", (e) => { noteUpdateError(e); end(false); }],
       ["update-available", (i) => {
         found = true; clearTimeout(timer); update = { version: i.version, ready: false };
-        if (!hidden) showUpdating("A new version (" + i.version + ") is here. Downloading…", 0);
+        if (!hidden) showUpdating("Downloading update", 0);
         timer = setTimeout(() => end(false), 10 * 60e3);
       }],
-      ["download-progress", (p) => { if (!hidden && update) status("Downloading version " + update.version + "… " + Math.round(p.percent) + "%", p.percent); }],
+      ["download-progress", (p) => {
+        if (hidden || !update) return;
+        const mb = bytes => (bytes / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 });
+        const detail = Number.isFinite(p.transferred) && p.total > 0 ? `${mb(p.transferred)} of ${mb(p.total)} MB` : "";
+        const speed = p.bytesPerSecond > 0 ? `${mb(p.bytesPerSecond)} MB/s` : "";
+        paintUpdate("Downloading update", p.percent, detail, speed);
+      }],
       ["update-downloaded", (i) => { update = { version: i.version, ready: true }; end(true); }],
     ];
     for (const [e, fn] of on) autoUpdater.on(e, fn);

@@ -58,7 +58,18 @@ function keyboardError() {
 // While a request is in flight, collect the events that arrive behind it.
 // The first event never waits for a batching timer.
 let queuedInputs = null;
-let motionChannel = null, hoverTimer = 0, hoverSeq = 0, pointerEpoch = 0, dragging = false;
+let motionChannel = null, hoverTimer = 0, latestHover = null, hoverSeq = 0, pointerEpoch = 0, dragging = false;
+function cancelHover() {
+  clearTimeout(hoverTimer); hoverTimer = 0; latestHover = null;
+}
+function confirmHover() {
+  hoverTimer = 0;
+  const dc = R.dc;
+  if (!latestHover || dc?.readyState !== "open") return;
+  if (dc.bufferedAmount >= 4096) { hoverTimer = setTimeout(confirmHover, 55); return; }
+  try { dc.send(JSON.stringify(latestHover)); } catch {}
+  latestHover = null;
+}
 function send(o) {
   if (R.video && live()) {
     if (R.handoff) {
@@ -68,19 +79,16 @@ function send(o) {
     if (["move", "wheel", "touch", "down", "click", "key", "text"].includes(o.t)) R.inputAt = performance.now();
     try {
       if (motionChannel?.readyState === "open" && o.t === "move" && !dragging) {
-        const seq = ++hoverSeq, epoch = pointerEpoch, dc = R.dc;
+        latestHover = { ...o, seq: ++hoverSeq, epoch: pointerEpoch };
         if (motionChannel.bufferedAmount < 2048) {
-          try { motionChannel.send(JSON.stringify({ ...o, seq, epoch })); } catch {}
+          try { motionChannel.send(JSON.stringify(latestHover)); } catch {}
         }
-        clearTimeout(hoverTimer);
-        // Deliver the final position even if the last hover datagram was lost.
-        hoverTimer = setTimeout(() => {
-          try { if (dc.readyState === "open") dc.send(JSON.stringify({ ...o, seq, epoch })); } catch {}
-        }, 55);
+        // Confirm the newest position during continuous motion and after it stops.
+        if (!hoverTimer) hoverTimer = setTimeout(confirmHover, 55);
         return Promise.resolve();
       }
       if (["down", "up", "click", "wheel", "touch"].includes(o.t)) {
-        clearTimeout(hoverTimer);
+        cancelHover();
         o = { ...o, epoch: ++pointerEpoch };
         if (o.t === "down" || o.t === "up") dragging = o.t === "down";
       }
@@ -379,7 +387,7 @@ function rtcStop(keepPictures = false) {
   R.handoff = null; R.rateSample = null; R.route = null;
   R.adaptiveVideo = false; R.motion = false; R.inputAt = -Infinity; clearTimeout(R.statsTimer);
   R.inboundSample = null; R.showSum = 0; R.showN = 0;
-  clearTimeout(hoverTimer); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
+  cancelHover(); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
   R.videoScale = 1; R.sentScale = 1; R.clearSamples = 0; R.scaleSample = null; R.rateCap = 0;
   const { pc, dc } = R; R.pc = null; R.dc = null; R.video = false; R.lastBytes = null; R.touch = false; R.tuned = false; R.pcStat = null; R.canCover = false; R.dcHello = null; coverBtn();
   R.canPointer = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
@@ -788,9 +796,11 @@ function screensList(list, cur) {
 // nearest edge
 function at(e, clamp) {
   const img = R.video ? $("#rdVid") : $("#rdImg"), r = img.getBoundingClientRect();
-  if (!R.frame || !r.width) return null;
+  const width = (R.video ? img.videoWidth : img.naturalWidth) || R.frame?.w;
+  const height = (R.video ? img.videoHeight : img.naturalHeight) || R.frame?.h;
+  if (!width || !height || !r.width || !r.height) return null;
   // the picture keeps its shape inside the stage (object-fit: contain): work out where it really is
-  const k = Math.min(r.width / R.frame.w, r.height / R.frame.h), w = R.frame.w * k, h = R.frame.h * k, x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - h) / 2;
+  const k = Math.min(r.width / width, r.height / height), w = width * k, h = height * k, x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - h) / 2;
   const x = (e.clientX - x0) / w, y = (e.clientY - y0) / h;
   return !clamp && (x < -0.01 || y < -0.01 || x > 1.01 || y > 1.01) ? null : { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
 }
@@ -896,7 +906,7 @@ function wireInput() {
   });
   st.addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch" && fingers.has(e.pointerId)) { fingerMove(e); return; }
-    const p = at(e); if (!p) return;
+    const p = at(e, !!R.down || !!touch?.dragging); if (!p) return;
     if (e.pointerType === "touch" && touch && touch.id === e.pointerId) {
       if (!touch.moved && Math.hypot(p.x - touch.start.x, p.y - touch.start.y) > 0.01) { touch.moved = true; clearTimeout(touch.long); if (!touch.longDone) { touch.dragging = true; send({ t: "down", button: "left", ...touch.start }); } }
       if (touch.dragging) moveSoon(p);
@@ -906,7 +916,7 @@ function wireInput() {
   });
   const up = (e) => {
     if (e.pointerType === "touch" && fingerUp(e)) return;
-    const p = at(e) || R.lastMove || { x: 0.5, y: 0.5 };
+    const p = at(e, !!R.down || !!touch?.dragging) || R.lastMove || { x: 0.5, y: 0.5 };
     if (e.pointerType === "touch" && touch && touch.id === e.pointerId) {
       clearTimeout(touch.long);
       if (touch.dragging) { send({ t: "up", button: "left", ...p }); }

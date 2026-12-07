@@ -1,8 +1,9 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Albatross</title>
+<script src="update-screen.js" defer></script>
 <style>
   /* the same look as the opening animation of the app (public/app.css #splash): space in dark mode, a bright sky in light mode */
   :root { --fg: #fff; --muted: rgba(255,255,255,.55); --line: rgba(255,255,255,.12); --bg: linear-gradient(180deg, #000 0%, #0b0d10 60%, #12161b 100%); --accent: #0A84FF; --ok: #30d158; --node: rgba(255,255,255,.06); --line2: rgba(255,255,255,.18); }
@@ -43,12 +44,13 @@
   li.skip { opacity: .45; }
   @keyframes spin { to { transform: rotate(360deg); } }
   #ver { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: .5px; color: var(--muted); opacity: .75; }
-  /* updating */
-  body.update ol { display: none; }
-  body.update h1 { font-size: 22px; }
+  #startup { display: flex; flex-direction: column; align-items: center; }
+  #startup[hidden] { display: none; }
+  albatross-update { position: absolute; inset: 0; }
 </style>
 </head>
 <body>
+  <div id="startup">
   <div class="net">
     <div class="node" id="n-a"><div class="ic"><svg viewBox="0 0 24 24" id="ic-a"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><b></b></div><div class="lbl" id="l-a">This PC</div></div>
     <div class="link" id="link"><i></i><i></i></div>
@@ -64,6 +66,8 @@
     <li id="s-open"><i></i>Opening</li>
   </ol>
   <div id="ver"></div>
+  </div>
+  <albatross-update id="updating" hidden></albatross-update>
 <script>
   const $ = (id) => document.getElementById(id);
   // what the app (main.js) calls while it starts or updates
@@ -77,20 +81,16 @@
   const mark = (el, st) => { el.className = el.className.split(" ")[0] + (st ? " " + st : ""); };
   window.setStep = (id, state) => {           // state: active | done | skip
     const li = $("s-" + id); if (!li) return;
+    $("startup").hidden = false; $("updating").hidden = true;
     li.className = state || "";
     const st = state === "active" ? "wait" : state === "done" ? "ok" : "";
     if (id === "ollama") { mark($("link"), st); mark($("n-b"), st); }
     if (id === "host") mark($("n-a"), st);
   };
   window.setVersion = (text) => { $("ver").textContent = text; };
-  window.setMode = (mode, title) => {          // "update": the updating screen
-    document.body.classList.toggle("update", mode === "update");
-    if (mode === "update") {            // updating: Albatross online → this PC
-      $("ic-a").innerHTML = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9"/>'; $("l-a").textContent = "Albatross";
-      $("ic-b").innerHTML = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'; $("l-b").textContent = "This PC";
-      mark($("n-a"), ""); mark($("link"), "wait"); mark($("n-b"), "wait");
-    }
-    $("title").textContent = title || "Albatross";
+  window.setUpdate = model => {
+    $("updating").render(model);
+    $("startup").hidden = true; $("updating").hidden = false;
   };
 </script>
 </body>

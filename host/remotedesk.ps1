@@ -18,7 +18,7 @@ Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Runtime.InteropServices; using System.Threading; using System.Drawing; using System.Drawing.Imaging; using System.IO;
 public class AlbDesk {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool SetPhysicalCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
@@ -123,24 +123,24 @@ public class AlbDesk {
     }
     for (int i = 0; i < ids.Length; i++) {
       int id = ids[i], s = st[i];
-      if (s == 0 && mouseFinger < 0) { mouseFinger = id; SetCursorPos(xs[i], ys[i]); Send(new INPUT[] { M(2, 0) }); }
-      else if (id == mouseFinger && s == 1) SetCursorPos(xs[i], ys[i]);
-      else if (id == mouseFinger && s == 2) { SetCursorPos(xs[i], ys[i]); Send(new INPUT[] { M(4, 0) }); mouseFinger = -1; }
+      if (s == 0 && mouseFinger < 0) { mouseFinger = id; SetPhysicalCursorPos(xs[i], ys[i]); Send(new INPUT[] { M(2, 0) }); }
+      else if (id == mouseFinger && s == 1) SetPhysicalCursorPos(xs[i], ys[i]);
+      else if (id == mouseFinger && s == 2) { SetPhysicalCursorPos(xs[i], ys[i]); Send(new INPUT[] { M(4, 0) }); mouseFinger = -1; }
     }
     return "mouse";
   }
   static uint Down(string b) { return b == "right" ? 8u : b == "middle" ? 32u : 2u; }
-  public static void Move(int x, int y) { SetCursorPos(x, y); }
-  public static void Press(int x, int y, string b, bool down) { SetCursorPos(x, y); Send(new INPUT[] { M(down ? Down(b) : Down(b) * 2, 0) }); }
+  public static void Move(int x, int y) { SetPhysicalCursorPos(x, y); }
+  public static void Press(int x, int y, string b, bool down) { SetPhysicalCursorPos(x, y); Send(new INPUT[] { M(down ? Down(b) : Down(b) * 2, 0) }); }
   public static void Click(int x, int y, string b, int count) {
-    SetCursorPos(x, y);
+    SetPhysicalCursorPos(x, y);
     int clicks = Math.Max(1, Math.Min(3, count));
     for (int c = 0; c < clicks; c++) {
       if (c > 0) Thread.Sleep(40);
       Send(new INPUT[] { M(Down(b), 0), M(Down(b) * 2, 0) });
     }
   }
-  public static void Wheel(int x, int y, int dy, bool horizontal) { SetCursorPos(x, y); Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
+  public static void Wheel(int x, int y, int dy, bool horizontal) { SetPhysicalCursorPos(x, y); Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
   static bool Ext(ushort vk) { return (vk >= 0x21 && vk <= 0x2E) || vk == 0x5B || vk == 0x5C || vk == 0x6F || vk == 0x90; }
   // a key by its position (scan code): the PC's keyboard layout decides the character, as on a keyboard plugged into it
   public static void Scan(ushort sc, bool down) { Send(new INPUT[] { K(0, sc, 8u | (down ? 0u : 2u)) }); }

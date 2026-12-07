@@ -39,13 +39,14 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     if (cur) log("remote desktop video ended" + (why ? " (" + why + ")" : ""));
     win = null; cur = null;
   }
+  const physicalBounds = d => screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
   // which of Windows' screens the host means (it sends that screen's place in physical pixels)
   function displayFor(rect) {
     const all = screen.getAllDisplays();
     if (!rect) return screen.getPrimaryDisplay();
     let best = all[0], score = Infinity;
     for (const d of all) {
-      const p = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
+      const p = physicalBounds(d);
       const s = Math.abs(p.x - rect.x) + Math.abs(p.y - rect.y) + Math.abs(p.width - rect.w) + Math.abs(p.height - rect.h);
       if (s < score) { score = s; best = d; }
     }
@@ -61,10 +62,11 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     } else if (!o.fit && fitted) { fitted = false; psWrite("fit", { back: true }); await new Promise((ok) => setTimeout(ok, 1500)); }
     const d = displayFor(o.rect);
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-    const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
-    if (!src) throw new Error("No screen to show");
+    const src = sources.find(s => String(s.display_id) === String(d.id))
+      || (sources.length === 1 && screen.getAllDisplays().length === 1 && sources[0]);
+    if (!src) throw new Error("Live video couldn't identify the selected display");
     const id = crypto.randomBytes(16).toString("hex");
-    cur = { screen: o.screen, id, rect: o.rect && o.rect.w > 0 ? o.rect : null };
+    cur = { screen: o.screen, id, captureDisplay: String(d.id) };
     // the mouse and keyboard's PowerShell starts now, not at the first click (starting it takes a second or two); HDR goes off before
     // the capture starts, so the video starts with the right colours
     let hdrReady;
@@ -75,11 +77,23 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
       }, () => {});
     }
     win = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { session: ses, preload: path.join(assetsDir, "rtc-preload.js"), contextIsolation: true, sandbox: false, backgroundThrottling: false } });
-    win.on("closed", () => { if (cur && cur.id === id) { win = null; cur = null; } });
+    const updateBounds = (_event, display) => {
+      if (cur?.id !== id || display.id !== d.id) return;
+      const b = physicalBounds(display);
+      cur.rect = { x: b.x, y: b.y, w: b.width, h: b.height };
+      moveHeld = null; touchHeld = null;
+    };
+    const removed = (_event, display) => { if (cur?.id === id && display.id === d.id) stop("display disconnected"); };
+    screen.on("display-metrics-changed", updateBounds);
+    screen.on("display-removed", removed);
+    win.on("closed", () => {
+      screen.removeListener("display-metrics-changed", updateBounds);
+      screen.removeListener("display-removed", removed);
+      if (cur?.id === id) { win = null; cur = null; }
+    });
+    updateBounds(null, screen.getAllDisplays().find(display => display.id === d.id) || d);
     await Promise.all([win.loadFile(path.join(assetsDir, "rtc.html")), hdrReady]);
-    const phys = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
-    const maxW = Math.min(phys.width, Math.max(640, Number(o.maxW) || 1920)), maxH = Math.round(maxW * phys.height / phys.width);
-    cur.captureDisplay = String(src.display_id || (screen.getAllDisplays().length === 1 ? d.id : ""));
+    const maxW = Math.min(cur.rect.w, Math.max(640, Number(o.maxW) || 1920)), maxH = Math.round(maxW * cur.rect.h / cur.rect.w);
     cur.captureWidth = Math.min(1280, maxW);
     // up to 120 frames a second (the most Chromium's screen capture gives), but never more than the monitor shows: a 60 Hz
     // monitor has nothing new between its own 60 pictures
@@ -259,7 +273,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     if (!viewing?.connected || e.sender !== win?.webContents || viewing.readingFrame) throw new Error("Capture unavailable");
     const d = screen.getAllDisplays().find(display => String(display.id) === viewing.captureDisplay);
     if (!d) throw new Error("Display disconnected");
-    const bounds = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
+    const bounds = physicalBounds(d);
     viewing.readingFrame = true;
     try {
       const helper = require(path.join(scriptDir, "pcdesk.js"));
