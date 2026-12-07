@@ -178,6 +178,7 @@ const gTxt = (g) => (g % 1 ? g.toFixed(1) : String(g)) + " g";
 function eatCard() {
   const sp = (S.sportUntil || 0) > Date.now(), until = sp ? new Date(S.sportUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return `
+    ${S.sugarEatenAt ? row("Last confirmed sugar eaten", new Date(S.sugarEatenAt).toLocaleString()) : ""}
     ${row("Doing sports", sp ? "Until " + until + ": more sugar is counted" : "Counts the extra below while it's on", sp ? '<button class="btn" data-sport="0">Stop</button>' : "", sp ? "ok" : null)}
     <div class="row col"><div>For <b id="sportT">${spLabel(S.sportLen || 60)}</b>${sp ? " from now" : ""}</div>
       <div style="display:flex;gap:10px;align-items:center"><input type="range" id="sportLen" min="15" max="600" step="15" value="${S.sportLen || 60}" style="flex:1">
@@ -204,11 +205,14 @@ function ownList() {
       `${o.below ? "Under" : "Over"} ${fmt(o.level)} ${unit()}${o.min ? " for " + spLabel(o.min) : ", at once"} · ${esc(sn[o.sound] || o.sound)}`,
       `<label class="sw"><input type="checkbox" data-own-on="${esc(o.id)}"${o.on !== false ? " checked" : ""}><i></i></label><button class="btn" data-own-del="${esc(o.id)}" aria-label="Delete">✕</button>`)).join("")
     + (l.length >= 10 ? row("10 alarms at most", "Delete one to add another") : `
-    <div class="row col lv">
+    <div class="row col lv" id="ownDraft">
       <div>New alarm <input class="lvn" id="ownName" placeholder="Name, e.g. Before bed" maxlength="40" style="width:13em;text-align:left;padding:4px 8px"></div>
-      <div>When it is <select id="ownBelow" class="snd"><option value="1">under</option><option value="0">over</option></select> ${lvN("ownLevel", 100, 40, 400, 5)} mg/dL</div>
-      <div>for ${lvN("ownMin", 0, 0, 240, 5)} min <small style="display:inline;color:var(--muted)">(0 = at once)</small></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Sound ${sndPick("ownSound", "trill")}</div>
+      <div>When it is <select id="ownBelow" class="snd"><option value="1">under</option><option value="0">over</option><option value="fall">falling at least</option></select><span id="ownThreshold"> ${lvN("ownLevel", 100, 40, 400, 5)} mg/dL</span><span id="ownSpeed" hidden>${lvN("ownRate", 2, 1, 5, 1)} mg/dL/min</span></div>
+      <div id="ownDuration">for ${lvN("ownMin", 0, 0, 240, 5)} min <small style="display:inline;color:var(--muted)">(0 = at once)</small></div>
+      <div>Show <select id="ownDisplay" class="snd"><option value="screen">Full alarm screen</option><option value="popup">Pop-up notification</option></select></div>
+      <div id="ownAppearance">Screen <select id="ownScreen" class="snd"><option value="standard">Standard</option><option value="blue">Steady blue</option><option value="dark">Steady dark</option></select></div>
+      <div id="ownTone">Sound ${sndPick("ownSound", "trill")}</div>
+      <div>Message <input id="ownMessage" class="lvn" maxlength="160" placeholder="Optional" style="width:14em;text-align:left"></div>
       <div class="lvb"><button class="btn solid" id="ownAdd">Add alarm</button></div>
     </div>`);
 }
@@ -218,6 +222,7 @@ const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
 function paint() {
+  const draft = document.querySelector("#ownDraft[data-edited]");
   read(); const r = S.rules || {}, lv = L(), p = S.perms || {}, rs = S.readings || [], up = S.update || {};
   const v = S.last, mins = v == null ? 0 : Math.max(0, Math.round((S.now - S.lastAt) / 60000)), old = v != null && mins >= 20;
   const kind = v == null ? "" : v < (r.urgent || 55) ? "urgent" : v < (r.under || 70) ? "low" : v > (r.high || 250) ? "high" : "ok";
@@ -245,7 +250,7 @@ function paint() {
     ${row("Sound when low", "And urgent low", sndPick("soundLow", S.soundLow))}
     ${row("Volume when low", `<span id="volLowT">${S.volLow || 100} %</span> of the phone's alarm volume`, volPick("volLow", S.volLow))}
     ${sw("vibrate", S.vibrate !== false, "Vibrate", "Three times after the sound")}
-    ${sw("keyStop", S.keyStop !== false, "Quick stop", "One press of power or volume up / down stops a ringing alarm")}
+    ${sw("keyStop", S.keyStop !== false, "Quick stop", "Volume up dismisses. On a built-in low alarm, volume down confirms sugar eaten.")}
     ${row("Ring again", "While it isn't stopped", seg("repeat", String(S.repeat || 5), [["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]))}
     ${row("Quiet after Stop", "Urgent low: 15 min", seg("quiet", String(S.quiet || 60), [["30", "30 min"], ["60", "1 h"], ["120", "2 h"], ["240", "4 h"]]))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
@@ -313,6 +318,7 @@ function paint() {
       row("Up to date", up.note ? `<span class="err">${esc(up.note)}</span>` : "Version " + esc(up.current), '<button class="btn" id="check">Check</button>')}
     ${S.albatross ? row("Albatross", "Shows these values and settings too (not needed)", '<button class="btn" id="alb">Open</button>') : ""}
   </section>`;
+  if (draft) $("#ownDraft")?.replaceWith(draft);
   wire();
   restoreTapFeedback();
   if (/downloading|installing/.test(up.state)) setTimeout(paint, 800);
@@ -350,10 +356,20 @@ function wire() {
   eatShow();
   // your own alarms
   const owns = () => (S.custom || []).map((o) => ({ ...o }));
+  const draft = $("#ownDraft");
+  if (draft) draft.oninput = () => { draft.dataset.edited = "1"; };
+  const condition = $("#ownBelow"), display = $("#ownDisplay");
+  if (condition) condition.onchange = () => {
+    const fall = condition.value === "fall";
+    $("#ownSpeed").hidden = !fall;
+    $("#ownDuration").hidden = $("#ownThreshold").hidden = fall;
+  };
+  if (display) display.onchange = () => { $("#ownAppearance").hidden = $("#ownTone").hidden = display.value === "popup"; };
   on("ownAdd", () => {
     const name = ($("#ownName").value || "").trim() || "My alarm", level = +$("#ownLevel").value, min = +$("#ownMin").value || 0;
     if (!(level >= 40 && level <= 400)) { $("#ownLevel").focus(); return; }
-    set({ custom: [...owns(), { id: Math.random().toString(36).slice(2, 10), name, below: $("#ownBelow").value === "1", level, min, sound: $("#ownSound").value, on: true }] });
+    delete draft.dataset.edited;
+    set({ custom: [...owns(), { id: Math.random().toString(36).slice(2, 10), name, screen: $("#ownScreen").value, message: $("#ownMessage").value, popup: display.value === "popup", fallRate: condition.value === "fall" ? +$("#ownRate").value : 0, below: $("#ownBelow").value === "1", level, min, sound: $("#ownSound").value, on: true }] });
   });
   document.querySelectorAll("[data-own-on]").forEach((e) => (e.onchange = () => set({ custom: owns().map((o) => (o.id === e.dataset.ownOn ? { ...o, on: e.checked } : o)) })));
   document.querySelectorAll("[data-own-del]").forEach((b) => (b.onclick = () => set({ custom: owns().filter((o) => o.id !== b.dataset.ownDel) })));

@@ -23,14 +23,22 @@ import android.widget.TextView
 class AlarmActivity : Activity() {
     companion object { const val CLOSE = "io.github.albatrossassistent.app.ALARM_CLOSE" }
     private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Glucose.ALARM_UPDATE) showValue() else finish() } }
-    // quick stop: one press of power or volume up / down is the same as Stop (the screen stays on while this rings, so
-    // the screen going off means the power button). Can be turned off in the settings ("keyStop").
+    private var sugarShortcut = false
     private var test = false
     private fun stopNow() { if (test) sendBroadcast(Intent(this, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this); finish() }
     private fun keyStop() = Glucose.prefs(this).getBoolean("keyStop", true)
     private val power = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (keyStop() && !isFinishing) stopNow() } }
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
-        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && keyStop()) { if (e.repeatCount == 0 && !isFinishing) stopNow(); return true }
+        if (keyStop() && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.repeatCount == 0 && !isFinishing) {
+                if (code == KeyEvent.KEYCODE_VOLUME_DOWN && sugarShortcut && !test && Glucose.alarming(this) &&
+                    Glucose.low(this) && Glucose.ownNow(this) == null) {
+                    Glucose.prefs(this).edit().putLong("sugarEatenAt", System.currentTimeMillis()).apply()
+                }
+                stopNow()
+            }
+            return true
+        }
         return super.onKeyDown(code, e)
     }
     private var value: TextView? = null; private var ago: TextView? = null
@@ -55,13 +63,21 @@ class AlarmActivity : Activity() {
             this.text = s; textSize = size; setTextColor(Color.WHITE); gravity = Gravity.CENTER; if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
         }
         val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this); val nd = !test && Glucose.nodata(this); val own = if (test || nd) null else Glucose.ownNow(this)
+        when (own?.screen) {
+            "blue" -> box.setBackgroundColor(Color.rgb(21, 71, 126))
+            "dark" -> box.setBackgroundColor(Color.rgb(28, 29, 33))
+        }
+        sugarShortcut = low && own == null && !nd
         box.addView(text(if (own != null) own.name else if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high", 30f, true))
         value = text("", 64f, true).also { box.addView(it) }
         ago = text("", 16f).also { box.addView(it) }
         showValue()
         if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
         else if (!test) {
-            if (own != null) box.addView(text(Glucose.ownText(this, own) + ": your own alarm", 18f))
+            if (own != null) {
+                box.addView(text(Glucose.ownText(this, own), 18f))
+                if (own.message.isNotEmpty()) box.addView(text(own.message, 20f, true))
+            }
             else if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
                 box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
             if (low) Glucose.eatText(this, p.getInt("last", p.getInt("alarmV", 0))).takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 20f, true)) }
@@ -73,7 +89,8 @@ class AlarmActivity : Activity() {
             setOnClickListener { stopNow() }
         }
         box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
-        if (!test) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop${if (keyStop()) " (or one press of power or volume)" else ""}. A backup only: keep CamAPS FX's own alerts on.", 14f))
+        if (keyStop()) box.addView(text(if (sugarShortcut) "Volume up: dismiss  ?  Volume down: sugar eaten" else "Volume up or down: dismiss", 16f, true))
+        if (!test) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
         val open = Button(this).apply {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
@@ -83,8 +100,8 @@ class AlarmActivity : Activity() {
             }
         }
         box.addView(open)
-        setContentView(box)
-        if (low) {
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(box) })
+        if (low && (own == null || own.screen == "standard")) {
             // blinking red: bright and dark every half second, until Stop (a plain timer: it blinks even with animations off)
             val colors = intArrayOf(Color.parseColor("#FF1744"), Color.parseColor("#5C0011")); var i = 0
             val tick = object : Runnable { override fun run() { box.setBackgroundColor(colors[i++ % 2]); blinker.postDelayed(this, 500) } }
