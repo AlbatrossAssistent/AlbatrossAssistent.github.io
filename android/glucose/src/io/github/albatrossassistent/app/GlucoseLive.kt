@@ -89,7 +89,7 @@ object GlucoseLive {
             .put("shown", try { nm.activeNotifications.any { it.id == NOTE } } catch (_: Exception) { false })
             .put("host", GlucoseHost.extra(c)).put("aod", Glucose.prefs(c).getBoolean("aod", true))
             .put("aodSize", Glucose.prefs(c).getString("aodSize", "medium")).put("aodY", Glucose.prefs(c).getInt("aodY", 62)).put("aodColour", Glucose.prefs(c).getBoolean("aodColour", true))
-            .put("aodArrow", Glucose.prefs(c).getBoolean("aodArrow", true)).put("aodTime", Glucose.prefs(c).getBoolean("aodTime", true)).put("aodLogo", Glucose.prefs(c).getBoolean("aodLogo", true))
+            .put("aodArrow", Glucose.prefs(c).getBoolean("aodArrow", true)).put("aodTime", Glucose.prefs(c).getBoolean("aodTime", true))
             .put("aodShift", Glucose.prefs(c).getBoolean("aodShift", true)).put("aodDim", Glucose.prefs(c).getInt("aodDim", 85)).put("unit", Glucose.unit(c)).put("hook", (Glucose.prefs(c).getString("hook", "") ?: "").isNotEmpty()).put("pcAt", Glucose.prefs(c).getLong("pcAt", 0)).put("pcErr", Glucose.prefs(c).getString("pcErr", ""))
             .put("lockscreen", try { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) == 1 } catch (_: Exception) { true })
         if (Build.VERSION.SDK_INT >= 36) j.put("promoted", try { nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as Boolean } catch (_: Exception) { true })

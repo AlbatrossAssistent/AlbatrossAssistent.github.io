@@ -300,7 +300,7 @@ function gluAod(A, g) {
     ${P.aod ? `${box("aodOn", L.aod, "Show the number on the always-on display")}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Size <select id="aodSize">${sz("small", "Small")}${sz("medium", "Medium")}${sz("large", "Large")}</select></label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY ?? 62}" style="flex:1"> Lower</label>
-    ${box("aodColour", L.aodColour, "Red when low, orange when high (otherwise white)")}${box("aodArrow", L.aodArrow, "Trend arrow")}${box("aodTime", L.aodTime, "Minutes since the reading")}${box("aodLogo", L.aodLogo, "Albatross logo")}
+    ${box("aodColour", L.aodColour, "Red when low, orange when high (otherwise white)")}${box("aodArrow", L.aodArrow, "Trend arrow")}${box("aodTime", L.aodTime, "Minutes since the reading")}
     <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Albatross Gluco</button></div>` : ""}`;
 }
 function wireAod(A) {
@@ -308,7 +308,7 @@ function wireAod(A) {
   const on = $("#aodOn"); if (on) on.onchange = () => set({ aod: on.checked });
   const sz = $("#aodSize"); if (sz) sz.onchange = () => set({ aodSize: sz.value, aodPreview: true });
   const y = $("#aodY"); if (y) y.onchange = () => set({ aodY: +y.value, aodPreview: true });
-  for (const k of ["aodColour", "aodArrow", "aodTime", "aodLogo"]) { const e = $("#" + k); if (e) e.onchange = () => set({ [k]: e.checked, aodPreview: true }); }
+  for (const k of ["aodColour", "aodArrow", "aodTime"]) { const e = $("#" + k); if (e) e.onchange = () => set({ [k]: e.checked, aodPreview: true }); }
   const pv = $("#aodPrev"); if (pv) pv.onclick = () => { set({ aodPreview: true }); toast("Showing it for 6 seconds"); };
 }
 let gluTimer = 0;

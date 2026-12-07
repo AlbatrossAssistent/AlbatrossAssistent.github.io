@@ -331,7 +331,7 @@ object Glucose {
         if (j.has("quiet")) e.putInt("tQuiet", j.optInt("quiet", DEF_QUIET).coerceIn(15, 240))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
         // the look of the always-on number, units, and where readings go on the PC (Albatross Gluco)
-        for (k in listOf("aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        for (k in listOf("aod", "aodColour", "aodArrow", "aodTime", "aodShift")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
         for (k in listOf("aodSize", "unit", "hook")) if (j.has(k)) e.putString(k, j.getString(k))
         if (j.has("aodY")) e.putInt("aodY", j.getInt("aodY").coerceIn(5, 90))
         if (j.optString("hookOffer").startsWith("https://") && (prefs(c).getString("hook", "") ?: "").isEmpty()) e.putString("hook", j.getString("hookOffer"))

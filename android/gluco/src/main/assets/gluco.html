@@ -279,7 +279,6 @@ function paint() {
     <div class="row col"><div>Brightness</div><input type="range" id="aodDim" min="20" max="100" value="${lv.aodDim ?? 85}"></div>
     ${sw("aodArrow", lv.aodArrow !== false, "Trend arrow")}
     ${sw("aodTime", lv.aodTime !== false, "Minutes since the reading")}
-    ${sw("aodLogo", lv.aodLogo !== false, "Albatross logo")}
     ${sw("aodColour", lv.aodColour !== false, "Colours", "Red when low, orange when high")}
     ${sw("aodShift", lv.aodShift !== false, "Move slightly each time", "Against burn-in")}
     ${row("Preview", "", '<button class="btn" id="preview">Show for 6 s</button>')}` : ""}
@@ -310,7 +309,7 @@ function paint() {
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
-  ["on", "dnd", "vibrate", "keyStop", "alarmHigh", "alarmNodata", "fallOn", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
+  ["on", "dnd", "vibrate", "keyStop", "alarmHigh", "alarmNodata", "fallOn", "aod", "aodColour", "aodArrow", "aodTime", "aodShift", "live"].forEach(chk);
   for (const id of ["aodSize", "unit", "repeat", "quiet", "fallRate"]) {
     const group = $("#" + id);
     if (group) group.onclick = ev => {

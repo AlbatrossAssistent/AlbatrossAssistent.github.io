@@ -51,7 +51,6 @@ class GlucoAod : AccessibilityService() {
             return Typeface.create("sans-serif", style)
         }
 
-        // the value big, the arrow beside it at the middle of the digits, and under it the Albatross logo and "MG/DL · 3 MIN"
         fun picture(c: Context): Bitmap? {
             val p = Glucose.prefs(c); if (!p.contains("last")) return null
             val v = p.getInt("last", 0); val at = p.getLong("lastAt", 0)
@@ -71,13 +70,11 @@ class GlucoAod : AccessibilityService() {
             val num = Glucose.fmt(c, v)
             val unit = Glucose.unitName(c).uppercase()
             val line = if (!p.getBoolean("aodTime", true)) unit else if (old) "$unit · NO NEW READING" else if (mins == 0L) "$unit · NOW" else "$unit · $mins MIN"
-            val logo = if (p.getBoolean("aodLogo", true)) c.getDrawable(R.drawable.ic_face)?.mutate() else null
-            val logoS = (small.textSize * 1.9f).toInt()          // the face is drawn in the middle 28 of 56 units: it shows at about half
             val nb = Rect(); big.getTextBounds(num, 0, num.length, nb)
             val ab = Rect(); if (arrow.isNotEmpty()) arr.getTextBounds(arrow, 0, arrow.length, ab)
             val gap = size * 0.1f
             val topW = big.measureText(num) + (if (arrow.isEmpty()) 0f else gap + ab.width())
-            val lineW = small.measureText(line) + (if (logo != null) logoS * 0.62f else 0f)
+            val lineW = small.measureText(line)
             val pad = (8 * dp).toInt()
             val w = max(topW, lineW).toInt() + pad * 2
             val h = nb.height() + (small.textSize * 2.3f).toInt() + pad * 2
@@ -89,14 +86,7 @@ class GlucoAod : AccessibilityService() {
                 cv.drawText(arrow, x0 + big.measureText(num) + gap - ab.left, mid - (ab.top + ab.bottom) / 2f, arr)
             }
             val lb = base + nb.bottom + small.textSize * 1.8f
-            var lx = (w - lineW) / 2f
-            if (logo != null) {
-                val cy = lb - small.textSize * 0.36f
-                val l = (lx - logoS * 0.19f).toInt(); val t = (cy - logoS / 2f).toInt()
-                logo.setBounds(l, t, l + logoS, t + logoS); logo.setTint(colour); logo.draw(cv)
-                lx += logoS * 0.62f
-            }
-            cv.drawText(line, lx, lb, small)
+            cv.drawText(line, (w - lineW) / 2f, lb, small)
             return b
         }
     }
