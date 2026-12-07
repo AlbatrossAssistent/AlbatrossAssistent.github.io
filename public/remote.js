@@ -56,6 +56,7 @@ let queuedInputs = null;
 let motionChannel = null, hoverTimer = 0, hoverSeq = 0, pointerEpoch = 0, dragging = false;
 function send(o) {
   if (live()) {
+    if (["move", "wheel", "touch", "down", "click", "key", "text"].includes(o.t)) R.inputAt = performance.now();
     try {
       if (motionChannel?.readyState === "open" && o.t === "move" && !dragging) {
         const seq = ++hoverSeq, epoch = pointerEpoch, dc = R.dc;
@@ -101,8 +102,47 @@ function send(o) {
 }
 const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 
+// Almost full screen: the PC's screen fills the window (a small margin, the browser stays); the bar, the keys and the clipboard
+// and files are in a drawer behind the tab at the bottom (Full screen in it is the real one).
+const RD_CSS = `
+body.remote-view #remotePage { position: fixed; inset: 0; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
+#remotePage .rd-stage { border-radius: 12px; }
+.rd-tab { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px 3px; font: inherit; font-size: 12px; cursor: pointer;
+  opacity: .5; transition: opacity .2s; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.rd-tab:hover, .rd-tab:focus-visible, .rd-tab[aria-expanded="true"] { opacity: 1; }
+.rd-tab svg { width: 14px; height: 14px; transition: transform .25s; }
+.rd-tab[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rd-drawer { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 5; max-height: min(70%, 520px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 12px 34px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 -10px 40px rgba(0,0,0,.35); transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+.rd-drawer[hidden] { display: flex; transform: translateY(calc(100% + 12px)); opacity: 0; pointer-events: none; visibility: hidden; }
+.rd-share { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.rd-share > div { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rd-share h4 { margin: 0; font-size: 13px; }
+.rd-share .rd-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.rd-share button { border: 1px solid var(--line); background: var(--btn-glass); color: var(--fg); border-radius: 9px; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.rd-share button:hover { border-color: var(--glass-edge); }
+.rd-share textarea { font: inherit; font-size: 12.5px; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; min-height: 54px; resize: vertical; }
+.rd-share small { color: var(--muted); font-size: 12px; }
+.rd-files { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
+.rd-files button { display: flex; justify-content: space-between; gap: 10px; text-align: left; border: 0; background: none; padding: 5px 6px; }
+.rd-files button:hover { background: var(--soft); }
+.rd-files button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-files button span:last-child { color: var(--muted); flex: none; font-size: 11.5px; }
+.rd-stage.rd-dropping::after { content: "Drop to send to the PC"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 18px; background: rgba(0,0,0,.55); border: 2px dashed rgba(255,255,255,.6); border-radius: 12px; }
+`;
 function shell() {
+  if (!document.getElementById("rdCss")) { const st = document.createElement("style"); st.id = "rdCss"; st.textContent = RD_CSS; document.head.appendChild(st); }
   page().innerHTML = `
+    <div class="rd-stage" id="rdStage" tabindex="0" aria-label="The PC's screen: click here, then use mouse and keyboard">
+      <img id="rdImg" alt="" draggable="false">
+      <video id="rdVid" autoplay playsinline muted hidden></video>
+      <div class="rd-msg" id="rdMsg">Connecting to the PC's screen…</div>
+      <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
+    </div>
+    <button type="button" class="rd-tab" id="rdTab" aria-expanded="false" aria-controls="rdDrawer">${I('<path d="M6 15l6-6 6 6"/>')}<span>Options</span></button>
+    <div class="rd-drawer" id="rdDrawer" hidden>
     <div class="rd-bar">
       <button class="icon-btn" type="button" data-rd="back" title="Back" aria-label="Back">${I('<path d="M15 18l-6-6 6-6"/>')}</button>
       <b class="rd-title">Remote desktop</b>
@@ -122,11 +162,16 @@ function shell() {
       ${[["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]]
         .map(([l, c]) => `<button type="button" data-combo="${c}">${esc(l)}</button>`).join("")}
     </div>
-    <div class="rd-stage" id="rdStage" tabindex="0" aria-label="The PC's screen: click here, then use mouse and keyboard">
-      <img id="rdImg" alt="" draggable="false">
-      <video id="rdVid" autoplay playsinline muted hidden></video>
-      <div class="rd-msg" id="rdMsg">Connecting to the PC's screen…</div>
-      <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
+    <div class="rd-share">
+      <div><h4>Clipboard</h4>
+        <div class="rd-row"><button type="button" id="rdClipTo">Put this device's on the PC</button><button type="button" id="rdClipFrom">Get the PC's here</button></div>
+        <textarea id="rdClipBox" placeholder="Or paste or type text here, then put it on the PC" hidden></textarea>
+        <small id="rdClipMsg">Copied on the PC, paste here (or the other way round).</small></div>
+      <div><h4>Files</h4>
+        <div class="rd-row"><button type="button" id="rdSend">Send files to the PC</button><button type="button" id="rdList">Get a file from the PC</button><input type="file" id="rdFileIn" multiple hidden></div>
+        <div class="rd-files" id="rdFiles" hidden></div>
+        <small id="rdFileMsg">Files you send land in the PC's Downloads and show there. You can also drop them on the screen.</small></div>
+    </div>
     </div>`;
   page().querySelector('[data-rd="back"]').onclick = () => setView("home");
   $("#rdStat").onclick = () => {
@@ -136,6 +181,8 @@ function shell() {
     $("#rdDetails span").textContent = $("#rdStat").title || $("#rdStat").textContent;
   };
   $("#rdRetry").onclick = () => { if (R.open) { R.rtcBadUntil = 0; watch(); } };
+  $("#rdTab").onclick = () => drawer();
+  wireShare();
   page().querySelector('[data-rd="full"]').onclick = () => { const st = $("#rdStage"); (document.fullscreenElement ? document.exitFullscreen() : st.requestFullscreen && st.requestFullscreen()).catch?.(() => {}); };
   page().querySelector('[data-rd="cover"]').onclick = () => {
     R.coverWant = !R.coverWant;
@@ -157,13 +204,106 @@ function shell() {
   wireInput();
 }
 
+// the drawer: open or closed (Esc on the tab or a click on the screen closes it)
+function drawer(open) {
+  const d = $("#rdDrawer"), t = $("#rdTab"); if (!d || !t) return;
+  open = open == null ? d.hidden : open;
+  d.hidden = !open; t.setAttribute("aria-expanded", String(open)); t.querySelector("span").textContent = open ? "Close" : "Options";
+  if (!open) $("#rdStage").focus({ preventScroll: true });
+}
+// ---------- the clipboard and files between this device and the PC (host/rdshare.js) ----------
+function wireShare() {
+  const say = (id, t) => { const m = $(id); if (m) m.textContent = t; };
+  const box = $("#rdClipBox");
+  $("#rdClipTo").onclick = async () => {
+    let text = box.hidden ? null : box.value;
+    if (text == null) { try { text = await navigator.clipboard.readText(); } catch { text = null; } }
+    if (text == null) { box.hidden = false; box.focus(); say("#rdClipMsg", "This browser doesn't let pages read the clipboard: paste the text into the box, then press the button again."); return; }
+    if (!text) { say("#rdClipMsg", "There is no text on this device's clipboard."); return; }
+    say("#rdClipMsg", "Sending…");
+    try { await pcCall("/pc/rdclip", { set: text }); say("#rdClipMsg", "On the PC's clipboard now (" + text.length + " characters). Press Ctrl+V there."); box.value = ""; box.hidden = true; }
+    catch (e) { say("#rdClipMsg", "Couldn't: " + e.message); }
+  };
+  $("#rdClipFrom").onclick = async () => {
+    say("#rdClipMsg", "Getting it…");
+    try {
+      const j = await pcCall("/pc/rdclip", {});
+      if (!j.text) { say("#rdClipMsg", "There is no text on the PC's clipboard."); return; }
+      try { await navigator.clipboard.writeText(j.text); say("#rdClipMsg", "Copied here (" + j.text.length + " characters). Paste it wherever you like."); }
+      catch { box.hidden = false; box.value = j.text; box.focus(); box.select(); say("#rdClipMsg", "Here it is: copy it from the box (this browser doesn't let pages write the clipboard)."); }
+    } catch (e) { say("#rdClipMsg", "Couldn't: " + e.message); }
+  };
+  $("#rdSend").onclick = () => $("#rdFileIn").click();
+  $("#rdFileIn").onchange = (e) => { sendFiles([...e.target.files]); e.target.value = ""; };
+  $("#rdList").onclick = listFiles;
+  const st = $("#rdStage");
+  st.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); st.classList.add("rd-dropping"); } });
+  st.addEventListener("dragleave", () => st.classList.remove("rd-dropping"));
+  st.addEventListener("drop", (e) => { st.classList.remove("rd-dropping"); const fl = [...(e.dataTransfer?.files || [])]; if (fl.length) { e.preventDefault(); sendFiles(fl); } });
+}
+let rdBusy = false;
+async function sendFiles(files) {
+  const say = (t) => { const m = $("#rdFileMsg"); if (m) m.textContent = t; };
+  if (rdBusy) return toast("A file is still on its way");
+  if (!files.length) return;
+  rdBusy = true;
+  const CH = 1536 * 1024;
+  try {
+    for (const [n, f] of files.entries()) {
+      let id, off = 0, name = f.name, done = f.size === 0;
+      if (done) name = (await pcCall("/pc/rdput", { name: f.name, size: 0, offset: 0, data: "" })).name;
+      while (!done) {
+        say(`Sending ${f.name}${files.length > 1 ? ` (${n + 1} of ${files.length})` : ""}… ${Math.round(off / f.size * 100)}%`);
+        const buf = new Uint8Array(await f.slice(off, off + CH).arrayBuffer());
+        const r = await pcCall("/pc/rdput", { id, name: f.name, size: f.size, offset: off, data: toB64(buf) });
+        id = r.id; off = r.got; done = r.done; name = r.name || name;
+      }
+      say(`${name} is in the PC's Downloads`);
+    }
+    if (files.length > 1) say(`${files.length} files are in the PC's Downloads`);
+    toast(files.length > 1 ? "Sent to the PC" : "Sent to the PC: " + files[0].name);
+  } catch (e) { say("Couldn't send: " + e.message); }
+  rdBusy = false;
+}
+async function listFiles() {
+  const box = $("#rdFiles"), say = (t) => { const m = $("#rdFileMsg"); if (m) m.textContent = t; };
+  if (!box.hidden) { box.hidden = true; return; }
+  say("Looking…");
+  try {
+    const j = await pcCall("/pc/rdlist", {});
+    box.innerHTML = j.files.length ? j.files.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><span>${x.where === "desktop" ? "Desktop" : "Downloads"} · ${fsize(x.size)}</span></button>`).join("") : "<small>Nothing in Downloads or on the Desktop.</small>";
+    box.hidden = false; say("The newest files in the PC's Downloads and on its Desktop. Tap one to save it here.");
+    box.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => getFile(j.files[+b.dataset.i])));
+  } catch (e) { say("Couldn't look: " + e.message); }
+}
+async function getFile(x) {
+  const say = (t) => { const m = $("#rdFileMsg"); if (m) m.textContent = t; };
+  if (rdBusy) return toast("A file is still on its way");
+  rdBusy = true;
+  try {
+    const parts = []; let off = 0, size = x.size;
+    do {
+      say(`Getting ${x.name}… ${size ? Math.round(off / size * 100) : 0}%`);
+      const r = await pcCall("/pc/rdget", { where: x.where, name: x.name, offset: off });
+      size = r.size; const bin = atob(r.data), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      if (!u.length && off < size) throw new Error("the file changed");
+      parts.push(u); off += u.length;
+    } while (off < size);
+    download(x.name, new Blob(parts));
+    say(`${x.name} saved on this device`);
+  } catch (e) { say("Couldn't get it: " + e.message); }
+  rdBusy = false;
+}
+
 // ---------- live video (WebRTC) ----------
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const gathered = (p) => new Promise((ok) => { if (p.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
 // WebRTC starts slowly (about 0.3 Mbit/s) and works its way up; a desktop's big pictures then wait in a queue, which is the delay
 // you feel. Request a fast start, while letting the encoder drop its bitrate on a slow connection.
 function fastStart(sdp, maxKbps) {
-  const add = "x-google-start-bitrate=6000;x-google-max-bitrate=" + Math.max(2000, Math.round(maxKbps));
+  const start = remotePC() && (R.quality === "auto" || R.quality === "fast") ? 1200 : 6000;
+  const add = "x-google-start-bitrate=" + Math.min(start, maxKbps) + ";x-google-max-bitrate=" + Math.max(2000, Math.round(maxKbps));
   const lines = sdp.split(/\r\n/), out = [];
   const video = new Set();
   for (const l of lines) { const m = /^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\/90000/i.exec(l); if (m) video.add(m[1]); }
@@ -180,7 +320,8 @@ function fastStart(sdp, maxKbps) {
 const within = (ms, why, pr) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
 function rtcStop() {
   releaseKeys();
-  queuedInputs = null; R.inputBatch = false; R.rateSample = null; R.longPair = null;
+  queuedInputs = null; R.inputBatch = false; R.rateSample = null; R.route = null;
+  R.adaptiveVideo = false; R.motion = false; R.inputAt = -Infinity; clearTimeout(R.statsTimer);
   R.inboundSample = null; R.showSum = 0; R.showN = 0;
   clearTimeout(hoverTimer); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
   R.videoScale = 1; R.sentScale = 1; R.clearSamples = 0; R.scaleSample = null; R.rateCap = 0;
@@ -214,12 +355,12 @@ async function rtcStart(seq) {
             try { motionChannel = pc.createDataChannel("hover", { ordered: false, maxRetransmits: 0 }); } catch {}
           }
           R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
-          R.pcFps = Number(o.fps) || 0;
+          R.pcFps = Number(o.fps) || 0; R.adaptiveVideo = !!o.adaptiveVideo;
           R.canPointer = !!o.pointer;
           R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
           if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
         }
-        if (o.t === "pc") R.pcStat = o;
+        if (o.t === "pc") { R.pcStat = o; R.pcStatAt = performance.now(); }
       } catch {}
     };
     const track = new Promise((ok) => (pc.ontrack = (e) => {
@@ -246,10 +387,12 @@ async function rtcStart(seq) {
     await within(12000, "no direct connection", new Promise((ok) => { if (dc.readyState === "open") ok(); else dc.onopen = ok; }));
     if (seq !== R.seq) throw new Error("replaced");
     const v = $("#rdVid");
+    R.dc = dc;
     v.srcObject = stream; v.hidden = false; $("#rdImg").hidden = true;
+    countFrames(v, seq);
     await within(12000, "no picture", new Promise((ok) => { if (v.readyState >= 2) ok(); else v.onloadeddata = ok; }));
     if (seq !== R.seq) throw new Error("replaced");
-    R.dc = dc; R.video = true; R.rtcWhy = ""; msg("");
+    R.video = true; R.rtcWhy = ""; msg("");
     $("#rdStat").textContent = "Live video";
     $("#rdStat").title = "Connected. Waiting for video timing.";
     $("#rdDetails span").textContent = $("#rdStat").title;
@@ -257,7 +400,6 @@ async function rtcStart(seq) {
       if (seq !== R.seq || !R.open) return;
       if (pc.connectionState === "failed" || pc.connectionState === "closed") { R.rtcBadUntil = Date.now() + 60e3; watch(); }
     };
-    countFrames(v, seq);
     return true;
   } catch (e) {
     if (pc && pc === R.pc) rtcStop();
@@ -281,26 +423,46 @@ function coverBtn() {
 }
 // frames per second of the video, for the bar
 function countFrames(v, seq) {
-  R.frames = 0; R.fpsT = Date.now();
-  const next = () => (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : setTimeout(tick, 33));
+  let shown = 0, sampled = 0, at = performance.now();
+  const pc = R.pc;
+  const active = () => seq === R.seq && R.pc === pc;
   const tick = (_now, md) => {
-    if (seq !== R.seq || !R.video) return;
-    R.frame = { w: v.videoWidth, h: v.videoHeight };
-    R.frames++;
+    if (!active()) return;
+    if (v.videoWidth) R.frame = { w: v.videoWidth, h: v.videoHeight };
+    shown = md.presentedFrames;
     // this device's part of the delay: from the picture arriving to it being on the screen (decoding, any buffer, drawing)
     if (md && md.receiveTime > 0 && md.expectedDisplayTime > 0) { const d = md.expectedDisplayTime - md.receiveTime; if (d >= 0 && d < 2000) { R.showSum += d; R.showN++; } }
-    const now = Date.now();
-    if (now - R.fpsT > 2000) { const fps = Math.round(R.frames * 1000 / (now - R.fpsT)); R.frames = 0; R.fpsT = now; liveStats(fps); }
-    next();
+    v.requestVideoFrameCallback(tick);
   };
-  next();
+  const frameCount = () => {
+    if (v.requestVideoFrameCallback) return shown;
+    const q = v.getVideoPlaybackQuality?.();
+    return q ? q.totalVideoFrames - q.droppedVideoFrames : null;
+  };
+  // presentedFrames belongs to the video element and can span connections. Start with the first observed counter.
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback((now, md) => {
+    if (active()) { sampled = md.presentedFrames - 1; tick(now, md); }
+  });
+  else sampled = frameCount();
+  const sample = async () => {
+    if (!active()) return;
+    const now = performance.now(), total = frameCount();
+    const fps = total == null ? null : Math.max(0, Math.round((total - sampled) * 1000 / (now - at)));
+    sampled = total; at = now;
+    if (v.videoWidth) R.frame = { w: v.videoWidth, h: v.videoHeight };
+    try { await liveStats(fps); }
+    finally { if (active()) R.statsTimer = setTimeout(sample, 1000); }
+  };
+  R.statsTimer = setTimeout(sample, 1000);
 }
 
 // the bar: frames per second, the codec, and how long a picture takes to arrive (the network's round trip, and the time it waits
 // to be decoded), so a slow spot can be told apart
 async function liveStats(fps) {
-  const show = R.showN ? R.showSum / R.showN : null, pcs = R.pcStat; R.showSum = 0; R.showN = 0;
-  let t = "Live · " + fps + " fps", delay = null, parts = "";
+  const show = R.showN ? R.showSum / R.showN : null;
+  const pcs = performance.now() - R.pcStatAt < 5000 ? R.pcStat : null;
+  R.showSum = 0; R.showN = 0;
+  let t = fps == null ? "Live" : "Live · " + fps + " fps", delay = null, parts = "";
   try {
     const pc = R.pc;
     const st = [...(await pc.getStats()).values()];
@@ -314,7 +476,7 @@ async function liveStats(fps) {
     if (rtt !== null) lastPing = { ms: rtt, at: Date.now() };
     // the delay from the PC's screen to this one, added up: encoding and waiting to be sent on the PC (it reports them), half the
     // network's round trip, and arriving to shown here (the screen capture itself, a few ms, isn't in it)
-    if (pcs && show != null && rtt != null) {
+    if (Number.isFinite(pcs?.enc) && Number.isFinite(pcs.wait) && show != null && rtt != null) {
       delay = Math.round(pcs.enc + pcs.wait + rtt / 2 + show);
       parts = "Delay about " + delay + " ms: PC encoding " + Math.round(pcs.enc) + " + waiting to send " + Math.round(pcs.wait) + " + network " + Math.round(rtt / 2) + " + this device decoding and showing " + Math.round(show) + " · ";
       t += " · " + delay + " ms video";
@@ -329,30 +491,48 @@ async function liveStats(fps) {
     }
     const buf = recentMs("jitterBufferDelay", "jitterBufferEmittedCount");
     const decode = recentMs("totalDecodeTime", "framesDecoded");
+    const elapsed = previous?.id === i.id ? (i.timestamp - previous.timestamp) / 1000 : 0;
+    const decoded = elapsed > 0 && Number.isFinite(i.framesDecoded - previous.framesDecoded) ? Math.round((i.framesDecoded - previous.framesDecoded) / elapsed) : null;
+    const lost = elapsed > 0 ? Math.max(0, i.packetsLost - previous.packetsLost) : 0;
+    const received = elapsed > 0 ? i.packetsReceived - previous.packetsReceived : 0;
+    const loss = received >= 0 && lost + received >= 25 ? lost / (lost + received) : null;
     const loc = st.find((x) => x.id === pair.localCandidateId) || {}, rem = st.find((x) => x.id === pair.remoteCandidateId) || {};
     const routes = [loc.candidateType, rem.candidateType];
     const via = routes.includes("relay") ? "relayed" : routes.includes("srflx") || routes.includes("prflx") ? "via the internet" : "direct";
     if (rtt != null) t += " · RTT " + rtt + " ms";
     if (decode != null) parts += "Recent decode " + decode + " ms/frame. ";
+    if (Number.isFinite(pcs?.fps)) parts += "PC captured " + pcs.fps + " fps. ";
+    if (Number.isFinite(pcs?.sent)) parts += "PC sent " + pcs.sent + " fps. ";
+    if (decoded != null) parts += "Viewer decoded " + decoded + " fps. ";
+    if (loss != null) parts += "Recent packet loss " + Math.round(100 * loss) + "%. ";
     if (c.mimeType) t += " · " + c.mimeType.replace("video/", "");
     t += " · " + via;
     let tune = null;
     // Keep headroom for input and bursts on internet links. Use separate thresholds to avoid
     // switching frame rates on every small bandwidth fluctuation.
-    if (pair.id && remotePC() && rtt >= 60) R.longPair = pair.id;
-    const longRoute = via !== "direct" || (pair.id && pair.id === R.longPair);
-    if (pair.id && live() && longRoute && R.quality === "auto") {
+    if (!R.route || R.route.id !== pair.id) R.route = { id: pair.id, minRtt: Infinity, constrainedUntil: 0 };
+    if (rtt != null) R.route.minRtt = Math.min(R.route.minRtt, rtt);
+    const queueGrowing = buf > 50 && rtt > R.route.minRtt + Math.max(35, R.route.minRtt * .5);
+    const congested = loss >= .03 || queueGrowing || pcs?.wait > 30;
+    const limited = pcs?.limit === "bandwidth" && pcs.available > 0 && pcs.available < 6e6;
+    const starved = pcs?.fps >= 10 && decoded != null && decoded < Math.min(pcs.fps, R.fpsWant) * .55
+      && (congested || pcs.limit === "bandwidth" || pcs.limit === "cpu" || pcs.sent >= 10 || performance.now() - R.inputAt < 2000);
+    // Both ends can have host candidates on routed IPv6 or a VPN, even at low RTT.
+    // Use observed congestion on these paths too.
+    if (pair.id && (congested || limited || starved || (remotePC() && rtt >= 60))) R.route.constrainedUntil = Date.now() + 12000;
+    const longRoute = via !== "direct" || Date.now() < R.route.constrainedUntil;
+    if (pair.id && live() && longRoute && (R.quality === "auto" || R.quality === "fast")) {
       const available = pcs && pcs.available;
-      const smooth = available >= (R.tuned && R.fpsWant === 60 ? 8e6 : 12e6) && pcs.wait < 25 && pcs.enc < 16;
+      const smooth = !congested && !starved && available >= (R.tuned && R.fpsWant === 60 ? 8e6 : 12e6) && pcs.wait < 25 && pcs.enc < 16;
       const target = smooth ? 60 : 30;
-      const ceiling = smooth ? 10e6 : 8e6;
+      const ceiling = Math.min(VQUAL[R.quality].bitrate, smooth ? 10e6 : 8e6);
       let bitrate = Math.min(R.rateCap || ceiling, ceiling);
       if (pcs && pcs !== R.rateSample) {
         R.rateSample = pcs;
-        if (pcs.wait > 30 || (pcs.limit === "bandwidth" && available > 0 && available < bitrate)) {
-          const budget = available > 0 ? available * .8 : bitrate * .8;
-          bitrate = Math.max(5e5, Math.min(bitrate, Math.floor(budget / 50000) * 50000));
-        } else if (pcs.wait < 15) {
+        if (congested || (pcs.limit === "bandwidth" && available > 0 && available < bitrate)) {
+          const budget = Math.min(available > 0 ? available * .85 : bitrate, congested ? bitrate * .75 : bitrate);
+          bitrate = Math.max(R.adaptiveVideo ? 25e4 : 5e5, Math.min(bitrate, Math.floor(budget / 50000) * 50000));
+        } else if (pcs.wait != null && pcs.wait < 15 && !starved && pcs.limit !== "bandwidth") {
           // Probe for recovered bandwidth over successive reports. A clear
           // queue immediately after a cut does not mean the upload got faster.
           bitrate = Math.min(ceiling, bitrate + Math.max(1e5, Math.round(bitrate * .15)));
@@ -379,7 +559,7 @@ async function liveStats(fps) {
     const hiOn = R.fpsWant >= 100 && R.pcFps >= 100;
     if (hiOn && !R.hiOff && live() && hw && pcs && pcs.fps >= 90 && now - hw.t > 500) {
       const dec = R.hiWin.dec - hw.dec, drop = R.hiWin.drop - hw.drop, decFps = dec * 1000 / (now - hw.t);
-      R.hiBad = decFps < pcs.fps * 0.8 || drop > dec * 0.05 || fps < decFps * 0.75 ? R.hiBad + 1 : 0;
+      R.hiBad = decFps < pcs.fps * 0.8 || drop > dec * 0.05 || (fps != null && fps < decFps * 0.75) ? R.hiBad + 1 : 0;
       if (R.hiBad >= 2) {
         R.hiOff = true; R.fpsWant = 60;
         tune = { fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate };
@@ -391,10 +571,22 @@ async function liveStats(fps) {
     if (live() && pcs && pcs !== R.scaleSample && (R.quality === "auto" || R.quality === "fast")) {
       R.scaleSample = pcs;
       const budget = 1000 / R.fpsWant;
-      const late = pcs.enc > 18 || pcs.wait > 30 || show > 65 || decode > budget;
-      const clear = pcs.enc < 10 && pcs.wait < 12 && (show == null || show < 35) && (decode == null || decode < budget * .7);
+      const renderLate = show > 65 && (buf == null || show - buf > 45) && (fps == null || decoded == null || fps < decoded * .75);
+      const late = pcs.enc > 18 || renderLate || decode > budget || congested || starved;
+      const clear = !late && pcs.enc != null && pcs.enc < 10 && pcs.wait != null && pcs.wait < 12 && (decode == null || decode < budget * .7);
       R.clearSamples = clear ? R.clearSamples + 1 : 0;
-      const scale = late ? Math.min(2, R.videoScale + 0.5) : R.clearSamples >= 3 ? Math.max(1, R.videoScale - 0.5) : R.videoScale;
+      // Size moving pictures to the link. At 1 Mbit/s a full HD stream can fit a
+      // sharp still, but spending that budget on every scroll frame stalls it.
+      const scales = R.adaptiveVideo && longRoute ? [1, 1.5, 2, 3, 4] : [1, 1.5, 2];
+      let floor = 1;
+      if (longRoute && pcs.available > 0 && (limited || congested || starved)) {
+        const pixels = pcs.sourceWidth * pcs.sourceHeight;
+        const need = Math.sqrt(pixels * Math.min(30, R.fpsWant) * .065 / pcs.available);
+        floor = scales.find(s => s >= need) || (pixels > 0 ? scales[scales.length - 1] : 1);
+      }
+      const index = scales.indexOf(R.videoScale);
+      const step = index < 0 ? scales.length - 1 : Math.max(0, Math.min(scales.length - 1, index + (late ? 1 : R.clearSamples >= 3 ? -1 : 0)));
+      const scale = Math.max(floor, scales[step]);
       if (scale !== R.videoScale) {
         R.videoScale = scale; R.clearSamples = 0;
       }
@@ -412,6 +604,12 @@ async function liveStats(fps) {
         R.sentScale = outputScale;
         if (!tune) tune = { fps: R.fpsWant };
         tune.scale = outputScale;
+      }
+      const motion = longRoute && (limited || congested || starved || scale > 1);
+      if (R.adaptiveVideo && R.motion !== motion) {
+        R.motion = motion;
+        if (!tune) tune = { fps: R.fpsWant };
+        tune.motion = motion;
       }
     }
     if (tune) R.dc.send(JSON.stringify({ t: "tune", ...tune }));

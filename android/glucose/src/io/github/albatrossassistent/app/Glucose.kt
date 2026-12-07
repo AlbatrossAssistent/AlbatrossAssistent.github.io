@@ -34,8 +34,12 @@ import kotlin.math.sin
 // above it stops by itself; after Stop it is quiet for an hour, then rings again if it is still under 70.
 // Under 55 it rings at once (urgent low); after Stop that one is quiet for 15 minutes.
 object Glucose {
-    const val DROP = 27; const val DROP_MIN = 30; const val QUIET_MIN = 60
-    const val STALE_MIN = 20; const val REPEAT_MIN = 5; const val URGENT_QUIET_MIN = 15
+    const val DROP = 27; const val DROP_MIN = 30
+    const val STALE_MIN = 20; const val URGENT_QUIET_MIN = 15
+    // settable (Gluco's settings): quiet after Stop (default an hour), ring again every 5 minutes; kept in prefs as tQuiet, tRepeat
+    const val DEF_QUIET = 60; const val DEF_REPEAT = 5
+    @Volatile var QUIET_MIN = DEF_QUIET; private set
+    @Volatile var REPEAT_MIN = DEF_REPEAT; private set
     // The levels it rings at. These are the defaults; the user can set their own (Albatross → This phone → Diabetes alarm → When it
     // rings), kept in prefs as t*. prefs() reads them, so they are current wherever the engine runs.
     const val DEF_HIGH = 250; const val DEF_HOLD = 120         // high: above 250 mg/dL for 2 hours
@@ -62,6 +66,7 @@ object Glucose {
         val p = c.getSharedPreferences("glucose", Context.MODE_PRIVATE)
         HIGH = p.getInt("tHigh", DEF_HIGH); HOLD_MIN = p.getInt("tHold", DEF_HOLD); UNDER = p.getInt("tUnder", DEF_UNDER)
         UNDER_MIN = p.getInt("tUnderMin", DEF_UNDER_MIN); URGENT = p.getInt("tUrgent", DEF_URGENT); NODATA_MIN = p.getInt("tNodata", DEF_NODATA)
+        QUIET_MIN = p.getInt("tQuiet", DEF_QUIET); REPEAT_MIN = p.getInt("tRepeat", DEF_REPEAT)
         return p
     }
     // durations for the texts: "2 h", "1 h 30 min", "45 min", "at once"
@@ -166,7 +171,7 @@ object Glucose {
         // low: under 70 for an hour (after Stop, quiet for an hour)
         val under = lowSince(l)
         if (under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0)) { start(c, v, under, low = true); return }
-        if (v <= HIGH || now < p.getLong("quietUntil", 0)) return
+        if (!p.getBoolean("alarmHigh", true) || v <= HIGH || now < p.getLong("quietUntil", 0)) return
         val since = highSince(l) ?: return
         val long = p.getBoolean("episode", false) || now - since >= HOLD_MIN * MIN
         val before = ago(l, now)
@@ -191,6 +196,8 @@ object Glucose {
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
             .put("defaults", JSONObject().put("high", DEF_HIGH).put("hold", DEF_HOLD).put("under", DEF_UNDER).put("underMin", DEF_UNDER_MIN).put("urgent", DEF_URGENT).put("nodata", DEF_NODATA))
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
+            .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true))
+            .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
             .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("volHigh", volume(c, false)).put("volLow", volume(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
@@ -199,6 +206,9 @@ object Glucose {
         val e = prefs(c).edit()
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
+        for (k in listOf("alarmHigh", "alarmNodata", "vibrate")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
+        if (j.has("repeat")) e.putInt("tRepeat", j.optInt("repeat", DEF_REPEAT).coerceIn(2, 30))
+        if (j.has("quiet")) e.putInt("tQuiet", j.optInt("quiet", DEF_QUIET).coerceIn(15, 240))
         if (j.has("live")) e.putBoolean("live", j.getBoolean("live"))
         // the look of the always-on number, units, and where readings go on the PC (Albatross Gluco)
         for (k in listOf("aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
@@ -219,7 +229,7 @@ object Glucose {
         if (j.optString("soundPreview") in SOUNDS) preview(c, j.getString("soundPreview"), j.optBoolean("previewLow"))
         // the user's own levels (mg/dL and minutes), kept sensible: urgent < low < high, with room between them
         j.optJSONObject("levels")?.let { t ->
-            if (t.optBoolean("reset")) LEVEL_KEYS.forEach { e.remove(it) }
+            if (t.optBoolean("reset")) (LEVEL_KEYS + listOf("tQuiet", "tRepeat")).forEach { e.remove(it) }
             else {
                 val urgent = t.optInt("urgent", URGENT).coerceIn(40, 70)
                 val under = t.optInt("under", UNDER).coerceIn(50, 120).coerceAtLeast(urgent + 5)
@@ -285,7 +295,7 @@ object Glucose {
             .setContentIntent(PendingIntent.getActivity(c, 7, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE)).build()
         try { NotificationManagerCompat.from(c).notify(NOTE_STALE, n) } catch (_: SecurityException) {}
         val now = System.currentTimeMillis(); val p = prefs(c)
-        if (at > 0 && now - at >= NODATA_MIN * MIN - MIN && !alarming(c) && now >= p.getLong("nodataQuietUntil", 0)) start(c, p.getInt("last", 0), at, nodata = true)
+        if (at > 0 && p.getBoolean("alarmNodata", true) && now - at >= NODATA_MIN * MIN - MIN && !alarming(c) && now >= p.getLong("nodataQuietUntil", 0)) start(c, p.getInt("last", 0), at, nodata = true)
         // and again while nothing comes: every 20 minutes, and exactly when the 2 hours are up
         val due = at + NODATA_MIN * MIN
         schedule(c, "stale", if (at > 0 && due > now + MIN && due < now + STALE_MIN * MIN) due else now + STALE_MIN * MIN)
@@ -382,7 +392,7 @@ object Glucose {
                 if (mp != null) { Thread.sleep(5000); try { mp.stop() } catch (_: Exception) {}; mp.release() }
                 else play2(c, attrs, pcmFor("trill", 44100), 44100)
             } else play2(c, attrs, pcmFor(name, 44100), 44100)
-            if (preview != null) return
+            if (preview != null || !prefs(c).getBoolean("vibrate", true)) return
             val vib = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java)
             @Suppress("DEPRECATION") vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())

@@ -953,15 +953,23 @@ function updatePowerBox(online) {
 // the PC is somewhere else (another home, another network card) the next look (every 10 minutes while connected) follows it. What
 // was filled in here is marked (wakeHostAuto / wakeMacAuto); something typed in by hand is left alone, except an old plain IP address
 // as the home address (a name such as a MyFRITZ! address stays).
+// Settings typed in on any device are also kept on the PC (/pc/wake, with the time they were typed): every device connected to it
+// takes the newest ones at the next look (every 2 minutes), so they are the same everywhere.
 let learnedAt = 0;
 async function learnPC() {
-  if (guestMode || Date.now() - learnedAt < 10 * 60e3) return;
+  if (guestMode || Date.now() - learnedAt < 2 * 60e3) return;
   learnedAt = Date.now();
   try {
     const r = remotePC() ? await e2eFetch("/pc/info", { base: hostBase() }) : await fetch("http://127.0.0.1:4747/pc/info", { signal: AbortSignal.timeout(3000) });
     const j = await r.json();
-    const ip4 = (x) => /^d{1,3}(.d{1,3}){3}$/.test(x || "");
+    const ip4 = (x) => /^\d{1,3}(\.\d{1,3}){3}$/.test(x || "");
     let moved = false;
+    const pw = j.wake, mine = +store.get("wakeAt", 0) || 0;
+    if (pw && pw.at > mine) {
+      // someone set them on another device: take them (filled in by hand there, so left alone by the auto-follow below)
+      for (const [k, v] of [["wakeHost", pw.host], ["wakePort", pw.port], ["wakeMac", pw.mac]]) { if (v) store.set(k, v); else store.del(k); if ($("#" + k)) $("#" + k).value = v || ""; }
+      store.set("wakeAt", pw.at); updatePowerBox(connected);
+    } else if (mine && (!pw || pw.at < mine)) pushWake();   // set here while the PC was off: give them to it now
     const mac = store.get("wakeMac", ""), macAuto = store.get("wakeMacAuto", "");
     if (j.mac && j.mac !== mac && (!mac || mac === macAuto)) { store.set("wakeMac", j.mac); if (mac) moved = true; }
     if (j.mac && (!mac || mac === macAuto || mac === j.mac)) store.set("wakeMacAuto", j.mac);
@@ -970,6 +978,11 @@ async function learnPC() {
     if (j.publicIp && (!host || host === hostAuto || ip4(host) || host === j.publicIp)) store.set("wakeHostAuto", j.publicIp);
     if (moved) toast("Your PC is on a different network now: Wake-on-LAN uses its new address");
   } catch { learnedAt = 0; }
+}
+function pushWake() {
+  if (guestMode || !(remotePC() || viaHost || hosting())) return;
+  const w = { host: store.get("wakeHost", ""), port: store.get("wakePort", ""), mac: store.get("wakeMac", ""), at: +store.get("wakeAt", 0) || Date.now() };
+  pcStream("/pc/wake", w).catch(() => {});
 }
 function waitForPC(msg, how) {
   const started = Date.now();
@@ -1170,7 +1183,7 @@ $("#powerUrl").onchange = e => {
   toast(v ? "Turn-on link saved" : "Turn-on link removed");
   updatePowerBox(connected);
 };
-for (const k of ["wakeHost", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); updatePowerBox(connected); };
+for (const k of ["wakeHost", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); store.set("wakeAt", Date.now()); pushWake(); updatePowerBox(connected); };
 // hidden with CSS, not type="password": a password field made browsers treat the page as a login and
 // autofill a saved "username" (the server address) into the chat search
 $("#powerUrlShow").onclick = () => { const m = $("#powerUrl").classList.toggle("masked"); $("#powerUrlShow").textContent = m ? "Show" : "Hide"; };
@@ -1228,6 +1241,15 @@ function newChat(type, context, reuse) {
   S.mode = type; saveSettings();
   if (current && !current.messages.length && (reuse || !arguments.length)) {
     current.type = type; current.context = context || ""; saveChats(); renderAll(); $("#prompt").focus(); return;
+  }
+  // only ever one new (empty) chat: New chat goes back to it, at the top, and any other empty ones are dropped
+  const src = window.EMBED_CHROME ? "chrome" : "";
+  const isEmpty = (c) => !c.messages.length && !c.system && (c.src || "") === src;
+  const empty = chats.find(isEmpty);
+  if (empty) {
+    chats = [empty, ...chats.filter((c) => c !== empty && !isEmpty(c))];
+    current = empty; empty.type = type; empty.context = context || ""; empty.updated = Date.now();
+    noteVisit(empty); saveChats(); renderAll(); $("#prompt").focus(); return;
   }
   current = { id: uid(), title: "New chat", ...(window.EMBED_CHROME ? { src: "chrome" } : {}), ...(S.chatsDeviceOnly ? { deviceOnly: true } : {}), type, context: context || "", system: "", created: Date.now(), updated: Date.now(), pinned: false, messages: [] };
   chats.unshift(current);
@@ -7794,8 +7816,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.5";
+const APP_VERSION = "2026-12-07.6";
 const WHATS_NEW = [
+  ["2026-12-07.6", ["Remote desktop: almost full screen, with an Options tab at the bottom for the clipboard and files; one new chat at a time; Wake-on-LAN settings shared by all your devices"]],
   ["2026-12-07.5", ["Diabetes alarm: set how loud the high and the low alarm are, next to their sounds"]],
   ["2026-12-07.4", ["Diabetes alarm: pick the sound for the high and the low alarm (trill, beeps, siren, chime or the phone’s alarm tone), with Listen"]],
   ["2026-12-07.3", ["Gluco on the website while your PC is off: the newest reading comes straight from the phone, encrypted", "The PC’s glucose dot shows at most every 5 minutes while out of range"]],

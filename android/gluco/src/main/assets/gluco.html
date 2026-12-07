@@ -79,6 +79,10 @@
   button:active { transform: scale(.96); }
   .snd { font: inherit; font-size: 14px; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 8px 10px; max-width: 34vw; }
   html:not(.light) .snd { border-color: rgba(255,255,255,.2); }
+  .lv > div { margin: 4px 0; line-height: 2.4; }
+  .lvn { font: inherit; width: 4.2em; text-align: center; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 10px; padding: 4px 2px; }
+  html:not(.light) .lvn { border-color: rgba(255,255,255,.2); }
+  .lvb { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
   .snd option { color: #000; }
 </style>
 <link rel="stylesheet" href="tap.css">
@@ -145,6 +149,14 @@ const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) 
 // an alarm sound: the list, and Listen (plays it once on this phone, at its alarm volume)
 const sndPick = (id, v) => `<span style="display:flex;gap:8px;align-items:center"><select id="${id}" class="snd">${Object.entries(S.sounds || { trill: "Rising trill" }).map(([k, n]) => `<option value="${k}"${k === (v || "trill") ? " selected" : ""}>${n}</option>`).join("")}</select><button type="button" class="btn" data-snd="${id}" aria-label="Listen">Listen</button></span>`;
 const volPick = (id, v) => `<input type="range" id="${id}" min="10" max="100" step="5" value="${v || 100}" style="width:38vw;accent-color:var(--fg)">`;
+// the levels, in mg/dL and minutes (as the alarm works in them); Save sends them all, the engine keeps them sensible
+const lvN = (id, v, min, max, step = 1) => `<input type="number" class="lvn" id="${id}" value="${v}" min="${min}" max="${max}" step="${step}" inputmode="numeric">`;
+const levels = (r, d) => `
+    <div class="row col lv"><div>Urgent low under ${lvN("lvUrgent", r.urgent, 40, 70)} mg/dL <small>rings at once</small></div>
+      <div>Low under ${lvN("lvUnder", r.under, 50, 120)} mg/dL for ${lvN("lvUnderMin", r.underMin, 0, 240, 5)} min</div>
+      <div>High over ${lvN("lvHigh", r.high, 140, 400, 5)} mg/dL for ${lvN("lvHold", r.hold, 0, 480, 15)} min</div>
+      <div>No sensor for ${lvN("lvNodata", r.nodata, 30, 480, 15)} min</div>
+      <div class="lvb"><button class="btn solid" id="lvSave">Save levels</button>${S.ownLevels ? `<button class="btn" id="lvReset">Defaults (${d.urgent} · ${d.under}/${d.underMin} min · ${d.high}/${d.hold} min)</button>` : ""}</div></div>`;
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -174,7 +186,16 @@ function paint() {
     ${row("Volume when high", `<span id="volHighT">${S.volHigh || 100} %</span> of the phone's alarm volume`, volPick("volHigh", S.volHigh))}
     ${row("Sound when low", "And urgent low", sndPick("soundLow", S.soundLow))}
     ${row("Volume when low", `<span id="volLowT">${S.volLow || 100} %</span> of the phone's alarm volume`, volPick("volLow", S.volLow))}
+    ${sw("vibrate", S.vibrate !== false, "Vibrate", "Three times after the sound")}
+    ${row("Ring again", "While it isn't stopped", seg("repeat", String(S.repeat || 5), [["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]))}
+    ${row("Quiet after Stop", "Urgent low: 15 min", seg("quiet", String(S.quiet || 60), [["30", "30 min"], ["60", "1 h"], ["120", "2 h"], ["240", "4 h"]]))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
+  </section>
+
+  <section><h2>Alarm levels</h2>
+    ${sw("alarmHigh", S.alarmHigh !== false, "High alarm", "Off: only the low alarms ring")}
+    ${sw("alarmNodata", S.alarmNodata !== false, "No sensor alarm", "When CamAPS sends nothing for a while")}
+    ${levels(r, S.defaults || {})}
   </section>
 
   <section><h2>Always-on display</h2>
@@ -216,20 +237,23 @@ function paint() {
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
-  ["on", "dnd", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
-  for (const id of ["aodSize", "unit"]) {
+  ["on", "dnd", "vibrate", "alarmHigh", "alarmNodata", "aod", "aodColour", "aodArrow", "aodTime", "aodLogo", "aodShift", "live"].forEach(chk);
+  for (const id of ["aodSize", "unit", "repeat", "quiet"]) {
     const group = $("#" + id);
     if (group) group.onclick = ev => {
       const selected = ev.target.closest("button");
       if (!selected) return;
       for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === selected));
-      set({ [id]: selected.dataset.v, aodPreview: id === "aodSize" });
+      set({ [id]: /repeat|quiet/.test(id) ? +selected.dataset.v : selected.dataset.v, aodPreview: id === "aodSize" });
     };
   }
   for (const id of ["soundHigh", "soundLow"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.value }); }
   document.querySelectorAll("[data-snd]").forEach((b) => { b.onclick = () => { const e = $("#" + b.dataset.snd); if (e) set({ soundPreview: e.value, previewLow: b.dataset.snd === "soundLow" }); }; });
   for (const id of ["volHigh", "volLow"]) { const e = $("#" + id); if (!e) continue; e.oninput = () => { const t = $("#" + id + "T"); if (t) t.textContent = e.value + " %"; }; e.onchange = () => set({ [id]: +e.value }); }
   for (const id of ["aodY", "aodDim"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: +e.value, aodPreview: true }); }
+  const lvv = (id) => +($("#" + id) || {}).value || 0;
+  on("lvSave", () => { set({ levels: { urgent: lvv("lvUrgent"), under: lvv("lvUnder"), underMin: lvv("lvUnderMin"), high: lvv("lvHigh"), hold: lvv("lvHold"), nodata: lvv("lvNodata") } }); setTimeout(paint, 300); });
+  on("lvReset", () => { set({ levels: { reset: true } }); setTimeout(paint, 300); });
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());
@@ -240,7 +264,8 @@ function wire() {
 const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
 window.paint = paint;
 addEventListener("resize", () => paint());
-paint(); setInterval(() => { if (!document.hidden) paint(); }, 15000);
+// not while a level is being typed in (it would be wiped)
+paint(); setInterval(() => { const a = document.activeElement; if (!document.hidden && !(a && a.classList && a.classList.contains("lvn"))) paint(); }, 15000);
 
 </script>
 </body>

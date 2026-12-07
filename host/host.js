@@ -93,7 +93,16 @@ const pcPower = {
     return pick ? pick.mac.toUpperCase() : "";
   },
   async handle(method, p, body, note) {
-    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform }];
+    // + wake: the Wake-on-LAN settings someone typed in on one of the devices, kept here so every device connected to this PC
+    // gets the same ones (the newest wins, by its time)
+    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform, wake: state.wake || null }];
+    if (method === "POST" && p === "/pc/wake") {
+      let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
+      const str = (v, n) => String(v || "").trim().slice(0, n);
+      const w = { host: str(j.host, 200), port: str(j.port, 6), mac: str(j.mac, 40), at: Number(j.at) || Date.now() };
+      if (!state.wake || w.at >= (state.wake.at || 0)) { state.wake = w; fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2)); note("Wake-on-LAN settings updated from a device"); }
+      return [200, { wake: state.wake }];
+    }
     if (method === "GET" && p === "/pc/stats") {
       let disk = null; try { const st = fs.statfsSync(process.platform === "win32" ? "C:\\" : "/"); disk = { freeGB: st.bavail * st.bsize / 1e9, totalGB: st.blocks * st.bsize / 1e9 }; } catch {}
       const cpus = os.cpus();
@@ -107,6 +116,8 @@ const pcPower = {
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
     if (method === "POST" && p === "/pc/forgetdevice") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: drops.forget(j.id) }]; }
     if (p.startsWith("/pc/drop")) return drops.handle(method, p, body, note);
+    // remote desktop's bottom tab: the clipboard and files (rdshare.js)
+    if (["/pc/rdclip", "/pc/rdput", "/pc/rdlist", "/pc/rdget"].includes(p)) return require("./rdshare").handle(method, p, body, { reveal: revealLocalPath });
     if (p === "/pc/host") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" && j.action ? await hostAction(j) : hostStatus()]; }
     if (p === "/pc/modelpull" || p === "/pc/modeldelete") { const [st, out] = await require("./models").handle(method, p, body, OLLAMA, note); if (p === "/pc/modeldelete") pollOllama(); return [st, out]; }
     if (p === "/pc/relayban") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" ? setNoBan(j.noBan) : { noBan: !!state.noBan }]; }
