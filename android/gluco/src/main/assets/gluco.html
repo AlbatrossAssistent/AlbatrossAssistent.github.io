@@ -167,11 +167,15 @@ function eatCalc(v, o) {
 }
 const eatOpts = () => ({ target: +($("#eatTarget") || {}).value || S.eatTarget || 100, perG: +($("#eatPerG") || {}).value || S.eatPerG || 3,
   extra: +(($("#eatSport") || {}).value ?? S.eatSport ?? 50), round: ($("#eatRound") || { checked: S.eatRound !== false }).checked, sport: (S.sportUntil || 0) > Date.now() });
+const spLabel = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
 const gTxt = (g) => (g % 1 ? g.toFixed(1) : String(g)) + " g";
 function eatCard() {
   const sp = (S.sportUntil || 0) > Date.now(), until = sp ? new Date(S.sportUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return `
-    ${row("Doing sports now", sp ? "Until " + until + ": more sugar is counted" : "Counts the extra below", sp ? '<button class="btn" data-sport="0">Stop</button>' : '<button class="btn" data-sport="60">1 h</button><button class="btn" data-sport="120">2 h</button><button class="btn" data-sport="180">3 h</button>', sp ? "ok" : null)}
+    ${row("Doing sports", sp ? "Until " + until + ": more sugar is counted" : "Counts the extra below while it's on", sp ? '<button class="btn" data-sport="0">Stop</button>' : "", sp ? "ok" : null)}
+    <div class="row col"><div>For <b id="sportT">${spLabel(S.sportLen || 60)}</b>${sp ? " from now" : ""}</div>
+      <div style="display:flex;gap:10px;align-items:center"><input type="range" id="sportLen" min="15" max="600" step="15" value="${S.sportLen || 60}" style="flex:1">
+      <button class="btn solid" id="sportGo">${sp ? "Change" : "Start"}</button></div></div>
     <div class="row col lv">
       <div>Glucose now ${lvN("eatNow", S.last ?? "", 20, 400)} mg/dL</div>
       <div>Wanted level ${lvN("eatTarget", S.eatTarget || 100, 70, 200, 5)} mg/dL</div>
@@ -297,6 +301,8 @@ function wire() {
   on("lvReset", () => { set({ levels: { reset: true } }); setTimeout(paint, 300); });
   on("testFall", () => set({ testFall: true }));
   document.querySelectorAll("[data-sport]").forEach((b) => (b.onclick = () => set({ sport: +b.dataset.sport })));
+  const sl = $("#sportLen"); if (sl) { sl.oninput = () => { $("#sportT").textContent = spLabel(+sl.value); }; sl.onchange = () => set({ sportLen: +sl.value }); }
+  on("sportGo", () => set({ sport: +(sl ? sl.value : 60), sportLen: +(sl ? sl.value : 60) }));
   for (const id of ["eatTarget", "eatPerG", "eatSport"]) { const e = $("#" + id); if (!e) continue; e.oninput = eatShow; e.onchange = () => { if (e.value !== "") set({ [id]: +e.value }); }; }
   const en = $("#eatNow"); if (en) en.oninput = eatShow;
   const er = $("#eatRound"); if (er) er.onchange = () => { eatShow(); set({ eatRound: er.checked }); };
@@ -312,7 +318,7 @@ const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)")
 window.paint = paint;
 addEventListener("resize", () => paint());
 // not while a level is being typed in (it would be wiped)
-paint(); setInterval(() => { const a = document.activeElement; if (!document.hidden && !(a && a.classList && a.classList.contains("lvn"))) paint(); }, 15000);
+paint(); setInterval(() => { const a = document.activeElement; if (!document.hidden && !(a && a.classList && (a.classList.contains("lvn") || a.type === "range"))) paint(); }, 15000);
 
 </script>
 </body>

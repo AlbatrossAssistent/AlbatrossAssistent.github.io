@@ -264,7 +264,7 @@ object Glucose {
             .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
             .put("fallOn", fallOn(c)).put("fallRate", fallRate(c)).put("perMin", perMin(l) ?: JSONObject.NULL)
             .put("eatTarget", eatTarget(c)).put("eatPerG", eatPerG(c).toDouble()).put("eatSport", p.getInt("eatSport", 50)).put("eatRound", p.getBoolean("eatRound", true))
-            .put("sportUntil", p.getLong("sportUntil", 0)).put("eatG", if (p.contains("last")) eatGrams(c, p.getInt("last", 0)) ?: JSONObject.NULL else JSONObject.NULL)
+            .put("sportUntil", p.getLong("sportUntil", 0)).put("sportLen", p.getInt("sportLen", 60)).put("eatG", if (p.contains("last")) eatGrams(c, p.getInt("last", 0)) ?: JSONObject.NULL else JSONObject.NULL)
             .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("volHigh", volume(c, false)).put("volLow", volume(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
@@ -278,7 +278,8 @@ object Glucose {
         if (j.has("eatTarget")) e.putInt("eatTarget", j.optInt("eatTarget", 100).coerceIn(70, 200))
         if (j.has("eatPerG")) e.putFloat("eatPerG", j.optDouble("eatPerG", 3.0).toFloat().coerceIn(0.5f, 20f))
         if (j.has("eatSport")) e.putInt("eatSport", j.optInt("eatSport", 50).coerceIn(0, 300))
-        // doing sports now: for that many minutes (0 = stop)
+        // doing sports now: for that many minutes (0 = stop); sportLen: the length last chosen on the bar (15 min to 10 h)
+        if (j.has("sportLen")) e.putInt("sportLen", j.optInt("sportLen", 60).coerceIn(15, 600))
         if (j.has("sport")) e.putLong("sportUntil", if (j.optInt("sport", 0) > 0) System.currentTimeMillis() + j.optInt("sport").coerceAtMost(600) * MIN else 0)
         if (j.optBoolean("testFall")) { val p0 = prefs(c); Thread { try { Thread.sleep(400); fallAlert(c, if (p0.contains("last")) p0.getInt("last", 110) else 110, -3.0, test = true) } catch (_: Exception) {} }.start() }
         if (j.has("repeat")) e.putInt("tRepeat", j.optInt("repeat", DEF_REPEAT).coerceIn(2, 30))

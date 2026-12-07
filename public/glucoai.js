@@ -1,0 +1,47 @@
+"use strict";
+// The AI can read the glucose data (tool glucose_info): everything the diabetes alarm knows. From the phone's engine in the Android
+// app (Albatross or Albatross Gluco: value, readings of the last 5 hours, insulin CamAPS gave, alarm state, the user's levels and
+// settings, sugar to eat, sports), else from the PC (what Gluco sent it: the newest value and 3 hours), else from Gluco's encrypted
+// mailbox on the server (glucobox.js). Read-only. Uses app.js's CHAT_TOOLS, CHAT_TOOLS_HINT and pcCall; loaded after app.js.
+(() => {
+  const hm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
+  const series = (rows) => (rows || []).map(([t, v]) => hm(t) + " " + v).join(", ");
+  function fromPhone(g) {
+    const out = {
+      source: g.via === "gluco" ? "Albatross Gluco on this phone" : "the Albatross app on this phone", unit_shown: (g.lock && g.lock.unit) === "mmol" ? "mmol/L" : "mg/dL",
+      values_in: "mg/dL (divide by 18 for mmol/L)",
+      now: g.last != null ? { value: g.last, at: hm(g.lastAt), age: ago(g.lastAt), change_per_minute: g.perMin != null ? Math.round(g.perMin * 10) / 10 : null, about_30_min_ago: g.ago30 ?? null } : null,
+      readings_last_5h: series(g.readings),
+      insulin_camaps_gave_last_6h: (g.insulin || []).map(([t, u]) => hm(t) + " " + u + " U").join(", ") || "none seen",
+      alarm: { on: !!g.on, ringing: !!g.alarming, ringing_kind: g.alarming ? (g.kind === "low" && g.urgentNow ? "urgent low" : g.kind) : null, ring_through_do_not_disturb: g.dnd !== false,
+        high_alarm_on: g.alarmHigh !== false, no_sensor_alarm_on: g.alarmNodata !== false, vibrate: g.vibrate !== false, ring_again_every_min: g.repeat, quiet_after_stop_min: g.quiet,
+        sound_high: g.soundHigh, sound_low: g.soundLow, volume_high_pct: g.volHigh, volume_low_pct: g.volLow },
+      levels: g.rules ? { urgent_low_under: g.rules.urgent, low_under: g.rules.under, low_for_min: g.rules.underMin, high_over: g.rules.high, high_for_min: g.rules.hold, no_sensor_for_min: g.rules.nodata, own_levels: !!g.ownLevels, defaults: g.defaults } : null,
+      falling_quickly_notice: { on: g.fallOn !== false, from_mgdl_per_min: g.fallRate || 2 },
+      sugar_to_eat: { wanted_level: g.eatTarget, one_gram_raises_by: g.eatPerG, extra_while_sports_pct: g.eatSport, round_up: g.eatRound !== false,
+        doing_sports: (g.sportUntil || 0) > Date.now() ? "until " + hm(g.sportUntil) : "no", eat_now_grams: g.eatG ?? null },
+      notes: "A backup alarm reading CamAPS FX's notification, not a medical device. Sugar-to-eat is the user's own rule of thumb.",
+    };
+    return out;
+  }
+  async function glucoseForAI() {
+    const A = window.AlbatrossAndroid;
+    if (A && A.glucose) { try { const g = JSON.parse(A.glucose()); if (g && (g.on || g.last != null)) return JSON.stringify(fromPhone(g)); } catch {} }
+    let pc = null;
+    try { const d = await pcCall("/pc/shortcuts", null, "GET"); if (d.glucose) pc = { got: d.glucose.at, source: "the PC (sent by Albatross Gluco)", values_in: "mg/dL", now: { value: d.glucose.v, trend_arrow: d.glucose.arrow, at: hm(d.glucose.at), age: ago(d.glucose.at) }, readings_last_3h: series(d.glucoseHist), levels: { urgent_low_under: d.glucose.urgent, low_under: d.glucose.low, high_over: d.glucose.high } }; } catch {}
+    // the PC has nothing fresh (or is off): the reading Gluco left in its mailbox, when it is newer
+    if (window.glucoBox && (!pc || Date.now() - pc.got > 15 * 60e3)) {
+      const b = await glucoBox.read().catch(() => null);
+      if (b && (!pc || b.at > pc.got)) return JSON.stringify({ source: "Albatross Gluco's mailbox (the phone sends it encrypted)", values_in: "mg/dL", now: { value: b.v, trend_arrow: b.arrow, at: hm(b.at), age: ago(b.at) }, readings: series(b.hist) });
+    }
+    if (pc) return JSON.stringify(pc);
+    return JSON.stringify({ error: "No glucose data here: Albatross Gluco isn't set up on this phone, connected to the PC, or it hasn't sent a reading yet." });
+  }
+  window.glucoseForAI = glucoseForAI;
+  if (typeof CHAT_TOOLS === "undefined") return;
+  CHAT_TOOLS.push({ key: "glucose", name: "glucose_info", need: "glucoseForAI",
+    def: { type: "function", function: { name: "glucose_info", description: "Read the user's glucose (blood sugar) data from their diabetes alarm: the current value and trend, readings of the last hours, insulin CamAPS gave, whether an alarm rings, their alarm levels and settings, the sugar-to-eat calculator and whether they are doing sports. Call it whenever the user asks about their sugar, glucose, readings, lows or highs, insulin, alarms or how much to eat.", parameters: { type: "object", properties: {}, required: [] } } },
+    async run() { return { out: await glucoseForAI() }; } });
+  CHAT_TOOLS_HINT.glucose = "Glucose: when the user asks about their blood sugar, readings, trend, lows or highs, insulin, the diabetes alarm or how much sugar to eat, call glucose_info first and answer from it (times and values as given). Be clear and calm; you are not a doctor, and for an urgent low say to eat sugar now.";
+})();

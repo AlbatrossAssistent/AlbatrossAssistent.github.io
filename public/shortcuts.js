@@ -170,7 +170,12 @@ document.addEventListener("click", (e) => {
     if (a === "glu-test") { A.glucoseTest(); return; }
     if (a === "glu-testlow") { if (A.glucoseTestLow) A.glucoseTestLow(); else toast("Update the app first (Settings → This phone)"); return; }
     if (a === "glu-fall-try") { try { A.glucoseSet(JSON.stringify({ testFall: true })); } catch {} toast("Shows the falling-quickly screen on the phone"); return; }
-    if (a === "glu-sport") { try { A.glucoseSet(JSON.stringify({ sport: +b.dataset.min })); } catch {} toast(+b.dataset.min ? "Doing sports: more sugar is counted" : "Sports stopped"); setTimeout(paintGlucose, 400); return; }
+    if (a === "glu-sport") {
+      // Stop (data-min="0"), or Start / Change: for the time on the bar, from now
+      const len = +(($("#gluSportLen") || {}).value || 60), min = b.dataset.min != null ? +b.dataset.min : len;
+      try { A.glucoseSet(JSON.stringify(min ? { sport: min, sportLen: min } : { sport: 0 })); } catch {}
+      toast(min ? "Doing sports for " + gluSpLabel(min) + ": more sugar is counted" : "Sports stopped"); setTimeout(paintGlucose, 400); return;
+    }
     if (a === "glu-sound-try") { const el = $("#" + b.dataset.for); if (el) { try { A.glucoseSet(JSON.stringify({ soundPreview: el.value, previewLow: !!b.dataset.low })); } catch {} toast("Playing it on the phone, at the volume set here"); } return; }
     if (a === "glu-levels" || a === "glu-levels-reset") {
       const v = (id) => Math.round(Number(($("#" + id) || {}).value));
@@ -316,6 +321,7 @@ function gluLevels(r, g) {
 }
 // the alarm sounds and how loud: one for the high alarm (and no sensor), one for the low ones; changed at once, Listen plays it on
 // the phone at that volume
+const gluSpLabel = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
 // falling quickly (a blue screen or a notification, not an alarm) and the sugar to eat when under the wanted level
 function gluExtra(g) {
   const sp = (g.sportUntil || 0) > Date.now(), n = (id, v, min, max, step = 1) => `<input type="number" id="${id}" value="${v}" min="${min}" max="${max}" step="${step}" style="width:5em">`;
@@ -327,7 +333,9 @@ function gluExtra(g) {
     <p class="sc-tip" style="margin-top:10px"><b>Sugar to eat</b>${g.eatG != null ? ` · now: eat about <b>${g.eatG} g</b>` : ""}</p>
     <p class="sc-tip">Wanted level ${n("gluEatTarget", g.eatTarget || 100, 70, 200, 5)} mg/dL · 1 g of sugar raises me by ${n("gluEatPerG", g.eatPerG || 3, 0.5, 20, 0.5)} mg/dL · extra while doing sports ${n("gluEatSport", g.eatSport ?? 50, 0, 300, 10)} %</p>
     <p class="sc-tip" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="check" style="margin:0"><input type="checkbox" class="switch" id="gluEatRound"${g.eatRound !== false ? " checked" : ""}></label> Round up to whole grams ·
-      ${sp ? `Doing sports until ${new Date(g.sportUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} <button class="btn small" data-a="glu-sport" data-min="0" type="button">Stop</button>` : `Doing sports now: ${[60, 120, 180].map((m) => `<button class="btn small" data-a="glu-sport" data-min="${m}" type="button">${m / 60} h</button>`).join("")}`}</p>
+      ${sp ? `Doing sports until ${new Date(g.sportUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} <button class="btn small" data-a="glu-sport" data-min="0" type="button">Stop</button>` : ""}</p>
+    <p class="sc-tip" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Doing sports for <input type="range" id="gluSportLen" min="15" max="600" step="15" value="${g.sportLen || 60}" style="flex:1;max-width:240px;accent-color:var(--accent)"><b id="gluSportLenT" style="min-width:5.5em">${gluSpLabel(g.sportLen || 60)}</b>
+      <button class="btn small" data-a="glu-sport" type="button">${sp ? "Change" : "Start"}</button></p>
     <p class="sc-tip"><small>A rule of thumb with your own numbers, not medical advice. It shows on the low alarm and the falling screen.</small></p>`;
 }
 function gluSounds(g) {
@@ -372,6 +380,7 @@ function paintGlucose() {
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
   clearTimeout(gluTimer); gluTimer = setTimeout(function again() { const ae = document.activeElement; if (ae && ae.closest && ae.closest(".glu-levels")) { gluTimer = setTimeout(again, 10000); return; } if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
+  { const sl = $("#gluSportLen"); if (sl) sl.oninput = () => { $("#gluSportLenT").textContent = gluSpLabel(+sl.value); }; }
   for (const [id, key, bool] of [["gluFallOn", "fallOn", 1], ["gluEatRound", "eatRound", 1], ["gluFallRate", "fallRate"], ["gluEatTarget", "eatTarget"], ["gluEatPerG", "eatPerG"], ["gluEatSport", "eatSport"]]) {
     const el = $("#" + id); if (!el) continue;
     el.onchange = () => { if (!bool && el.value === "") return; try { A.glucoseSet(JSON.stringify({ [key]: bool ? el.checked : +el.value })); } catch {} toast("Saved"); };
