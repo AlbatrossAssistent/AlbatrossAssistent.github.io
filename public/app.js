@@ -969,6 +969,10 @@ function pushWake() {
   const w = { host: store.get("wakeHost", ""), port: store.get("wakePort", ""), mac: store.get("wakeMac", ""), at: +store.get("wakeAt", 0) || Date.now() };
   pcStream("/pc/wake", w).catch(() => {});
 }
+// a device that stays connected looks again every minute, and right away when the app comes back to the screen,
+// so Wake-on-LAN settings changed on another device arrive without reconnecting
+setInterval(() => { if (connected && !guestMode && !document.hidden && Date.now() - learnedAt >= 60e3) { learnedAt = 0; learnPC(); } }, 20e3);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && connected && !guestMode) { learnedAt = 0; learnPC(); } });
 function waitForPC(msg, how) {
   const started = Date.now();
   clearInterval(powerWait);
@@ -7855,8 +7859,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.16";
+const APP_VERSION = "2026-12-07.17";
 const WHATS_NEW = [
+  ["2026-12-07.17", ["Wake-on-LAN settings changed on one device now reach your other connected devices within a minute"]],
   ["2026-12-07.16", ["Gluco can read labeled values from the visible CamAPS screen, preview the landscape view on Android 14+, and share timestamped readings with your paired PC."]],
   ["2026-12-07.15", ["The remote pointer follows continuous movement and changes in display size.","Windows updates show download progress and installation status. On the website, reload the page to update."]],
   ["2026-12-07.14", ["Diabetes alarm: your own alarms (under or over a level, for a time, with their own sound); the settings fold into groups"]],
