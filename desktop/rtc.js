@@ -79,6 +79,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     await Promise.all([win.loadFile(path.join(assetsDir, "rtc.html")), hdrReady]);
     const phys = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
     const maxW = Math.min(phys.width, Math.max(640, Number(o.maxW) || 1920)), maxH = Math.round(maxW * phys.height / phys.width);
+    cur.captureDisplay = src.display_id; cur.captureWidth = Math.min(1280, maxW);
     // up to 120 frames a second (the most Chromium's screen capture gives), but never more than the monitor shows: a 60 Hz
     // monitor has nothing new between its own 60 pictures
     const hz = Math.round(Number(d.displayFrequency) || 60), top = Math.max(60, Math.min(120, hz));
@@ -172,7 +173,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     if (ps && ps.exitCode === null && !ps.killed) return ps;
     if (!scriptDir || !vkOf) return null;
     try {
-      ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(scriptDir, "remotedesk.ps1")], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+      ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(scriptDir, "remotedesk.ps1"), "-ManageDisplay"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
     } catch { ps = null; return null; }
     pending = 0; psBuf = "";
     ps.stdout.setEncoding("utf8");
@@ -237,6 +238,23 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   // the fallback: the host's /pc/desk, one after the other, mouse moves only the newest one
   let queue = Promise.resolve(), queuedMove = null;
   const desk = (o) => fetch(host + "/pc/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), signal: AbortSignal.timeout(15000) }).catch(() => {});
+  // The GDI capture helper runs separately from the PowerShell handling live input.
+  // Only the active capture renderer can read the display selected for this connection.
+  ipcMain.handle("rtc-capture-frame", async (e, since) => {
+    const viewing = cur;
+    if (!viewing?.connected || e.sender !== win?.webContents || viewing.readingFrame) throw new Error("Capture unavailable");
+    const d = screen.getAllDisplays().find(display => String(display.id) === viewing.captureDisplay);
+    if (!d) throw new Error("Display disconnected");
+    const bounds = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
+    viewing.readingFrame = true;
+    try {
+      const helper = require(path.join(scriptDir, "pcdesk.js"));
+      const r = await helper.call("rd", { cmd: "shot", arg: { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height,
+        max: viewing.captureWidth, q: 70, since: typeof since === "string" ? since.slice(0, 64) : "" } });
+      if (viewing !== cur || !r.img) return null;
+      return { id: r.id, jpeg: Buffer.from(r.img, "base64") };
+    } finally { viewing.readingFrame = false; }
+  });
   ipcMain.on("rtc-state", (e, s) => {
     if (!win || e.sender !== win.webContents || !cur) return;
     if (s === "connected") { cur.connected = true; clearTimeout(cur.lostT); log("remote desktop video connected"); }
@@ -310,6 +328,6 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   };
   server.listen(0, "127.0.0.1", writeInfo);
   const keep = setInterval(writeInfo, 10000); keep.unref && keep.unref();
-  return { stop, close() { clearInterval(keep); stop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
+  return { stop, close() { ipcMain.removeHandler("rtc-capture-frame"); clearInterval(keep); stop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
 }
 module.exports = { create };

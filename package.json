@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "host": "node host/host.js",
-    "test": "node test/smoke.js && node test/mytools.js",
+    "test": "node test/smoke.js && node test/mytools.js && node --test test/rtc-capture.js",
     "install-hook": "node test/install-hook.js"
   },
   "engines": {

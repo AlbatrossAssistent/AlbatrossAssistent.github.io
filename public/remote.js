@@ -564,6 +564,7 @@ async function liveStats(fps) {
     if (rtt != null) t += " · RTT " + rtt + " ms";
     if (decode != null) parts += "Recent decode " + decode + " ms/frame. ";
     if (Number.isFinite(pcs?.fps)) parts += "PC captured " + pcs.fps + " fps. ";
+    if (pcs?.capture === "gdi") parts += "Using alternate Windows screen capture. ";
     if (Number.isFinite(pcs?.sent)) parts += "PC sent " + pcs.sent + " fps. ";
     if (decoded != null) parts += "Viewer decoded " + decoded + " fps. ";
     if (loss != null) parts += "Recent packet loss " + Math.round(100 * loss) + "%. ";

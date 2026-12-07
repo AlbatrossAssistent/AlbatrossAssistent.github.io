@@ -8,6 +8,9 @@
 #   key   { vk, down }   combo { vks }   text { text }                 the keyboard
 #   touch { pts: [{ id, x, y, s }] }          fingers (id 0..9, s: 0 down, 1 moved, 2 up) as Windows touch input; where Windows
 #                                             can't take that, the first finger is the mouse
+# Only the live session owns the fitted resolution, HDR setting and pointer.
+# The desktop helper can start or stop for a screenshot while that session is active.
+param([switch]$ManageDisplay)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::InputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -261,10 +264,14 @@ public class AlbDesk {
 }
 '@
 [void][AlbDesk]::SetProcessDPIAware()
-# a pointer left hidden by a copy of this that was ended by force comes back now
-[AlbDesk]::Pointer($false)
-[void][AlbDesk]::Hdr($false)
-[void][AlbDesk]::FitBack()
+function Restore-Display {
+  if ($ManageDisplay) {
+    [AlbDesk]::Pointer($false)
+    [void][AlbDesk]::Hdr($false)
+    [void][AlbDesk]::FitBack()
+  }
+}
+Restore-Display
 [Console]::Out.WriteLine("@@ready")
 function Num($v, $d = 0) { if ($null -eq $v) { return $d }; return [int]$v }
 while ($true) {
@@ -303,7 +310,4 @@ while ($true) {
     [Console]::Out.WriteLine("@@" + $id + " " + $out)
   } catch { [Console]::Out.WriteLine("@@" + $id + " " + (ConvertTo-Json -Compress @{ error = ($_.Exception.Message -replace "[\r\n]+", " ") })) }
 }
-# the app closed this (or went away): the pointer comes back
-[AlbDesk]::Pointer($false)
-[void][AlbDesk]::Hdr($false)
-[void][AlbDesk]::FitBack()
+Restore-Display

@@ -7816,8 +7816,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.10";
+const APP_VERSION = "2026-12-07.11";
 const WHATS_NEW = [
+  ["2026-12-07.11", ["Remote desktop can now recover when Windows captures only one frame per second while you scroll or move."]],
   ["2026-12-07.10", ["The AI can read your glucose data (value, readings, insulin, alarm and its settings) when you ask about your sugar|Doing sports: choose how long on a bar, up to 10 hours"]],
   ["2026-12-07.9", ["The Remote desktop Options tab is now at the top center. Tap it to open the controls below."]],
   ["2026-12-07.8", ["Diabetes alarm: a heads-up when glucose falls quickly (a blue screen or a notification), and how much sugar to eat when low; adding your voice gives new lines to read each time"]],

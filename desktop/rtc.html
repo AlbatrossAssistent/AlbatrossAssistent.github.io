@@ -29,6 +29,7 @@ async function start(o) {
   capFps = o.fps;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
   const track = stream.getVideoTracks()[0];
+  const capture = monitorCapture(track);
   // a desktop: sharp text matters, but so does moving smoothly; frames are dropped before the picture gets blurry
   try { track.contentHint = "detail"; } catch {}
   pc = new RTCPeerConnection({ iceServers: o.turn ? [...ICE, o.turn] : ICE });
@@ -37,7 +38,7 @@ async function start(o) {
   let epoch = 0, lastHover = 0;
   const hover = (o) => {
     if (o.t !== "move" || o.epoch !== epoch || !Number.isSafeInteger(o.seq) || o.seq <= lastHover) return;
-    lastHover = o.seq; rtcApp.input(JSON.stringify({ t: "move", x: o.x, y: o.y }));
+    lastHover = o.seq; capture.activity(); rtcApp.input(JSON.stringify({ t: "move", x: o.x, y: o.y }));
   };
   pc.ondatachannel = (e) => {
     if (e.channel.label === "hover") {
@@ -55,6 +56,7 @@ async function start(o) {
       if (s.startsWith('{"t":"tune"')) { try { tune(JSON.parse(s)); } catch {} return; }
       let input; try { input = JSON.parse(s); } catch { return; }
       if (input?.seq !== undefined && input.t === "move") return hover(input);
+      if (["wheel", "touch", "down", "up", "click", "key", "text", "combo", "move"].includes(input?.t)) capture.activity();
       if (Number.isSafeInteger(input?.epoch)) epoch = input.epoch;
       rtcApp.input(s);
     };
@@ -72,11 +74,11 @@ async function start(o) {
     await sender.setParameters(p);
   } catch {}
   if (!o.trickle) await gathered(pc);
-  pcStats();
+  pcStats(capture);
   return pc.localDescription.sdp;
 }
 // Report even when the encoder sends zero frames. That is when the viewer most needs a fresh bandwidth estimate.
-function pcStats() {
+function pcStats(capture) {
   const me = pc; let last = null, lastSource = null;
   const t = setInterval(async () => {
     if (pc !== me || me.connectionState === "closed" || me.connectionState === "failed") return clearInterval(t);
@@ -94,12 +96,82 @@ function pcStats() {
           ? Math.round((m.frames - lastSource.frames) / dt) : m.framesPerSecond;
         const transport = st.find((x) => x.id === o.transportId);
         const pair = transport && st.find((x) => x.id === transport.selectedCandidatePairId);
-        say({ t: "pc", enc, wait, fps, sent: Math.round((o.framesSent - last.framesSent) / dt),
+        const sent = Math.round((o.framesSent - last.framesSent) / dt);
+        capture.sample(fps, sent);
+        say({ t: "pc", enc, wait, fps, sent, capture: capture.active ? "gdi" : "native",
           sourceWidth: m.width, sourceHeight: m.height, limit: o.qualityLimitationReason || "", available: pair && pair.availableOutgoingBitrate });
       }
       last = o; lastSource = m;
     } catch {}
   }, 1000);
+}
+// A quiet desktop and a frozen capturer can both produce 0–1 fps. Before
+// replacing the source, independently observe actual changes on the same display.
+function monitorCapture(nativeTrack) {
+  let activityAt = -Infinity, retryAt = 0, slowSamples = 0, probing = false;
+  const capture = {
+    active: false,
+    activity() { activityAt = performance.now(); },
+    sample(fps, sent) {
+      if (capture.active) return;
+      const now = performance.now();
+      if (fps >= 8) activityAt = now;
+      slowSamples = Number.isFinite(fps) && fps <= 3 && sent <= 3 ? slowSamples + 1 : 0;
+      if (slowSamples >= 2 && now - activityAt < 5000 && now >= retryAt && !probing && rtcApp.captureFrame) {
+        probing = true;
+        tryWindowsCapture().finally(() => { probing = false; retryAt = performance.now() + 15000; });
+      }
+    }
+  };
+  async function tryWindowsCapture() {
+    const me = pc, tx = sender;
+    const connected = () => pc === me && me.connectionState === "connected" && chan?.readyState === "open";
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { alpha: false });
+    let output, since = "", lastChange = 0, changes = 0, deadline = 0;
+    try {
+      while (connected() && (capture.active || slowSamples >= 2)) {
+        const start = performance.now();
+        const frame = await rtcApp.captureFrame(since);
+        if (!connected() || (!capture.active && slowSamples < 2)) break;
+        const now = performance.now();
+        if (!deadline) deadline = now + 2000; // allow the helper to warm up before timing changes
+        if (frame && frame.id !== since) {
+          // A first snapshot establishes the baseline. Require three more changes
+          // close together, so a blink or a once-a-second clock cannot trigger a switch.
+          changes = since && now - lastChange < 250 ? changes + 1 : 0;
+          since = frame.id; lastChange = now;
+          if (capture.active || changes >= 3) {
+            const image = await createImageBitmap(new Blob([frame.jpeg], { type: "image/jpeg" }));
+            try {
+              if (!connected() || (!capture.active && slowSamples < 2)) break;
+              if (canvas.width !== image.width || canvas.height !== image.height) {
+                canvas.width = image.width; canvas.height = image.height;
+              }
+              ctx.drawImage(image, 0, 0);
+            } finally { image.close(); }
+            if (!output) {
+              output = canvas.captureStream(0).getVideoTracks()[0];
+              output.contentHint = "motion";
+              await tx.replaceTrack(output);
+              capture.active = true;
+            }
+            output.requestFrame();
+          }
+        }
+        if (!capture.active && now >= deadline) break;
+        const quiet = capture.active && now - Math.max(activityAt, lastChange) > 1500;
+        const interval = quiet ? 160 : 1000 / Math.min(24, capFps);
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, interval - (performance.now() - start))));
+      }
+    } catch { /* The original capture remains available if the helper or display goes away. */ }
+    finally {
+      if (output && tx.track === output && pc === me && me.connectionState !== "closed") {
+        try { await tx.replaceTrack(nativeTrack); } catch {}
+      }
+      output?.stop(); capture.active = false; slowSamples = 0;
+    }
+  }
+  return capture;
 }
 // the other device found which way the video takes (over the internet, fewer frames and less data than inside your own network),
 // or that it can't keep up with 120 frames a second (back to 60)
