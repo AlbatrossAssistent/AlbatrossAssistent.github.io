@@ -8,7 +8,7 @@ const renderer = fs.readFileSync(path.join(__dirname, "../desktop/rtc.html"), "u
 
 function fixture() {
   let time = 0, wake, reads = 0, changesEvery = Infinity, fail = false, presented = 0;
-  const native = {}, peer = { connectionState: "connected" };
+  const native = { stop() { this.stopped = true; } }, reopened = { stop() {} }, peer = { connectionState: "connected" };
   const sender = { track: native, async replaceTrack(track) { this.track = track; } };
   const output = { stop() { this.stopped = true; }, requestFrame() { presented++; } };
   const canvas = {
@@ -16,7 +16,7 @@ function fixture() {
     captureStream: () => ({ getVideoTracks: () => [output] })
   };
   const context = vm.createContext({
-    native, peer, senderFixture: sender, Blob,
+    native, reopened, peer, senderFixture: sender, Blob,
     document: { createElement: () => canvas },
     createImageBitmap: async () => ({ width: 640, height: 360, close() {} }),
     performance: { now: () => time },
@@ -29,9 +29,9 @@ function fixture() {
     } }
   });
   vm.runInContext(renderer, context);
-  const capture = vm.runInContext('pc = peer; sender = senderFixture; chan = { readyState: "open" }; monitorCapture(native)', context);
+  const capture = vm.runInContext('pc = peer; sender = senderFixture; chan = { readyState: "open" }; monitorCapture(native, async () => reopened)', context);
   return {
-    capture, sender, native, output,
+    capture, sender, native, reopened, output,
     get reads() { return reads; }, get presented() { return presented; },
     motion(ms) { changesEvery = ms; }, fail() { fail = true; },
     async advance(ms) {
@@ -57,8 +57,9 @@ test("idle, healthy capture and a slow sender with a healthy source need no alte
 test("a stationary screen or a once-a-second clock during input keeps the native track", async () => {
   for (const interval of [Infinity, 1000]) {
     const f = fixture();
+    await f.advance(850); // the first snapshot can land just before a clock tick
     f.motion(interval); f.capture.activity(); f.capture.sample(1, 1); f.capture.sample(1, 1);
-    await f.advance(3000);
+    await f.advance(4000);
     const reads = f.reads;
     assert.ok(reads > 1);
     assert.equal(f.sender.track, f.native);
@@ -71,17 +72,26 @@ test("a stationary screen or a once-a-second clock during input keeps the native
 
 test("sustained motion replaces the stalled track and a failed capture restores it", async () => {
   const f = fixture();
-  f.motion(150); f.capture.activity(); f.capture.sample(1, 1); f.capture.sample(1, 1);
+  f.motion(450); f.capture.activity(); f.capture.sample(1, 1); f.capture.sample(1, 1);
   await f.advance(300);
   assert.equal(f.sender.track, f.native);
-  await f.advance(900);
+  await f.advance(2500);
   assert.equal(f.sender.track, f.output);
   assert.equal(f.capture.active, true);
+  assert.equal(f.native.stopped, true);
   assert.ok(f.presented >= 4);
   f.fail(); await f.advance(100);
-  assert.equal(f.sender.track, f.native);
+  assert.equal(f.sender.track, f.reopened);
   assert.equal(f.capture.active, false);
   assert.equal(f.output.stopped, true);
+});
+
+test("a sustained startup stall checks a moving display even before remote input or source statistics", async () => {
+  const f = fixture();
+  f.motion(350);
+  for (let i = 0; i < 5; i++) f.capture.sample(undefined, 1);
+  await f.advance(1700);
+  assert.equal(f.sender.track, f.output);
 });
 
 test("native recovery during a probe cancels the proposed switch", async () => {

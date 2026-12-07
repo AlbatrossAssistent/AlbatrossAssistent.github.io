@@ -27,14 +27,15 @@ async function exchangeIce(update) {
 }
 async function start(o) {
   capFps = o.fps;
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
+  const openScreen = () => navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
+  const stream = await openScreen();
   const track = stream.getVideoTracks()[0];
-  const capture = monitorCapture(track);
+  const capture = monitorCapture(track, async () => (await openScreen()).getVideoTracks()[0]);
   // a desktop: sharp text matters, but so does moving smoothly; frames are dropped before the picture gets blurry
   try { track.contentHint = "detail"; } catch {}
   pc = new RTCPeerConnection({ iceServers: o.turn ? [...ICE, o.turn] : ICE });
   if (o.trickle) pc.onicecandidate = e => { if (e.candidate && candidates.length < 128) candidates.push(e.candidate.toJSON()); };
-  pc.onconnectionstatechange = () => { rtcApp.state(pc.connectionState); if (pc.connectionState === "failed" || pc.connectionState === "closed") stream.getTracks().forEach((t) => t.stop()); };
+  pc.onconnectionstatechange = () => { rtcApp.state(pc.connectionState); if (pc.connectionState === "failed" || pc.connectionState === "closed") { stream.getTracks().forEach((t) => t.stop()); sender?.track?.stop(); } };
   let epoch = 0, lastHover = 0;
   const hover = (o) => {
     if (o.t !== "move" || o.epoch !== epoch || !Number.isSafeInteger(o.seq) || o.seq <= lastHover) return;
@@ -107,7 +108,7 @@ function pcStats(capture) {
 }
 // A quiet desktop and a frozen capturer can both produce 0–1 fps. Before
 // replacing the source, independently observe actual changes on the same display.
-function monitorCapture(nativeTrack) {
+function monitorCapture(nativeTrack, reopen) {
   let activityAt = -Infinity, retryAt = 0, slowSamples = 0, probing = false;
   const capture = {
     active: false,
@@ -116,31 +117,37 @@ function monitorCapture(nativeTrack) {
       if (capture.active) return;
       const now = performance.now();
       if (fps >= 8) activityAt = now;
-      slowSamples = Number.isFinite(fps) && fps <= 3 && sent <= 3 ? slowSamples + 1 : 0;
-      if (slowSamples >= 2 && now - activityAt < 5000 && now >= retryAt && !probing && rtcApp.captureFrame) {
+      slowSamples = (!Number.isFinite(fps) || fps <= 3) && sent <= 3 ? slowSamples + 1 : 0;
+      const recentInput = now - activityAt < 5000;
+      if (slowSamples >= (recentInput ? 2 : 5) && now >= retryAt && !probing && rtcApp.captureFrame) {
         probing = true;
-        tryWindowsCapture().finally(() => { probing = false; retryAt = performance.now() + 15000; });
+        tryWindowsCapture().finally(() => { probing = false; retryAt = performance.now() + (performance.now() - activityAt < 5000 ? 3000 : 15000); });
       }
     }
   };
   async function tryWindowsCapture() {
     const me = pc, tx = sender;
     const connected = () => pc === me && me.connectionState === "connected" && chan?.readyState === "open";
+    const current = () => pc === me && !["closed", "failed"].includes(me.connectionState) && chan?.readyState !== "closed";
     const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { alpha: false });
-    let output, since = "", lastChange = 0, changes = 0, deadline = 0;
+    let output, since = "", lastChange = 0, deadline = 0;
+    const changes = [];
     try {
       while (connected() && (capture.active || slowSamples >= 2)) {
         const start = performance.now();
         const frame = await rtcApp.captureFrame(since);
         if (!connected() || (!capture.active && slowSamples < 2)) break;
         const now = performance.now();
-        if (!deadline) deadline = now + 2000; // allow the helper to warm up before timing changes
+        if (!deadline) deadline = now + 3500;
         if (frame && frame.id !== since) {
-          // A first snapshot establishes the baseline. Require three more changes
-          // close together, so a blink or a once-a-second clock cannot trigger a switch.
-          changes = since && now - lastChange < 250 ? changes + 1 : 0;
+          // A failing DXGI read can block Windows for 500 ms. Measure the alternate
+          // over several reads while both capturers are competing for the display.
+          if (since && !capture.active) {
+            changes.push(now);
+            while (changes[0] < now - 1700) changes.shift();
+          }
           since = frame.id; lastChange = now;
-          if (capture.active || changes >= 3) {
+          if (capture.active || changes.length >= 3) {
             const image = await createImageBitmap(new Blob([frame.jpeg], { type: "image/jpeg" }));
             try {
               if (!connected() || (!capture.active && slowSamples < 2)) break;
@@ -154,6 +161,7 @@ function monitorCapture(nativeTrack) {
               output.contentHint = "motion";
               await tx.replaceTrack(output);
               capture.active = true;
+              nativeTrack.stop();
             }
             output.requestFrame();
           }
@@ -163,10 +171,18 @@ function monitorCapture(nativeTrack) {
         const interval = quiet ? 160 : 1000 / Math.min(24, capFps);
         await new Promise(resolve => setTimeout(resolve, Math.max(0, interval - (performance.now() - start))));
       }
-    } catch { /* The original capture remains available if the helper or display goes away. */ }
+    } catch { /* Restore native capture if the helper or display goes away. */ }
     finally {
-      if (output && tx.track === output && pc === me && me.connectionState !== "closed") {
-        try { await tx.replaceTrack(nativeTrack); } catch {}
+      if (output && tx.track === output && current()) {
+        let next;
+        try {
+          next = await reopen();
+          if (current()) {
+            next.contentHint = "detail";
+            await tx.replaceTrack(next);
+            nativeTrack = next;
+          } else next.stop();
+        } catch { next?.stop(); if (current()) rtcApp.state("failed"); }
       }
       output?.stop(); capture.active = false; slowSamples = 0;
     }

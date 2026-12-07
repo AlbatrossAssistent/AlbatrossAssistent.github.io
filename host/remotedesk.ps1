@@ -20,6 +20,13 @@ public class AlbDesk {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
+  [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanEx(char ch, IntPtr layout);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint MapVirtualKeyEx(uint key, uint map, IntPtr layout);
+  [DllImport("user32.dll")] static extern short GetKeyState(int key);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO ci);
   [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
   [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
@@ -149,11 +156,36 @@ public class AlbDesk {
     Send(events);
   }
   public static void Text(string s) {
+    var events = new System.Collections.Generic.List<INPUT>();
+    var layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero));
+    bool caps = (GetKeyState(0x14) & 1) != 0, shift = GetAsyncKeyState(0x10) < 0;
+    bool shortcut = GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;
     foreach (char ch in s) {
-      if (ch == '\n') Combo(new ushort[] { 0x0D });
-      else if (ch == '\t') Combo(new ushort[] { 0x09 });
-      else if (ch != '\r') Send(new INPUT[] { K(0, ch, 4), K(0, ch, 4 | 2) });
+      if (ch == '\r') continue;
+      if (ch == '\n' || ch == '\t') {
+        ushort key = (ushort)(ch == '\n' ? 0x0D : 0x09);
+        events.Add(K(key, 0, 0)); events.Add(K(key, 0, 2)); continue;
+      }
+      // Some apps only handle ordinary key events. Find the receiving window's
+      // letter or digit and use Unicode for characters that need an IME or AltGr.
+      bool letter = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+      // Caps Lock shifts the digit row on some layouts (including German).
+      bool digit = ch >= '0' && ch <= '9' && !caps;
+      int mapped = !shortcut && (letter || digit || ch == ' ') ? VkKeyScanEx(ch, layout) : -1;
+      if (mapped >= 0 && (mapped >> 8) <= 1) {
+        ushort vk = (ushort)(mapped & 255), scan = (ushort)MapVirtualKeyEx(vk, 0, layout);
+        bool needShift = ((mapped & 256) != 0) ^ (letter && caps);
+        if (needShift || !shift) {
+          if (needShift && !shift) events.Add(K(0xA0, 0x2A, 0));
+          events.Add(K(vk, scan, 0)); events.Add(K(vk, scan, 2));
+          if (needShift && !shift) events.Add(K(0xA0, 0x2A, 2));
+          continue;
+        }
+      }
+      events.Add(K(0, ch, 4)); events.Add(K(0, ch, 6));
     }
+    if (events.Count > 0 && SendInput((uint)events.Count, events.ToArray(), Marshal.SizeOf(typeof(INPUT))) != (uint)events.Count)
+      throw new InvalidOperationException("Windows could not deliver keyboard input to the active window.");
   }
   // ---------- the PC's own mouse pointer: hidden while someone uses the PC remotely with a mouse, or behind the cover ----------
   // Every standard Windows pointer becomes an empty one (so it's neither on the monitor nor in the video, and the other device shows

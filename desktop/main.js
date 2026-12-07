@@ -11,6 +11,12 @@ const { execFile } = require("child_process");
 // Remote desktop's live video (rtc.js) tells the other device to show every frame the moment it's decoded instead of holding it in a
 // buffer for smoothness (WebRTC's playout delay 0, what game streaming uses): measured here, 33 ms less buffer on the other side
 app.commandLine.appendSwitch("force-fieldtrials", "WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/");
+// Electron 33 defaults to DXGI duplication, which can wait 500 ms per failed read.
+// Prefer Windows Graphics Capture on machines that support it.
+if (process.platform === "win32") {
+  const enabled = app.commandLine.getSwitchValue("enable-features").split(",").filter(Boolean);
+  app.commandLine.appendSwitch("enable-features", [...new Set([...enabled, "AllowWgcScreenCapturer"])].join(","));
+}
 let autoUpdater = null; try { autoUpdater = require("electron-updater").autoUpdater; } catch {}
 const path = require("path");
 const fs = require("fs");

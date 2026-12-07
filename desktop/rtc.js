@@ -79,7 +79,8 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     await Promise.all([win.loadFile(path.join(assetsDir, "rtc.html")), hdrReady]);
     const phys = screen.dipToScreenRect ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
     const maxW = Math.min(phys.width, Math.max(640, Number(o.maxW) || 1920)), maxH = Math.round(maxW * phys.height / phys.width);
-    cur.captureDisplay = src.display_id; cur.captureWidth = Math.min(1280, maxW);
+    cur.captureDisplay = String(src.display_id || (screen.getAllDisplays().length === 1 ? d.id : ""));
+    cur.captureWidth = Math.min(1280, maxW);
     // up to 120 frames a second (the most Chromium's screen capture gives), but never more than the monitor shows: a 60 Hz
     // monitor has nothing new between its own 60 pictures
     const hz = Math.round(Number(d.displayFrequency) || 60), top = Math.max(60, Math.min(120, hz));
@@ -179,7 +180,20 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     ps.stdout.setEncoding("utf8");
     ps.stdout.on("data", (d) => {
       psBuf += d; let k;
-      while ((k = psBuf.indexOf("\n")) >= 0) { const line = psBuf.slice(0, k); psBuf = psBuf.slice(k + 1); if (line.startsWith("@@") && !line.startsWith("@@ready")) { const m = /^@@(\d+) (.*)$/.exec(line), w = m && asks.get(m[1]); if (w) { asks.delete(m[1]); try { w(JSON.parse(m[2])); } catch { w(null); } } if (line.includes('"via":"mouse"')) noTouch(); pending = Math.max(0, pending - 1); if (moveHeld && pending < 2) { const m = moveHeld; moveHeld = null; psWrite("move", m); } if (touchHeld && pending < 2) { const t = touchHeld; touchHeld = null; psWrite("touch", { pts: t }); } } }
+      while ((k = psBuf.indexOf("\n")) >= 0) {
+        const line = psBuf.slice(0, k); psBuf = psBuf.slice(k + 1);
+        const match = /^@@(\d+) (.*)$/.exec(line);
+        if (!match) continue;
+        const reply = asks.get(match[1]);
+        if (reply) { asks.delete(match[1]); try { reply(JSON.parse(match[2])); } catch { reply(null); } }
+        if (line.includes('"via":"mouse"')) noTouch();
+        if (line.includes("Windows could not deliver keyboard input") && cur && win && !win.isDestroyed()) {
+          win.webContents.executeJavaScript('say({t:"keyboardError"})').catch(() => {});
+        }
+        pending = Math.max(0, pending - 1);
+        if (moveHeld && pending < 2) { const m = moveHeld; moveHeld = null; psWrite("move", m); }
+        if (touchHeld && pending < 2) { const t = touchHeld; touchHeld = null; psWrite("touch", { pts: t }); }
+      }
     });
     ps.on("exit", () => { ps = null; pending = 0; });
     ps.on("error", () => { ps = null; });

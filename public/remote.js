@@ -50,6 +50,11 @@ function screenHz() {
   });
 }
 const live = () => R.dc && R.dc.readyState === "open";
+let keyboardNoticeAt = -Infinity;
+function keyboardError() {
+  if (performance.now() - keyboardNoticeAt < 4000) return;
+  keyboardNoticeAt = performance.now(); toast("Windows could not deliver keyboard input to the active window.");
+}
 // While a request is in flight, collect the events that arrive behind it.
 // The first event never waits for a batching timer.
 let queuedInputs = null;
@@ -100,7 +105,10 @@ function send(o) {
     if (queuedInputs === events) queuedInputs = null;
     if (desktopPeer() !== peer) return;
     const body = events.length === 1 ? msg : { t: "batch", events };
-    return pcCall("/pc/desk", body).catch((e) => { if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop"); });
+    return pcCall("/pc/desk", body).catch((e) => {
+      if (e.message?.includes("Windows could not deliver keyboard input")) keyboardError();
+      else if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop");
+    });
   });
   return R.queue;
 }
@@ -200,7 +208,10 @@ function shell() {
     R.fitWant = !R.fitWant; try { localStorage.setItem("burrow.rdFit", JSON.stringify(R.fitWant)); } catch {}
     fitBtn(); toast(R.fitWant ? "The PC's screen changes to fit this one (it goes back when you leave)" : "The PC's screen goes back to its own size"); watch();
   };
-  page().querySelector('[data-rd="kbd"]').onclick = () => { const t = $("#rdType"); t.inputMode = "text"; t.focus(); };
+  page().querySelector('[data-rd="kbd"]').onclick = () => {
+    const t = $("#rdType");
+    t.inputMode = "text"; drawer(false); t.focus({ preventScroll: true });
+  };
   page().querySelectorAll("[data-combo]").forEach((b) => (b.onclick = () => { send({ t: "combo", combo: b.dataset.combo }); $("#rdStage").focus({ preventScroll: true }); }));
   $("#rdQual").value = R.quality;
   $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} watch(); };
@@ -408,6 +419,7 @@ async function rtcStart(seq, early = true) {
           if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
         }
         if (o.t === "pc") { R.pcStat = o; R.pcStatAt = performance.now(); }
+        if (o.t === "keyboardError") keyboardError();
       } catch {}
     };
     const track = new Promise((ok) => (pc.ontrack = (e) => {
@@ -870,14 +882,15 @@ function wireInput() {
   st.addEventListener("pointerdown", (e) => {
     mouseHere(e);
     const p = at(e); if (!p) return;
-    st.focus({ preventScroll: true });
-    if (e.pointerType === "touch" && fingerMode()) { e.preventDefault(); fingerDown(e, p); return; }
+    e.preventDefault();
+    if (document.activeElement !== $("#rdType")) st.focus({ preventScroll: true });
+    if (e.pointerType === "touch" && fingerMode()) { fingerDown(e, p); return; }
     if (e.pointerType === "touch") {
       // touch: decided when the finger lifts (tap, long press) or moves (drag)
       touch = { id: e.pointerId, start: p, t: Date.now(), moved: false, dragging: false, long: setTimeout(() => { if (touch && !touch.moved) { touch.longDone = true; send({ t: "click", button: "right", ...p }); if (navigator.vibrate) navigator.vibrate(15); } }, 550) };
       return;
     }
-    e.preventDefault(); st.setPointerCapture(e.pointerId);
+    st.setPointerCapture(e.pointerId);
     R.down = BTN[e.button] || "left";
     send({ t: "down", button: R.down, ...p });
   });
@@ -917,16 +930,18 @@ function wireInput() {
   st.addEventListener("touchend", (e) => { if (two && e.touches.length === 0) { if (Date.now() - two.t < 300 && Math.abs(two.y - two.y0) < 10 && two.p) send({ t: "click", button: "right", ...two.p }); two = null; } }, { passive: true });
   st.addEventListener("wheel", (e) => { e.preventDefault(); const p = at(e); if (!p) return; const dy = -Math.round(e.deltaY * (e.deltaMode === 1 ? 40 : 1.2)); const dx = Math.round(e.deltaX * (e.deltaMode === 1 ? 40 : 1.2)); if (dy) send({ t: "wheel", dy, ...p }); if (dx) send({ t: "wheel", dy: dx, horizontal: true, ...p }); }, { passive: false });
   const ta = $("#rdType"), physical = $("#rdPhysical");
-  let raw = false, composing = false;
-  st.addEventListener("focus", () => { ta.inputMode = "none"; ta.focus({ preventScroll: true }); });
+  let raw = false, composing = false, deadKey = false, pendingCommit = "";
+  ta.inputMode = "none";
+  st.addEventListener("focus", () => ta.focus({ preventScroll: true }));
   physical.onclick = () => {
     releaseKeys(); raw = !raw;
     physical.setAttribute("aria-pressed", String(raw)); physical.textContent = "Physical keys: " + (raw ? "on" : "off");
     st.focus({ preventScroll: true });
   };
-  const flushText = () => {
-    if (composing || !ta.value) return;
-    const value = ta.value; ta.value = "";
+  const flushText = (data = "") => {
+    if (composing) return;
+    const value = ta.value || data || pendingCommit;
+    pendingCommit = ""; ta.value = ""; deadKey = false;
     for (let start = 0; start < value.length;) {
       let end = Math.min(value.length, start + 2000);
       if (end < value.length && /[\uD800-\uDBFF]/.test(value[end - 1])) end--;
@@ -934,9 +949,12 @@ function wireInput() {
       start = end;
     }
   };
-  ta.addEventListener("compositionstart", () => { composing = true; });
-  ta.addEventListener("compositionend", () => { composing = false; setTimeout(flushText, 0); });
-  ta.addEventListener("input", e => { if (!e.isComposing) flushText(); });
+  ta.addEventListener("compositionstart", () => { composing = true; pendingCommit = ""; });
+  ta.addEventListener("compositionend", e => {
+    composing = false; deadKey = false; pendingCommit = e.data || ta.value;
+    setTimeout(() => { if (pendingCommit) flushText(); }, 0);
+  });
+  ta.addEventListener("input", e => { if (!e.isComposing) flushText(e.data || ""); });
   ta.addEventListener("beforeinput", e => {
     if (!raw && !composing && !e.isComposing && !ta.value && e.inputType === "deleteContentBackward") {
       e.preventDefault(); send({ t: "combo", combo: "backspace" });
@@ -949,7 +967,7 @@ function wireInput() {
   st.addEventListener("keydown", e => {
     const id = e.code || e.key;
     if (ta.inputMode === "text" && e.key === "Escape" && !composing) {
-      e.preventDefault(); ta.blur(); st.focus({ preventScroll: true }); return;
+      e.preventDefault(); ta.inputMode = "none"; ta.blur(); st.focus({ preventScroll: true }); return;
     }
     if (e.ctrlKey && e.altKey && e.code === "KeyX" && !e.getModifierState("AltGraph")) return;
     if (!raw) {
@@ -960,10 +978,14 @@ function wireInput() {
         for (const key of R.keysDown.keys()) if (/^(Control|Alt)/.test(key)) lift(key);
         if (e.key === "AltGraph" || e.key === "Alt") return;
       }
-      if (e.isComposing || composing || ["Dead", "Process", "Unidentified"].includes(e.key)) return;
+      if (e.key === "Dead") deadKey = true;
+      if (e.isComposing || composing || e.keyCode === 229 || ["Dead", "Process", "Unidentified"].includes(e.key)) return;
       if ([...e.key].length === 1 && (altGraph || optionText || !(e.ctrlKey || e.altKey || e.metaKey))) {
-        // The focused textarea receives the viewer's layout, Caps Lock and committed IME text.
-        if (e.target !== ta) { e.preventDefault(); send({ t: "text", text: e.key }); }
+        // A hardware key already contains the viewer's translated character. A soft
+        // keyboard or dead-key sequence commits its text through the editable field.
+        if (e.target !== ta || (e.code && ta.inputMode !== "text" && !deadKey)) {
+          e.preventDefault(); send({ t: "text", text: e.key });
+        }
         return;
       }
     }
@@ -979,7 +1001,7 @@ function wireInput() {
 
 }
 // keys whose character depends on the layout go by position ("sc:" + code, sent with scan: true): the PC's own layout makes the character
-const SCAN_KEYS = /^(Key[A-Z]|Digitd|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash|IntlRo|IntlYen)$/;
+const SCAN_KEYS = /^(Key[A-Z]|Digit[0-9]|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash|IntlRo|IntlYen)$/;
 const keyMsg = (code, down) => code.startsWith("sc:") ? { t: "key", code: code.slice(3), scan: true, down } : { t: "key", code, down };
 function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
 window.addEventListener("blur", releaseKeys);

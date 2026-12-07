@@ -3,5 +3,5 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("rtcApp", {
   state: (s) => ipcRenderer.send("rtc-state", String(s)),
   captureFrame: (since) => ipcRenderer.invoke("rtc-capture-frame", since),
-  input: (s) => { if (typeof s === "string" && s.length < 5000) ipcRenderer.send("rtc-input", s); },
+  input: (s) => { if (typeof s === "string" && s.length <= 16384) ipcRenderer.send("rtc-input", s); },
 });

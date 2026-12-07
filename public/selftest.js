@@ -171,12 +171,18 @@ window.albatrossSelfTest = async function (w) {
         field.dispatchEvent(new w.InputEvent("input", { bubbles: true, isComposing: composing }));
       };
       for (const [letter, position] of [["z", "KeyY"], ["Y", "KeyZ"]]) {
-        if (!key("keydown", letter, position, { shiftKey: letter === "Y" })) throw new Error("Local typing blocked");
-        input(letter); key("keyup", letter, position);
+        if (key("keydown", letter, position, { shiftKey: letter === "Y" })) throw new Error("Hardware character depended on a second browser event");
+        key("keyup", letter, position);
       }
       field.dispatchEvent(new w.CompositionEvent("compositionstart"));
       input("e", true); field.value = "é";
       field.dispatchEvent(new w.CompositionEvent("compositionend")); input("é");
+      await sleep(0);
+      d.querySelector('[data-rd="kbd"]').click();
+      if (field.inputMode !== "text" || d.activeElement !== field) throw new Error("Phone keyboard lost focus");
+      field.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: "z" }));
+      field.dispatchEvent(new w.CompositionEvent("compositionstart"));
+      field.dispatchEvent(new w.CompositionEvent("compositionend", { data: "字" }));
       await sleep(0);
       key("keydown", "Control", "ControlLeft", { ctrlKey: true });
       key("keydown", "z", "KeyY", { ctrlKey: true });
@@ -186,7 +192,7 @@ window.albatrossSelfTest = async function (w) {
       await sleep(0);
       const text = sent.filter(m => m.t === "text").map(m => m.text).join("");
       const keys = sent.filter(m => m.t === "key").map(m => [m.code, m.down]);
-      return text === "zYé" && JSON.stringify(keys) === JSON.stringify([
+      return text === "zYéz字" && JSON.stringify(keys) === JSON.stringify([
         ["ControlLeft", true], ["KeyZ", true], ["ControlLeft", false], ["KeyZ", false], ["KeyY", true], ["KeyY", false]
       ]);
     } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
