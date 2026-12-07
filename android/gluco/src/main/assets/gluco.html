@@ -144,6 +144,7 @@ const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join("")}</div>`;
 // an alarm sound: the list, and Listen (plays it once on this phone, at its alarm volume)
 const sndPick = (id, v) => `<span style="display:flex;gap:8px;align-items:center"><select id="${id}" class="snd">${Object.entries(S.sounds || { trill: "Rising trill" }).map(([k, n]) => `<option value="${k}"${k === (v || "trill") ? " selected" : ""}>${n}</option>`).join("")}</select><button type="button" class="btn" data-snd="${id}" aria-label="Listen">Listen</button></span>`;
+const volPick = (id, v) => `<input type="range" id="${id}" min="10" max="100" step="5" value="${v || 100}" style="width:38vw;accent-color:var(--fg)">`;
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -170,7 +171,9 @@ function paint() {
     ${sw("on", S.on, "Diabetes alarm", `Urgent under ${r.urgent} at once · low under ${r.under} for ${r.underMin} min · high over ${r.high} for ${(r.hold || 120) / 60} h · no sensor reading for ${(r.nodata || 120) / 60} h`)}
     ${sw("dnd", S.dnd !== false, "Ring through Do not disturb")}
     ${row("Sound when high", "And when there is no sensor reading", sndPick("soundHigh", S.soundHigh))}
+    ${row("Volume when high", `<span id="volHighT">${S.volHigh || 100} %</span> of the phone's alarm volume`, volPick("volHigh", S.volHigh))}
     ${row("Sound when low", "And urgent low", sndPick("soundLow", S.soundLow))}
+    ${row("Volume when low", `<span id="volLowT">${S.volLow || 100} %</span> of the phone's alarm volume`, volPick("volLow", S.volLow))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
   </section>
 
@@ -224,7 +227,8 @@ function wire() {
     };
   }
   for (const id of ["soundHigh", "soundLow"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.value }); }
-  document.querySelectorAll("[data-snd]").forEach((b) => { b.onclick = () => { const e = $("#" + b.dataset.snd); if (e) set({ soundPreview: e.value }); }; });
+  document.querySelectorAll("[data-snd]").forEach((b) => { b.onclick = () => { const e = $("#" + b.dataset.snd); if (e) set({ soundPreview: e.value, previewLow: b.dataset.snd === "soundLow" }); }; });
+  for (const id of ["volHigh", "volLow"]) { const e = $("#" + id); if (!e) continue; e.oninput = () => { const t = $("#" + id + "T"); if (t) t.textContent = e.value + " %"; }; e.onchange = () => set({ [id]: +e.value }); }
   for (const id of ["aodY", "aodDim"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: +e.value, aodPreview: true }); }
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));

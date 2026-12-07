@@ -191,7 +191,7 @@ object Glucose {
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
             .put("defaults", JSONObject().put("high", DEF_HIGH).put("hold", DEF_HOLD).put("under", DEF_UNDER).put("underMin", DEF_UNDER_MIN).put("urgent", DEF_URGENT).put("nodata", DEF_NODATA))
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
-            .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
+            .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("volHigh", volume(c, false)).put("volLow", volume(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
     }
@@ -214,7 +214,9 @@ object Glucose {
         }
         if (j.has("aodDim")) e.putInt("aodDim", j.getInt("aodDim").coerceIn(20, 100))
         for (k in listOf("soundHigh", "soundLow")) if (j.optString(k) in SOUNDS) e.putString(k, j.getString(k))
-        if (j.optString("soundPreview") in SOUNDS) preview(c, j.getString("soundPreview"))
+        for (k in listOf("volHigh", "volLow")) if (j.has(k)) e.putInt(k, j.optInt(k, 100).coerceIn(10, 100))
+        if (j.has("volHigh") || j.has("volLow")) e.apply()                // Listen right after a change plays at the new volume
+        if (j.optString("soundPreview") in SOUNDS) preview(c, j.getString("soundPreview"), j.optBoolean("previewLow"))
         // the user's own levels (mg/dL and minutes), kept sensible: urgent < low < high, with room between them
         j.optJSONObject("levels")?.let { t ->
             if (t.optBoolean("reset")) LEVEL_KEYS.forEach { e.remove(it) }
@@ -330,6 +332,8 @@ object Glucose {
     // The alarm sounds, picked separately for the high alarm (and no sensor) and the low ones (Albatross → This phone → Diabetes
     // alarm → When it rings): five rising notes (the first one), beeps, a siren, a chime, or the phone's own alarm tone.
     val SOUNDS = linkedMapOf("trill" to "Rising trill", "beeps" to "Beeps", "siren" to "Siren", "chime" to "Chime", "phone" to "The phone's alarm tone")
+    // how loud, in % of the phone's alarm volume range (10 to 100, 100 = as loud as it goes, the default)
+    fun volume(c: Context, low: Boolean) = prefs(c).getInt(if (low) "volLow" else "volHigh", 100).coerceIn(10, 100)
     fun sound(c: Context, low: Boolean) = prefs(c).getString(if (low) "soundLow" else "soundHigh", "trill")?.takeIf { it in SOUNDS } ?: "trill"
     // the sound as samples (44.1 kHz); "phone" plays the phone's alarm tone instead
     private fun pcmFor(name: String, rate: Int): ShortArray {
@@ -353,10 +357,10 @@ object Glucose {
                 ShortArray(once * 2 + pause).also { o -> for (r in 0 until 2) for ((k, fr) in notes.withIndex()) tone(o, r * (once + pause) + k * noteLen, noteLen, { fr }, edge(noteLen)) } }
         }
     }
-    // the chosen sound, then three vibrations; on the alarm sound, loud, and through Do not disturb if allowed. preview: just this
-    // sound (Listen in the settings), at the alarm volume the phone has, without vibrating
+    // the chosen sound at the chosen volume, then three vibrations; on the alarm sound, and through Do not disturb if allowed.
+    // preview: just this sound (Listen in the settings), at its volume, without vibrating
     private val playing = java.util.concurrent.atomic.AtomicBoolean(false)
-    fun preview(c: Context, name: String) { if (name in SOUNDS) Thread { try { play(c, false, name) } catch (_: Exception) {} }.start() }
+    fun preview(c: Context, name: String, low: Boolean = false) { if (name in SOUNDS) Thread { try { play(c, low, name) } catch (_: Exception) {} }.start() }
     private fun play(c: Context, lowSound: Boolean = low(c), preview: String? = null) {
         if (!playing.compareAndSet(false, true)) return
         val am = c.getSystemService(AudioManager::class.java)
@@ -367,7 +371,7 @@ object Glucose {
             if (preview == null && prefs(c).getBoolean("dnd", true) && nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 filter = nm.currentInterruptionFilter; nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
-            if (preview == null) try { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: Exception) {}
+            try { val mx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); am.setStreamVolume(AudioManager.STREAM_ALARM, maxOf(1, Math.round(mx * volume(c, lowSound) / 100f)), 0) } catch (_: Exception) {}
             val name = preview ?: sound(c, lowSound)
             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             if (name == "phone") {
