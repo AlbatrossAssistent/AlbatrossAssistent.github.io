@@ -1,6 +1,6 @@
 "use strict";
 // The extension apps' own pages, in each app's look (black or white, flat lists, like Albatross Gluco on the phone):
-//   remote: the PC, whether it answers and how fast (a ping every 2 seconds), the route, "Show desktop" (remote.js) and its options.
+//   remote: host availability, the last live desktop round trip, and desktop options.
 //           The Albatross Remote app (Android) shows only this page; Back from the desktop comes back to it.
 //   gluco:  the newest reading Albatross Gluco sent this PC, the last 3 hours, the PC's glucose dot (test it) and the code to pair.
 //   albatross: the Albatross apps that reach this PC (Android, Windows, browsers), when each last did, and where to get them.
@@ -60,7 +60,7 @@ const CSS = `
 #extPage .btn.danger { color: var(--red); }
 #extPage .qr { width: 220px; padding: 12px; border-radius: 16px; background: #fff; margin-top: 4px; } #extPage .qr svg { display: block; width: 100%; height: auto; }`;
 
-const P = { kind: "", pings: [], name: "", desk: false, up: {}, armed: 0, timers: [], gl: null, glAt: 0, devs: null, qr: false };
+const P = { kind: "", online: null, name: "", desk: false, up: {}, armed: 0, timers: [], gl: null, glAt: 0, devs: null, qr: false };
 const ls = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const closable = () => !A;
@@ -90,28 +90,31 @@ function lineChart(pts, ms, H, guides = [], fmt = (v) => v, left = "", right = "
 }
 
 // ---------- Remote ----------
-async function ping() {
-  if (P.kind !== "remote" || P.desk || document.hidden) return;
-  const t0 = performance.now();
-  try { const j = await pcCall("/pc/info", null, "GET"); P.name = (j && j.name) || P.name; P.pings.push([Date.now(), Math.round(performance.now() - t0)]); }
-  catch { P.pings.push([Date.now(), null]); }
-  P.pings = P.pings.filter(([t]) => Date.now() - t < 120e3);
+let pendingHostCheck = null;
+async function checkHostAvailability() {
+  if (P.kind !== "remote" || P.desk || document.hidden || pendingHostCheck) return;
+  const request = pendingHostCheck = {};
+  let info;
+  try { info = await pcCall("/pc/info", null, "GET"); } catch {}
+  if (pendingHostCheck !== request) return;
+  pendingHostCheck = null;
+  if (P.desk || document.hidden) return;
+  // The companion only needs the authenticated desktop host. Its connection
+  // should not depend on Ollama or the main app's model, chat and search setup.
+  P.online = !!info;
+  if (A) connected = P.online && !guestMode;
+  P.name = info?.name || P.name;
   paint();
 }
-const speed = (ms) => ms == null ? ["bad", "No answer"] : ms < 60 ? ["ok", "Very fast"] : ms < 150 ? ["ok", "Good"] : ms < 300 ? ["slow", "Slow"] : ["bad", "Very slow"];
 function remoteHtml() {
-  const last = P.pings.length ? P.pings[P.pings.length - 1][1] : undefined, ok = P.pings.map((p) => p[1]).filter((v) => v != null);
-  const avg = ok.length ? Math.round(ok.slice(-15).reduce((a, b) => a + b, 0) / Math.min(15, ok.length)) : null;
-  const [cls, word] = last === undefined ? ["", "Connecting…"] : speed(last);
+  const last = P.online && window.lastDesktopPing?.();
   const q = ls("burrow.rdQuality", "auto"), up = P.up = A ? (() => { try { return JSON.parse(A.update()); } catch { return {}; } })() : {};
-  const route = remotePC() ? "through the Albatross server, end-to-end encrypted" : "on this PC";
-  return head(last === undefined ? "Connecting" : last == null ? "Offline" : "Connected", cls) + `
+  return head(P.online === null ? "Checking…" : P.online ? "Online" : "Offline", P.online === null ? "" : P.online ? "ok" : "bad") + `
   <div class="hero">
     <div class="pc">${esc(P.name || "Your PC")}</div>
-    <div class="val"><b>${last == null ? "–" : last}</b><span>${last == null ? "" : "ms ping"}</span></div>
-    <div class="sub"><em>${word}</em>${avg != null ? " · average " + avg + " ms" : ""} · ${route}</div>
-    ${lineChart(P.pings.filter((p) => p[1] != null), 120e3, 90, [], (v) => v, "2 min ago")}
-    <button class="go" type="button" data-a="desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Show desktop</button>
+    ${last ? `<div class="val"><b>${last.ms}</b><span>ms</span></div><div class="sub">Last live desktop ping · ${esc(ago(last.at))}</div>`
+      : P.online ? '<div class="sub">Open the desktop to measure live ping.</div>' : ""}
+    <button class="go" type="button" data-a="desk"${A && !connected ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Show desktop</button>
   </div>
   <section><h2>Desktop</h2>
     <div class="row col"><div>Picture<small>Auto adapts to the connection; Sharp for text, Fast for movement</small></div>
@@ -210,16 +213,16 @@ function onChange(e) { const k = e.target.dataset && e.target.dataset.k; if (k) 
 
 // the desktop (remote.js) over this page; Back comes back here and the desktop stops
 function showDesk() { P.desk = true; root().hidden = true; history.pushState({ extDesk: 1 }, ""); setView("remote"); }
-function backFromDesk() { P.desk = false; root().hidden = false; if (window.remoteClose) window.remoteClose(); setView("home"); paint(); ping(); }
+function backFromDesk() { P.desk = false; root().hidden = false; if (window.remoteClose) window.remoteClose(); setView("home"); paint(); checkHostAvailability(); }
 addEventListener("popstate", () => { if (P.desk && page()) backFromDesk(); });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && page() && !page().hidden && closable()) close(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && P.kind === "remote" && !P.desk) ping(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && P.kind === "remote" && !P.desk) checkHostAvailability(); });
 
-function close() { P.timers.forEach(clearInterval); P.timers = []; P.kind = ""; const h = page(); if (h) h.remove(); }
+function close() { P.timers.forEach(clearInterval); P.timers = []; pendingHostCheck = null; P.kind = ""; const h = page(); if (h) h.remove(); }
 window.extPage = function (kind) {
   if (!APPS[kind]) return;
-  close(); P.kind = kind; P.qr = false; root().hidden = false; paint();
-  if (kind === "remote") { P.pings = []; ping(); P.timers.push(setInterval(ping, 2000)); P.timers.push(setInterval(() => { if (!P.desk && (P.up.state === "downloading" || P.up.state === "installing")) paint(); }, 1000)); }
+  close(); P.kind = kind; P.qr = false; P.online = null; P.name = ""; root().hidden = false; paint();
+  if (kind === "remote") { checkHostAvailability(); P.timers.push(setInterval(checkHostAvailability, 2000)); P.timers.push(setInterval(() => { if (!P.desk && (P.up.state === "downloading" || P.up.state === "installing")) paint(); }, 1000)); }
   if (kind === "gluco") { loadGluco(true); P.timers.push(setInterval(() => loadGluco(false), 30000)); }
   if (kind === "albatross") { loadDevs(true); P.timers.push(setInterval(() => loadDevs(false), 30000)); }
 };

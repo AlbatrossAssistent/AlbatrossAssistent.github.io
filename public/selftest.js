@@ -120,6 +120,77 @@ window.albatrossSelfTest = async function (w) {
     w.setView("home"); await sleep(60);
     return ok && !!d.querySelector(".hm-row[data-go=remote]") && w.getComputedStyle(d.querySelector("#remotePage")).display === "none";
   });
+  await tryIt("picture-mode input stays ordered on slow connections with new and older hosts", async () => {
+    const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
+    try {
+      w.RTCPeerConnection = undefined;
+      ev("connected = true");
+      for (const batch of [true, false]) {
+        const requests = [];
+        let release;
+        w.pcStream = async (_path, _body, signal) => new w.Response(new w.ReadableStream({
+          start(c) {
+            const meta = { screen: 0, screens: [{ i: 0, w: 800, h: 600 }] };
+            if (batch) meta.inputBatch = true;
+            c.enqueue(new w.TextEncoder().encode(JSON.stringify(meta) + "\n"));
+            signal.addEventListener("abort", () => c.close(), { once: true });
+          }
+        }));
+        w.pcCall = async (path, body) => {
+          if (path === "/pc/desk" && requests.push(body) === 1) await new Promise(resolve => { release = resolve; });
+          return {};
+        };
+        w.setView("remote"); await sleep(20);
+        const combo = name => d.querySelector('#rdKeys [data-combo="' + name + '"]').click();
+        combo("tab"); await sleep(0);
+        if (!release) return false;
+        for (const name of ["enter", "esc", "ctrl+z"]) combo(name);
+        release(); await sleep(0);
+        const received = requests.flatMap(r => r.events || [r]).map(e => e.combo);
+        w.setView("home");
+        if (received.join() !== "tab,enter,esc,ctrl+z" || requests.length !== (batch ? 2 : 4)) return false;
+      }
+      return true;
+    } finally {
+      w.setView("home"); w.pcStream = saved.stream; w.pcCall = saved.call;
+      w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
+    }
+  });
+  await tryIt("remote keyboard respects viewer layout, committed text, shortcuts and held physical keys", async () => {
+    const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
+    try {
+      ev("connected = false");
+      w.pcCall = async (path, msg) => { if (path === "/pc/desk") sent.push(msg); return {}; };
+      w.setView("remote");
+      const stage = d.querySelector("#rdStage"), field = d.querySelector("#rdType");
+      stage.focus();
+      if (d.activeElement !== field) throw new Error("Keyboard field did not take focus");
+      const key = (type, key, code, mods = {}) => field.dispatchEvent(new w.KeyboardEvent(type, { key, code, bubbles: true, cancelable: true, ...mods }));
+      const input = (value, composing = false) => {
+        field.value = value;
+        field.dispatchEvent(new w.InputEvent("input", { bubbles: true, isComposing: composing }));
+      };
+      for (const [letter, position] of [["z", "KeyY"], ["Y", "KeyZ"]]) {
+        if (!key("keydown", letter, position, { shiftKey: letter === "Y" })) throw new Error("Local typing blocked");
+        input(letter); key("keyup", letter, position);
+      }
+      field.dispatchEvent(new w.CompositionEvent("compositionstart"));
+      input("e", true); field.value = "é";
+      field.dispatchEvent(new w.CompositionEvent("compositionend")); input("é");
+      await sleep(0);
+      key("keydown", "Control", "ControlLeft", { ctrlKey: true });
+      key("keydown", "z", "KeyY", { ctrlKey: true });
+      key("keyup", "Control", "ControlLeft"); key("keyup", "y", "KeyY");
+      d.querySelector("#rdPhysical").click();
+      key("keydown", "z", "KeyY"); key("keyup", "z", "KeyY");
+      await sleep(0);
+      const text = sent.filter(m => m.t === "text").map(m => m.text).join("");
+      const keys = sent.filter(m => m.t === "key").map(m => [m.code, m.down]);
+      return text === "zYé" && JSON.stringify(keys) === JSON.stringify([
+        ["ControlLeft", true], ["KeyZ", true], ["ControlLeft", false], ["KeyZ", false], ["KeyY", true], ["KeyY", false]
+      ]);
+    } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
+  });
   await tryIt("the sign-in screen covers the app until an account is signed in, and goes away with one", async () => {
     const g = d.getElementById("gate"); if (!g) return "no sign-in screen";
     const wasHidden = g.hidden;                       // the tests open the app with burrow.testNoSignIn

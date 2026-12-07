@@ -8,6 +8,7 @@
 const pcDesk = require("./pcdesk");
 
 const rd = (cmd, arg) => pcDesk.call("rd", { cmd, arg });
+const inputListeners = new Set();
 let screens = null, screensAt = 0;
 async function getScreens(fresh) {
   if (!screens || fresh || Date.now() - screensAt > 15000) { screens = (await rd("screens")).screens || []; screensAt = Date.now(); }
@@ -47,24 +48,47 @@ function vkOf(k) {
 
 async function handle(method, body, note) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
-  const t = String(j.t || "");
-  if (t === "screens") return [200, { screens: await getScreens(true) }];
+  if (j?.t === "screens") return [200, { screens: await getScreens(true) }];
+  if (j?.t !== "batch") return applyInput(j || {});
+  const events = j.events;
+  if (!Array.isArray(events) || !events.length || events.length > 32 ||
+      !events.every(e => ["move", "down", "up", "click", "wheel", "key", "text", "combo"].includes(e?.t))) {
+    return [400, { error: "Invalid remote input batch" }];
+  }
+  let failure;
+  for (const event of events) {
+    // Keep processing releases after an individual input fails. Replaying a
+    // partially applied batch could duplicate text or clicks.
+    try {
+      const result = await applyInput(event);
+      if (result[0] !== 200) failure ??= result;
+    } catch (e) { failure ??= [500, { error: e.message }]; }
+  }
+  return failure || [200, { ok: true }];
+}
+
+async function applyInput(j) {
+  const t = j.t;
   const list = await getScreens(), s = pick(list, j.screen);
   if (!s) return [500, { error: "No screen found on the PC." }];
   const fx = Math.max(0, Math.min(1, Number(j.x) || 0)), fy = Math.max(0, Math.min(1, Number(j.y) || 0));
   const x = Math.round(s.x + fx * (s.w - 1)), y = Math.round(s.y + fy * (s.h - 1));
   const button = ["left", "right", "middle"].includes(j.button) ? j.button : "left";
-  if (t === "move" || t === "down" || t === "up") { await rd(t, { x, y, button }); return [200, { ok: true }]; }
-  if (t === "click") { await rd("click", { x, y, button, count: Math.max(1, Math.min(3, Number(j.count) || 1)) }); return [200, { ok: true }]; }
-  if (t === "wheel") { await rd("wheel", { x, y, dy: Math.max(-2400, Math.min(2400, Math.round(Number(j.dy) || 0))), horizontal: !!j.horizontal }); return [200, { ok: true }]; }
-  if (t === "key" && j.scan && scanOf(j.code)) { await rd("scan", { sc: scanOf(j.code), down: !!j.down }); return [200, { ok: true }]; }
-  if (t === "key") { const vk = vkOf(j.code || j.key); if (!vk) return [200, { ignored: true }]; await rd("key", { vk, down: !!j.down }); return [200, { ok: true }]; }
+  const input = async (cmd, arg) => {
+    await rd(cmd, arg);
+    for (const notify of inputListeners) notify(s.i);
+  };
+  if (t === "move" || t === "down" || t === "up") { await input(t, { x, y, button }); return [200, { ok: true }]; }
+  if (t === "click") { await input("click", { x, y, button, count: Math.max(1, Math.min(3, Number(j.count) || 1)) }); return [200, { ok: true }]; }
+  if (t === "wheel") { await input("wheel", { x, y, dy: Math.max(-2400, Math.min(2400, Math.round(Number(j.dy) || 0))), horizontal: !!j.horizontal }); return [200, { ok: true }]; }
+  if (t === "key" && j.scan && scanOf(j.code)) { await input("scan", { sc: scanOf(j.code), down: !!j.down }); return [200, { ok: true }]; }
+  if (t === "key") { const vk = vkOf(j.code || j.key); if (!vk) return [200, { ignored: true }]; await input("key", { vk, down: !!j.down }); return [200, { ok: true }]; }
   if (t === "combo") {
     const vks = String(j.combo || "").split("+").map((p) => vkOf(p.trim())).filter(Boolean).slice(0, 4);
     if (!vks.length) return [400, { error: "Unknown keys" }];
-    await rd("combo", { vks }); return [200, { ok: true }];
+    await input("combo", { vks }); return [200, { ok: true }];
   }
-  if (t === "text") { await rd("text", { text: String(j.text || "").slice(0, 2000) }); return [200, { ok: true }]; }
+  if (t === "text") { await input("text", { text: String(j.text || "").slice(0, 2000) }); return [200, { ok: true }]; }
   return [400, { error: "Unknown remote desktop action" }];
 }
 
@@ -75,12 +99,16 @@ async function stream(j, write, signal, busy, note) {
   watchers++;
   if (watchers === 1 && note) note("Remote desktop: someone with your code is viewing this PC's screen");
   let since = "", last = "", lastKa = Date.now(), fails = 0;
+  let screenId, dirty = false, wake = null;
+  const notify = id => { if (screenId === id) { dirty = true; wake?.(); } };
+  inputListeners.add(notify);
   try {
     const list = await getScreens(true);
     let s = pick(list, j.screen);
-    write(JSON.stringify({ screens: list, screen: s ? s.i : 0 }) + "\n");
+    write(JSON.stringify({ screens: list, screen: s ? s.i : 0, inputBatch: true }) + "\n");
     while (!(signal && signal.aborted)) {
       const t0 = Date.now();
+      screenId = s?.i; dirty = false;
       if (!(busy && busy())) {
         try {
           const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q, since });
@@ -96,9 +124,17 @@ async function stream(j, write, signal, busy, note) {
         }
       }
       if (Date.now() - lastKa > 15000) { lastKa = Date.now(); write(JSON.stringify({ ka: 1 }) + "\n"); }
-      await new Promise((r) => setTimeout(r, Math.max(15, gap - (Date.now() - t0))));
+      // Input received during a capture also gets a fresh picture. Keep the
+      // existing backpressure check and allow one display refresh for repaint.
+      if (signal?.aborted) break;
+      if (!dirty) await new Promise(resolve => {
+        const timer = setTimeout(resolve, Math.max(15, gap - (Date.now() - t0)));
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+      wake = null;
+      if (dirty) await new Promise(r => setTimeout(r, 16));
     }
-  } finally { watchers--; if (watchers === 0 && note) note("Remote desktop: nobody is viewing the screen anymore"); }
+  } finally { inputListeners.delete(notify); watchers--; if (watchers === 0 && note) note("Remote desktop: nobody is viewing the screen anymore"); }
 }
 // POST /pc/rtc { sdp, screen, maxW, fps }: remote desktop as live video (WebRTC). The offer goes to the Windows app (desktop/rtc.js,
 // which captures the screen in your session) through its server on 127.0.0.1, and its answer comes back with the list of screens.

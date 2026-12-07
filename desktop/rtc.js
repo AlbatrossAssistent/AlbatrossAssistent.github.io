@@ -34,6 +34,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
 
   function stop(why) {
     coverLater(); restoreLater();
+    moveHeld = null; touchHeld = null; queuedMove = null;
     if (win && !win.isDestroyed()) win.destroy();
     if (cur) log("remote desktop video ended" + (why ? " (" + why + ")" : ""));
     win = null; cur = null;
@@ -207,7 +208,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     const button = ["left", "right", "middle"].includes(o.button) ? o.button : "left";
     // Button and wheel events carry their own coordinates. Discard any older
     // buffered position before applying them, so the pointer cannot jump back.
-    if (["down", "up", "click", "wheel"].includes(o.t)) moveHeld = null;
+    if (["down", "up", "click", "wheel", "touch"].includes(o.t)) moveHeld = null;
     if (o.t === "move") { const p = px(o); if (pending >= 2 && ps) { moveHeld = p; return true; } return psWrite("move", p); }
     if (o.t === "down" || o.t === "up") return psWrite(o.t, { ...px(o), button });
     if (o.t === "click") return psWrite("click", { ...px(o), button, count: Math.max(1, Math.min(3, Number(o.count) || 1)) });
@@ -228,7 +229,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
     return true;
   }
   // the fallback: the host's /pc/desk, one after the other, mouse moves only the newest one
-  let queue = Promise.resolve(), moveNext = null, moveWaiting = false;
+  let queue = Promise.resolve(), queuedMove = null;
   const desk = (o) => fetch(host + "/pc/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), signal: AbortSignal.timeout(15000) }).catch(() => {});
   ipcMain.on("rtc-state", (e, s) => {
     if (!win || e.sender !== win.webContents || !cur) return;
@@ -251,13 +252,14 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
       o = { t: f.s === "down" ? "down" : f.s === "up" ? "up" : "move", button: "left", x: f.x, y: f.y };
     }
     const msg = { ...o, screen: cur.screen };
-    if (o.t === "move") {
-      moveNext = msg; if (moveWaiting) return;
-      moveWaiting = true;
-      queue = queue.then(() => { moveWaiting = false; const m = moveNext; moveNext = null; return m && desk(m); });
-      return;
+    if (o.t === "move" && queuedMove && queuedMove.screen === msg.screen) {
+      Object.assign(queuedMove, msg); return;
     }
-    queue = queue.then(() => desk(msg));
+    queuedMove = o.t === "move" ? msg : null;
+    queue = queue.then(() => {
+      if (queuedMove === msg) queuedMove = null;
+      return desk(msg);
+    });
   });
 
   // ---------- the little server the host talks to ----------

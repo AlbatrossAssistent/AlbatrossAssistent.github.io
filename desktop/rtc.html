@@ -23,15 +23,28 @@ async function start(o) {
   try { track.contentHint = "detail"; } catch {}
   pc = new RTCPeerConnection({ iceServers: ICE });
   pc.onconnectionstatechange = () => { rtcApp.state(pc.connectionState); if (pc.connectionState === "failed" || pc.connectionState === "closed") stream.getTracks().forEach((t) => t.stop()); };
+  let epoch = 0, lastHover = 0;
+  const hover = (o) => {
+    if (o.t !== "move" || o.epoch !== epoch || !Number.isSafeInteger(o.seq) || o.seq <= lastHover) return;
+    lastHover = o.seq; rtcApp.input(JSON.stringify({ t: "move", x: o.x, y: o.y }));
+  };
   pc.ondatachannel = (e) => {
+    if (e.channel.label === "hover") {
+      e.channel.onmessage = m => { try { hover(JSON.parse(m.data)); } catch {} };
+      return;
+    }
+    if (e.channel.label !== "input") return;
     const ch = chan = e.channel;
     // tell the other device what this app can do: fingers as touch input, covering the PC's monitors, and how many frames a second
     // the screen gives (120 on a 120 Hz monitor if it asked for that); an older app says nothing, and touch imitates the mouse
-    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", touch: true, cover: true, pointer: true, fit: true, fps: o.fps, hz: o.hz })); } catch {} };
+    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", hover: true, touch: true, cover: true, pointer: true, fit: true, fps: o.fps, hz: o.hz })); } catch {} };
     if (ch.readyState === "open") hello(); else ch.addEventListener("open", hello);
     ch.onmessage = (m) => {
       const s = String(m.data);
       if (s.startsWith('{"t":"tune"')) { try { tune(JSON.parse(s)); } catch {} return; }
+      let input; try { input = JSON.parse(s); } catch { return; }
+      if (input?.seq !== undefined && input.t === "move") return hover(input);
+      if (Number.isSafeInteger(input?.epoch)) epoch = input.epoch;
       rtcApp.input(s);
     };
     ch.onclose = () => rtcApp.state("closed");
@@ -66,7 +79,8 @@ function pcStats() {
         const wait = o.packetsSent > last.packetsSent ? (o.totalPacketSendDelay - last.totalPacketSendDelay) / (o.packetsSent - last.packetsSent) * 1000 : 0;
         const transport = st.find((x) => x.id === o.transportId);
         const pair = transport && st.find((x) => x.id === transport.selectedCandidatePairId);
-        say({ t: "pc", enc: Math.round(enc * 10) / 10, wait: Math.round(wait * 10) / 10, fps: m.framesPerSecond || 0, limit: o.qualityLimitationReason || "", available: pair && pair.availableOutgoingBitrate });
+        say({ t: "pc", enc: Math.round(enc * 10) / 10, wait: Math.round(wait * 10) / 10, fps: m.framesPerSecond || 0,
+          sourceWidth: m.width, sourceHeight: m.height, limit: o.qualityLimitationReason || "", available: pair && pair.availableOutgoingBitrate });
       }
       last = o;
     } catch {}

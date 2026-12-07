@@ -159,7 +159,7 @@ function saveChats() {
 // is connected, swaps what changed: newer there -> take it, newer here -> send it, deleted on one side -> deleted on the other.
 const sync = { sig: S.keepLocal === false ? {} : store.get(chatKey("chatSync"), {}), timer: 0, busy: false, ok: false, again: false, fail: 0 };
 const chatSig = (c) => [c.updated, c.messages.length, c.title, c.pinned ? 1 : 0, (c.system || "").length, (c.context || "").length, c.type || ""].join("|");
-const syncOn = () => !guestMode && S.persist && S.chatsOnPC !== false;
+const syncOn = () => !window.AlbatrossRemote && !guestMode && S.persist && S.chatsOnPC !== false;
 function chatSyncSoon(ms = 1500) { if (!syncOn()) return; clearTimeout(sync.timer); sync.timer = setTimeout(syncChats, ms); }
 function slimChat(c) { return { ...c, messages: c.messages.map(m => ({ ...m, images: undefined, genImage: m.genImage ? "" : undefined })) }; }
 async function pushChat(c) {
@@ -923,7 +923,7 @@ function updateLoadedPill() {
   txt.textContent = loadedInfo[0].name + " · " + gb(loadedInfo[0]) + (loadedInfo.length > 1 ? ` +${loadedInfo.length - 1}` : "");
   pill.title = "In memory: " + loadedInfo.map(m => `${m.name} (${gb(m)})`).join(", ") + " (click to manage)";
 }
-setInterval(() => { if (connected && !document.hidden && !controller) refreshLoaded(); }, 10000);
+if (!window.AlbatrossRemote) setInterval(() => { if (connected && !document.hidden && !controller) refreshLoaded(); }, 10000);
 // the top bar can be folded away to give the chat more room
 function applyFold() { $(".topbar").classList.toggle("folded", !!S.topFold); $("#topFold").title = S.topFold ? "Show the top bar" : "Fold the top bar"; }
 $("#topFold").onclick = () => { S.topFold = !S.topFold; saveSettings(); applyFold(); };
@@ -5392,7 +5392,7 @@ function drawWallArt(text, w) {
 window.wallAnim = (() => {
   let pic = null, raf = 0, revealAt = 0, nextSheen = 0, sheenAt = -1;
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const showing = () => document.documentElement.dataset.bg === "wall" && document.documentElement.dataset.walllook === "streaks" && document.body.classList.contains("chat-empty") && !document.body.classList.contains("home-view") && !document.hidden;
+  const showing = () => document.documentElement.dataset.bg === "wall" && document.documentElement.dataset.walllook === "streaks" && document.body.classList.contains("chat-empty") && !document.body.matches(".home-view, .remote-view") && !document.hidden;
   const ease = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
   function frame() {
     raf = 0;
@@ -5472,7 +5472,7 @@ function applyAppearance() {
   // the background: shapes, stars or plain (automatic: shapes in light, stars in dark; the old "night sky off" means plain)
   const bg = S.bgStyle && S.bgStyle !== "auto" ? S.bgStyle : S.stars === false ? "plain" : theme === "light" ? "shapes" : "stars";
   document.documentElement.dataset.bg = bg;
-  polygonField && polygonField.setEnabled(bg === "shapes");
+  polygonField && polygonField.setEnabled(!window.AlbatrossRemote && bg === "shapes" && !document.body.classList.contains("remote-view"));
   paintWall();
   startSky();
   // an accent colour of your own (else the theme's)
@@ -5787,7 +5787,7 @@ const polygonField = window.createPolygonField && $("#orbs") ? createPolygonFiel
 let skyOn = false;
 function skyFrame(t) {
   const root = document.documentElement, dark = root.dataset.theme === "dark", max = root.classList.contains("effort-max"), stars = root.dataset.bg === "stars";
-  if (!appSky || document.hidden || !(stars || max)) {
+  if (!appSky || window.AlbatrossRemote || document.hidden || document.body.classList.contains("remote-view") || !(stars || max)) {
     skyOn = false;
     if (appSky && !(stars || max)) { const c = $("#sky"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
     return;
@@ -5964,7 +5964,12 @@ function setView(v, opt) {
   document.body.classList.toggle("mail-view", v === "mail");
   document.body.classList.toggle("hub-view", v === "hub");
   document.body.classList.toggle("monitor-view", v === "monitor");
+  const wasRemote = document.body.classList.contains("remote-view");
   document.body.classList.toggle("remote-view", v === "remote");
+  if (wasRemote !== (v === "remote")) {
+    polygonField?.setEnabled(!window.AlbatrossRemote && v !== "remote" && document.documentElement.dataset.bg === "shapes");
+    if (wasRemote) startSky();
+  }
   document.body.classList.toggle("shortcuts-view", v === "shortcuts");
   document.body.classList.toggle("aigames-view", v === "aigames");
   $("#goHome").classList.toggle("on", v === "home");
@@ -6009,6 +6014,7 @@ function startHomeJarvis(canvas) {
 // Home: a launcher. One box (type to ask the AI, or type a tool's name and press Enter), the tools as a plain list, your recent
 // chats next to them, and the PC's status as one line. No sidebars, no top bar.
 function renderHome() {
+  if (window.AlbatrossRemote) return; // The companion renders its own home screen in extapps.js.
   const home = $("#home");
   const svg = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
   const I = {
@@ -8156,10 +8162,12 @@ function remoteConnectPage() {
   d.querySelector("[data-go]").onclick = () => use(inp.value);
   inp.onkeydown = (e) => { if (e.key === "Enter") use(inp.value); };
 }
-if (S.hostSelf && !urlCode) hostSelfLocal();        // hosting: always this device itself
-checkHost();
-connect();
-checkSearch();
+if (!window.AlbatrossRemote) {
+  if (S.hostSelf && !urlCode) hostSelfLocal();
+  checkHost();
+  connect();
+  checkSearch();
+}
 
 // ---------- Help with my screen (the button) and the slowdown warning (Settings → Help) ----------
 // Both belong to the Windows app: it can see the desktop and draw in front of other programs.

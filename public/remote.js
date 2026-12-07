@@ -17,6 +17,10 @@ const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto",
   pc: null, dc: null, video: false, rtcBadUntil: 0, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
   canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
+const desktopPeer = () => remotePC() ? hostBase() : "local";
+let sessionPeer, lastPing;
+window.lastDesktopPing = () => lastPing && sessionPeer === desktopPeer() ? lastPing : null;
+bindTapFeedback(document.getElementById("remotePage"), "button[data-combo], button[data-rd]:not([aria-pressed])");
 const QUAL = { auto: null, sharp: { max: 1920, q: 70, fps: 8 }, normal: { max: 1280, q: 50, fps: 12 }, fast: { max: 960, q: 40, fps: 24 } };
 const settings = () => QUAL[R.quality] || (remotePC() ? QUAL.normal : QUAL.sharp);
 // live video: much more for the same data (only changes travel), so higher sizes and rates
@@ -46,20 +50,52 @@ function screenHz() {
   });
 }
 const live = () => R.dc && R.dc.readyState === "open";
-// inputs go out one after the other, in order; a slow one never lets the next overtake it
-let queuedMove = null;
+// While a request is in flight, collect the events that arrive behind it.
+// The first event never waits for a batching timer.
+let queuedInputs = null;
+let motionChannel = null, hoverTimer = 0, hoverSeq = 0, pointerEpoch = 0, dragging = false;
 function send(o) {
-  if (live()) { try { R.dc.send(JSON.stringify(o)); return Promise.resolve(); } catch {} }
+  if (live()) {
+    try {
+      if (motionChannel?.readyState === "open" && o.t === "move" && !dragging) {
+        const seq = ++hoverSeq, epoch = pointerEpoch, dc = R.dc;
+        if (motionChannel.bufferedAmount < 2048) {
+          try { motionChannel.send(JSON.stringify({ ...o, seq, epoch })); } catch {}
+        }
+        clearTimeout(hoverTimer);
+        // Deliver the final position even if the last hover datagram was lost.
+        hoverTimer = setTimeout(() => {
+          try { if (dc.readyState === "open") dc.send(JSON.stringify({ ...o, seq, epoch })); } catch {}
+        }, 55);
+        return Promise.resolve();
+      }
+      if (["down", "up", "click", "wheel", "touch"].includes(o.t)) {
+        clearTimeout(hoverTimer);
+        o = { ...o, epoch: ++pointerEpoch };
+        if (o.t === "down" || o.t === "up") dragging = o.t === "down";
+      }
+      R.dc.send(JSON.stringify(o)); return Promise.resolve();
+    } catch {}
+  }
   const msg = { screen: R.screen, ...o };
-  if (o.t === "move" && queuedMove && queuedMove.screen === msg.screen) {
-    Object.assign(queuedMove, msg);
+  const last = queuedInputs?.[queuedInputs.length - 1];
+  if (last?.screen === msg.screen && last?.t === o.t) {
+    if (o.t === "move") { Object.assign(last, msg); return R.queue; }
+    if (o.t === "text" && last.text.length + msg.text.length <= 2000) {
+      last.text += msg.text; return R.queue;
+    }
+  }
+  if (R.inputBatch && queuedInputs && queuedInputs.length < 32) {
+    queuedInputs.push(msg);
     return R.queue;
   }
-  // Coalesce only adjacent moves. A button or key seals the preceding position.
-  queuedMove = o.t === "move" ? msg : null;
+  const events = queuedInputs = [msg];
+  const peer = desktopPeer();
   R.queue = R.queue.then(() => {
-    if (queuedMove === msg) queuedMove = null;
-    return pcCall("/pc/desk", msg).catch((e) => { if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop"); });
+    if (queuedInputs === events) queuedInputs = null;
+    if (desktopPeer() !== peer) return;
+    const body = events.length === 1 ? msg : { t: "batch", events };
+    return pcCall("/pc/desk", body).catch((e) => { if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop"); });
   });
   return R.queue;
 }
@@ -70,7 +106,7 @@ function shell() {
     <div class="rd-bar">
       <button class="icon-btn" type="button" data-rd="back" title="Back" aria-label="Back">${I('<path d="M15 18l-6-6 6-6"/>')}</button>
       <b class="rd-title">Remote desktop</b>
-      <span class="rd-stat" id="rdStat">Connecting…</span>
+      <button type="button" class="rd-stat" id="rdStat" aria-expanded="false" aria-controls="rdDetails">Connecting…</button>
       <span class="rd-sp"></span>
       <select id="rdScreen" class="rd-sel" title="Which screen" hidden></select>
       <select id="rdQual" class="rd-sel" title="Picture quality"><option value="auto">Auto</option><option value="sharp">Sharp</option><option value="normal">Normal</option><option value="fast">Fast</option></select>
@@ -79,7 +115,10 @@ function shell() {
       <button class="icon-btn" type="button" data-rd="kbd" title="Keyboard (type on the PC)" aria-label="Keyboard">${I('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>')}</button>
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
     </div>
+    <div id="rdDetails" hidden><span></span> <button type="button" id="rdRetry" hidden>Retry live video</button></div>
     <div class="rd-keys" id="rdKeys">
+      <button type="button" id="rdAim" aria-pressed="false" title="Magnify a spot, then click a target">Precision click</button>
+      <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys">Physical keys: off</button>
       ${[["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]]
         .map(([l, c]) => `<button type="button" data-combo="${c}">${esc(l)}</button>`).join("")}
     </div>
@@ -90,6 +129,13 @@ function shell() {
       <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
     </div>`;
   page().querySelector('[data-rd="back"]').onclick = () => setView("home");
+  $("#rdStat").onclick = () => {
+    const details = $("#rdDetails");
+    details.hidden = !details.hidden;
+    $("#rdStat").setAttribute("aria-expanded", String(!details.hidden));
+    $("#rdDetails span").textContent = $("#rdStat").title || $("#rdStat").textContent;
+  };
+  $("#rdRetry").onclick = () => { if (R.open) { R.rtcBadUntil = 0; watch(); } };
   page().querySelector('[data-rd="full"]').onclick = () => { const st = $("#rdStage"); (document.fullscreenElement ? document.exitFullscreen() : st.requestFullscreen && st.requestFullscreen()).catch?.(() => {}); };
   page().querySelector('[data-rd="cover"]').onclick = () => {
     R.coverWant = !R.coverWant;
@@ -103,10 +149,10 @@ function shell() {
     R.fitWant = !R.fitWant; try { localStorage.setItem("burrow.rdFit", JSON.stringify(R.fitWant)); } catch {}
     fitBtn(); toast(R.fitWant ? "The PC's screen changes to fit this one (it goes back when you leave)" : "The PC's screen goes back to its own size"); watch();
   };
-  page().querySelector('[data-rd="kbd"]').onclick = () => { const t = $("#rdType"); t.value = ""; t.focus(); };
+  page().querySelector('[data-rd="kbd"]').onclick = () => { const t = $("#rdType"); t.inputMode = "text"; t.focus(); };
   page().querySelectorAll("[data-combo]").forEach((b) => (b.onclick = () => { send({ t: "combo", combo: b.dataset.combo }); $("#rdStage").focus({ preventScroll: true }); }));
   $("#rdQual").value = R.quality;
-  $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} watch(); };
+  $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} R.rtcBadUntil = 0; watch(); };
   $("#rdScreen").onchange = (e) => { R.screen = Number(e.target.value); watch(); };
   wireInput();
 }
@@ -115,10 +161,9 @@ function shell() {
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const gathered = (p) => new Promise((ok) => { if (p.iceGatheringState === "complete") return ok(); const t = setTimeout(ok, 3000); p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); ok(); } }); });
 // WebRTC starts slowly (about 0.3 Mbit/s) and works its way up; a desktop's big pictures then wait in a queue, which is the delay
-// you feel. In the offer the PC gets (it sends with the codec settings from there): start at 6 Mbit/s, never below 1 (in your own
-// Wi-Fi that's nothing; on a slow line WebRTC still comes down by itself).
+// you feel. Request a fast start, while letting the encoder drop its bitrate on a slow connection.
 function fastStart(sdp, maxKbps) {
-  const add = "x-google-start-bitrate=6000;x-google-min-bitrate=1000;x-google-max-bitrate=" + Math.max(2000, Math.round(maxKbps));
+  const add = "x-google-start-bitrate=6000;x-google-max-bitrate=" + Math.max(2000, Math.round(maxKbps));
   const lines = sdp.split(/\r\n/), out = [];
   const video = new Set();
   for (const l of lines) { const m = /^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\/90000/i.exec(l); if (m) video.add(m[1]); }
@@ -134,8 +179,11 @@ function fastStart(sdp, maxKbps) {
 }
 const within = (ms, why, pr) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
 function rtcStop() {
-  fingersLift();
-  R.videoScale = 1; R.clearSamples = 0; R.scaleSample = null;
+  releaseKeys();
+  queuedInputs = null; R.inputBatch = false; R.rateSample = null; R.longPair = null;
+  R.inboundSample = null; R.showSum = 0; R.showN = 0;
+  clearTimeout(hoverTimer); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
+  R.videoScale = 1; R.sentScale = 1; R.clearSamples = 0; R.scaleSample = null; R.rateCap = 0;
   const { pc, dc } = R; R.pc = null; R.dc = null; R.video = false; R.lastBytes = null; R.touch = false; R.tuned = false; R.pcStat = null; R.canCover = false; R.dcHello = null; coverBtn();
   R.canPointer = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
   try { if (dc && dc.readyState === "open") dc.send(JSON.stringify({ t: "bye" })); } catch {}
@@ -144,41 +192,47 @@ function rtcStop() {
   const i = $("#rdImg"); if (i) i.hidden = false;
 }
 async function rtcStart(seq) {
-  if (!window.RTCPeerConnection || Date.now() < R.rtcBadUntil) return false;
-  const pc = new RTCPeerConnection({ iceServers: ICE });
-  const tr = pc.addTransceiver("video", { direction: "recvonly" });
-  // H.264 first: the PC encodes it on the graphics card, and phones and laptops decode it in hardware (VP8 is decoded in software,
-  // which on a phone can't keep up at this size: fewer frames and a growing delay)
-  try { const c = RTCRtpReceiver.getCapabilities("video").codecs; tr.setCodecPreferences([...c.filter((x) => /h264/i.test(x.mimeType)), ...c.filter((x) => !/h264/i.test(x.mimeType))]); } catch {}
-  const dc = pc.createDataChannel("input", { ordered: true });
-  // the PC says what it can do: a new enough app takes fingers as touch input
-  // and every 2 seconds how long a frame takes there (for the delay in the bar)
-  // and whether it can cover its monitors (then it does again, if you had that on)
-  dc.onmessage = (m) => {
-    try {
-      const o = JSON.parse(m.data); if (pc !== R.pc) return;
-      if (o.t === "hello") {
-        R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
-        R.pcFps = Number(o.fps) || 0;
-        R.canPointer = !!o.pointer;
-        R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
-        if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
-      }
-      if (o.t === "pc") R.pcStat = o;
-    } catch {}
-  };
-  const track = new Promise((ok) => (pc.ontrack = (e) => {
-    // show each frame as soon as it's there: no waiting room for smoothness (it's a desktop, not a film)
-    try { e.receiver.jitterBufferTarget = 0; } catch {}
-    try { e.receiver.playoutDelayHint = 0; } catch {}
-    ok(e.streams[0] || new MediaStream([e.track]));
-  }));
-  R.pc = pc;
+  if (!window.RTCPeerConnection) { R.rtcWhy = "Live video is unavailable in this viewer"; return false; }
+  if (Date.now() < R.rtcBadUntil) return false;
+  let pc;
   try {
+    pc = new RTCPeerConnection({ iceServers: ICE });
+    R.pc = pc;
+    const tr = pc.addTransceiver("video", { direction: "recvonly" });
+    // H.264 first: the PC encodes it on the graphics card, and phones and laptops decode it in hardware (VP8 is decoded in software,
+    // which on a phone can't keep up at this size: fewer frames and a growing delay)
+    try { const c = RTCRtpReceiver.getCapabilities("video").codecs; tr.setCodecPreferences([...c.filter((x) => /h264/i.test(x.mimeType)), ...c.filter((x) => !/h264/i.test(x.mimeType))]); } catch {}
+    const dc = pc.createDataChannel("input", { ordered: true });
+    // the PC says what it can do: a new enough app takes fingers as touch input
+    // and every 2 seconds how long a frame takes there (for the delay in the bar)
+    // and whether it can cover its monitors (then it does again, if you had that on)
+    dc.onmessage = (m) => {
+      try {
+        const o = JSON.parse(m.data); if (pc !== R.pc) return;
+        if (o.t === "hello") {
+          if (o.hover && !motionChannel) {
+            try { motionChannel = pc.createDataChannel("hover", { ordered: false, maxRetransmits: 0 }); } catch {}
+          }
+          R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
+          R.pcFps = Number(o.fps) || 0;
+          R.canPointer = !!o.pointer;
+          R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
+          if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
+        }
+        if (o.t === "pc") R.pcStat = o;
+      } catch {}
+    };
+    const track = new Promise((ok) => (pc.ontrack = (e) => {
+      // show each frame as soon as it's there: no waiting room for smoothness (it's a desktop, not a film)
+      try { e.receiver.jitterBufferTarget = 0; } catch {}
+      try { e.receiver.playoutDelayHint = 0; } catch {}
+      ok(e.streams[0] || new MediaStream([e.track]));
+    }));
     msg("Connecting to the PC's screen (live video)…");
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
-    if (R.hzP) await R.hzP;                  // measured while the connection was being prepared
+    if (R.hzP) await R.hzP;
+    if (seq !== R.seq) throw new Error("replaced");
     const q = vq(); R.fpsWant = q.fps;
     // no bigger than this device can show (a phone gets fewer pixels to decode)
     const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1)))) : q.maxW;
@@ -190,11 +244,15 @@ async function rtcStart(seq) {
     // connected, the data channel open and a first picture within 12 seconds each, or it's the pictures
     const stream = await within(12000, "no direct connection", track);
     await within(12000, "no direct connection", new Promise((ok) => { if (dc.readyState === "open") ok(); else dc.onopen = ok; }));
+    if (seq !== R.seq) throw new Error("replaced");
     const v = $("#rdVid");
     v.srcObject = stream; v.hidden = false; $("#rdImg").hidden = true;
     await within(12000, "no picture", new Promise((ok) => { if (v.readyState >= 2) ok(); else v.onloadeddata = ok; }));
     if (seq !== R.seq) throw new Error("replaced");
-    R.dc = dc; R.video = true; msg("");
+    R.dc = dc; R.video = true; R.rtcWhy = ""; msg("");
+    $("#rdStat").textContent = "Live video";
+    $("#rdStat").title = "Connected. Waiting for video timing.";
+    $("#rdDetails span").textContent = $("#rdStat").title;
     pc.onconnectionstatechange = () => {
       if (seq !== R.seq || !R.open) return;
       if (pc.connectionState === "failed" || pc.connectionState === "closed") { R.rtcBadUntil = Date.now() + 60e3; watch(); }
@@ -202,7 +260,7 @@ async function rtcStart(seq) {
     countFrames(v, seq);
     return true;
   } catch (e) {
-    if (pc === R.pc) rtcStop();
+    if (pc && pc === R.pc) rtcStop();
     if (seq === R.seq && e.message !== "replaced") { R.rtcBadUntil = Date.now() + 2 * 60e3; R.rtcWhy = e.message || "it didn't connect"; }     // not again for a while: the pictures
     return false;
   }
@@ -249,36 +307,69 @@ async function liveStats(fps) {
     if (R.pc !== pc) return;
     const i = st.find((x) => x.type === "inbound-rtp" && x.kind === "video") || {};
     const c = st.find((x) => x.type === "codec" && x.id === i.codecId) || {};
-    const pair = st.find((x) => x.type === "candidate-pair" && x.nominated && x.state === "succeeded") || {};
-    const rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+    const transport = st.find(x => x.type === "transport" && x.id === i.transportId);
+    const pair = st.find(x => x.type === "candidate-pair" && x.id === transport?.selectedCandidatePairId)
+      || st.find(x => x.type === "candidate-pair" && x.nominated && x.state === "succeeded") || {};
+    const rtt = Number.isFinite(pair.currentRoundTripTime) && pair.currentRoundTripTime >= 0 ? Math.round(pair.currentRoundTripTime * 1000) : null;
+    if (rtt !== null) lastPing = { ms: rtt, at: Date.now() };
     // the delay from the PC's screen to this one, added up: encoding and waiting to be sent on the PC (it reports them), half the
     // network's round trip, and arriving to shown here (the screen capture itself, a few ms, isn't in it)
     if (pcs && show != null && rtt != null) {
       delay = Math.round(pcs.enc + pcs.wait + rtt / 2 + show);
       parts = "Delay about " + delay + " ms: PC encoding " + Math.round(pcs.enc) + " + waiting to send " + Math.round(pcs.wait) + " + network " + Math.round(rtt / 2) + " + this device decoding and showing " + Math.round(show) + " · ";
-      t += " · " + delay + " ms delay";
+      t += " · " + delay + " ms video";
+      parts += "Input and video network travel together ≈ " + rtt + " ms. Windows input and screen capture time are unmeasured. ";
     }
-    const buf = i.jitterBufferEmittedCount ? Math.round(i.jitterBufferDelay / i.jitterBufferEmittedCount * 1000) : null;
+    const previous = R.inboundSample;
+    R.inboundSample = i;
+    function recentMs(total, count) {
+      if (!previous || previous.id !== i.id) return null;
+      const n = i[count] - previous[count], seconds = i[total] - previous[total];
+      return n > 0 && seconds >= 0 ? Math.round(1000 * seconds / n) : null;
+    }
+    const buf = recentMs("jitterBufferDelay", "jitterBufferEmittedCount");
+    const decode = recentMs("totalDecodeTime", "framesDecoded");
     const loc = st.find((x) => x.id === pair.localCandidateId) || {}, rem = st.find((x) => x.id === pair.remoteCandidateId) || {};
-    const via = loc.candidateType === "relay" || rem.candidateType === "relay" ? "relayed" : (loc.candidateType === "srflx" || rem.candidateType === "srflx") ? "via the internet" : "in your network";
-    if (rtt != null && delay == null) t += " · ping " + rtt + " ms";
+    const routes = [loc.candidateType, rem.candidateType];
+    const via = routes.includes("relay") ? "relayed" : routes.includes("srflx") || routes.includes("prflx") ? "via the internet" : "direct";
+    if (rtt != null) t += " · RTT " + rtt + " ms";
+    if (decode != null) parts += "Recent decode " + decode + " ms/frame. ";
     if (c.mimeType) t += " · " + c.mimeType.replace("video/", "");
     t += " · " + via;
     let tune = null;
     // Keep headroom for input and bursts on internet links. Use separate thresholds to avoid
     // switching frame rates on every small bandwidth fluctuation.
-    if (pair.id && live() && via !== "in your network" && R.quality === "auto") {
+    if (pair.id && remotePC() && rtt >= 60) R.longPair = pair.id;
+    const longRoute = via !== "direct" || (pair.id && pair.id === R.longPair);
+    if (pair.id && live() && longRoute && R.quality === "auto") {
       const available = pcs && pcs.available;
       const smooth = available >= (R.tuned && R.fpsWant === 60 ? 8e6 : 12e6) && pcs.wait < 25 && pcs.enc < 16;
       const target = smooth ? 60 : 30;
-      if (!R.tuned || R.fpsWant !== target) {
+      const ceiling = smooth ? 10e6 : 8e6;
+      let bitrate = Math.min(R.rateCap || ceiling, ceiling);
+      if (pcs && pcs !== R.rateSample) {
+        R.rateSample = pcs;
+        if (pcs.wait > 30 || (pcs.limit === "bandwidth" && available > 0 && available < bitrate)) {
+          const budget = available > 0 ? available * .8 : bitrate * .8;
+          bitrate = Math.max(5e5, Math.min(bitrate, Math.floor(budget / 50000) * 50000));
+        } else if (pcs.wait < 15) {
+          // Probe for recovered bandwidth over successive reports. A clear
+          // queue immediately after a cut does not mean the upload got faster.
+          bitrate = Math.min(ceiling, bitrate + Math.max(1e5, Math.round(bitrate * .15)));
+        }
+      }
+      if (!R.tuned || R.fpsWant !== target || R.rateCap !== bitrate) {
         R.fpsWant = target;
-        tune = { fps: target, bitrate: smooth ? 10e6 : 8e6 };
+        R.rateCap = bitrate; tune = { fps: target, bitrate };
       }
       R.tuned = true;
+    } else if (R.rateCap && pair.id && live() && !longRoute) {
+      const q = vq();
+      R.rateCap = 0; R.rateSample = null; R.fpsWant = q.fps;
+      tune = { fps: q.fps, bitrate: q.bitrate };
     } else if (!R.tuned && pair.id && live()) {
       R.tuned = true;
-      if (via !== "in your network" && R.fpsWant >= 100) { R.fpsWant = 60; tune = { fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate }; }
+      if (longRoute && R.fpsWant >= 100) { R.fpsWant = 60; tune = { fps: 60, bitrate: (VQUAL[R.quality] || VQUAL.auto).bitrate }; }
     }
     // 120 frames a second, checked while the PC really sends 90 or more (the screen moves): this device falls behind when it decodes
     // fewer than 80% of them, drops more than 5%, or its screen shows fewer than 75% of the decoded ones. Twice in a row: back to 60
@@ -299,25 +390,46 @@ async function liveStats(fps) {
     // Require three fresh low-delay samples before restoring detail.
     if (live() && pcs && pcs !== R.scaleSample && (R.quality === "auto" || R.quality === "fast")) {
       R.scaleSample = pcs;
-      const late = pcs.enc > 18 || pcs.wait > 30 || show > 65;
-      const clear = pcs.enc < 10 && pcs.wait < 12 && (show == null || show < 35);
+      const budget = 1000 / R.fpsWant;
+      const late = pcs.enc > 18 || pcs.wait > 30 || show > 65 || decode > budget;
+      const clear = pcs.enc < 10 && pcs.wait < 12 && (show == null || show < 35) && (decode == null || decode < budget * .7);
       R.clearSamples = clear ? R.clearSamples + 1 : 0;
       const scale = late ? Math.min(2, R.videoScale + 0.5) : R.clearSamples >= 3 ? Math.max(1, R.videoScale - 0.5) : R.videoScale;
       if (scale !== R.videoScale) {
         R.videoScale = scale; R.clearSamples = 0;
+      }
+      // A landscape desktop letterboxed on a portrait phone may occupy only
+      // a fraction of the display. Recheck after rotation and in fullscreen.
+      let outputScale = scale;
+      if (R.quality === "auto" && pcs.sourceWidth && pcs.sourceHeight) {
+        const bounds = $("#rdStage").getBoundingClientRect();
+        if (bounds.width && bounds.height) {
+          const ratio = Math.max(pcs.sourceWidth / bounds.width, pcs.sourceHeight / bounds.height) / (devicePixelRatio || 1);
+          outputScale = Math.max(scale, ratio >= 2 ? 2 : ratio >= 1.5 ? 1.5 : 1);
+        }
+      }
+      if (outputScale !== R.sentScale) {
+        R.sentScale = outputScale;
         if (!tune) tune = { fps: R.fpsWant };
-        tune.scale = scale;
+        tune.scale = outputScale;
       }
     }
     if (tune) R.dc.send(JSON.stringify({ t: "tune", ...tune }));
-    const kbps = R.lastBytes != null ? Math.round((i.bytesReceived - R.lastBytes) * 8 / 2000) : null; R.lastBytes = i.bytesReceived;
+    const kbps = previous?.id === i.id && i.timestamp > previous?.timestamp ? Math.round((i.bytesReceived - previous.bytesReceived) * 8 / (i.timestamp - previous.timestamp)) : null;
     $("#rdStat").title = parts + (hiOn ? "up to 120 frames a second · " : R.hiOff ? "back to 60 frames a second: this device didn't keep up with 120 · " : "") + (pcs && pcs.limit && pcs.limit !== "none" ? "PC held back by " + pcs.limit + " · " : "") + (kbps != null ? kbps + " kbit/s · " : "") + (i.frameWidth ? i.frameWidth + "×" + i.frameHeight + " · " : "") + "network round trip " + (rtt ?? "?") + " ms · waiting before showing " + (buf ?? "?") + " ms · decoder " + (i.decoderImplementation || "?") + " · frames dropped " + (i.framesDropped ?? 0);
   } catch {}
-  if (R.video) $("#rdStat").textContent = t;
+  if (R.video) {
+    $("#rdStat").textContent = t;
+    if (!$("#rdDetails").hidden) $("#rdDetails span").textContent = $("#rdStat").title;
+  }
 }
 
 // ---------- the pictures ----------
 async function watch() {
+  R.cancelAim?.();
+  $("#rdRetry").hidden = true;
+  $("#rdStat").title = "";
+  $("#rdDetails span").textContent = "Connecting…";
   if (R.ctrl) R.ctrl.abort();
   R.ctrl = null;
   rtcStop();
@@ -325,6 +437,10 @@ async function watch() {
   if (await rtcStart(seq)) return;
   if (seq !== R.seq || !R.open) return;
   const ctrl = R.ctrl = new AbortController(), dec = new TextDecoder();
+  $("#rdRetry").hidden = !window.RTCPeerConnection;
+  $("#rdStat").textContent = "Pictures";
+  $("#rdStat").title = R.rtcWhy || "Live video disconnected";
+  $("#rdDetails span").textContent = $("#rdStat").title;
   let fails = 0;
   while (R.open && !ctrl.signal.aborted) {
     try {
@@ -334,15 +450,17 @@ async function watch() {
       for (;;) {
         const { value, done } = await rd.read(); if (done) break;
         buf += dec.decode(value, { stream: true });
-        let k;
+        if (ctrl.signal.aborted) return;
+        let k, latest = null;
         while ((k = buf.indexOf("\n")) >= 0) {
           const line = buf.slice(0, k); buf = buf.slice(k + 1);
           if (!line.trim()) continue;
           let o; try { o = JSON.parse(line); } catch { continue; }
-          if (o.screens) screensList(o.screens, o.screen);
-          if (o.img) frame(o);
-          if (o.error) msg(o.error);
+          if (o.screens) { R.inputBatch = o.inputBatch === true; screensList(o.screens, o.screen); }
+          if (o.img) latest = o;
+          if (o.error) { latest = null; msg(o.error); }
         }
+        if (latest) frame(latest);
       }
     } catch (e) { if (ctrl.signal.aborted) return; fails++; msg(fails > 2 ? "Can't reach the PC's screen: " + e.message : "Connecting to the PC's screen…"); }
     if (!R.open) return;
@@ -359,7 +477,6 @@ function frame(o) {
   if (now - R.fpsT > 2000) {
     // the slow way: say so, and why there's no live video (so it's never mistaken for it)
     $("#rdStat").textContent = "Pictures (slow) · " + Math.round(R.frames * 1000 / (now - R.fpsT || 1)) + " fps";
-    $("#rdStat").title = "No live video" + (R.rtcWhy ? ": " + R.rtcWhy : "") + ". It tries live video again when you reopen remote desktop or change the quality.";
     R.frames = 0; R.fpsT = now;
   }
 }
@@ -395,10 +512,13 @@ let fingerSent = 0, fingerBeat = 0;
 const fingerMode = () => live() && R.touch;
 // one frame: every finger that's down, where it is now; the one that just went down or up says so
 function fingerFrame(changed) {
+  // A later frame contains every active finger's current coordinates. Send
+  // contact transitions immediately and let the heartbeat deliver a final move.
+  if (!changed && R.dc?.bufferedAmount >= 2048) return;
   const pts = [...fingers.values()].map((f) => ({ id: f.id, x: f.x, y: f.y, s: "move" }));
   if (changed) { const i = pts.findIndex((f) => f.id === changed.id); if (i >= 0) pts[i] = changed; else pts.push(changed); }
   if (!pts.length) return;
-  try { R.dc.send(JSON.stringify({ t: "touch", pts })); fingerSent = Date.now(); } catch {}
+  if (live()) { send({ t: "touch", pts }); fingerSent = Date.now(); }
 }
 // a finger held still is sent again every 100 ms, so it stays down on the PC (press and hold for the right-click needs that)
 function fingerBeatOn() {
@@ -429,6 +549,39 @@ function mouseHere(e) {
 function wireInput() {
   const st = $("#rdStage");
   const BTN = ["left", "middle", "right"];
+  const aim = $("#rdAim");
+  let aiming = false, zoomed = false, held = null;
+  const cancelAim = R.cancelAim = () => {
+    aiming = zoomed = false; held = null;
+    for (const media of st.querySelectorAll("img, video")) {
+      media.style.transform = ""; media.style.transformOrigin = "";
+    }
+    aim.textContent = "Precision click"; aim.setAttribute("aria-pressed", "false");
+  };
+  aim.onclick = () => {
+    if (aiming) return cancelAim();
+    aiming = true; aim.setAttribute("aria-pressed", "true");
+    aim.textContent = "Tap a spot to magnify · Cancel";
+  };
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+    st.addEventListener(type, (e) => {
+      if (!aiming) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (type === "pointerdown" && e.isPrimary && e.button === 0 && at(e)) {
+        held = e.pointerId; st.setPointerCapture(held);
+      }
+      if (held !== e.pointerId) return;
+      if (type === "pointercancel") { held = null; return; }
+      if (type !== "pointerup") return;
+      held = null;
+      const p = at(e); if (!p) return;
+      if (zoomed) { cancelAim(); send({ t: "click", button: "left", ...p }); return; }
+      const media = R.video ? $("#rdVid") : $("#rdImg"), bounds = media.getBoundingClientRect();
+      media.style.transformOrigin = (e.clientX - bounds.left) + "px " + (e.clientY - bounds.top) + "px";
+      media.style.transform = "scale(3)"; zoomed = true;
+      aim.textContent = "Tap target to click · Cancel";
+    }, true);
+  }
   let touch = null;
   st.addEventListener("contextmenu", (e) => e.preventDefault());
   st.addEventListener("pointerdown", (e) => {
@@ -471,7 +624,7 @@ function wireInput() {
   st.addEventListener("pointercancel", up);
   // two-finger tap: right-click; two-finger drag: scroll
   let two = null;
-  st.addEventListener("touchstart", (e) => { if (fingerMode()) return; if (e.touches.length === 2) { if (touch) { clearTimeout(touch.long); touch = null; } const y = (e.touches[0].clientY + e.touches[1].clientY) / 2; two = { y, y0: y, t: Date.now(), p: at(e.touches[0]) }; } }, { passive: true });
+  st.addEventListener("touchstart", (e) => { if (aiming || fingerMode()) return; if (e.touches.length === 2) { if (touch) { clearTimeout(touch.long); touch = null; } const y = (e.touches[0].clientY + e.touches[1].clientY) / 2; two = { y, y0: y, t: Date.now(), p: at(e.touches[0]) }; } }, { passive: true });
   st.addEventListener("touchmove", (e) => {
     if (!two || e.touches.length !== 2) return;
     e.preventDefault();
@@ -480,45 +633,80 @@ function wireInput() {
   }, { passive: false });
   st.addEventListener("touchend", (e) => { if (two && e.touches.length === 0) { if (Date.now() - two.t < 300 && Math.abs(two.y - two.y0) < 10 && two.p) send({ t: "click", button: "right", ...two.p }); two = null; } }, { passive: true });
   st.addEventListener("wheel", (e) => { e.preventDefault(); const p = at(e); if (!p) return; const dy = -Math.round(e.deltaY * (e.deltaMode === 1 ? 40 : 1.2)); const dx = Math.round(e.deltaX * (e.deltaMode === 1 ? 40 : 1.2)); if (dy) send({ t: "wheel", dy, ...p }); if (dx) send({ t: "wheel", dy: dx, horizontal: true, ...p }); }, { passive: false });
-  // a physical keyboard. What a key types goes over as text (the PC types it as Unicode), so this keyboard's layout counts, not
-  // the key's position: on a German keyboard Z stays Z, and ä, ß, @ (AltGr) come out right whatever layout the PC has. Other keys
-  // (Ctrl, arrows, F-keys, Enter ...) go down and up on the PC; a letter in a shortcut is the letter on the key (Ctrl+Z is Ctrl+Z).
-  const liftKey = (id) => { const code = R.keysDown.get(id); if (code) { R.keysDown.delete(id); send(keyMsg(code, false)); } };
-  st.addEventListener("keydown", (e) => {
-    if (e.target && e.target.id === "rdType") return;
-    const altGraph = e.key === "AltGraph" || (e.getModifierState && e.getModifierState("AltGraph"));
-    if (e.ctrlKey && e.altKey && e.code === "KeyX" && !altGraph) return;          // never swallow the panel's stop shortcut
+  const ta = $("#rdType"), physical = $("#rdPhysical");
+  let raw = false, composing = false;
+  st.addEventListener("focus", () => { ta.inputMode = "none"; ta.focus({ preventScroll: true }); });
+  physical.onclick = () => {
+    releaseKeys(); raw = !raw;
+    physical.setAttribute("aria-pressed", String(raw)); physical.textContent = "Physical keys: " + (raw ? "on" : "off");
+    st.focus({ preventScroll: true });
+  };
+  const flushText = () => {
+    if (composing || !ta.value) return;
+    const value = ta.value; ta.value = "";
+    for (let start = 0; start < value.length;) {
+      let end = Math.min(value.length, start + 2000);
+      if (end < value.length && /[\uD800-\uDBFF]/.test(value[end - 1])) end--;
+      send({ t: "text", text: value.slice(start, end) });
+      start = end;
+    }
+  };
+  ta.addEventListener("compositionstart", () => { composing = true; });
+  ta.addEventListener("compositionend", () => { composing = false; setTimeout(flushText, 0); });
+  ta.addEventListener("input", e => { if (!e.isComposing) flushText(); });
+  ta.addEventListener("beforeinput", e => {
+    if (!raw && !composing && !e.isComposing && !ta.value && e.inputType === "deleteContentBackward") {
+      e.preventDefault(); send({ t: "combo", combo: "backspace" });
+    }
+  });
+  const lift = id => {
+    const code = R.keysDown.get(id);
+    if (code) { R.keysDown.delete(id); send(keyMsg(code, false)); }
+  };
+  st.addEventListener("keydown", e => {
     const id = e.code || e.key;
-    // Windows reports AltGr as Ctrl + right Alt: let go of those on the PC, the character comes as text
-    if (altGraph) { for (const k of [...R.keysDown.keys()]) if (/^(Control|Alt)/.test(k)) liftKey(k); if (e.key === "AltGraph" || e.key === "Alt" || e.key === "Control") { e.preventDefault(); return; } }
-    if (e.isComposing || ["Dead", "Process", "Unidentified"].includes(e.key)) return;
-    if ([...e.key].length === 1 && (altGraph || !(e.ctrlKey || e.altKey || e.metaKey))) { e.preventDefault(); send({ t: "text", text: e.key }); return; }
+    if (ta.inputMode === "text" && e.key === "Escape" && !composing) {
+      e.preventDefault(); ta.blur(); st.focus({ preventScroll: true }); return;
+    }
+    if (e.ctrlKey && e.altKey && e.code === "KeyX" && !e.getModifierState("AltGraph")) return;
+    if (!raw) {
+      // Windows can report AltGr as Ctrl followed by Right Alt. Keep composing locally.
+      const altGraph = e.key === "AltGraph" || e.getModifierState("AltGraph");
+      const optionText = e.altKey && !e.ctrlKey && !e.metaKey && /Mac|iPad|iPhone/.test(navigator.platform);
+      if (altGraph || optionText) {
+        for (const key of R.keysDown.keys()) if (/^(Control|Alt)/.test(key)) lift(key);
+        if (e.key === "AltGraph" || e.key === "Alt") return;
+      }
+      if (e.isComposing || composing || ["Dead", "Process", "Unidentified"].includes(e.key)) return;
+      if ([...e.key].length === 1 && (altGraph || optionText || !(e.ctrlKey || e.altKey || e.metaKey))) {
+        // The focused textarea receives the viewer's layout, Caps Lock and committed IME text.
+        if (e.target !== ta) { e.preventDefault(); send({ t: "text", text: e.key }); }
+        return;
+      }
+    }
     e.preventDefault();
-    const code = R.keysDown.get(id) || (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : SCAN_KEYS.test(e.code) ? "sc:" + e.code : e.code);
+    // Ctrl+Z uses the logical letter on a QWERTZ keyboard. Keyup must release
+    // the same virtual key even when the modifier was released first.
+    const code = R.keysDown.get(id) || (!raw && /^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : SCAN_KEYS.test(id) ? "sc:" + id : id);
     R.keysDown.set(id, code);
     send(keyMsg(code, true));
   });
-  st.addEventListener("keyup", (e) => { if (e.target && e.target.id === "rdType") return; const id = e.code || e.key; if (R.keysDown.has(id)) { e.preventDefault(); liftKey(id); } });
-  // leaving the page with a key still held would leave it held on the PC: let go of all of them
-  st.addEventListener("blur", releaseKeys);
-  // the phone's on-screen keyboard: the text that appears is typed on the PC (Enter and Backspace as keys)
-  const ta = $("#rdType");
-  ta.addEventListener("input", () => { const v = ta.value; ta.value = ""; if (v) send({ t: "text", text: v }); });
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); send({ t: "combo", combo: "enter" }); }
-    else if (e.key === "Backspace" && !ta.value) { e.preventDefault(); send({ t: "combo", combo: "backspace" }); }
-    else if (e.key === "Tab") { e.preventDefault(); send({ t: "combo", combo: "tab" }); }
-    else if (e.key === "Escape") { e.preventDefault(); ta.blur(); }
-  });
+  st.addEventListener("keyup", e => { const id = e.code || e.key; if (R.keysDown.has(id)) { e.preventDefault(); lift(id); } });
+  st.addEventListener("focusout", e => { if (!st.contains(e.relatedTarget)) releaseKeys(); });
+
 }
 // keys whose character depends on the layout go by position ("sc:" + code, sent with scan: true): the PC's own layout makes the character
 const SCAN_KEYS = /^(Key[A-Z]|Digitd|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash|IntlRo|IntlYen)$/;
 const keyMsg = (code, down) => code.startsWith("sc:") ? { t: "key", code: code.slice(3), scan: true, down } : { t: "key", code, down };
 function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
+window.addEventListener("blur", releaseKeys);
 
 window.remoteOpen = function () {
   if (R.open) return;
+  sessionPeer = desktopPeer();
+  lastPing = null;
   R.open = true;
+  R.rtcBadUntil = 0;
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
