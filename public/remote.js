@@ -125,7 +125,7 @@ const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 // Almost full screen: the PC's screen fills the window (a small margin, the browser stays); the bar, the keys and the clipboard
 // and files are in a drawer behind the tab at the top (Full screen in it is the real one).
 const RD_CSS = `
-body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
+body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; height: 100dvh; box-sizing: border-box; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
 #remotePage .rd-stage { border-radius: 12px; }
 .rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
   border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
@@ -449,8 +449,9 @@ async function rtcStart(seq, early = true) {
     }
     const q = vq(); R.fpsWant = q.fps;
     // no bigger than this device can show (a phone gets fewer pixels to decode)
-    const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, Math.round(Math.max(screen.width, screen.height) * (devicePixelRatio || 1)))) : q.maxW;
-    const fit = R.fitWant ? { w: Math.round(screen.width * (devicePixelRatio || 1)), h: Math.round(screen.height * (devicePixelRatio || 1)) } : null;
+    const size = stagePixels();
+    const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, size ? Math.max(size.w, size.h) : q.maxW)) : q.maxW;
+    const fit = requestedFit = R.fitWant ? size : null;
     const r = await within(30000, "Live video setup timed out", pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), trickle: true, screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate, fit }));
     if (seq !== R.seq) throw new Error("replaced");
     if (r.screens && r.screens.length) screensList(r.screens, r.screen);
@@ -1016,6 +1017,22 @@ const keyMsg = (code, down) => code.startsWith("sc:") ? { t: "key", code: code.s
 function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
 window.addEventListener("blur", releaseKeys);
 
+let fitObserver, fitTimer, requestedFit;
+function stagePixels() {
+  const stage = $("#rdStage");
+  if (!stage || !stage.clientWidth || !stage.clientHeight) return null;
+  const scale = window.devicePixelRatio || 1;
+  return { w: Math.round(stage.clientWidth * scale), h: Math.round(stage.clientHeight * scale) };
+}
+
+function stageResized() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => {
+    const size = stagePixels();
+    if (R.open && R.fitWant && requestedFit && size && (size.w !== requestedFit.w || size.h !== requestedFit.h)) watch();
+  }, 400);
+}
+
 window.remoteOpen = function () {
   if (R.open) return;
   sessionPeer = desktopPeer();
@@ -1027,6 +1044,10 @@ window.remoteOpen = function () {
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
   shell();
   if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
+  if (window.ResizeObserver) {
+    fitObserver = new ResizeObserver(stageResized);
+    fitObserver.observe($("#rdStage"));
+  } else window.addEventListener("resize", stageResized);
   R.fpsT = Date.now(); R.frames = 0;
   R.hzP = screenHz().then((h) => { R.hz = h; });
   watch();
@@ -1035,6 +1056,9 @@ window.remoteOpen = function () {
 window.remoteClose = function () {
   if (!R.open) return;
   releaseKeys();
+  fitObserver?.disconnect();
+  window.removeEventListener("resize", stageResized);
+  clearTimeout(fitTimer); requestedFit = null;
   R.open = false; R.seq++;
   R.retryLive = null;
   if (R.ctrl) R.ctrl.abort(); R.ctrl = null;
