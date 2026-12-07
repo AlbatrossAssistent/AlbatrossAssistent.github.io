@@ -15,13 +15,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// "Update ready" notifications, for Albatross and Albatross Gluco alike: about every 6 hours (inexact, so it costs no battery)
+// "Update ready" notifications, for Albatross and Albatross Gluco alike: about every 30 minutes while the device is awake
 // each app looks at its own version file (version.json or gluco.json) and, once per new version, says so. A tap (or "Update now")
 // opens the app and starts the update at once (EXTRA: MainActivity of each app); Android then asks to confirm it. Albatross's "Skip this version" and "check automatically: off" are respected.
 object UpdateNotice {
     private const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
     private const val CH = "app_updates"; private const val NOTE = 7801
-    private const val EVERY = 6 * 3600_000L
+    private const val EVERY = 30 * 60_000L
     const val EXTRA = "io.github.albatrossassistent.UPDATE_NOW"
 
     // which app this is: Albatross (version.json), Albatross Gluco (gluco.json) or Albatross Remote (remote.json)
@@ -38,9 +38,10 @@ object UpdateNotice {
     fun start(c: Context) {
         try {
             if (prefs(c).getLong("code", 0) in 1..own(c)) clear(c)        // updated since the note: it's done
-            if (pi(c, PendingIntent.FLAG_NO_CREATE) != null) return
+            if (prefs(c).getLong("interval", 0) == EVERY && pi(c, PendingIntent.FLAG_NO_CREATE) != null) return
             c.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + 20 * 60_000L, EVERY, pi(c, PendingIntent.FLAG_UPDATE_CURRENT))
+            prefs(c).edit().putLong("interval", EVERY).apply()
         } catch (_: Exception) {}
     }
     fun clear(c: Context) { NotificationManagerCompat.from(c).cancel(NOTE); prefs(c).edit().remove("code").apply() }

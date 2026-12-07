@@ -266,11 +266,11 @@ function startUpdates() {
   });
   autoUpdater.on("error", (e) => noteUpdateError(e));
   autoUpdater.on("update-not-available", () => clearUpdateError());
-  // a new version should arrive within minutes, not hours: a look every 10 minutes (one small request to GitHub), and right away
+  // a new version should arrive within minutes, not hours: a look every 5 minutes (one small request to GitHub), and right away
   // when you come back to the window (at most every 2 minutes)
   let lastLook = Date.now();
   const look = () => { if (update && update.ready) return; lastLook = Date.now(); autoUpdater.checkForUpdates().catch((e) => noteUpdateError(e)); };
-  setInterval(look, 10 * 60e3);
+  setInterval(look, 5 * 60e3);
   app.on("browser-window-focus", () => { if (Date.now() - lastLook > 2 * 60e3) look(); });
 }
 // ---------- the self-check after every update ----------

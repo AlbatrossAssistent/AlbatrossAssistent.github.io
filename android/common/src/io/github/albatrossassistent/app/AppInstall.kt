@@ -43,9 +43,9 @@ object AppInstall {
         throw Exception("Too many redirects")
     }
 
-    // is a newer one out? (name: "remote"; at most every 3 hours unless forced) → St.latest is its version name, or ""
+    // is a newer one out? (name: "remote"; at most every 15 minutes unless forced) → St.latest is its version name, or ""
     fun check(c: Context, name: String, pkg: String, force: Boolean = false) {
-        val s = st(name); if (s.busy || (!force && System.currentTimeMillis() - s.checkedAt < 3 * 3600_000L)) return
+        val s = st(name); if (s.busy || (!force && System.currentTimeMillis() - s.checkedAt < 15 * 60_000L)) return
         Thread {
             try {
                 val j = JSONObject(get("$BASE$name.json").inputStream.bufferedReader().use { it.readText() })

@@ -16,12 +16,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 // The app updates itself from the "android-app" GitHub release: the workflow (.github/workflows/android.yml) puts version.json
-// ({code, name}) next to albatross.apk there. When the app opens (at most every 6 hours, or when asked from the page), it reads
+// ({code, name}) next to albatross.apk there. When the app opens (at most every 15 minutes, or when asked from the page), it reads
 // version.json; when the code is higher than its own, it asks, downloads the APK and hands it to Android's package installer.
 // Android shows its own "update this app?" screen; the person confirms it there. Only an APK signed with the same key installs.
 object Updater {
     const val BASE = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/"
-    private const val EVERY = 60 * 60 * 1000L          // at most hourly when the app opens (always again after a failed check)
+    private const val EVERY = 15 * 60_000L          // at most every 15 minutes when the app opens (always again after a failed check)
     @Volatile var state = "idle"     // idle, checking, latest, available, downloading, installing, error
     @Volatile var latest = ""
     @Volatile var note = ""
@@ -56,7 +56,7 @@ object Updater {
         throw Exception("Too many redirects")
     }
 
-    // force=false (the app opening): only when automatic checks are on and 6 hours passed; force=true (asked from the page): always
+    // force=false (the app opening): only when automatic checks are on and 15 minutes passed; force=true (asked from the page): always
     fun check(a: Activity, force: Boolean) {
         val p = prefs(a)
         if (busy) return

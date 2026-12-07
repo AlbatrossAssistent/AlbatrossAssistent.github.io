@@ -31,9 +31,9 @@ object GlucoUpdate {
         throw Exception("Too many redirects")
     }
 
-    // on opening the app: at most every 3 hours
+    // on opening the app: at most every 15 minutes
     fun check(c: Context, force: Boolean = false) {
-        if (busy || (!force && System.currentTimeMillis() - checkedAt < 3 * 3600_000L)) return
+        if (busy || (!force && System.currentTimeMillis() - checkedAt < 15 * 60_000L)) return
         busy = true
         Thread {
             try {
