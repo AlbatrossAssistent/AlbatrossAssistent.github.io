@@ -52,6 +52,25 @@ object GlucoseHost {
             .put("aod", GlucoAod.enabled(c))
     }
 
+    // The mailbox on the Albatross server (server.js /box), so the website shows the reading while the PC is off: the newest reading
+    // and the last 3 hours, encrypted (AES-GCM) with a key made from the PC's secret link; the mailbox's name is a hash of the link,
+    // so the server can't read it (public/glucobox.js decrypts it on the website).
+    private fun box(hook: String, plain: String) {
+        val m = Regex("^(https://[^/]+)/hook/(.+?)/*$").find(hook) ?: return
+        val origin = m.groupValues[1]; val s = m.groupValues[2]
+        val sha = { t: String -> java.security.MessageDigest.getInstance("SHA-256").digest(t.toByteArray()) }
+        val id = sha("albatross-gluco-box-id:$s").joinToString("") { "%02x".format(it.toInt() and 0xff) }.take(40)
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val ci = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        ci.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(sha("albatross-gluco-box-key:$s"), "AES"), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val ct = ci.doFinal(plain.toByteArray())
+        val b64 = { b: ByteArray -> android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) }
+        val conn = URL("$origin/box/$id").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 20000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(JSONObject().put("data", b64(iv) + "." + b64(ct)).toString().toByteArray()) }
+        conn.responseCode; conn.disconnect()
+    }
     // each new reading to the PC, through the phone link (POST <hook>/glucose; host/shortcuts.js); the value stays in the body
     @Volatile private var pushedAt = 0L
     fun pushNow(c: Context) { pushedAt = 0; push(c) }
@@ -63,6 +82,9 @@ object GlucoseHost {
         val v = p.getInt("last", 0)
         val body = JSONObject().put("v", v).put("at", at).put("arrow", GlucoseLive.trend(Glucose.readings(c)))
             .put("low", Glucose.UNDER).put("high", Glucose.HIGH).put("urgent", Glucose.URGENT).put("unit", Glucose.unit(c)).toString()
+        val now = System.currentTimeMillis()
+        val boxed = JSONObject(body).put("hist", org.json.JSONArray(Glucose.readings(c).filter { now - it.first < 3 * 3600_000L }.map { org.json.JSONArray().put(it.first).put(it.second) })).toString()
+        Thread { try { box(hook, boxed) } catch (_: Exception) {} }.start()
         Thread {
             try {
                 val conn = URL("$hook/glucose").openConnection() as HttpURLConnection

@@ -6213,6 +6213,10 @@ async function paintHomeExt() {
   if (!document.getElementById("hmExtCss")) { const st = document.createElement("style"); st.id = "hmExtCss"; st.textContent = EXT_CSS; document.head.appendChild(st); }
   if (connected && (!extCache || Date.now() - extCache.at > 30000)) { try { extCache = { at: Date.now(), j: await pcCall("/pc/devices", null, "GET") }; } catch { extCache = { at: Date.now(), j: null }; } }
   const j = connected && extCache ? extCache.j : null, devs = (j && j.devices) || [], now = Date.now(), fresh = (t) => !!t && now - t < 15 * 60e3;
+  // Gluco without the PC: its mailbox on the server (public/glucobox.js), when the PC is off or has nothing newer
+  if (j && j.glucoLink && window.glucoBox) glucoBox.remember(j.glucoLink);
+  const gb = window.glucoBox && (!j || !fresh(j.gluco)) ? await glucoBox.read().catch(() => null) : null;
+  const gbText = gb && ((gb.unit === "mmol" ? (gb.v / 18).toFixed(1) + " mmol/L" : gb.v + " mg/dL") + (gb.arrow ? " " + gb.arrow : "") + " · " + ago(gb.at) + (j ? "" : " · from the phone"));
   const of = (app) => devs.filter((d) => d.app === app).sort((a, b) => b.last - a.last);
   const A = window.AlbatrossAndroid; let rem = null; if (A && A.remote) try { rem = JSON.parse(A.remote()); } catch {}
   const icon = (c, f) => `<span class="hm-ext-i" style="background:${c}"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="${EXT_FACE[f]}"/></svg></span>`;
@@ -6227,7 +6231,7 @@ async function paintHomeExt() {
     albatross: { on: alb.some((d) => fresh(d.last)), html: !j ? row("#0A84FF", "circle", "Albatross apps", off, false) : alb.length
       ? alb.slice(0, 4).map((d) => row("#0A84FF", "circle", (d.app === "windows" ? "Windows app · " : "Android app · ") + d.name, dev(d), fresh(d.last))).join("")
       : row("#0A84FF", "circle", "Albatross for Android", "Not connected yet: open the Albatross app on your phone", false) },
-    gluco: { on: fresh(j && j.gluco), html: row("#E5484D", "wavy", "Albatross Gluco", !j ? off : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Albatross Gluco shows the code to scan", fresh(j && j.gluco)) },
+    gluco: { on: fresh(j && j.gluco) || !!(gb && fresh(gb.at)), html: gb && (!j || !j.gluco || gb.at > j.gluco) ? row("#E5484D", "wavy", "Albatross Gluco", gbText, fresh(gb.at)) : row("#E5484D", "wavy", "Albatross Gluco", !j ? off : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Albatross Gluco shows the code to scan", fresh(j && j.gluco)) },
     remote: { on: rems.some((d) => fresh(d.last)), html: (rems.length && j ? rems.slice(0, 3).map((d, i) => row("#5E5CE6", "square", "Albatross Remote · " + d.name, dev(d), fresh(d.last), i ? "" : remBtn)).join("")
       : row("#5E5CE6", "square", "Albatross Remote", !j ? off : A ? (rem && rem.installed ? "Installed: open it to connect" : "Not installed yet") : "Install it from the Albatross app on Android (Home → Remote)", false, remBtn)) },
   };
@@ -6236,6 +6240,7 @@ async function paintHomeExt() {
   const seen = store.get("extSeen", {}) || {}, mark = (k, t) => { if (t && t > (seen[k] || 0)) seen[k] = t; };
   if (j) { mark("albatross", Math.max(0, ...alb.map((d) => d.last || 0))); mark("gluco", j.gluco || 0); mark("remote", Math.max(0, ...rems.map((d) => d.last || 0))); }
   if (rem && rem.installed) mark("remote", now);
+  if (gb) mark("gluco", gb.at);
   store.set("extSeen", seen);
   const shown = EXT_APPS.filter(([k]) => seen[k] && now - seen[k] < 30 * 864e5);
   box.style.display = shown.length ? "" : "none";
@@ -7789,8 +7794,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.2";
+const APP_VERSION = "2026-12-07.3";
 const WHATS_NEW = [
+  ["2026-12-07.3", ["Gluco on the website while your PC is off: the newest reading comes straight from the phone, encrypted", "The PC’s glucose dot shows at most every 5 minutes while out of range"]],
   ["2026-12-07.2", ["Wake-on-LAN follows your PC when it moves to another network: the home address and network card update by themselves while it is connected"]],
   ["2026-12-07.1", ["Home: the extension apps only show once you use them", "Voice messages: the card looks like the other cards (bars and words in your colour)"]],
   ["2026-12-06.32", ["Remote desktop: digits, symbols and umlaut keys (and letters in Physical keys) go by position, so the PC’s own layout types what is printed on the key"]],

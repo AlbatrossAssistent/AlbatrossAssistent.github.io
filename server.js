@@ -221,6 +221,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname.startsWith("/relay/")) return handleRelay(req, res, url);
+  if (url.pathname.startsWith("/box/")) return handleBox(req, res, url);
   if (url.pathname.startsWith("/hook/")) return handleHook(req, res, url);
   if (url.pathname.startsWith("/tools/")) return handleTools(req, res, url);
   if (url.pathname === "/power/wake") return handleWake(req, res);
@@ -290,6 +291,45 @@ function handleRelay(req, res, url) {
     });
   });
 }
+
+// ---------- Albatross Gluco's mailbox ----------
+// Gluco on the phone also leaves its newest reading (and the last 3 hours) here, so the website shows it while the PC is off. It is
+// encrypted on the phone (AES-GCM) with a key made from the PC's secret Gluco link, and the mailbox's name is a hash of that link: this
+// server never sees the link, so it only holds data it can't read. Kept in memory only, for 2 days; a restart forgets it (the next
+// reading, within minutes, puts it back). POST /box/<name> {data} stores, GET /box/<name> gives it back.
+const boxes = new Map();      // name -> { data, at }
+const boxUse = new Map();     // ip -> times
+const BOX_KEEP = 2 * 24 * 3600e3;
+function handleBox(req, res, url) {
+  cors(res);
+  if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+  const m = url.pathname.match(/^\/box\/([a-f0-9]{40})$/);
+  if (!m) return sendJson(res, 404, { error: "Bad mailbox" });
+  const ip = clientIp(req), now = Date.now();
+  const times = (boxUse.get(ip) || []).filter((t) => now - t < 60e3);
+  if (times.length >= 60) return sendJson(res, 429, { error: "Too many in a minute. Wait a little." });
+  times.push(now); boxUse.set(ip, times);
+  if (req.method === "GET") {
+    const b = boxes.get(m[1]);
+    if (!b || now - b.at > BOX_KEEP) { boxes.delete(m[1]); return sendJson(res, 404, { error: "Nothing here" }); }
+    return sendJson(res, 200, { data: b.data, at: b.at });
+  }
+  if (req.method !== "POST") return sendJson(res, 405, { error: "GET or POST" });
+  let raw = "";
+  req.on("data", (c) => { raw += c; if (raw.length > 32768) req.destroy(); });
+  req.on("end", () => {
+    let b = {}; try { b = JSON.parse(raw || "{}"); } catch {}
+    const data = String(b.data || "");
+    if (!/^[A-Za-z0-9+/=]{8,40}\.[A-Za-z0-9+/=]{16,30000}$/.test(data)) return sendJson(res, 400, { error: "That isn't a sealed reading" });
+    if (!boxes.has(m[1]) && boxes.size >= 5000) {                // full: the oldest goes
+      let old = null; for (const [k, v] of boxes) if (!old || v.at < old[1]) old = [k, v.at];
+      if (old) boxes.delete(old[0]);
+    }
+    boxes.set(m[1], { data, at: now });
+    sendJson(res, 200, { ok: true });
+  });
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of boxes) if (now - v.at > BOX_KEEP) boxes.delete(k); for (const [k, v] of boxUse) if (!v.some((t) => now - t < 60e3)) boxUse.delete(k); }, 3600e3).unref();
 
 // ---------- shortcut links and Alexa ----------
 // /hook/<the PC's code>/<key>/... (GET or POST): a shortcut's own link, a place's link for a phone automation, or the PC's Alexa

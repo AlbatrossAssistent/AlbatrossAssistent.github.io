@@ -136,7 +136,12 @@ function remoteHtml() {
 async function loadGluco(force) {
   if (!force && Date.now() - P.glAt < 20000) return;
   P.glAt = Date.now();
-  try { const d = await pcCall("/pc/shortcuts", null, "GET"); P.gl = { hook: d.hook || "", g: d.glucose || null, hist: d.glucoseHist || [] }; } catch (e) { P.gl = { err: e.message }; }
+  try { const d = await pcCall("/pc/shortcuts", null, "GET"); P.gl = { hook: d.hook || "", g: d.glucose || null, hist: d.glucoseHist || [] }; if (d.hook && window.glucoBox) glucoBox.remember(d.hook); } catch (e) { P.gl = { err: e.message }; }
+  // the PC is off (or has nothing newer): the reading Gluco left on the server (public/glucobox.js)
+  if (window.glucoBox && (P.gl.err || !P.gl.g || Date.now() - P.gl.g.got > 15 * 60e3)) {
+    const b = await glucoBox.read().catch(() => null);
+    if (b && (!P.gl.g || b.at > P.gl.g.got)) P.gl = { hook: P.gl.hook || "", g: b, hist: b.hist || [], box: true, pcOff: !!P.gl.err };
+  }
   paint();
 }
 function glucoHtml() {
@@ -146,16 +151,16 @@ function glucoHtml() {
   const g = d.g, fresh = g && Date.now() - g.got < 15 * 60e3, mmol = g && g.unit === "mmol", f = (v) => mmol ? (v / 18).toFixed(1) : String(Math.round(v));
   const kind = !g ? "" : g.v < g.urgent ? "low" : g.v < g.low ? "low" : g.v > g.high ? "high" : "";
   const label = !g ? "" : g.v < g.urgent ? "Urgent low" : g.v < g.low ? "Low" : g.v > g.high ? "High" : "In range";
-  return head(!g ? "Not connected" : fresh ? "Connected" : "No new readings", !g ? "" : fresh ? "ok" : "slow") + `
+  return head(!g ? "Not connected" : d.box ? (fresh ? "From the phone" : "No new readings") : fresh ? "Connected" : "No new readings", !g ? "" : fresh ? "ok" : "slow") + `
   <div class="hero">
     ${g ? `<div class="val ${kind}"><b>${f(g.v)}</b><span>${esc(g.arrow || "")}</span></div>
-      <div class="sub"><em>${label}</em> · ${mmol ? "mmol/L" : "mg/dL"} · ${esc(ago(g.at))}</div>
+      <div class="sub"><em>${label}</em> · ${mmol ? "mmol/L" : "mg/dL"} · ${esc(ago(g.at))}${d.pcOff ? " · your PC is off: straight from the phone" : ""}</div>
       ${lineChart(d.hist, 3 * 3600e3, 200, [g.low, g.high], f, "-3 h")}`
       : `<div class="sub">No reading has reached this PC yet. Pair Albatross Gluco with it below; then every reading comes here.</div>`}
   </div>
-  <section><h2>This PC</h2>
+  ${d.pcOff ? "" : `<section><h2>This PC</h2>
     <div class="row"><div>Glucose dot<small>When a reading is too low or too high, a small red dot opens in the bottom-right corner of this PC's screen, with the value</small></div><button class="btn" type="button" data-a="gtest">Test</button></div>
-  </section>
+  </section>`}
   <section><h2>Your phone</h2>
     <div class="row col"><div>Pair Albatross Gluco<small>In Albatross Gluco: Your PC → Connect, then scan this code. It holds this PC's secret link: only show it to your own phone.</small></div>
       ${d.hook ? `<div><button class="btn" type="button" data-a="gqr">${P.qr ? "Hide the code" : "Show the code"}</button></div>${P.qr && window.qrSvg ? `<div class="qr">${window.qrSvg("albatross-gluco:" + d.hook, { dark: "#000", light: "#fff" })}</div>` : ""}` : "<small>Open Shortcuts once on this PC to make its links.</small>"}</div>

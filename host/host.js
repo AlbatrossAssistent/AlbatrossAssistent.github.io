@@ -102,8 +102,9 @@ const pcPower = {
     if (method === "GET" && p === "/pc/loadtimes") return [200, { times: loadTimes.all() }];
     if (method === "POST" && p === "/pc/loadtime") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: loadTimes.record(j.model, j.secs) }]; }
     // + when Albatross Gluco last sent a reading (Home → Extension apps)
-    if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0 }];
-    if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0 }]; }
+    // (+ glucoLink, so the website can read Gluco's mailbox on the server while this PC is off)
+    if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
+    if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
     if (method === "POST" && p === "/pc/forgetdevice") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: drops.forget(j.id) }]; }
     if (p.startsWith("/pc/drop")) return drops.handle(method, p, body, note);
     if (p === "/pc/host") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" && j.action ? await hostAction(j) : hostStatus()]; }

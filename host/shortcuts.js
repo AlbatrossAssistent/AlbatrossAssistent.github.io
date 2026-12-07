@@ -453,4 +453,6 @@ function start(d) {
   setTimeout(() => { for (const it of db.items) if (it.on && it.when.some((w) => w.t === "start")) run(it, "the PC started", true); }, 60e3).unref();
 }
 
-module.exports = { glucose: () => ({ ...(glucose || {}), test: glucoseTest }), KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };
+// glucoLink: the link Albatross Gluco posts its readings to (what its pairing code holds); the website keeps it to read Gluco's
+// mailbox on the server while this PC is off (server.js /box, encrypted with a key made from this link)
+module.exports = { glucose: () => ({ ...(glucose || {}), test: glucoseTest }), glucoLink: () => (db && db.key && deps.hookBase() ? deps.hookBase() + db.key : ""), KINDS, PHONE, outside, kindEvent, start, handle, hook, tick, where, find, alexa, sunTimes, allowed, _db: () => db, _set: (x) => { db = x; } };

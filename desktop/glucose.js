@@ -1,14 +1,15 @@
 // The glucose dot: when a reading from the phone is too low or too high, a small red Albatross dot appears in the bottom-right
 // corner of the screen, quickly opens into a pill with the value and the trend, holds a few seconds, rolls back into the dot and
 // disappears. Readings come from Albatross Gluco on the phone through the phone link to the host (GET /glucose, host/shortcuts.js).
-// It shows once per new reading (about every 5 minutes while out of range), never takes the focus and lets clicks through.
+// It shows once every 5 minutes while the reading is out of range, never takes the focus and lets clicks through.
 // After the PC starts, the same dot says hello (hello.html): it rises, opens into "Albatross is connected" once this PC is online,
 // and a red Gluco part beside it says so too when Albatross Gluco sends readings. "Test on this PC" (Shortcuts → Albatross Gluco)
 // shows a test dot.
 const path = require("path"), os = require("os");
 
 function create({ BrowserWindow, screen, assetsDir, panel, quiet = () => false, log = () => {}, every = 5000 }) {
-  let win = null, timer = 0, lastAt = 0, busy = false, lastTest = -1;
+  let win = null, timer = 0, shownAt = 0, busy = false, lastTest = -1;
+  const POP_EVERY = 5 * 60e3;
   // the hello: only when the PC started a short while ago (not when the app is opened again later)
   const born = Date.now(), boot = os.uptime() < 15 * 60;
   let helloDone = !boot, gluHello = !boot, helloShown = 0;
@@ -58,10 +59,13 @@ function create({ BrowserWindow, screen, assetsDir, panel, quiet = () => false, 
         gluHello = true;
         if (Date.now() - born < 10 * 60e3 && !quiet()) { log("Hello: Gluco"); hello(gluText(g), false); }
       }
-      if (!g.at || g.at === lastAt) return;
-      const first = !lastAt; lastAt = g.at;
-      if (Date.now() - g.at > 15 * 60e3) return;                              // an old reading: nothing to say
-      if (g.v < g.low || g.v > g.high) { if (first) log(`Glucose dot: ${g.v}`); show(g); }
+      // too low or too high: once every 5 minutes while the newest reading (under 15 minutes old) is out of range, whether or not
+      // a new reading came in meanwhile; back in range, it stops
+      if (!g.at || Date.now() - g.at > 15 * 60e3) return;                     // no reading, or an old one: nothing to say
+      if (!(g.v < g.low || g.v > g.high)) { shownAt = 0; return; }
+      if (Date.now() - shownAt < POP_EVERY) return;
+      if (!shownAt) log(`Glucose dot: ${g.v}`);
+      shownAt = Date.now(); show(g);
     } catch {} finally { busy = false; }
   }
   return {
