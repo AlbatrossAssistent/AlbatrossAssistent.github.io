@@ -21,7 +21,7 @@ class CamapsScreen : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg !in packages || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val root = rootInActiveWindow ?: return
+        val root = eventRoot(event) ?: return
         if (root.packageName?.toString() != pkg) { root.recycle(); return }
         val bounds = Rect().also(root::getBoundsInScreen)
         if (Build.VERSION.SDK_INT >= 34 && armedUntil > SystemClock.elapsedRealtime() && bounds.width() > bounds.height())
@@ -50,6 +50,16 @@ class CamapsScreen : AccessibilityService() {
         val edit = p.edit().putLong("inspected", now)
         for ((key, value) in found) edit.putString(key, value.toString()).putLong(key + "At", now)
         edit.apply()
+    }
+
+    // A CamAPS update can come from the unfocused pane in split screen.
+    private fun eventRoot(event: AccessibilityEvent): AccessibilityNodeInfo? {
+        val focused = rootInActiveWindow
+        if (focused != null && focused.windowId == event.windowId) return focused
+        focused?.recycle()
+        val panes = windows
+        try { return panes.firstOrNull { it.id == event.windowId }?.root }
+        finally { panes.forEach { it.recycle() } }
     }
 
     @android.annotation.TargetApi(34)
@@ -86,6 +96,22 @@ class CamapsScreen : AccessibilityService() {
 
     companion object {
         private const val PREFS = "camaps_visible"
+        private const val NOTICES = "camaps_notification_fields"
+        private const val DAY = 86_400_000L
+        fun observeNotification(c: Context, pkg: String, postedAt: Long, rows: () -> List<String>): Map<String, Double> {
+            if (System.currentTimeMillis() - postedAt !in 0L until DAY ||
+                pkg !in c.getString(R.string.camaps_packages).split(',')) return emptyMap()
+            val p = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
+            val fields = ScreenFields.read(rows())
+            val edit = p.edit()
+            if (postedAt > p.getLong("inspected", 0)) edit.putLong("inspected", postedAt)
+            for ((key, value) in fields) {
+                if (postedAt > p.getLong(key + "At", 0))
+                    edit.putString(key, value.toString()).putLong(key + "At", postedAt)
+            }
+            edit.apply()
+            return fields
+        }
         @Volatile private var armedUntil = 0L
         @Volatile private var generation = 0
         @Volatile private var chart = ""
@@ -101,17 +127,22 @@ class CamapsScreen : AccessibilityService() {
         fun enabled(c: Context): Boolean = c.getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { ComponentName.unflattenFromString(it.id) == ComponentName(c, CamapsScreen::class.java) }
-        fun state(c: Context): JSONObject {
-            val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        private fun readings(p: android.content.SharedPreferences): JSONObject {
             val readings = JSONObject()
             for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered")) {
                 val value = p.getString(key, null)?.toDoubleOrNull() ?: continue
                 val at = p.getLong(key + "At", 0)
-                if (System.currentTimeMillis() - at in 0L until 86_400_000L)
+                if (System.currentTimeMillis() - at in 0L until DAY)
                     readings.put(key, JSONObject().put("value", value).put("seenAt", at))
             }
+            return readings
+        }
+        fun state(c: Context): JSONObject {
+            val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val notices = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
             val expired = armedUntil > 0 && armedUntil <= SystemClock.elapsedRealtime()
-            return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings)
+            return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p))
+                .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))
                 .put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
                 .put("chartStatus", if (expired) "Timed out waiting for CamAPS in landscape." else chartStatus)
         }

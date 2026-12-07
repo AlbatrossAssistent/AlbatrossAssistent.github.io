@@ -356,6 +356,7 @@ function alexa(raw) {
 // ---------- glucose from the phone (Albatross Gluco POSTs each reading to …/glucose): kept in memory only, for the Windows app ----------
 let glucose = null;
 let screenReadings = {};
+let notificationReadings = {};
 let screenReadingAt = 0;
 function recentScreenReadings(input, now = Date.now()) {
   const result = {};
@@ -375,6 +376,7 @@ function glucoseIn(body) {
   if (!(v >= 20 && v <= 600) || !(at > 0)) return [400, { error: "No reading" }];
   if (at >= screenReadingAt && at <= Date.now() + 60000) {
     screenReadings = recentScreenReadings(j.screenReadings);
+    notificationReadings = recentScreenReadings(j.notificationReadings);
     screenReadingAt = at;
   }
   const n = (x, d) => (Number(x) > 0 ? Number(x) : d);
@@ -419,6 +421,7 @@ function view() {
     alexa: { endpoint: `${base}/alexa`, linked: !!db.alexa.app },
     glucose,                                           // the newest reading Albatross Gluco sent (memory only)
     screenReadings: recentScreenReadings(screenReadings),
+    notificationReadings: recentScreenReadings(notificationReadings),
     glucoseHist: glucoseHist.filter(([t]) => Date.now() - t < 3 * 3600e3),
     kinds: KINDS, hook: base,                          // for the Android app: kinds of places, and where its links start
     sun: db.places[0] ? (() => { const t = sunTimes(new Date(), db.places[0].lat, db.places[0].lon); return t ? { place: db.places[0].name, sunrise: t.sunrise.toTimeString().slice(0, 5), sunset: t.sunset.toTimeString().slice(0, 5) } : null; })() : null,
@@ -450,7 +453,7 @@ async function handle(method, body) {
   }
   if (a === "holidays") { db.holidays = cleanHolidays(j.holidays || {}); save(); await holidays.prepare(db.holidays); return [200, view()]; }
   if (a === "where") return [200, where(j.device, Number(j.lat), Number(j.lon), Number(j.acc))];
-  if (a === "newkey") { db.key = newKey(); screenReadings = {}; screenReadingAt = 0; save(); deps.note("Shortcuts: new links made, the old ones stopped working"); return [200, view()]; }
+  if (a === "newkey") { db.key = newKey(); screenReadings = {}; notificationReadings = {}; screenReadingAt = 0; save(); deps.note("Shortcuts: new links made, the old ones stopped working"); return [200, view()]; }
   if (a === "alexa-unlink") { db.alexa.app = ""; save(); return [200, view()]; }
   return [400, { error: "Unknown shortcuts request" }];
 }

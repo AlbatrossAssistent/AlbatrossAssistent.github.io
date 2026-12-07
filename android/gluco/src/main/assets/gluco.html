@@ -295,18 +295,21 @@ function paint() {
     ${row("Units", "", seg("unit", lv.unit || "mgdl", [["mgdl", "mg/dL"], ["mmol", "mmol/L"]]))}
   </section>
 
-  <section><h2>CamAPS screen reader</h2>
+  <section><h2>CamAPS readings</h2>
+    ${row("Background notifications", !p.notifaccess ? "Allow notification access to read CamAPS updates while the phone is locked." : S.camapsScreen?.notificationAt ? "Last CamAPS notification posted " + new Date(S.camapsScreen.notificationAt).toLocaleString() : "Listening for CamAPS notifications on this phone.", p.notifaccess ? "" : '<button class="btn" data-ask="notifaccess">Allow</button>')}
     ${S.camapsScreen?.enabled && S.camapsScreen.canCapture ? row("Landscape preview", esc(S.camapsScreen.chartStatus || "Capture the next visible CamAPS landscape window once. The image stays on this phone."), '<button class="btn" id="captureChart">Capture next view</button>') : ""}
     ${S.camapsScreen?.capturedAt ? '<img id="chartCapture" style="width:100%;height:auto" alt="CamAPS landscape window">' + row("Preview captured", new Date(S.camapsScreen.capturedAt).toLocaleString(), '<button class="btn" id="clearChart">Clear</button>') : ""}
-    ${row(S.camapsScreen?.enabled ? "Reader enabled" : "Reader off", S.camapsScreen?.inspected ? "Last checked " + ago(S.camapsScreen.inspected) : "Open a CamAPS info panel or the landscape graph to try it.", '<button class="btn" data-ask="screenReader">Accessibility settings</button>')}
+    ${row(S.camapsScreen?.enabled ? "Screen reader enabled" : "Screen reader off", "Open the CamAPS info panel. If CamAPS supports split screen on this phone, leave it visible alongside another app." + (S.camapsScreen?.inspected ? " Last checked " + ago(S.camapsScreen.inspected) + "." : ""), '<button class="btn" data-ask="screenReader">Accessibility settings</button>')}
     ${Object.entries({activeInsulin:["Active insulin","U"], infusionRate:["Insulin infusion rate","U/h"], carbsShown:["Carbohydrates shown","g"], bolusDelivered:["Bolus labeled delivered","U"]}).map(([k,[label,unit]]) => {
-      const obs = S.camapsScreen?.readings?.[k];
-      return obs ? row(label, "Seen " + new Date(obs.seenAt).toLocaleString(), esc(obs.value) + " " + unit) : "";
+      const screen = S.camapsScreen?.readings?.[k], notice = S.camapsScreen?.notificationReadings?.[k];
+      const fromNotice = notice && (!screen || notice.seenAt > screen.seenAt);
+      const obs = fromNotice ? notice : screen;
+      return obs ? row(label, (fromNotice ? "Notification posted " : "Screen seen ") + new Date(obs.seenAt).toLocaleString(), esc(obs.value) + " " + unit) : row(label, "No labeled value in the last 24 hours");
     }).join("")}
-    ${S.camapsScreen?.enabled && !Object.keys(S.camapsScreen.readings || {}).length ? row("Waiting for labeled values", "Open the CamAPS information panel. Some graphs expose only a picture.") : ""}
   </section>
   <section><h2>Your PC</h2>
     ${lv.hook ? sw("screenShare", S.screenShare, "Sync screen readings", "Send the last labeled values and observation times with glucose updates to this PC for AI recall.") : ""}
+    ${lv.hook ? sw("notificationShare", S.notificationShare, "Sync notification readings", "Include labeled CamAPS values and notification times with glucose updates to this PC for AI recall.") : ""}
     ${lv.hook ? row(lv.pcErr ? "Not reaching your PC" : "Connected", lv.pcErr ? `<span class="err">${esc(lv.pcErr)}</span>` : lv.pcAt ? "Last reading sent " + ago(lv.pcAt) : "Sends the next reading", '<button class="btn" id="pcoff">Disconnect</button>', lv.pcErr ? "bad" : "ok")
       : row("Not connected", "On the PC: Albatross → Shortcuts → Albatross Gluco → Show the code. Then scan it here.", '<button class="btn solid" id="pcscan">Connect</button>', "")}
     ${lv.hook ? row("Connect another PC", "", '<button class="btn" id="pcscan">Scan</button>') : ""}
@@ -326,6 +329,7 @@ function paint() {
 function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   if ($("#screenShare")) $("#screenShare").onchange = e => G.shareScreen(e.target.checked);
+  if ($("#notificationShare")) $("#notificationShare").onchange = e => G.shareNotifications(e.target.checked);
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
   if ($("#chartCapture")) $("#chartCapture").src = "data:image/png;base64," + G.chartImage();
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };

@@ -20,6 +20,8 @@ import java.net.URL
 // always-on display (GlucoAod) and to the PC (the phone link Albatross handed over, so the Windows app can show them).
 object GlucoseHost {
     const val notificationOnlyHigh = true
+    fun observeNotification(c: Context, pkg: String, postedAt: Long, rows: () -> List<String>) =
+        io.github.albatrossassistent.gluco.CamapsScreen.observeNotification(c, pkg, postedAt, rows)
     fun active(c: Context) = true
     fun openIntent(c: Context): Intent = Intent().setClassName(c, "io.github.albatrossassistent.gluco.MainActivity")
 
@@ -92,9 +94,11 @@ object GlucoseHost {
                 conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 20000
                 conn.setRequestProperty("Content-Type", "application/json")
                 val payload = JSONObject(body)
-                if (p.getString("screenShareHook", "") == hook) {
-                    payload.put("screenReadings", io.github.albatrossassistent.gluco.CamapsScreen.state(c).getJSONObject("readings"))
-                }
+                val observations by lazy { io.github.albatrossassistent.gluco.CamapsScreen.state(c) }
+                if (p.getString("screenShareHook", "") == hook)
+                    payload.put("screenReadings", observations.getJSONObject("readings"))
+                if (p.getString("notificationShareHook", "") == hook)
+                    payload.put("notificationReadings", observations.getJSONObject("notificationReadings"))
                 conn.outputStream.use { it.write(payload.toString().toByteArray()) }
                 val code = conn.responseCode
                 if (code in 200..299) Glucose.prefs(c).edit().putLong("pcAt", System.currentTimeMillis()).putString("pcErr", "").apply()

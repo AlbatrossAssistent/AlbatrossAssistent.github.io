@@ -44,7 +44,7 @@ class GlucoseListener : NotificationListenerService() {
         }
 
         // the glucose in mg/dL from a notification's texts; mmol says the app's unit when the texts don't
-        fun parse(texts: List<String>, mmol: Boolean): Int? {
+        fun parse(texts: List<String>, mmol: Boolean, allowEmbeddedNumber: Boolean = true): Int? {
             for (t in texts) UNIT.find(t)?.let { m ->
                 val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return@let
                 return if (m.groupValues[2].lowercase().startsWith("mmol")) Math.round(n * 18.016).toInt() else n.toInt()
@@ -55,7 +55,7 @@ class GlucoseListener : NotificationListenerService() {
                 for (t in texts) ONLY_DEC.find(t)?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.let { v -> if (v in 2.0..33.3) return Math.round(v * 18.016).toInt() } }
             } else {
                 for (t in texts) ONLY_INT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it }
-                texts.firstOrNull()?.let { t -> BARE_INT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it } }
+                if (allowEmbeddedNumber) texts.firstOrNull()?.let { t -> BARE_INT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in 39..450) return it } }
             }
             return null
         }
@@ -75,24 +75,38 @@ class GlucoseListener : NotificationListenerService() {
         if (x != null) listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_INFO_TEXT)
             .mapNotNull { x.getCharSequence(it)?.toString()?.trim() }.filter { it.isNotEmpty() }.forEach { texts.add(it) }
         n.tickerText?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { texts.add(it) }
+        @Suppress("DEPRECATION")
+        val layoutTexts by lazy { listOfNotNull(n.contentView, n.bigContentView).distinct().flatMap { viewTexts(it) } }
+        @Suppress("DEPRECATION")
+        val allLayoutTexts by lazy { (layoutTexts + n.headsUpContentView?.let { viewTexts(it) }.orEmpty()).distinct() }
+        val observed = GlucoseHost.observeNotification(this, sbn.packageName, sbn.postTime) {
+            val lines = x?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+            val title = x?.getCharSequence(Notification.EXTRA_TITLE)
+            val body = x?.getCharSequence(Notification.EXTRA_TEXT)
+            val titledValue = if (title != null && body != null) listOf("$title $body") else emptyList()
+            (texts + lines + titledValue + allLayoutTexts).distinct()
+        }
         val mmol = sbn.packageName.contains("mmol", true)
         // a note that can be swiped away and talks about insulin: a dose, never read as a glucose value. (The ongoing glucose
         // notification is never taken for a dose, even if it mentions insulin, so the alarm keeps its readings.)
         if (!sbn.isOngoing) {
-            @Suppress("DEPRECATION") val all = (texts + listOfNotNull(n.contentView, n.bigContentView).flatMap { viewTexts(it) }).distinct()
-            insulin(all)?.let { u ->
+            val all = (texts + layoutTexts).distinct()
+            val dose = if (observed.isEmpty()) insulin(all) else observed["bolusDelivered"]
+            dose?.let { u ->
                 val now = System.currentTimeMillis()
                 val at = if (n.`when` > 0 && now - n.`when` in 0..6 * 3600_000L) n.`when` else now
                 Glucose.seen(this, sbn.packageName, "Insulin $u U · " + all.joinToString(" · "), null)
                 Glucose.insulin(this, u, at); return
             }
+            // A carb amount or active insulin snapshot may contain a number in the glucose range.
+            if (observed.isNotEmpty() && all.none { UNIT.containsMatchIn(it) }) return
         }
-        var v = parse(texts, mmol)
+        var v = parse(texts, mmol, allowEmbeddedNumber = observed.isEmpty())
         var fromViews = emptyList<String>()
         if (v == null) {
             // CamAPS' own layout: open it and read its texts
-            @Suppress("DEPRECATION") fromViews = listOfNotNull(n.contentView, n.bigContentView, n.headsUpContentView).flatMap { viewTexts(it) }.distinct()
-            v = parse(fromViews, mmol)
+            fromViews = allLayoutTexts
+            v = parse(fromViews, mmol, allowEmbeddedNumber = observed.isEmpty())
         }
         val raw = (texts + fromViews).distinct().joinToString(" · ").ifEmpty { "(no text)" }
         Glucose.seen(this, sbn.packageName, raw, v)

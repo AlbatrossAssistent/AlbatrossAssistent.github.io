@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScreenFieldsTest {
+    @Test fun labeledNotificationFieldsKeepCurrentDeliverySeparateFromPlans() {
+        assertEquals(mapOf("activeInsulin" to 0.8, "infusionRate" to 0.65, "carbsShown" to 20.0, "bolusDelivered" to 1.5),
+            ScreenFields.read(listOf("Active insulin 0.8 U", "Aktuelle Basalrate: 0,65 IE/h", "Carbs entered: 20 g",
+                "Bolus given: 1.5 U", "Scheduled basal rate: 2 U/h", "Suggested bolus: 4 U", "Suggested carbs: 15 g")))
+        assertEquals(emptyMap<String, Double>(), ScreenFields.read(listOf("20 g", "Scheduled basal rate: 1 U/h", "Bolus cancelled: 2 U")))
+    }
     @Test fun panelValuesHaveSeparateUnits() {
         assertEquals(mapOf("activeInsulin" to 0.9, "infusionRate" to 0.0),
             ScreenFields.read(listOf("Active insulin: 0.90 U  Insulin infusion rate: 0.00 U/h  Reservoir: 128 U")))

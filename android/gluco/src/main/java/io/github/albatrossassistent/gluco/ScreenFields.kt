@@ -10,9 +10,9 @@ internal object ScreenFields {
         """(?:$label)\s*[:：]?\s*(\d{1,4}(?:[.,]\d{1,3})?)\s*$unit""", RegexOption.IGNORE_CASE)
     private val fields = mapOf(
         "activeInsulin" to field("Active insulin|Aktives Insulin|Insuline active", units),
-        "infusionRate" to field("Insulin infusion rate|Insulin delivery rate|Insulinabgaberate|Insulinabgaberate aktuell|Débit d.insuline", "$units\\s*/\\s*h"),
-        "carbsShown" to field("Carbs|Carbohydrates|Kohlenhydrate|Glucides", "g(?:\\s*CHO)?"),
-        "bolusDelivered" to field("Bolus delivered|Delivered bolus|Abgegebener Bolus|Bolus abgegeben|Bolus administré", units)
+        "infusionRate" to field("Insulin infusion rate|Insulin delivery rate|Current basal rate|Aktuelle Basalrate|Insulinabgaberate|Insulinabgaberate aktuell|Débit d.insuline", "$units\\s*/\\s*h"),
+        "carbsShown" to field("Carbs|Carbohydrates|Carbs entered|Carbohydrates entered|Kohlenhydrate|Eingegebene Kohlenhydrate|Glucides", "g(?:\\s*CHO)?"),
+        "bolusDelivered" to field("Bolus delivered|Delivered bolus|Bolus given|Abgegebener Bolus|Bolus abgegeben|Bolus administré", units)
     )
 
     fun read(rows: Iterable<String>): Map<String, Double> {

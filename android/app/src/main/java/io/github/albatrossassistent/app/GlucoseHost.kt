@@ -8,6 +8,8 @@ import org.json.JSONObject
 // watching until Gluco reads CamAPS FX itself (it was here first), so the alarm never has a gap while Gluco is being set up.
 object GlucoseHost {
     const val notificationOnlyHigh = false
+    // The standalone Gluco app owns the on-phone therapy observations.
+    fun observeNotification(c: Context, pkg: String, postedAt: Long, rows: () -> List<String>): Map<String, Double> = emptyMap()
     fun active(c: Context) = !GlucoLink.ready(c)
     fun openIntent(c: Context): Intent = Intent(c, MainActivity::class.java)
     fun note(c: Context, title: String, text: String, id: Int) = Actions.notify(c, title, text, id)

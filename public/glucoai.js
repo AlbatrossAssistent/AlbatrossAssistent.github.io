@@ -7,15 +7,15 @@
   const hm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
   const series = (rows) => (rows || []).map(([t, v]) => hm(t) + " " + v).join(", ");
-  function observedScreen(readings) {
+  function observedFields(readings, fromNotification = false) {
     const units = { activeInsulin: "U", infusionRate: "U/h", carbsShown: "g", bolusDelivered: "U" };
     const observations = {};
     for (const [field, unit] of Object.entries(units)) {
       const row = readings?.[field];
       if (!Number.isFinite(row?.value) || !Number.isSafeInteger(row.seenAt) || Date.now() - row.seenAt >= 86400000 || row.seenAt > Date.now()) continue;
-      observations[field] = { value: row.value, unit, screen_seen_at: new Date(row.seenAt).toISOString() };
+      observations[field] = { value: row.value, unit, [fromNotification ? "notification_posted_at" : "screen_seen_at"]: new Date(row.seenAt).toISOString() };
     }
-    if (Object.keys(observations).length) return { observations, note: "Last labeled values seen on a CamAPS screen. Observation times can differ from event times. Carbs shown may be a calculator entry. These snapshots are not a delivery history or a basis for a dose." };
+    if (Object.keys(observations).length) return { observations, note: fromNotification ? "Last labeled values in CamAPS notifications. Times are notification posting times. Carbohydrates may be entries. Each field is a snapshot." : "Last labeled values seen on a CamAPS screen. Observation times can differ from event times. Carbs shown may be a calculator entry. These snapshots are not a delivery history or a basis for a dose." };
   }
   function fromPhone(g) {
     const out = {
@@ -23,7 +23,8 @@
       values_in: "mg/dL (divide by 18 for mmol/L)",
       now: g.last != null ? { value: g.last, at: hm(g.lastAt), age: ago(g.lastAt), change_per_minute: g.perMin != null ? Math.round(g.perMin * 10) / 10 : null, about_30_min_ago: g.ago30 ?? null } : null,
       readings_last_5h: series(g.readings),
-      camaps_screen: observedScreen(g.camapsScreen?.readings),
+      camaps_screen: observedFields(g.camapsScreen?.readings),
+      camaps_notifications: observedFields(g.camapsScreen?.notificationReadings, true),
       insulin_amounts_seen_in_notifications_last_6h: (g.insulin || []).map(([t, u]) => hm(t) + " " + u + " U").join(", ") || "none seen",
       alarm: { on: !!g.on, ringing: !!g.alarming, ringing_kind: g.alarming ? (g.kind === "low" && g.urgentNow ? "urgent low" : g.kind) : null, ring_through_do_not_disturb: g.dnd !== false,
         high_alarm_on: g.alarmHigh !== false, no_sensor_alarm_on: g.alarmNodata !== false, vibrate: g.vibrate !== false, ring_again_every_min: g.repeat, quiet_after_stop_min: g.quiet,
@@ -38,13 +39,13 @@
   }
   async function glucoseForAI() {
     const A = window.AlbatrossAndroid;
-    if (A && A.glucose) { try { const g = JSON.parse(A.glucose()); if (g && (g.on || g.last != null || Object.keys(g.camapsScreen?.readings || {}).length)) return JSON.stringify(fromPhone(g)); } catch {} }
+    if (A && A.glucose) { try { const g = JSON.parse(A.glucose()); if (g && (g.on || g.last != null || Object.keys(g.camapsScreen?.readings || {}).length || Object.keys(g.camapsScreen?.notificationReadings || {}).length)) return JSON.stringify(fromPhone(g)); } catch {} }
     let pc = null;
-    try { const d = await pcCall("/pc/shortcuts", null, "GET"); if (d.glucose) pc = { got: d.glucose.at, camaps_screen: observedScreen(d.screenReadings), source: "the PC (sent by Albatross Gluco)", values_in: "mg/dL", now: { value: d.glucose.v, trend_arrow: d.glucose.arrow, at: hm(d.glucose.at), age: ago(d.glucose.at) }, readings_last_3h: series(d.glucoseHist), levels: { urgent_low_under: d.glucose.urgent, low_under: d.glucose.low, high_over: d.glucose.high } }; } catch {}
+    try { const d = await pcCall("/pc/shortcuts", null, "GET"); if (d.glucose) pc = { got: d.glucose.at, camaps_screen: observedFields(d.screenReadings), camaps_notifications: observedFields(d.notificationReadings, true), source: "the PC (sent by Albatross Gluco)", values_in: "mg/dL", now: { value: d.glucose.v, trend_arrow: d.glucose.arrow, at: hm(d.glucose.at), age: ago(d.glucose.at) }, readings_last_3h: series(d.glucoseHist), levels: { urgent_low_under: d.glucose.urgent, low_under: d.glucose.low, high_over: d.glucose.high } }; } catch {}
     // the PC has nothing fresh (or is off): the reading Gluco left in its mailbox, when it is newer
     if (window.glucoBox && (!pc || Date.now() - pc.got > 15 * 60e3)) {
       const b = await glucoBox.read().catch(() => null);
-      if (b && (!pc || b.at > pc.got)) return JSON.stringify({ source: "Albatross Gluco's mailbox (the phone sends it encrypted)", values_in: "mg/dL", camaps_screen: pc?.camaps_screen, now: { value: b.v, trend_arrow: b.arrow, at: hm(b.at), age: ago(b.at) }, readings: series(b.hist) });
+      if (b && (!pc || b.at > pc.got)) return JSON.stringify({ source: "Albatross Gluco's mailbox (the phone sends it encrypted)", values_in: "mg/dL", camaps_screen: pc?.camaps_screen, camaps_notifications: pc?.camaps_notifications, now: { value: b.v, trend_arrow: b.arrow, at: hm(b.at), age: ago(b.at) }, readings: series(b.hist) });
     }
     if (pc) return JSON.stringify(pc);
     return JSON.stringify({ error: "No glucose data here: Albatross Gluco isn't set up on this phone, connected to the PC, or it hasn't sent a reading yet." });

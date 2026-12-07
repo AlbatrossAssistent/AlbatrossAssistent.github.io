@@ -38,6 +38,7 @@ class GlucoProvider : ContentProvider() {
 object Gluco {
     fun state(c: android.content.Context): JSONObject = Glucose.state(c).put("perms", GlucoseHost.perms(c)).put("lock", GlucoseLive.status(c))
         .put("screenShare", Glucose.prefs(c).let { p -> val hook = p.getString("hook", ""); !hook.isNullOrEmpty() && p.getString("screenShareHook", "") == hook })
+        .put("notificationShare", Glucose.prefs(c).let { p -> val hook = p.getString("hook", ""); !hook.isNullOrEmpty() && p.getString("notificationShareHook", "") == hook })
         .put("camapsScreen", CamapsScreen.state(c))
         .put("app", "gluco").put("version", try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "" })
 }
