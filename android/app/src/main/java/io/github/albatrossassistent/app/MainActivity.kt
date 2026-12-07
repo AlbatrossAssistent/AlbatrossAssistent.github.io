@@ -233,7 +233,8 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun glucoseSet(json: String) {
             if (!ours()) return
-            try { Glucose.set(me, JSONObject(json)); Glucose.resume(me) } catch (_: Exception) {}
+            // a sound to listen to plays once: in Albatross Gluco when it runs the alarm, else here
+            try { Glucose.set(me, JSONObject(json).apply { if (GlucoLink.engine(me)) remove("soundPreview") }); Glucose.resume(me) } catch (_: Exception) {}
             if (GlucoLink.engine(me)) GlucoLink.call(me, "set", json)
         }
         @JavascriptInterface fun glucoseTest() { if (ours()) { if (GlucoLink.engine(me)) GlucoLink.call(me, "test") else Glucose.test(me) } }

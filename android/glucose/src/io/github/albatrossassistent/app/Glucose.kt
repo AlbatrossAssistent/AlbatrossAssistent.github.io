@@ -191,6 +191,7 @@ object Glucose {
             .put("rules", JSONObject().put("high", HIGH).put("hold", HOLD_MIN).put("drop", DROP).put("dropMin", DROP_MIN).put("quiet", QUIET_MIN).put("low", LOW).put("under", UNDER).put("underMin", UNDER_MIN).put("urgent", URGENT).put("urgentQuiet", URGENT_QUIET_MIN).put("nodata", NODATA_MIN))
             .put("defaults", JSONObject().put("high", DEF_HIGH).put("hold", DEF_HOLD).put("under", DEF_UNDER).put("underMin", DEF_UNDER_MIN).put("urgent", DEF_URGENT).put("nodata", DEF_NODATA))
             .put("ownLevels", LEVEL_KEYS.any { p.contains(it) })
+            .put("soundHigh", sound(c, false)).put("soundLow", sound(c, true)).put("sounds", JSONObject(SOUNDS as Map<*, *>))
             .put("insulin", JSONArray(insulinDoses(c).filter { now - it.first < 6 * 60 * MIN }.map { JSONArray().put(it.first).put(it.second) }))
             .put("live", p.getBoolean("live", true)).put("urgentNow", urgent(c)).put("urgentQuietUntil", p.getLong("urgentQuietUntil", 0))
     }
@@ -212,6 +213,8 @@ object Glucose {
             e.putString("readings", JSONArray(have.toSortedMap().map { JSONArray().put(it.key).put(it.value) }).toString())
         }
         if (j.has("aodDim")) e.putInt("aodDim", j.getInt("aodDim").coerceIn(20, 100))
+        for (k in listOf("soundHigh", "soundLow")) if (j.optString(k) in SOUNDS) e.putString(k, j.getString(k))
+        if (j.optString("soundPreview") in SOUNDS) preview(c, j.getString("soundPreview"))
         // the user's own levels (mg/dL and minutes), kept sensible: urgent < low < high, with room between them
         j.optJSONObject("levels")?.let { t ->
             if (t.optBoolean("reset")) LEVEL_KEYS.forEach { e.remove(it) }
@@ -265,7 +268,7 @@ object Glucose {
         val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
     }
-    fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c) } catch (_: Exception) {} }.start() }
+    fun test(c: Context, low: Boolean = false) { showAlarm(c, test = true, testLow = low); Thread { try { play(c, low) } catch (_: Exception) {} }.start() }
 
     fun stale(c: Context) {
         if (!on(c) || !GlucoseHost.active(c)) return
@@ -324,40 +327,58 @@ object Glucose {
         if (!quietly) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
     }
 
-    // five rising notes (C D E F G), twice, then three vibrations; on the alarm sound, loud, and through Do not disturb if allowed
+    // The alarm sounds, picked separately for the high alarm (and no sensor) and the low ones (Albatross → This phone → Diabetes
+    // alarm → When it rings): five rising notes (the first one), beeps, a siren, a chime, or the phone's own alarm tone.
+    val SOUNDS = linkedMapOf("trill" to "Rising trill", "beeps" to "Beeps", "siren" to "Siren", "chime" to "Chime", "phone" to "The phone's alarm tone")
+    fun sound(c: Context, low: Boolean) = prefs(c).getString(if (low) "soundLow" else "soundHigh", "trill")?.takeIf { it in SOUNDS } ?: "trill"
+    // the sound as samples (44.1 kHz); "phone" plays the phone's alarm tone instead
+    private fun pcmFor(name: String, rate: Int): ShortArray {
+        fun tone(out: ShortArray, off: Int, len: Int, f: (Double) -> Double, amp: (Int) -> Double, bright: Boolean = true) {
+            var ph = 0.0
+            for (i in 0 until len) { if (off + i >= out.size) break
+                ph += 2 * PI * f(i.toDouble() / rate) / rate
+                val sv = if (bright) sin(ph) * 0.6 + sin(2 * ph) * 0.25 + sin(3 * ph) * 0.15 else sin(ph) * 0.8 + sin(2 * ph) * 0.2
+                out[off + i] = (sv * amp(i) * 0.9 * Short.MAX_VALUE).toInt().toShort() }
+        }
+        val edge = { len: Int -> { i: Int -> min(1.0, i / (rate * 0.003)) * min(1.0, (len - i) / (rate * 0.006)) } }
+        return when (name) {
+            "beeps" -> { val on = (rate * 0.11).toInt(); val off = (rate * 0.09).toInt(); val group = 4 * (on + off); val pause = (rate * 0.35).toInt()
+                ShortArray(group * 2 + pause).also { o -> for (g in 0 until 2) for (k in 0 until 4) tone(o, g * (group + pause) + k * (on + off), on, { 1046.5 }, edge(on)) } }
+            "siren" -> { val len = (rate * 1.4).toInt()
+                ShortArray(len * 2).also { o -> for (r in 0 until 2) tone(o, r * len, len, { t -> 650.0 + 550.0 * (0.5 - 0.5 * kotlin.math.cos(2 * PI * t / 1.4)) }, edge(len)) } }
+            "chime" -> { val len = (rate * 0.55).toInt(); val notes = doubleArrayOf(1318.5, 1046.5, 784.0)
+                ShortArray(len * 3 + (rate * 0.6).toInt()).also { o -> for ((k, fr) in notes.withIndex()) tone(o, k * len, (len * 1.8).toInt(), { fr }, { i -> min(1.0, i / (rate * 0.004)) * kotlin.math.exp(-i / (rate * 0.32)) }, bright = false) } }
+            else -> {   // trill: the five steps (C D E F G) as one fast trill up, twice: "bripp, bripp"
+                val notes = doubleArrayOf(523.25, 587.33, 659.25, 698.46, 783.99); val noteLen = (rate * 0.035).toInt(); val pause = (rate * 0.12).toInt(); val once = notes.size * noteLen
+                ShortArray(once * 2 + pause).also { o -> for (r in 0 until 2) for ((k, fr) in notes.withIndex()) tone(o, r * (once + pause) + k * noteLen, noteLen, { fr }, edge(noteLen)) } }
+        }
+    }
+    // the chosen sound, then three vibrations; on the alarm sound, loud, and through Do not disturb if allowed. preview: just this
+    // sound (Listen in the settings), at the alarm volume the phone has, without vibrating
     private val playing = java.util.concurrent.atomic.AtomicBoolean(false)
-    private fun play(c: Context) {
+    fun preview(c: Context, name: String) { if (name in SOUNDS) Thread { try { play(c, false, name) } catch (_: Exception) {} }.start() }
+    private fun play(c: Context, lowSound: Boolean = low(c), preview: String? = null) {
         if (!playing.compareAndSet(false, true)) return
         val am = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM)
         var filter = -1
         try {
-            if (prefs(c).getBoolean("dnd", true) && nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+            if (preview == null && prefs(c).getBoolean("dnd", true) && nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 filter = nm.currentInterruptionFilter; nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
-            try { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: Exception) {}
-            val rate = 44100
-            val notes = doubleArrayOf(523.25, 587.33, 659.25, 698.46, 783.99)
-            val noteLen = (rate * 0.035).toInt(); val gap = 0; val pause = (rate * 0.12).toInt()   // the five steps as one fast trill up: "bripp, bripp"
-            val once = notes.size * (noteLen + gap)
-            val pcm = ShortArray(once * 2 + pause)
-            for (r in 0 until 2) for ((k, f) in notes.withIndex()) {
-                val off = r * (once + pause) + k * (noteLen + gap)
-                for (i in 0 until noteLen) {
-                    val t = i.toDouble() / rate
-                    val env = min(1.0, i / (rate * 0.003)) * min(1.0, (noteLen - i) / (rate * 0.006))
-                    val s = sin(2 * PI * f * t) * 0.6 + sin(4 * PI * f * t) * 0.25 + sin(6 * PI * f * t) * 0.15   // a bright, buzzy tone
-                    pcm[off + i] = (s * env * 0.9 * Short.MAX_VALUE).toInt().toShort()
-                }
-            }
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
-            track.write(pcm, 0, pcm.size); track.play()
-            Thread.sleep(pcm.size * 1000L / rate + 150)
-            track.release()
+            if (preview == null) try { am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: Exception) {}
+            val name = preview ?: sound(c, lowSound)
+            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            if (name == "phone") {
+                // the phone's own alarm tone, for about 5 seconds (a phone without one: the trill)
+                val uri = android.media.RingtoneManager.getActualDefaultRingtoneUri(c, android.media.RingtoneManager.TYPE_ALARM)
+                    ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                val mp = try { android.media.MediaPlayer().apply { setAudioAttributes(attrs); setDataSource(c, uri); isLooping = true; prepare(); start() } } catch (_: Exception) { null }
+                if (mp != null) { Thread.sleep(5000); try { mp.stop() } catch (_: Exception) {}; mp.release() }
+                else play2(c, attrs, pcmFor("trill", 44100), 44100)
+            } else play2(c, attrs, pcmFor(name, 44100), 44100)
+            if (preview != null) return
             val vib = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java)
             @Suppress("DEPRECATION") vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
@@ -367,6 +388,15 @@ object Glucose {
             if (filter > 0) try { nm.setInterruptionFilter(filter) } catch (_: Exception) {}
             playing.set(false)
         }
+    }
+
+    private fun play2(c: Context, attrs: AudioAttributes, pcm: ShortArray, rate: Int) {
+        val track = AudioTrack.Builder().setAudioAttributes(attrs)
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build()
+        track.write(pcm, 0, pcm.size); track.play()
+        Thread.sleep(pcm.size * 1000L / rate + 150)
+        track.release()
     }
 
     // ---------- timers (exact, also in battery saving) ----------

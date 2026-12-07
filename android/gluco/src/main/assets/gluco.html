@@ -77,6 +77,9 @@
   .err { color: var(--red); }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; line-height: 1.6; }
   button:active { transform: scale(.96); }
+  .snd { font: inherit; font-size: 14px; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 8px 10px; max-width: 34vw; }
+  html:not(.light) .snd { border-color: rgba(255,255,255,.2); }
+  .snd option { color: #000; }
 </style>
 <link rel="stylesheet" href="tap.css">
 <script src="tap.js"></script>
@@ -139,6 +142,8 @@ function chart(rs, r) {
 }
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join("")}</div>`;
+// an alarm sound: the list, and Listen (plays it once on this phone, at its alarm volume)
+const sndPick = (id, v) => `<span style="display:flex;gap:8px;align-items:center"><select id="${id}" class="snd">${Object.entries(S.sounds || { trill: "Rising trill" }).map(([k, n]) => `<option value="${k}"${k === (v || "trill") ? " selected" : ""}>${n}</option>`).join("")}</select><button type="button" class="btn" data-snd="${id}" aria-label="Listen">Listen</button></span>`;
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -164,6 +169,8 @@ function paint() {
   <section><h2>Alarm</h2>
     ${sw("on", S.on, "Diabetes alarm", `Urgent under ${r.urgent} at once · low under ${r.under} for ${r.underMin} min · high over ${r.high} for ${(r.hold || 120) / 60} h · no sensor reading for ${(r.nodata || 120) / 60} h`)}
     ${sw("dnd", S.dnd !== false, "Ring through Do not disturb")}
+    ${row("Sound when high", "And when there is no sensor reading", sndPick("soundHigh", S.soundHigh))}
+    ${row("Sound when low", "And urgent low", sndPick("soundLow", S.soundLow))}
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
   </section>
 
@@ -216,6 +223,8 @@ function wire() {
       set({ [id]: selected.dataset.v, aodPreview: id === "aodSize" });
     };
   }
+  for (const id of ["soundHigh", "soundLow"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.value }); }
+  document.querySelectorAll("[data-snd]").forEach((b) => { b.onclick = () => { const e = $("#" + b.dataset.snd); if (e) set({ soundPreview: e.value }); }; });
   for (const id of ["aodY", "aodDim"]) { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: +e.value, aodPreview: true }); }
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));

@@ -169,6 +169,7 @@ document.addEventListener("click", (e) => {
     if (a === "phone-test") { A.test(); return; }
     if (a === "glu-test") { A.glucoseTest(); return; }
     if (a === "glu-testlow") { if (A.glucoseTestLow) A.glucoseTestLow(); else toast("Update the app first (Settings → This phone)"); return; }
+    if (a === "glu-sound-try") { const el = $("#" + b.dataset.for); if (el) { try { A.glucoseSet(JSON.stringify({ soundPreview: el.value })); } catch {} toast("Playing it on the phone, at its alarm volume"); } return; }
     if (a === "glu-levels" || a === "glu-levels-reset") {
       const v = (id) => Math.round(Number(($("#" + id) || {}).value));
       const lv = a === "glu-levels-reset" ? { reset: true } : { urgent: v("lvUrgent"), under: v("lvUnder"), underMin: v("lvUnderMin"), high: v("lvHigh"), hold: v("lvHold"), nodata: v("lvNodata") };
@@ -306,8 +307,15 @@ function gluLevels(r, g) {
     <p class="sc-tip">Low: under ${n("lvUnder", r.under, 50, 120)} for ${n("lvUnderMin", r.underMin, 0, 240)} min</p>
     <p class="sc-tip">High: above ${n("lvHigh", r.high, 140, 400)} for ${n("lvHold", r.hold, 0, 480)} min</p>
     <p class="sc-tip">No sensor reading for ${n("lvNodata", r.nodata || 120, 30, 480)} min</p>
+    ${gluSounds(g)}
     <div class="sc-adds"><button class="btn small primary" data-a="glu-levels" type="button">Save levels</button>${g.ownLevels ? `<button class="btn small" data-a="glu-levels-reset" type="button">Back to the defaults (${d.urgent} · ${d.under} for ${d.underMin} min · ${d.high} for ${d.hold} min)</button>` : ""}</div>
   </div>`;
+}
+// the alarm sounds: one for the high alarm (and no sensor), one for the low ones; changed at once, Listen plays it on the phone
+function gluSounds(g) {
+  const list = g.sounds || { trill: "Rising trill", beeps: "Beeps", siren: "Siren", chime: "Chime", phone: "The phone's alarm tone" };
+  const pick = (id, cur, label) => `<p class="sc-tip" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${label} <select id="${id}">${Object.entries(list).map(([k, n]) => `<option value="${k}"${k === cur ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" data-a="glu-sound-try" data-for="${id}" type="button">Listen</button></p>`;
+  return `<p class="sc-tip" style="margin-top:10px"><b>Sounds</b></p>${pick("lvSoundHigh", g.soundHigh || "trill", "High and no sensor:")}${pick("lvSoundLow", g.soundLow || "trill", "Low and urgent low:")}`;
 }
 function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
@@ -345,6 +353,7 @@ function paintGlucose() {
     <div class="sc-adds"><button class="btn small" data-a="glu-test" type="button">Test the alarm</button><button class="btn small" data-a="glu-testlow" type="button">Test the low alarm</button></div>`;
   clearTimeout(gluTimer); gluTimer = setTimeout(function again() { const ae = document.activeElement; if (ae && ae.closest && ae.closest(".glu-levels")) { gluTimer = setTimeout(again, 10000); return; } if (!document.hidden && $("#scGlu")) paintGlucose(); }, 30000);   // stays current while open
   const on = $("#gluOn"); on.onchange = () => { try { A.glucoseSet(JSON.stringify({ on: on.checked })); } catch {} toast(on.checked ? "Diabetes alarm on" : "Diabetes alarm off"); paintGlucose(); };
+  for (const [id, key] of [["lvSoundHigh", "soundHigh"], ["lvSoundLow", "soundLow"]]) { const el = $("#" + id); if (el) el.onchange = () => { try { A.glucoseSet(JSON.stringify({ [key]: el.value })); } catch {} toast("Alarm sound changed"); }; }
   const dnd = $("#gluDnd"); dnd.onchange = () => { try { A.glucoseSet(JSON.stringify({ dnd: dnd.checked })); } catch {} };
   wireAod(A);
   const live = $("#gluLive"); live.onchange = () => { try { A.glucoseSet(JSON.stringify({ live: live.checked })); } catch {} setTimeout(paintGlucose, 300); };
