@@ -39,6 +39,7 @@ class MainActivity : Activity() {
             v.setPadding(b.left, b.top, b.right, b.bottom); android.view.WindowInsets.CONSUMED
         }
         web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true          // the page remembers which sections are folded
         web.settings.allowFileAccess = false
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true      // stays on its own page

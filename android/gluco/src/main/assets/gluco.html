@@ -212,6 +212,8 @@ function ownList() {
       <div class="lvb"><button class="btn solid" id="ownAdd">Add alarm</button></div>
     </div>`);
 }
+let shutMem = null;
+function gluShut() { if (!shutMem) { try { shutMem = JSON.parse(localStorage.getItem("gluShut") || "[]"); } catch { shutMem = []; } if (!Array.isArray(shutMem)) shutMem = []; } return shutMem; }
 const row = (label, sub, right = "", dot = null) => `<div class="row"><div>${dot !== null ? `<span class="dot ${dot}" style="margin-right:8px"></span>` : ""}${label}${sub ? `<small>${sub}</small>` : ""}</div>${right}</div>`;
 const PERMS = [["notifaccess", "Read CamAPS FX", "Notification access → Albatross Gluco"], ["notifications", "Notifications", ""], ["fullscreen", "Full-screen alarm", "On the lock screen"], ["overlay", "Alarm over other apps", "Display over other apps: the alarm page opens while you use the phone"], ["exact", "Alarms on time", ""], ["dnd", "Ring through Do not disturb", ""], ["battery", "Run in the background", "No battery limits"]];
 
@@ -341,13 +343,13 @@ function wire() {
   });
   document.querySelectorAll("[data-own-on]").forEach((e) => (e.onchange = () => set({ custom: owns().map((o) => (o.id === e.dataset.ownOn ? { ...o, on: e.checked } : o)) })));
   document.querySelectorAll("[data-own-del]").forEach((b) => (b.onclick = () => set({ custom: owns().filter((o) => o.id !== b.dataset.ownDel) })));
-  // sections fold (remembered on this phone)
-  let shut = []; try { shut = JSON.parse(localStorage.getItem("gluShut") || "[]"); } catch {}
+  // sections fold (remembered on this phone; kept in memory too, so folding works even where the page can't save)
+  const shut = gluShut();
   document.querySelectorAll("#app section > h2").forEach((h) => {
     const sec = h.parentElement, k = h.textContent.trim();
     sec.classList.toggle("shut", shut.includes(k));
     h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!shut.includes(k)));
-    h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); localStorage.setItem("gluShut", JSON.stringify(shut)); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); };
+    h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); try { localStorage.setItem("gluShut", JSON.stringify(shut)); } catch {} };
   });
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
