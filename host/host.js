@@ -115,6 +115,10 @@ const pcPower = {
     if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
     if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
+    if (p === "/pc/whatsapp") {
+      const [owner,payload] = await account.fromBody(body);
+      return require("./browserext").whatsapp(method,owner,payload);
+    }
     if (p === "/pc/beamchat") {
       const [uid, payload] = await account.fromBody(body);
       return require("./beamchat").handle(method, uid, payload);

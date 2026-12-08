@@ -37,7 +37,8 @@ async function sendTab() {
   if (winId == null) return;
   const [t] = await chrome.tabs.query({ active: true, windowId: winId });
   if (!t || !frame.contentWindow || !appReady) return;     // only once the app has loaded (before that the frame is still empty)
-  try { frame.contentWindow.postMessage({ type: "albatross-tab", tab: { title: t.title || "", url: t.url || "", follow: !!(state && state.follow) } }, APP_ORIGIN); } catch {}
+  const whatsapp = t.url?.startsWith("https://web.whatsapp.com/");
+  try { frame.contentWindow.postMessage({ type: "albatross-tab", tab: { title: whatsapp ? "WhatsApp Web" : t.title || "", url: whatsapp ? "https://web.whatsapp.com/" : t.url || "", follow: !whatsapp && !!state?.follow } }, APP_ORIGIN); } catch {}
 }
 chrome.tabs.onActivated.addListener((i) => { if (i.windowId === winId) { sendTab(); setTimeout(refresh, 300); } });
 chrome.tabs.onUpdated.addListener((id, info, t) => { if (t.windowId === winId && t.active && (info.title || info.url || info.status === "complete")) sendTab(); });

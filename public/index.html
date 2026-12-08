@@ -13,8 +13,9 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Albatross">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='o' cx='.36' cy='.3' r='.85'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.6' stop-color='%23e9ecf2'/%3E%3Cstop offset='1' stop-color='%23b4bccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='%230A0A0A'/%3E%3Cg transform='translate(3.92 3.92) scale(0.72)'%3E%3Ccircle cx='14' cy='14' r='12' fill='url(%23o)'/%3E%3Cpath d='M9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z' fill='%230A0A0A'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=2026-12-08.4">
-<link rel="stylesheet" href="beam.css?v=2026-12-08.4">
+<link rel="stylesheet" href="app.css?v=2026-12-08.5">
+<link rel="stylesheet" href="whatsapp.css?v=2026-12-08.5">
+<link rel="stylesheet" href="beam.css?v=2026-12-08.5">
 <link rel="stylesheet" href="button-feedback/tap.css?v=2">
 </head>
 <body class="intro">
@@ -499,7 +500,7 @@
           <div class="pc-tools" id="pcToolsBox">
             <div class="pc-note">What it may use:</div>
             <div class="ag-tools" id="agTools" role="group" aria-label="What the AI may use on your PC">
-              <button type="button" data-tg="files">Files</button><button type="button" data-tg="browser">Browser</button><button type="button" data-tg="mail">Mail</button><button type="button" data-tg="code">Code</button><button type="button" data-tg="print" data-needs-pc>Print</button>
+              <button type="button" data-tg="files">Files</button><button type="button" data-tg="browser">Browser</button><button type="button" data-tg="mail">Mail</button><button type="button" data-tg="whatsapp">WhatsApp</button><button type="button" data-tg="code">Code</button><button type="button" data-tg="print" data-needs-pc>Print</button>
             </div>
             <div class="ag-mail ag-browser"><span class="pc-note">Browser</span><div class="seg" id="agVia" role="group" aria-label="Which browser the AI uses"><button type="button" data-via="pc">PC browser</button><button type="button" data-via="ext">My Chrome</button></div><span id="agExtState" class="pc-note"></span></div>
             <div id="agExtBox" class="ag-form ag-ext" hidden></div>
@@ -645,6 +646,32 @@
       <div class="field" id="ncCtxField" hidden><label for="ncContext">Context for the image AI <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="ncContext" placeholder="e.g. Watercolor style. The main character is a small red fox called Remy. Keep the same look in every picture."></textarea><small>Every picture in this chat is drawn with this in mind. You can change it later in Settings → Chat.</small></div>
       <div class="nc-foot"><small>Tip: press 1 or 2, then Enter. Double-click a card to start right away.</small><button class="btn primary" id="ncStart">Start chat</button></div>
     </div>
+  </div>
+</dialog>
+
+<dialog id="whatsappDlg" aria-labelledby="waTitle">
+  <div class="wa-shell">
+    <header class="wa-head"><div><h2 id="waTitle">WhatsApp</h2><small>Linked PC tab</small></div><div><button class="btn small" id="waDisconnect" hidden>Disconnect</button> <button class="btn small" data-close>Close</button></div></header>
+    <p id="waStatus" class="wa-status" role="status"></p>
+    <section id="waSetup"><h3>Connect your WhatsApp Web tab</h3><p>Open WhatsApp Web in Chrome on your PC. In the paired Albatross extension, choose <b>Connect WhatsApp tab</b> and enter the code here.</p>
+      <form id="waPair"><label>Tab link code<input id="waCode" autocomplete="off" maxlength="20" required spellcheck="false"></label><button class="btn primary">Connect</button></form>
+      <button id="waSettings" class="btn small">Chrome pairing settings</button></section>
+    <div id="waWorkspace" hidden>
+      <nav class="wa-list" aria-label="WhatsApp chats"><label>Chats<input id="waFilter" type="search" placeholder="Filter visible chats"></label><div id="waChats"></div>
+        <div class="wa-nav"><button class="btn small" data-wa-scroll="up">Previous chats</button><button class="btn small" data-wa-scroll="down">More chats</button></div></nav>
+      <section class="wa-thread"><header><button class="btn small" id="waBack">Chats</button><h3 id="waName">Choose a chat</h3><button class="btn small" id="waAsk">Ask AI</button></header>
+        <div id="waHistory" class="wa-nav" hidden><button class="btn small" id="waEarlier">Earlier messages</button><button class="btn small" id="waLatest" hidden>Latest</button></div>
+        <div id="waMessages" role="log" aria-label="Loaded messages"></div>
+        <form id="waCompose"><textarea id="waText" rows="2" maxlength="4000" aria-label="Reply" placeholder="Write a reply"></textarea><button class="btn primary">Review reply</button></form>
+      </section>
+    </div>
+    <section id="waAssistant" hidden><button class="btn small" id="waReturn">Back to chats</button><div id="waAgent" class="aip"></div></section>
+  </div>
+</dialog>
+<dialog id="waReview" aria-labelledby="waReviewHeading">
+  <div class="wa-review"><h2 id="waReviewHeading">Review WhatsApp reply</h2><p id="waRecipient"></p><p id="waExact" dir="auto"></p>
+    <textarea id="waEditText" rows="5" maxlength="4000" aria-label="Edit reply" hidden></textarea><p id="waReviewStatus" role="status"></p>
+    <div><button id="waCancel" class="btn">Cancel</button><button id="waEdit" class="btn">Edit</button><button id="waConfirm" class="btn primary">Send once</button></div>
   </div>
 </dialog>
 
@@ -896,7 +923,7 @@
   <div class="jvf-bottom"><div class="jvf-log" id="jvFullLog"></div>
     <form class="jvf-ask" id="jvFullAsk"><input id="jvFullInput" placeholder="Tell Jarvis what to do…" autocomplete="off"><button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form></div>
 </div>
-<script src="starfield.js?v=2026-12-08.4"></script>
+<script src="starfield.js?v=2026-12-08.5"></script>
 <script src="scenes.js"></script>
 <script src="liquid-glass.js"></script>
 <script src="network.js"></script>
@@ -905,25 +932,26 @@
 <script src="sound.js?v=2026-11-14.17"></script>
 <script src="music.js"></script>
 <script src="tour.js"></script>
-<script src="hub.js?v=2026-12-08.4"></script>
+<script src="hub.js?v=2026-12-08.5"></script>
 <script src="monitor.js"></script>
 <script src="button-feedback/tap.js?v=2"></script>
-<script src="remote.js?v=2026-12-08.4"></script>
-<script src="shortcuts.js?v=2026-12-08.4"></script>
-<script src="aigames.js?v=2026-12-08.4"></script>
+<script src="remote.js?v=2026-12-08.5"></script>
+<script src="shortcuts.js?v=2026-12-08.5"></script>
+<script src="aigames.js?v=2026-12-08.5"></script>
 <script src="xfer.js"></script>
 <script src="puzzle.js"></script>
 <script src="qr.js"></script>
-<script src="app.js?v=2026-12-08.4"></script>
-<script src="beamfiles.js?v=2026-12-08.4"></script>
-<script src="beamchat.js?v=2026-12-08.4"></script>
-<script type="module" src="account.js?v=2026-12-08.4"></script>
-<script src="agent.js?v=2026-12-08.4"></script>
-<script src="voice.js?v=2026-12-08.4"></script>
+<script src="app.js?v=2026-12-08.5"></script>
+<script src="beamfiles.js?v=2026-12-08.5"></script>
+<script src="beamchat.js?v=2026-12-08.5"></script>
+<script type="module" src="account.js?v=2026-12-08.5"></script>
+<script src="whatsapp.js?v=2026-12-08.5"></script>
+<script src="agent.js?v=2026-12-08.5"></script>
+<script src="voice.js?v=2026-12-08.5"></script>
 <script src="glucobox.js"></script>
 <script src="glucoai.js?v=4"></script>
 <script src="hostupdate.js?v=1"></script>
-<script src="speechwave.js?v=2026-12-08.4"></script>
+<script src="speechwave.js?v=2026-12-08.5"></script>
 <script src="browser.js"></script>
 <script src="list.js"></script>
 </body>

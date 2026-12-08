@@ -31,6 +31,8 @@
     <label class="opt"><input type="radio" name="yt" value="off"><span>Leave them<small>Albatross does nothing on YouTube</small></span></label>
   </div>
   <hr>
+  <div id="waLocal"><button id="waOffer" type="button">Connect WhatsApp tab</button> <button id="waUnlink" type="button" hidden>Disconnect</button><small id="waLocalStatus" role="status" style="display:block;overflow-wrap:anywhere"></small></div>
+  <hr>
   <h2>Detect</h2>
   <button id="detect" type="button">Find people on this tab</button>
   <small style="color:var(--muted);font-size:11.5px">The AI draws a box around every person it sees on the page, also in games. It only looks: it never clicks or aims.</small>
@@ -38,5 +40,6 @@
   <button id="chat" type="button">Open chat</button>
   <label class="check"><input type="checkbox" id="direct">The icon opens the chat directly</label>
 <script src="popup.js"></script>
+<script src="wa-link.js"></script>
 </body>
 </html>

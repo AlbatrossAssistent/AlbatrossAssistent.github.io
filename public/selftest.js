@@ -72,9 +72,9 @@ window.albatrossSelfTest = async function (w) {
     if (!(ok1 && ok2)) throw new Error(JSON.stringify({ ok1, ok2, card: !!card, cardTop: card && card.getBoundingClientRect().top, toastTop: t.top }));
     return true;
   });
-  await tryIt("no WhatsApp section; Print is a manual dialog, not the Agent", async () => {
+  await tryIt("WhatsApp has its own linked-tab view and Print opens the manual dialog", async () => {
     w.setView("home"); await sleep(80);
-    if (d.querySelector("#waForm") || /whatsapp/i.test(d.querySelector("#home").textContent)) return "WhatsApp still on the home page";
+    if (!d.querySelector('.hm-row[data-go="whatsapp"]') || !d.querySelector("#whatsappDlg") || !w.whatsapp?.open) return "Missing WhatsApp connection";
     d.querySelector('.hm-row[data-go=print]').click(); await sleep(150);
     const dlg = d.querySelector("#printDlg"), ok = dlg.open && !d.body.classList.contains("agent-view") && !!d.querySelector("#prPrinter") && d.querySelector("#prGo").disabled;
     ev('prChoose({ name: "letter.pdf", size: 1234, blob: new Blob(["x"]), from: "This device" })');

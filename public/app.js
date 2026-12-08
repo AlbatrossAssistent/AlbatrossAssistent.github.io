@@ -1037,7 +1037,7 @@ $("#powerBtn").onclick = async () => {
 let offArmed = 0, offPending = 0;
 // Chats, lists and requests that keep running on the PC belong to the signed-in account: they carry its sign-in token (inside
 // the end-to-end encryption), which the PC checks (host/account.js).
-const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
+const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
 let acctReadyOk = false;
 const acctReady = new Promise((res) => { window.acctResolve = () => { acctReadyOk = true; res(true); }; });
 async function acctToken() {
@@ -1059,6 +1059,7 @@ window.onAccountChange = (uid) => {
     window.speechWave?.reset();
     for (const build of speechBuilds.values()) if (build.url) URL.revokeObjectURL(build.url);
     speechBuilds.clear();
+    window.whatsapp?.reset();
     acctUid = uid;
     if (uid) store.set("acctUid", uid); else store.del("acctUid");
     chats = S.persist ? cleanChats(store.get(chatKey("chats"), [])) : [];
@@ -1132,6 +1133,7 @@ const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
     const owner = acctUid, t = await acctToken();
+    if (path === "/pc/whatsapp" && (!t || owner !== acctUid || guestMode)) throw new Error("Sign in to your Albatross account to use WhatsApp.");
     if (path === "/pc/beamchat" && (!t || owner !== acctUid)) throw new Error("Sign in again to use Beam chat.");
     if (t) { method = "POST"; body = { ...(body || {}), _acct: t }; }
   }
@@ -3685,7 +3687,7 @@ async function chat(model, opts = {}) {
     // model decides when to use them (Settings → Tools → Work on your PC switches them off). A job takes more rounds than a search.
     let agentKit = null;
     // on Max, the plan and ask tools are there even when the PC tools aren't
-    if (toolsOk && !guestMode && window.agentChatTools && (toolOn("agent") || maxPlan || deckOn)) agentKit = window.agentChatTools("", { every: toolOn("agent"), planning: maxPlan || deckOn, only: window.EMBED_CHROME ? ["browser", "files"] : null, ownSearch: useTools });
+    if (toolsOk && !guestMode && window.agentChatTools && (toolOn("agent") || maxPlan || deckOn)) agentKit = window.agentChatTools("", { every: toolOn("agent"), planning: maxPlan || deckOn, only: window.EMBED_CHROME ? ["browser", "files", "whatsapp"] : null, ownSearch: useTools });
     let agentBlock = null;
     if (agentKit) {
       let sys = [agentKit.system, maxPlan && MAX_WORKFLOW].filter(Boolean).join("\n");
@@ -6160,6 +6162,7 @@ function renderHome() {
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
       ["print", I.print, "Print", "printer", "owner"],
+      ["whatsapp", TYPE_ICON.chat, "WhatsApp", "chats from your linked PC tab", "owner"],
       ["beam", I.beam, "Beam", "message people and send files", "owner"],
       ["pcstatus", I.pc, "Status", "load, graphics card", "owner"],
       ["power", I.power, "Power", "sleep, shut down", "owner"],
@@ -6223,6 +6226,7 @@ function renderHome() {
     else if (g === "sidepanel") { window.albatrossDesktop.openPanel(); toast("The side panel is open at the edge of your screen (Ctrl+Alt+Space)"); }
     else if (g === "cc") openControlCenter();
     else if (g === "list") $("#goList").click();
+    else if (g === "whatsapp") window.whatsapp.open();
     else if (g === "beam") openFiles();
     else if (g === "connect") openConnect();
     else if (g === "pcstatus") setView("pc", { tab: "status" });
@@ -7956,8 +7960,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-08.4";
+const APP_VERSION = "2026-12-08.5";
 const WHATS_NEW = [
+  ["2026-12-08.5", ["Connect a WhatsApp Web tab from your PC to Albatross. Read chats and review the exact recipient and message before sending an AI-drafted reply."]],
   ["2026-12-08.4", ["Beam adds conversation search, delivery and read receipts, shared files, and message deletion.", "Tap a word in a speech recording to play from that word. Voice playback handles interruptions without restarting the answer."]],
   ["2026-12-08.3", ["Beam now opens to chats with other users of your PC and your contacts.", "Older Windows connections are grouped. App update notifications are more reliable."]],
   ["2026-12-08.2", ["Wake-on-LAN keeps what you typed and also uses the address and network card detected from your PC. Turn on sends to all of them"]],

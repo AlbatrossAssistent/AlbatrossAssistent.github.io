@@ -4,6 +4,7 @@
 // Chrome shows a bar "Albatross Agent started debugging this browser" while it's attached; "Cancel" there pauses the Agent.
 // Nothing leaves this PC: the host is on 127.0.0.1, and only after pairing with a code from the app.
 
+importScripts("whatsapp.js");
 const HOST = "ws://127.0.0.1:4749";
 const st = { key: "", paused: false, tab: null, follow: true };     // kept in chrome.storage.local
 let panelWin = null;    // the window whose sidebar is open (follow mode works there)
@@ -20,7 +21,7 @@ function badge() {
 }
 async function tabInfo() {
   if (st.tab == null) return null;
-  try { const t = await chrome.tabs.get(st.tab); return { id: t.id, title: t.title || "", url: t.url || "" }; } catch { st.tab = null; save(); return null; }
+  try { const t = await chrome.tabs.get(st.tab); if (waOrigin(t.url) || waOrigin(t.pendingUrl)) return {id:t.id,title:"WhatsApp Web",url:"https://web.whatsapp.com/"}; return { id: t.id, title: t.title || "", url: t.url || "" }; } catch { st.tab = null; save(); return null; }
 }
 async function sendState() { out({ type: "state", paused: st.paused, tab: await tabInfo(), follow: st.follow }); badge(); }
 
@@ -78,6 +79,8 @@ async function agentTab(create, url) {
   return { id: n.id, title: "", url: url || "" };
 }
 async function attach(tabId) {
+  const target = await chrome.tabs.get(tabId);
+  if (waOrigin(target.url) || waOrigin(target.pendingUrl)) { await detach(); throw Error("Use the WhatsApp tool to read chats and review replies."); }
   if (attached === tabId) return;
   if (attached != null) { try { await chrome.debugger.detach({ tabId: attached }); } catch {} attached = null; }
   try { await chrome.debugger.attach({ tabId }, "1.3"); }
@@ -108,7 +111,10 @@ chrome.debugger.onDetach.addListener((src, reason) => {
   sendState();
 });
 chrome.tabs.onRemoved.addListener((id) => { if (id === st.tab) { st.tab = null; if (attached === id) attached = null; save(); sendState(); } });
-chrome.tabs.onUpdated.addListener((id, info) => { if (id === st.tab && info.title) sendState(); });
+chrome.tabs.onUpdated.addListener((id, info) => {
+  if (id === attached && waOrigin(info.url)) detach().catch(() => {});
+  if (id === st.tab && info.title) sendState();
+});
 
 // a new tab for the AI (its web searches): in front, in the "Albatross Agent" group; the AI works there from now on
 let searchTab = null;
@@ -133,6 +139,10 @@ chrome.tabs.onRemoved.addListener((id) => { if (id === searchTab) searchTab = nu
 
 // ---------- what the PC asks for ----------
 async function run(m) {
+  if (m.type === "whatsapp") {
+    if (st.paused && !["disconnect","status","cancel"].includes(m.request?.action)) throw Error("Resume the Albatross extension first.");
+    return waBridge.remote(m.owner,m.request);
+  }
   if (m.type === "control") return control(m.action);
   if (st.paused) throw new Error("The Agent is paused in Chrome (Albatross extension). Resume it there or in the app.");
   if (m.type === "newtab") return newTab(m.url);
@@ -164,13 +174,13 @@ async function control(action) {
   else if (action === "detach") await detach();
   else if (action === "show") { const t = await tabInfo(); if (t) { const tab = await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); } }
   else if (action === "closetab") { const t = await tabInfo(); await detach(); if (t && !st.follow) { try { await chrome.tabs.remove(t.id); } catch {} } st.tab = null; st.follow = false; }
-  else if (action === "unpair") { st.key = ""; ready = false; await detach(); }
+  else if (action === "unpair") { await waBridge.clear(); st.key = ""; ready = false; await detach(); }
   save(); sendState();
   return { paused: st.paused, tab: await tabInfo() };
 }
 async function onMessage(m) {
   if (m.type === "welcome") { ready = true; sendState(); return; }
-  if (m.type === "unpaired") { st.key = ""; ready = false; save(); badge(); return; }
+  if (m.type === "unpaired") { await waBridge.clear(); st.key = ""; ready = false; save(); badge(); return; }
   if (m.type === "paired") { if (m.ok) { st.key = m.key; save(); out({ type: "hello", key: st.key, ua: navigator.userAgent, version: chrome.runtime.getManifest().version, paused: st.paused, tab: await tabInfo() }); } if (pairWait) { pairWait(m); pairWait = null; } return; }
   if (!m.id) { if (m.type === "control") control(m.action).catch(() => {}); return; }
   try { out({ id: m.id, ok: true, result: await run(m) }); }
@@ -298,6 +308,10 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.det) return;                    // Detect on a tab: its own listener below
   if (msg && msg.yt === "tick") { ytTick(msg, _s.tab).then(reply, () => reply({ role: "none" })); return true; }
   (async () => {
+    if (msg.waLink) {
+      if (_s.id !== chrome.runtime.id || !["popup.html","sidepanel.html"].some(p => _s.url === chrome.runtime.getURL(p))) throw Error("Open the Albatross extension on your PC.");
+      return waBridge.local(msg.waLink,msg.tabId);
+    }
     if (msg.customTool) {
       // "draft" (a tool being tested before it's saved) only from our own pages
       const mine = _s.id === chrome.runtime.id && String(_s.url || "").startsWith(chrome.runtime.getURL(""));

@@ -58,7 +58,7 @@ function listen(note) {
         out({ type: "welcome" });
         return;
       }
-      if (!ok) return;
+      if (!ok || X.ws !== ws) return;
       if (m.type === "state") { const tabChanged = (X.tab && X.tab.id) !== (m.tab && m.tab.id); X.paused = !!m.paused; X.tab = m.tab || null; X.follow = !!m.follow; if (m.vp) X.vp = m.vp; if (tabChanged) X.frame = null; wakeFrames(); return; }
       if (m.type === "event") {
         const p = m.params || {};
@@ -83,7 +83,7 @@ function listen(note) {
 function call(o, ms = 25000) {
   return new Promise((res, rej) => {
     if (!X.ws || X.ws.readyState !== WebSocket.OPEN) return rej(new Error("Your Chrome isn't connected. Open Chrome on the PC (the Albatross Agent extension connects by itself), or switch the Agent to the PC browser."));
-    if (X.paused && o.type !== "control") return rej(new Error("The Agent is paused in your Chrome (Albatross extension). Resume it there or in the app."));
+    if (X.paused && o.type !== "control" && !(o.type === "whatsapp" && ["status","cancel","disconnect"].includes(o.request?.action))) return rej(new Error("The Agent is paused in your Chrome (Albatross extension). Resume it there or in the app."));
     const id = ++X.id; X.pend.set(id, { res, rej });
     X.ws.send(JSON.stringify({ ...o, id }));
     setTimeout(() => { if (X.pend.has(id)) { X.pend.delete(id); rej(new Error((o.method || o.type) + " took too long in Chrome")); } }, ms);
@@ -125,4 +125,14 @@ const mirror = {
   frame: () => ({ frame: X.frame, seq: X.seq }),
   wait: (ms, signal) => new Promise((res) => { const t = setTimeout(res, ms); const w = () => { clearTimeout(t); res(); }; X.waiters.push(w); if (signal) signal.addEventListener("abort", w, { once: true }); }),
 };
-module.exports = { listen, driver, status, handle, mirror };
+async function whatsapp(method, owner, body) {
+  if (method !== "POST") return [405,{error:"Use POST."}];
+  if (!owner) return [401,{error:"Sign in to link your WhatsApp tab."}];
+  let q; try { q = JSON.parse(body); } catch { return [400,{error:"Invalid request."}]; }
+  if (!["status","link","disconnect","list","scroll","open","read","earlier","prepare","confirm","cancel"].includes(q?.action)) return [400,{error:"Unknown WhatsApp action."}];
+  if (!X.ws || (X.info?.version || "0").localeCompare("1.10.0", "en", {numeric:true}) < 0)
+    return [409,{error:"Install or reload Albatross Chrome extension 1.10.0 or later, then pair it in Settings → Tools → My Chrome."}];
+  try { return [200,await call({type:"whatsapp",owner,request:q})]; }
+  catch (e) { return [409,{error:e.message}]; }
+}
+module.exports = { listen, driver, status, handle, mirror, whatsapp };
