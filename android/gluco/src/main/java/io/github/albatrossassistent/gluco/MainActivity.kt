@@ -21,8 +21,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     override fun onKeyDown(code: Int, event: android.view.KeyEvent): Boolean {
         if ((code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
-            event.repeatCount == 0 && Glucose.highSoundActive(this) && Glucose.prefs(this).getBoolean("keyStop", true)) {
-            Glucose.stopHigh(this)
+            event.repeatCount == 0 && Glucose.volumeShortcut(this, code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
             return true
         }
         return super.onKeyDown(code, event)

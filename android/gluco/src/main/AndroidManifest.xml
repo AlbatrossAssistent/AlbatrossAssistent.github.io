@@ -66,6 +66,15 @@
             android:excludeFromRecents="true"
             android:taskAffinity=".alarm"
             android:theme="@style/GlucoTheme" />
+        <activity
+            android:name="io.github.albatrossassistent.app.SilentActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=".silentAlarm"
+            android:theme="@style/GlucoTheme" />
         <!-- glucose falling quickly: the blue page over the lock screen (not an alarm) -->
         <activity
             android:name="io.github.albatrossassistent.app.FallActivity"

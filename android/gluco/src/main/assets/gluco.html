@@ -92,6 +92,10 @@
   .eat-out { font-size: 18px; margin-top: 6px; } .eat-out b { font-size: 26px; }
   .eat-hero { margin: 8px auto 2px; padding: 8px 14px; border-radius: 14px; background: rgba(21,101,192,.18); font-size: 16px; width: fit-content; } .eat-hero b { font-size: 22px; }
   .snd option { color: #000; }
+  @keyframes gluco-reveal { from { opacity: .45; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: no-preference) {
+    #app .new-reading, section.just-opened > .row { animation: gluco-reveal 180ms ease-out; }
+  }
 </style>
 <link rel="stylesheet" href="tap.css">
 <script src="tap.js"></script>
@@ -232,13 +236,19 @@ function hoursEditor() {
     return `<option value="${esc(key)}"${hoursKey === key ? " selected" : ""}>${esc(label)} · ${w ? w.map(hourText).join("–") : "All day"}</option>`;
   }).join("");
   const w = S.alarmHours?.[hoursKey];
+  const hasPopup = hoursKey === "fall" || (S.custom || []).some(o => "custom_" + o.id === hoursKey && o.popup);
+  const modes = S.alarmModes?.[hoursKey] || [hasPopup ? "popup" : "sound", "off"];
+  const picker = (id, current) => `<select class="snd" id="${id}">${[["sound","Sound"],["silent","Silent (vibrate)"],["off","Off"], ...(hasPopup ? [["popup","Pop-up"]] : [])].map(([value,label]) =>
+    `<option value="${value}"${current === value ? " selected" : ""}>${label}</option>`).join("")}</select>`;
   return `<div id="hoursEditor" class="row col"><label>Alarm <select class="snd" id="hoursKey">${options}</select></label>
     <label>Active hours <select class="snd" id="hoursMode"><option value="all">All day</option><option value="custom"${w ? " selected" : ""}>Custom times</option></select></label>
+    <label>During active hours ${picker("insideMode", modes[0])}</label>
     <div id="hoursTimes"${w ? "" : " hidden"}><label>From <input type="time" class="snd" id="hoursStart" value="${w ? hourText(w[0]) : ""}"></label>
-      <label>Until <input type="time" class="snd" id="hoursEnd" value="${w ? hourText(w[1]) : ""}"></label></div>
-    <small>Each alarm follows its own daily window in the phone’s local time. An end time before the start runs into the next day.</small>
-    <div><button class="btn" id="hoursSave">Save hours</button> <small id="hoursMessage" role="status"></small></div></div>`;
+      <label>Until <input type="time" class="snd" id="hoursEnd" value="${w ? hourText(w[1]) : ""}"></label> <label>Outside active hours ${picker("outsideMode", modes[1])}</label></div>
+    <small>Silent vibrates and shows a red alarm when the screen is on. Times follow the phone’s local clock and can run overnight.</small>
+    <div><button class="btn" id="hoursSave">Save alarm settings</button> <small id="hoursMessage" role="status"></small></div></div>`;
 }
+let previousReading;
 function paint() {
   const draft = document.querySelector("#ownDraft[data-edited]");
   const hoursDraft = document.querySelector("#hoursEditor[data-edited]");
@@ -277,7 +287,7 @@ function paint() {
 
   <section><h2>Alarm hours</h2>${hoursEditor()}</section>
   <section><h2>Falling quickly</h2>
-    ${sw("fallOn", S.fallOn !== false, "Tell me when it falls quickly", "Not an alarm, no sound: a blue screen when the screen is off, a notification when it is on. At most every 30 min.")}
+    ${sw("fallOn", S.fallOn !== false, "Tell me when it falls quickly", "Choose the alert style in Alarm hours. At most once every 30 minutes.")}
     ${row("From", "Per minute, over the last 10 to 25 min", seg("fallRate", String(S.fallRate || 2), [["2", "2 mg/dL"], ["3", "3 mg/dL"]]))}
     ${row("Try it", "", '<button class="btn" id="testFall">Show</button>')}
   </section>
@@ -291,7 +301,7 @@ function paint() {
   </section>
 
   <section><h2>Alarm levels</h2>
-    ${sw("alarmHigh", S.alarmHigh !== false, "High alarm", "Sounds until stopped or glucose recovers. Tap Stop in the notification. With Quick stop and Gluco accessibility enabled, either volume button stops it.")}
+    ${sw("alarmHigh", S.alarmHigh !== false, "Enable high alarm", "Choose Sound, Silent or Off in Alarm hours.")}
     ${sw("alarmNodata", S.alarmNodata !== false, "No sensor alarm", "When CamAPS sends nothing for a while")}
     ${levels(r, S.defaults || {})}
   </section>
@@ -343,6 +353,8 @@ function paint() {
   </section>`;
   if (draft) $("#ownDraft")?.replaceWith(draft);
   if (hoursDraft && hoursDraft.querySelector("#hoursKey").value === hoursKey) $("#hoursEditor").replaceWith(hoursDraft);
+  if (v != null && previousReading !== undefined && previousReading !== v) $("#app .val").classList.add("new-reading");
+  previousReading = v;
   wire();
   restoreTapFeedback();
   if (/downloading|installing/.test(up.state)) setTimeout(paint, 800);
@@ -359,7 +371,8 @@ function wire() {
       $("#hoursMessage").textContent = "Choose two different times, or select All day."; return;
     }
     delete editor.dataset.edited;
-    set({ alarmHours: mode.value === "all" ? {key:hoursKey, allDay:true} : {key:hoursKey, start, end} });
+    set({ alarmHours: { key: hoursKey, allDay: mode.value === "all", start, end,
+      inside: $("#insideMode").value, outside: $("#outsideMode").value } });
   };
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   if ($("#screenShare")) $("#screenShare").onchange = e => G.shareScreen(e.target.checked);
@@ -417,7 +430,7 @@ function wire() {
     const sec = h.parentElement, k = h.textContent.trim();
     sec.classList.toggle("shut", shut.includes(k));
     h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!shut.includes(k)));
-    h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); try { localStorage.setItem("gluShut", JSON.stringify(shut)); } catch {} };
+    h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); sec.classList.toggle("just-opened", i >= 0); try { localStorage.setItem("gluShut", JSON.stringify(shut)); } catch {} };
   });
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));

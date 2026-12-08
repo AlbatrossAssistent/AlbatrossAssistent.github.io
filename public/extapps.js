@@ -40,6 +40,11 @@ const CSS = `
 #extPage .chart svg { display: block; width: 100%; margin-top: 16px; overflow: visible; }
 #extPage .chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
 #extPage .go { margin-top: 22px; width: 100%; height: 56px; border: 0; border-radius: 16px; background: var(--fg); color: var(--bg); font: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; }
+@keyframes remote-home-in { from { opacity: .4; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  #extPage.remote-home:not([hidden]) { animation: remote-home-in 200ms ease-out; }
+  #extPage.remote-home .go { transition: transform 140ms ease-out; }
+}
 #extPage .go:active { transform: scale(.98); } #extPage .go svg { width: 20px; height: 20px; }
 #extPage section { margin-top: 34px; }
 #extPage h2 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -226,7 +231,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && P.
 function close() { P.timers.forEach(clearInterval); P.timers = []; pendingHostCheck = null; P.kind = ""; const h = page(); if (h) h.remove(); }
 window.extPage = function (kind) {
   if (!APPS[kind]) return;
-  close(); P.kind = kind; P.qr = false; P.online = null; P.name = ""; root().hidden = false; paint();
+  close(); P.kind = kind; root().classList.toggle("remote-home", kind === "remote"); P.qr = false; P.online = null; P.name = ""; root().hidden = false; paint();
   if (kind === "remote") { checkHostAvailability(); P.timers.push(setInterval(checkHostAvailability, 2000)); P.timers.push(setInterval(() => { if (!P.desk && (P.up.state === "downloading" || P.up.state === "installing")) paint(); }, 1000)); }
   if (kind === "gluco") { loadGluco(true); P.timers.push(setInterval(() => loadGluco(false), 30000)); }
   if (kind === "albatross") { loadDevs(true); P.timers.push(setInterval(() => loadDevs(false), 30000)); }

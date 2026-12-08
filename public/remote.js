@@ -130,6 +130,14 @@ body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: 
 .rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
   border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
   opacity: .5; transition: opacity .2s; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+@keyframes rd-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  #rdDrawer:not([hidden]) > .rd-bar, #rdDetails:not([hidden]), #rdDrawer:not([hidden]) > .rd-keys { animation: rd-reveal 200ms ease-out both; }
+  #rdDrawer:not([hidden]) > .rd-keys { animation-delay: 50ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rdDrawer, #rdTab, #rdTab svg { transition: none; }
+}
 .rd-tab:hover, .rd-tab:focus-visible, .rd-tab[aria-expanded="true"] { opacity: 1; }
 .rd-tab svg { width: 14px; height: 14px; transition: transform .25s; }
 .rd-tab[aria-expanded="true"] svg { transform: rotate(180deg); }

@@ -136,9 +136,8 @@ class GlucoAod : AccessibilityService() {
         if (event.action == android.view.KeyEvent.ACTION_UP && stoppedWith == key) { stoppedWith = 0; return true }
         if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return stoppedWith == key
-        if (!Glucose.highSoundActive(this) || !Glucose.prefs(this).getBoolean("keyStop", true)) return false
+        if (!Glucose.volumeShortcut(this, key == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) return false
         stoppedWith = key
-        Glucose.stopHigh(this)
         return true
     }
 
