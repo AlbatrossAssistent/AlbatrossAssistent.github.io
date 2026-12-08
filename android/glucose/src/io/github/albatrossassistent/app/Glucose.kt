@@ -72,6 +72,39 @@ object Glucose {
     // durations for the texts: "2 h", "1 h 30 min", "45 min", "at once"
     fun dur(m: Int) = if (m <= 0) "at once" else if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
     fun on(c: Context) = prefs(c).getBoolean("on", false)
+    private val scheduledKinds = setOf("high", "low", "urgent", "nodata", "fall")
+    private fun hours(c: Context, key: String): AlarmHours? {
+        val p = prefs(c)
+        val start = p.getInt("hoursStart_$key", -1)
+        val end = p.getInt("hoursEnd_$key", -1)
+        return if (start in 0..1439 && end in 0..1439 && start != end) AlarmHours(start, end) else null
+    }
+    private fun allowed(c: Context, key: String, now: Long) = hours(c, key)?.allows(now) != false
+    private fun alarmKeys(c: Context) = scheduledKinds + owns(c).map { "custom_" + it.id }
+    private fun ringingKey(c: Context): String {
+        val p = prefs(c)
+        val custom = p.getString("customId", "").orEmpty()
+        return if (custom.isNotEmpty()) "custom_$custom" else if (urgent(c)) "urgent" else p.getString("kind", "high") ?: "high"
+    }
+    private fun hoursJson(c: Context) = JSONObject().apply {
+        for (key in alarmKeys(c)) hours(c, key)?.let { put(key, JSONArray().put(it.start).put(it.end)) }
+    }
+    private fun planHours(c: Context, now: Long) {
+        val next = if (on(c)) alarmKeys(c).mapNotNull { hours(c, it) }.distinct().minOfOrNull { it.nextChange(now) } else null
+        if (next != null) schedule(c, "hours", next) else cancel(c, "hours")
+    }
+    @Synchronized fun hoursChanged(c: Context) {
+        if (!GlucoseHost.active(c) || !on(c)) { cancel(c, "hours"); return }
+        val now = System.currentTimeMillis()
+        if (alarming(c) && !allowed(c, ringingKey(c), now)) stop(c, quiet = false)
+        val lastAt = prefs(c).getLong("lastAt", 0)
+        if (now - lastAt in 0 until STALE_MIN * MIN) {
+            val l = readings(c)
+            evaluate(c, l, now)
+            if (l.isNotEmpty()) checkFall(c, l, now)
+        } else if (lastAt > 0) stale(c)
+        planHours(c, now)
+    }
     fun alarming(c: Context) = prefs(c).getBoolean("alarming", false)
     // the newest value as the alarm shows it, in the chosen unit with the trend arrow: "62 mg/dL ↓"
     fun nowText(c: Context): String {
@@ -139,7 +172,7 @@ object Glucose {
         return (last.second - ref.second).toDouble() / ((last.first - ref.first).toDouble() / MIN)
     }
     private fun checkFall(c: Context, l: List<Pair<Long, Int>>, now: Long) {
-        if (!on(c) || !fallOn(c) || alarming(c)) return
+        if (!on(c) || !fallOn(c) || alarming(c) || !allowed(c, "fall", now)) return
         val r = perMin(l) ?: return
         val p = prefs(c)
         if (r > -fallRate(c) || now < p.getLong("fallQuietUntil", 0)) return
@@ -247,7 +280,7 @@ object Glucose {
     private fun checkOwn(c: Context, l: List<Pair<Long, Int>>, now: Long): Boolean {
         val p = prefs(c)
         for (o in owns(c)) {
-            if (!o.on) continue
+            if (!o.on || !allowed(c, "custom_" + o.id, now)) continue
             val s = ownSince(o, l) ?: continue
             if ((o.fallRate == 0 && now - s < o.min * MIN) || now < p.getLong("cq_" + o.id, 0)) continue
             if (o.popup) {
@@ -281,14 +314,15 @@ object Glucose {
     private fun evaluate(c: Context, l: List<Pair<Long, Int>>, now: Long) {
         if (!on(c) || l.isEmpty()) return
         val p = prefs(c); val v = l.last().second
+        if (alarming(c) && !allowed(c, ringingKey(c), now)) stop(c, quiet = false)
         if (v < LOW) p.edit().putBoolean("episode", false).apply()
         if (alarming(c) && nodata(c)) { stop(c, quiet = false); GlucoseHost.note(c, "Sensor readings are back", "Glucose is ${fmt(c, v)} ${unitName(c)} now.", NOTE_STALE + 1) }
-        val urgentDue = v < URGENT && now >= p.getLong("urgentQuietUntil", 0)
+        val urgentDue = v < URGENT && now >= p.getLong("urgentQuietUntil", 0) && allowed(c, "urgent", now)
         val under = lowSince(l)
-        val lowDue = under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0)
+        val lowDue = under != null && now - under >= UNDER_MIN * MIN && now >= p.getLong("lowQuietUntil", 0) && allowed(c, "low", now)
         if (alarming(c)) {
             val own = ownNow(c)
-            if (own != null && (urgentDue || lowDue)) {
+            if ((urgentDue && !urgent(c)) || (own != null && lowDue)) {
                 stop(c, quiet = false)
             } else {
                 val recovered = if (own != null) ownSince(own, l) == null else if (low(c)) v >= UNDER else v <= HIGH
@@ -302,7 +336,7 @@ object Glucose {
         if (urgentDue) { start(c, v, under ?: now, low = true, urgent = true); return }
         if (under != null && lowDue) { start(c, v, under, low = true); return }
         if (checkOwn(c, l, now)) return
-        if (!p.getBoolean("alarmHigh", true) || v <= HIGH || now < p.getLong("quietUntil", 0)) return
+        if (!p.getBoolean("alarmHigh", true) || v <= HIGH || now < p.getLong("quietUntil", 0) || !allowed(c, "high", now)) return
         val since = highSince(l) ?: return
         val long = p.getBoolean("episode", false) || now - since >= HOLD_MIN * MIN
         val before = ago(l, now)
@@ -330,6 +364,7 @@ object Glucose {
             .put("alarmHigh", p.getBoolean("alarmHigh", true)).put("alarmNodata", p.getBoolean("alarmNodata", true)).put("vibrate", p.getBoolean("vibrate", true)).put("keyStop", p.getBoolean("keyStop", true))
             .put("repeat", REPEAT_MIN).put("quiet", QUIET_MIN)
             .put("custom", ownsJson(owns(c))).put("customNow", ownNow(c)?.takeIf { alarming(c) }?.id ?: JSONObject.NULL)
+            .put("alarmHours", hoursJson(c))
             .put("fallOn", fallOn(c)).put("fallRate", fallRate(c)).put("perMin", perMin(l) ?: JSONObject.NULL)
             .put("sugarEatenAt", p.getLong("sugarEatenAt", 0)).put("eatTarget", eatTarget(c)).put("eatPerG", eatPerG(c).toDouble()).put("eatSport", p.getInt("eatSport", 50)).put("eatRound", p.getBoolean("eatRound", true))
             .put("sportUntil", p.getLong("sportUntil", 0)).put("sportLen", p.getInt("sportLen", 60)).put("eatG", if (p.contains("last")) eatGrams(c, p.getInt("last", 0)) ?: JSONObject.NULL else JSONObject.NULL)
@@ -339,6 +374,17 @@ object Glucose {
     }
     fun set(c: Context, j: JSONObject) {
         val e = prefs(c).edit()
+        j.optJSONObject("alarmHours")?.let { update ->
+            val key = update.optString("key")
+            if (key in alarmKeys(c)) {
+                if (update.optBoolean("allDay")) e.remove("hoursStart_$key").remove("hoursEnd_$key")
+                else {
+                    val start = update.optInt("start", -1); val end = update.optInt("end", -1)
+                    if (start in 0..1439 && end in 0..1439 && start != end)
+                        e.putInt("hoursStart_$key", start).putInt("hoursEnd_$key", end)
+                }
+            }
+        }
         if (j.has("on")) { e.putBoolean("on", j.getBoolean("on")); if (!j.getBoolean("on")) e.putBoolean("episode", false) }
         if (j.has("dnd")) e.putBoolean("dnd", j.getBoolean("dnd"))
         for (k in listOf("alarmHigh", "alarmNodata", "vibrate", "keyStop", "fallOn", "eatRound")) if (j.has(k)) e.putBoolean(k, j.getBoolean(k))
@@ -348,6 +394,8 @@ object Glucose {
                 readOwn(o, o.optString("id").ifEmpty { java.util.UUID.randomUUID().toString().take(8) }.take(16))
             }
             e.putString("custom", ownsJson(l).toString())
+            for (old in owns(c)) if (l.none { it.id == old.id })
+                e.remove("hoursStart_custom_" + old.id).remove("hoursEnd_custom_" + old.id)
         }
         if (j.has("fallRate")) e.putInt("fallRate", j.optInt("fallRate", 2).coerceIn(1, 5))
         if (j.has("eatTarget")) e.putInt("eatTarget", j.optInt("eatTarget", 100).coerceIn(70, 200))
@@ -393,6 +441,7 @@ object Glucose {
         prefs(c)                                               // the new levels count at once
         if (j.has("live") || j.has("on")) { val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0)) else GlucoseLive.hide(c) }
         if (j.has("on") && !j.getBoolean("on")) { stop(c, quiet = false); cancel(c, "stale") }
+        if (j.has("alarmHours")) hoursChanged(c)
         GlucoseHost.changed(c, preview = j.has("aodPreview"))
     }
 
@@ -407,7 +456,8 @@ object Glucose {
     @Volatile private var highTest = false
     private var highWorker: Thread? = null
     fun highSoundActive(c: Context) = GlucoseHost.notificationOnlyHigh && (highTest ||
-        (alarming(c) && !low(c) && !nodata(c) && prefs(c).getString("customId", "").isNullOrEmpty()))
+        (alarming(c) && !low(c) && !nodata(c) && prefs(c).getString("customId", "").isNullOrEmpty() &&
+            allowed(c, "high", System.currentTimeMillis())))
 
     @Synchronized private fun repeatHigh(context: Context) {
         if (highWorker != null) return
@@ -444,6 +494,7 @@ object Glucose {
     // called now and then every 5 minutes (GlucoseReceiver) until it is stopped
     fun ringNow(c: Context, async: Boolean = true) {
         if (!alarming(c)) return
+        if (!allowed(c, ringingKey(c), System.currentTimeMillis())) { stop(c, quiet = false); return }
         schedule(c, "ring", System.currentTimeMillis() + REPEAT_MIN * MIN)
         showAlarm(c)
         if (highSoundActive(c)) { repeatHigh(c); return }
@@ -469,6 +520,7 @@ object Glucose {
     fun resume(c: Context) {
         UpdateNotice.start(c)    // after a restart: the "update ready" check again
         if (!GlucoseHost.active(c)) { GlucoseLive.hide(c); cancel(c, "stale"); if (alarming(c)) stop(c, quiet = false); return }
+        planHours(c, System.currentTimeMillis())
         if (alarming(c)) ringNow(c)
         val p = prefs(c); if (GlucoseLive.on(c) && p.contains("last")) GlucoseLive.show(c, p.getInt("last", 0), readings(c), p.getLong("lastAt", 0))   // after a restart: back on the lock screen
         if (on(c)) schedule(c, "stale", maxOf(System.currentTimeMillis() + MIN, prefs(c).getLong("lastAt", 0) + STALE_MIN * MIN))
@@ -491,9 +543,11 @@ object Glucose {
         val n = NotificationCompat.Builder(c, CH_INFO).setSmallIcon(R.drawable.ic_stat).setContentTitle("Diabetes alarm: no readings")
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, 7, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE)).build()
-        try { NotificationManagerCompat.from(c).notify(NOTE_STALE, n) } catch (_: SecurityException) {}
         val now = System.currentTimeMillis(); val p = prefs(c)
-        if (at > 0 && p.getBoolean("alarmNodata", true) && now - at >= NODATA_MIN * MIN - MIN && !alarming(c) && now >= p.getLong("nodataQuietUntil", 0)) start(c, p.getInt("last", 0), at, nodata = true)
+        if (allowed(c, "nodata", now)) {
+            try { NotificationManagerCompat.from(c).notify(NOTE_STALE, n) } catch (_: SecurityException) {}
+            if (at > 0 && p.getBoolean("alarmNodata", true) && now - at >= NODATA_MIN * MIN - MIN && !alarming(c) && now >= p.getLong("nodataQuietUntil", 0)) start(c, p.getInt("last", 0), at, nodata = true)
+        }
         // and again while nothing comes: every 20 minutes, and exactly when the 2 hours are up
         val due = at + NODATA_MIN * MIN
         schedule(c, "stale", if (at > 0 && due > now + MIN && due < now + STALE_MIN * MIN) due else now + STALE_MIN * MIN)
@@ -645,6 +699,7 @@ object Glucose {
 class GlucoseReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
+            "hours", Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Glucose.hoursChanged(c)
             "ring" -> { val done = goAsync(); Thread { try { Glucose.ringNow(c, false) } finally { done.finish() } }.start() }
             "stale" -> Glucose.stale(c)
             "stop" -> Glucose.stop(c)
