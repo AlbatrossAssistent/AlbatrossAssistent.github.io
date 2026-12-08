@@ -184,7 +184,8 @@ async function handle(method, p, body, note) {
       const lang = String(j.lang || "en").slice(0, 8); if (!speaks(lang)) throw new Error("The designed voice doesn't speak that language");
       const seed = Number.isInteger(j.seed) && j.seed > 0 ? j.seed : newSeed();
       const text = String(j.text || "").trim() || (lang.startsWith("de") ? "Hallo! So klinge ich, wenn ich dir meine Antworten vorlese." : "Hello! This is how I sound when I read my answers to you.");
-      return [200, await synth(text, lang, instruct, seed, 280e3)];
+      const result = await synth(text, lang, instruct, seed, 280e3);
+      return [200, j.timings ? await require("./voice").timed(result,text,lang) : result];
     }
     if (p === "/agent/qwentts/addvoice") {
       const name = String(j.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40), instruct = String(j.instruct || "").trim().slice(0, 500);

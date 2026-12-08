@@ -76,6 +76,7 @@ if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER;
 // the account's own folder, host/chats.js); signed out, the shared ones. acctUid is the account that was signed in last time, so
 // the right chats show at once, before the sign-in has finished loading (account.js then confirms it or switches).
 let acctUid = store.get("acctUid", "");
+const speechBuilds = new Map();
 const chatKey = (k) => (acctUid ? `${k}.${acctUid}` : k);
 // a chat that is missing or damaged (null, no messages) must never get into the list: one such entry broke the sidebar, and with it
 // making and sending chats, until the saved data was cleaned
@@ -1055,6 +1056,9 @@ window.onAccountChange = (uid) => {
   if (offer) setTimeout(() => toast("Chats are now kept per account. Move the shared chats into your account?", { action: "Move them", onAction: () => window.moveSharedChats() }), 1500);
   if (uid !== acctUid) {
     if (S.persist) saveChats();                     // the old account's chats stay saved under its own key
+    window.speechWave?.reset();
+    for (const build of speechBuilds.values()) if (build.url) URL.revokeObjectURL(build.url);
+    speechBuilds.clear();
     acctUid = uid;
     if (uid) store.set("acctUid", uid); else store.del("acctUid");
     chats = S.persist ? cleanChats(store.get(chatKey("chats"), [])) : [];
@@ -6742,6 +6746,7 @@ function openFiles(tab) {
 function filesTab(t) {
   $$("#filesDlg [data-ft]").forEach(b => b.classList.toggle("on", b.dataset.ft === t));
   $$("#filesDlg [data-fp]").forEach(p => (p.hidden = p.dataset.fp !== t));
+  $("#filesDlg").classList.toggle("beam-chat-mode", t === "chats");
   if (t === "chats") window.beamChat?.refresh();
 }
 $$("#filesDlg [data-ft]").forEach(b => (b.onclick = () => filesTab(b.dataset.ft)));
@@ -7315,7 +7320,7 @@ async function onPeerMessage(m, socket = peer.ws) {
   const from = onlineById(m.from); if (!from) return;
   let o; try { o = JSON.parse(await unseal(await keyFor(from.pub), m.msg, "albatross-peer")); } catch { return; }
   if (socket !== peer.ws || !isContact(from.cid)) return;
-  if (o.t === "message" || o.t === "message-received") return window.beamChat?.receive(from, o);
+  if (["message", "message-received", "beam-read", "beam-read-ack", "beam-delete", "beam-delete-ack", "beam-file-get", "beam-file-data"].includes(o.t)) return window.beamChat?.receive(from, o);
   const out = xfers.peer.find(x => x.tid === o.tid && x.dir === "out");
   const inc = xfers.peer.find(x => x.tid === o.tid && x.dir === "in");
   if (o.t === "offer") {
@@ -7951,8 +7956,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-08.3";
+const APP_VERSION = "2026-12-08.4";
 const WHATS_NEW = [
+  ["2026-12-08.4", ["Beam adds conversation search, delivery and read receipts, shared files, and message deletion.", "Tap a word in a speech recording to play from that word. Voice playback handles interruptions without restarting the answer."]],
   ["2026-12-08.3", ["Beam now opens to chats with other users of your PC and your contacts.", "Older Windows connections are grouped. App update notifications are more reliable."]],
   ["2026-12-08.2", ["Wake-on-LAN keeps what you typed and also uses the address and network card detected from your PC. Turn on sends to all of them"]],
   ["2026-12-08.1", ["Wake-on-LAN: an optional second address (another home or router). Turn on sends to both"]],
@@ -8417,7 +8423,6 @@ document.getElementById("settings")?.addEventListener("close", () => loadSpeechV
 var speechVoices = [];                 // [{value, name, kind: "designed" | "own", id, instruct, seed, langs}]
 var speechCanClone = false;
 var speechReached = false;             // the PC answered: the Speech group shows, with ways to make a voice even before there is one
-var speechAudio = new Map();           // block key -> blob URL
 async function loadSpeechVoices() {
   if (guestMode) { if (speechVoices.length) { speechVoices = []; fillModelSelect(); } return; }
   const [q, c] = await Promise.all([pcCall("/agent/qwentts/status", {}).catch(() => null), pcCall("/agent/clone/status", {}).catch(() => null)]);
@@ -8440,15 +8445,20 @@ function speechOptions(sel) {
   if (S.pickedSpeech && speechVoices.some((v) => v.value === S.pickedSpeech)) sel.value = S.pickedSpeech;
 }
 const speechLang = (text, v) => { const l = (window.voiceTest && voiceTest.guessLang(text)) || "en"; return (v.langs || []).includes(l) ? l : "en"; };
-// long text in pieces of whole sentences (the voices speak a few sentences at a time best)
-function speechPieces(t) {
-  const out = []; let cur = "";
-  for (const s of String(t).replace(/\s+/g, " ").trim().match(/[^.!?。！？]+[.!?。！？]*\s*/g) || [t]) {
-    if (cur && (cur + s).length > 280) { out.push(cur.trim()); cur = ""; }
-    cur += s;
+// Keep synthesis requests short even when a paragraph has no sentence punctuation.
+function speechPieces(text) {
+  const pieces = [];
+  let current = "";
+  for (const word of String(text).match(/\S+/gu) || []) {
+    if (current && current.length + word.length >= 280) { pieces.push(current); current = ""; }
+    const parts = word.match(/.{1,260}/gu);
+    for (const fragment of parts) {
+      current = current ? current + " " + fragment : fragment;
+      if (current.length >= 260 || /[.!?。！？]["'”’)}\]]*$/u.test(fragment)) { pieces.push(current); current = ""; }
+    }
   }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
+  if (current) pieces.push(current);
+  return pieces;
 }
 // 16-bit WAVs (same format) → one WAV
 function wavJoin(list) {
@@ -8487,40 +8497,84 @@ async function speechTurn(text) {
   renderSidebar(); saveChats(); scrollDown && scrollDown();
   speechMake(block);
 }
+function speechSession(b) {
+  const build = speechBuilds.get(b.key);
+  return build && build.text === b.text && build.voice.value === b.voice && build.lang === b.lang ? build : null;
+}
+function paintSpeech(b, state) {
+  Object.defineProperty(b, "_state", { configurable: true, writable: true, enumerable: false, value: state });
+  const build = speechSession(b);
+  if (build) { build.state = state; build.wave = b._wave; }
+  document.querySelectorAll(".speech-card").forEach(el => { if (el.dataset.key === b.key) el.replaceWith(speechCard(b)); });
+}
+async function recordSpeech(b, voice, text) {
+  const designed = voice.kind === "designed";
+  const request = designed ? { instruct: voice.instruct, seed: voice.seed } : { voice: voice.id };
+  const r = await pcCall(designed ? "/agent/qwentts/try" : "/agent/clone/try", { ...request, text, lang: b.lang, timings: true });
+  return { text, words: r.words || [], wav: Uint8Array.from(atob(r.wav), c => c.charCodeAt(0)) };
+}
+function finishSpeech(b, records, startPiece = 0) {
+  const all = records.length === 1 ? records[0].wav : wavJoin(records.map(r => r.wav));
+  const W = window.speechWave;
+  if (W) { b._wave.words = records.map(r => r.words); W.done(b, all); }
+  const build = speechSession(b), old = build.url;
+  build.url = URL.createObjectURL(new Blob([all], { type: "audio/wav" }));
+  const visible = [...document.querySelectorAll(".speech-card")].some(el => el.dataset.key === b.key);
+  paintSpeech(b, { play: visible, startAt: W ? b._wave.dur.slice(0, startPiece).reduce((a,d) => a+d, 0) : 0 });
+  if (old) URL.revokeObjectURL(old);
+}
+async function splitSpeechAt(b, piece, word, active) {
+  const build = speechSession(b);
+  if (!build?.records[piece]) throw Error("Make the recording again to seek to this word.");
+  const tokens = build.records[piece].text.split(/\s+/);
+  const prefix = await recordSpeech(b, build.voice, tokens.slice(0,word).join(" "));
+  if (!active() || speechSession(b) !== build) return;
+  const suffix = await recordSpeech(b, build.voice, tokens.slice(word).join(" "));
+  if (!active() || speechSession(b) !== build) return;
+  const records = build.records.slice();
+  records.splice(piece, 1, prefix, suffix);
+  build.records = records;
+  speechWave.begin(b, records.map(r => r.text), true);
+  records.forEach((r,i) => speechWave.piece(b,i,r.wav));
+  finishSpeech(b, records, piece + 1);
+}
 async function speechMake(b) {
-  const v = speechVoices.find((x) => x.value === b.voice);
-  const paint = (state) => { b._state = state; document.querySelectorAll(`.speech-card[data-key="${b.key}"]`).forEach((el) => el.replaceWith(speechCard(b))); };
-  if (!v) { paint({ error: "This voice isn't on your PC anymore." }); return; }
-  const pieces = speechPieces(b.text), wavs = [];
-  // the card's bars (speechwave.js): they sway while the voice loads on the PC, are drawn while it speaks, then are the recording
-  const W = window.speechWave, stUrl = "/agent/" + (v.kind === "designed" ? "qwentts" : "clone") + "/status";
-  let poll = 0;
-  if (W) {
-    const s0 = await pcCall(stUrl, {}).catch(() => null);
-    W.begin(b, pieces, s0 ? s0.loaded : undefined);
-    if (b._wave.phase === "loading") poll = setInterval(() => pcCall(stUrl, {}).then((s) => { if (s && s.loaded) { W.ready(b); clearInterval(poll); } }).catch(() => {}), 1500);
-  }
+  const voice = speechVoices.find(v => v.value === b.voice);
+  if (!voice) { paintSpeech(b, { error: "This voice isn't on your PC anymore." }); return; }
+  const build = { voice, text: b.text, lang: b.lang, records: [], url: speechSession(b)?.url };
+  speechBuilds.set(b.key, build);
+  const active = () => speechSession(b) === build;
+  const pieces = speechPieces(b.text), W = window.speechWave;
+  let poll;
   try {
-    for (let i = 0; i < pieces.length; i++) {
-      paint({ busy: pieces.length > 1 ? `Speaking… ${i + 1} of ${pieces.length}` : "Speaking… (the first one after a break takes a few seconds longer)" });
-      const r = v.kind === "designed"
-        ? await pcCall("/agent/qwentts/try", { text: pieces[i], lang: b.lang, instruct: v.instruct, seed: v.seed })
-        : await pcCall("/agent/clone/try", { text: pieces[i], lang: b.lang, voice: v.id });
-      wavs.push(Uint8Array.from(atob(r.wav), (ch) => ch.charCodeAt(0)));
-      if (W) W.piece(b, i, wavs[i]);
+    if (W) {
+      const url = "/agent/" + (voice.kind === "designed" ? "qwentts" : "clone") + "/status";
+      const s = await pcCall(url, {}).catch(() => null);
+      if (!active()) return;
+      W.begin(b, pieces, s?.loaded);
+      if (s?.loaded === false) poll = setInterval(() => pcCall(url, {}).then(r => {
+        if (active() && r?.loaded) { W.ready(b); clearInterval(poll); }
+      }).catch(() => {}), 1500);
     }
-    clearInterval(poll);
-    const all = wavs.length > 1 ? wavJoin(wavs) : wavs[0];
-    if (W) W.done(b, all);
-    const old = speechAudio.get(b.key); if (old) URL.revokeObjectURL(old);
-    speechAudio.set(b.key, URL.createObjectURL(new Blob([all], { type: "audio/wav" })));
-    paint({ play: true });
-  } catch (e) { clearInterval(poll); b._wave = null; paint({ error: e.message }); }
+    for (const [i,text] of pieces.entries()) {
+      paintSpeech(b, { busy: `Speaking… ${i+1} of ${pieces.length}` });
+      const record = await recordSpeech(b, voice, text);
+      if (!active()) return;
+      build.records.push(record);
+      if (W) W.piece(b, i, record.wav);
+    }
+    finishSpeech(b, build.records);
+  } catch (e) { if (active()) { b._wave = null; paintSpeech(b, { error: e.message }); } }
+  finally { clearInterval(poll); }
 }
 function speechCard(b) {
-  if (window.speechWave && !(b._state || {}).error && (b._wave || speechAudio.get(b.key))) return speechWave.card(b, speechAudio.get(b.key), () => speechMake(b));
+  const build = speechSession(b);
+  if (build?.state) Object.defineProperty(b, "_state", { configurable: true, writable: true, enumerable: false, value: build.state });
+  if (build?.wave) Object.defineProperty(b, "_wave", { configurable: true, writable: true, enumerable: false, value: build.wave });
+  if (window.speechWave && build?.wave && !build.state?.error)
+    return speechWave.card(b, build.url, () => speechMake(b), (piece, word, active) => splitSpeechAt(b, piece, word, active));
   const el = document.createElement("div"); el.className = "speech-card"; el.dataset.key = b.key;
-  const st = b._state || {}, url = speechAudio.get(b.key);
+  const st = build?.state || (b._state?.error ? b._state : {}), url = build?.url;
   el.innerHTML = `<div class="sp-head">🔊 <b></b><small></small></div><p class="sp-text"></p><div class="sp-row"></div>`;
   el.querySelector("b").textContent = b.name; el.querySelector("small").textContent = " · " + b.lang.toUpperCase();
   el.querySelector(".sp-text").textContent = b.text;

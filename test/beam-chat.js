@@ -25,3 +25,55 @@ test("PC chats survive restarts, deduplicate retries, and only expose each user'
   assert.equal(list("Sam").find(u => u.id === "Ada").unread, 0);
   assert.equal(call("Ada", "send", { ...message, text: " " })[0], 400);
 });
+
+test("delivery, reading, and deletion are scoped to the participants", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beam-receipts-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const handle = openBeam(dir);
+  const call = (uid, action, to, data) => handle("POST", uid, JSON.stringify({ action, to, name: uid, ...data }));
+  for (const id of ["Ada", "Sam", "Jo"]) call(id, "list");
+  const msg = { id: "receipt-001", text: "Hello" };
+  const last = uid => call(uid, "thread", uid === "Ada" ? "Sam" : "Ada", {markRead:false})[1].messages.at(-1);
+  call("Ada", "send", "Sam", msg);
+  assert.ok(!last("Ada").deliveredAt);
+  call("Sam", "list");
+  assert.ok(last("Ada").deliveredAt);
+  assert.ok(!last("Sam").readAt);
+  call("Sam", "read", "Ada", msg);
+  assert.ok(last("Ada").readAt);
+  assert.equal(call("Sam", "delete", "Ada", msg)[0], 404);
+  assert.equal(call("Jo", "hide", "Ada", {...msg,author:"Ada"})[0],404);
+  call("Sam", "hide", "Ada", {...msg,author:"Ada"});
+  assert.equal(last("Sam"), undefined);
+  assert.equal(last("Ada").text, "Hello");
+  call("Ada", "delete", "Sam", msg);
+  assert.ok(last("Ada").deleted);
+  assert.ok(call("Ada","send","Sam",msg)[1].messages[0].deleted);
+});
+
+test("attachment chunks resume, require a completed upload, and follow message access", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beam-files-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const handle = openBeam(dir);
+  const id = "shared-file-001", file = { name:"sample.bin", size:6 };
+  const call = (uid, to, action, data = {}) => handle("POST",uid,JSON.stringify({name:uid, id,to,action,file,...data}));
+  for (const uid of ["Ada","Sam","Jo"]) call(uid,"","list");
+  const chunk = (offset,bytes) => call("Ada","Sam","upload",{offset,data:Buffer.from(bytes).toString("base64")});
+  assert.equal(chunk(0,"abc")[1].offset,3);
+  assert.equal(chunk(0,"abc")[1].offset,3);
+  assert.equal(call("Ada","Sam","send",{text:""})[0],409);
+  assert.equal(chunk(3,"def")[1].offset,6);
+  assert.equal(call("Ada","Sam","send",{text:""})[0],200);
+  const get = (user,to,offset = 0) => call(user,to,"download",{author:"Ada",offset});
+  assert.equal(Buffer.from(get("Sam","Ada")[1].data,"base64").toString(),"abcdef");
+  assert.equal(Buffer.from(get("Ada","Sam",3)[1].data,"base64").toString(),"def");
+  assert.equal(get("Jo","Ada")[0],404);
+  assert.equal(call("Sam","Ada","hide",{author:"Ada"})[0],200);
+  assert.equal(get("Sam","Ada")[0],404);
+  assert.equal(get("Ada","Sam")[0],200);
+  call("Ada","Sam","delete");
+  assert.equal(get("Ada","Sam")[0],404);
+  const empty = { id:"zero-file-001", file:{name:"empty",size:0}, offset:0, data:"", text:"" };
+  for (const action of ["upload","send"]) assert.equal(call("Ada","Jo",action,empty)[0],200);
+  assert.equal(call("Jo","Ada","download",{...empty,author:"Ada"})[1].data,"");
+});

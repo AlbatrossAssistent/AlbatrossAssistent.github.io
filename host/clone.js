@@ -186,7 +186,7 @@ async function handle(method, p, body, note) {
       const text = String(j.text || "").trim() || (lang.startsWith("de") ? "Hallo! So klinge ich, wenn ich dir meine Antworten vorlese." : "Hello! This is how I sound when I read my answers to you.");
       const r = await speak(text, lang, id, 280e3);
       if (!r) throw new Error(speaks(lang) ? "Pick a voice first" : "Your-own-voice doesn't speak that language");
-      return [200, { wav: r.wav, device: r.device }];
+      return [200, j.timings ? await require("./voice").timed(r,text,lang) : { wav: r.wav, device: r.device }];
     }
     if (p === "/agent/clone/remove") {
       if (inst.running) throw new Error("It is installing: wait until it is done");

@@ -22,9 +22,14 @@ def out(obj):
     sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
 
 WHISPER = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo", "small": "Systran/faster-whisper-small"}
-def model_dir(name):
+def model_dir(name, local_only=False):
     # fetched here, file by file: the huggingface_hub downloader fails on this Python ("unexpected keyword argument metadata_errors")
-    d = os.path.join(DIR, "whisper-" + name); os.makedirs(d, exist_ok=True)
+    d = os.path.join(DIR, "whisper-" + name)
+    if local_only:
+        if not os.path.isfile(os.path.join(d, "model.bin")):
+            raise FileNotFoundError("No local speech timing model")
+        return d
+    os.makedirs(d, exist_ok=True)
     for f in ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "vocabulary.txt", "model.bin"):
         p = os.path.join(d, f)
         if os.path.exists(p): continue
@@ -44,17 +49,17 @@ def cuda_dlls():
             if os.path.isdir(d):
                 os.add_dll_directory(d); os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
 
-def load_whisper():
+def load_whisper(local_only=False):
     global whisper, device
     if whisper: return whisper
     try:  # the graphics card: the bigger, better model, and fast
         cuda_dlls()
-        m = WhisperModel(model_dir("large-v3-turbo"), device="cuda", compute_type="float16")
+        m = WhisperModel(model_dir("large-v3-turbo", local_only), device="cuda", compute_type="float16")
         list(m.transcribe(silence(), language="en")[0])   # fails here if the card's libraries are missing
         whisper, device = m, "cuda"
     except Exception as e:
         sys.stderr.write("voice: no graphics card for Whisper (%s), using the processor\n" % e)
-        whisper, device = WhisperModel(model_dir("small"), device="cpu", compute_type="int8"), "cpu"
+        whisper, device = WhisperModel(model_dir("small", local_only), device="cpu", compute_type="int8"), "cpu"
     return whisper
 
 def silence():
@@ -67,6 +72,15 @@ def stt(req):
     segs, info = m.transcribe(io.BytesIO(data), language=req.get("lang") or None, beam_size=5 if device == "cuda" else 1, vad_filter=True)
     text = " ".join(s.text.strip() for s in segs).strip()
     return {"text": text, "lang": info.language, "secs": round(time.time() - t0, 2)}
+
+def align(req):
+    from speechtiming import measure
+    data = base64.b64decode(req["audio"])
+    model = load_whisper(local_only=True)
+    segs, _ = model.transcribe(io.BytesIO(data), language=req.get("lang") or None, beam_size=1,
+                               word_timestamps=True, condition_on_previous_text=False, vad_filter=False)
+    return measure(req["text"], data, [w for s in segs for w in (s.words or [])])
+
 
 def voice_for(lang):
     lang = (lang or "en").split("-")[0].lower()
@@ -94,7 +108,7 @@ def handle(line):
         req = json.loads(line); rid = req.get("id")
         with lock:
             op = req.get("op")
-            res = stt(req) if op == "stt" else tts(req) if op == "tts" else {"stt": ("large-v3-turbo" if device == "cuda" else "small") if whisper else "", "device": device, "voices": sorted(VOICES)}
+            res = align(req) if op == "align" else stt(req) if op == "stt" else tts(req) if op == "tts" else {"stt": ("large-v3-turbo" if device == "cuda" else "small") if whisper else "", "device": device, "voices": sorted(VOICES)}
         res["id"] = rid; out(res)
     except Exception as e:
         out({"id": (locals().get("req") or {}).get("id"), "error": str(e)[:300]})

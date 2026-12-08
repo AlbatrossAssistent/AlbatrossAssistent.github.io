@@ -61,10 +61,21 @@ function guessLang(t) {
 const plain = (t) => stripAsk(String(t || "")).replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1").replace(/https?:\/\/\S+/g, " ").replace(/^\s*\|.*\|\s*$/gm, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[#*_>~]+/g, " ").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
 function chunksOf(t) {
   const out = [];
-  for (const s of t.match(/[^.!?:\n]+[.!?:]*\s*/g) || [t]) { const last = out[out.length - 1]; if (last !== undefined && last.length + s.length < 260) out[out.length - 1] += s; else out.push(s); }
-  return out.filter((x) => x.trim());
+  for (const piece of speechPieces(t)) {
+    const last = out.length - 1;
+    if (last >= 0 && out[last].length + piece.length < 260) out[last] += " " + piece;
+    else out.push(piece);
+  }
+  return out;
 }
-function stopSpeaking() { spokenId++; if (audio) { audio.pause(); audio = null; } try { speechSynthesis.cancel(); } catch {} }
+let finishPlayback = null;
+function stopSpeaking() {
+  spokenId++;
+  if (audio) audio.pause();
+  try { speechSynthesis.cancel(); } catch {}
+  finishPlayback?.(false); finishPlayback = null;
+  audio = null; speakingNow = false;
+}
 // reads the text with the PC's voice (the next sentence is made while the current one plays); the browser's own voice if the PC can't.
 // onPart(text) is told which piece is being read now (the subtitle in the conversation).
 // While it plays, the sound also goes through an analyser, so the circle can move with the voice.
@@ -88,25 +99,48 @@ function outLevel() {
 async function say(text, lang, onPart) {
   const id = ++spokenId, t = plain(text); if (!t) return;
   lang = lang || guessLang(t);
-  const parts = chunksOf(t), get = (s) => pcCall("/agent/voice/tts", { text: s, lang });
-  try {
-    let next = get(parts[0]);
-    for (let i = 0; i < parts.length; i++) {
-      const r = await next; if (id !== spokenId) return;
-      if (r.none) throw new Error("no voice for " + lang);
-      if (i + 1 < parts.length) next = get(parts[i + 1]);
-      if (onPart) onPart(parts[i].trim());
-      await new Promise((ok) => { audio = new Audio("data:audio/wav;base64," + r.wav); chainAudio(audio); speakingNow = true; audio.onended = audio.onerror = ok; audio.play().catch(ok); });
-      speakingNow = false;
+  const parts = chunksOf(t);
+  const get = part => pcCall("/agent/voice/tts", { text: part, lang }).catch(() => null);
+  let next = get(parts[0]);
+  for (let i = 0; i < parts.length; i++) {
+    const r = await next;
+    if (id !== spokenId) return;
+    if (i + 1 < parts.length) next = get(parts[i + 1]);
+    let remaining = parts[i];
+    onPart?.(remaining);
+    if (r?.wav) {
+      const player = new Audio("data:audio/wav;base64," + r.wav);
+      audio = player; chainAudio(player); speakingNow = true;
+      const ended = await new Promise(resolve => {
+        finishPlayback = resolve;
+        player.onended = () => resolve(true);
+        player.onerror = () => resolve(false);
+        player.play().catch(() => resolve(false));
+      });
+      player.onended = player.onerror = null;
+      if (id !== spokenId) return;
+      speakingNow = false; audio = null; finishPlayback = null;
+      if (ended) continue;
+      const position = player.currentTime;
+      player.pause();
+      if (position > 0) {
+        const first = r.words?.findIndex(range => range && range[0] >= position) ?? -1;
+        if (first < 0) { toast("Playback was interrupted. You can replay this passage."); continue; }
+        remaining = remaining.split(/\s+/).slice(first).join(" ");
+        onPart?.(remaining);
+      }
     }
-  } catch (e) {
-    speakingNow = false;
-    if (id !== spokenId || !("speechSynthesis" in window)) return;
-    if (onPart) onPart(t);
-    const u = new SpeechSynthesisUtterance(t); u.lang = lang;
+    if (!("speechSynthesis" in window)) continue;
+    const utterance = new SpeechSynthesisUtterance(remaining); utterance.lang = lang;
     speakingNow = true;
-    await new Promise((ok) => { u.onend = u.onerror = ok; speechSynthesis.speak(u); });
-    speakingNow = false;
+    await new Promise(resolve => {
+      finishPlayback = resolve;
+      utterance.onend = utterance.onerror = resolve;
+      speechSynthesis.speak(utterance);
+    });
+    utterance.onend = utterance.onerror = null;
+    if (id !== spokenId) return;
+    finishPlayback = null; speakingNow = false;
   }
 }
 window.voiceSpeak = (t) => { stopSpeaking(); say(t); };

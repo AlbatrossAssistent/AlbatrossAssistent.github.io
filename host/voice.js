@@ -46,6 +46,16 @@ function ask(req, ms) {
   });
 }
 
+async function timed(result, text, lang) {
+  if (!result?.wav) return result;
+  const dir = path.join(process.env.LOCALAPPDATA || "", "Albatross", "voice");
+  if (!["small", "large-v3-turbo"].some(m => require("fs").existsSync(path.join(dir, "whisper-" + m, "model.bin")))) return result;
+  try {
+    const aligned = await ask({ op: "align", audio: result.wav, text, lang }, 90000);
+    return { ...result, wav: aligned.wav || result.wav, words: aligned.words };
+  } catch { return result; }
+}
+
 async function handle(method, p, body, note) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch { return [400, { error: "Bad request" }]; }
   try {
@@ -60,9 +70,9 @@ async function handle(method, p, body, note) {
       // or whenever one of them fails
       const lang = String(j.lang || "en").slice(0, 8);
       const own = await require("./clone").speak(text, lang).catch(() => null);
-      if (own && own.wav) return [200, own];
+      if (own && own.wav) return [200, await timed(own,text,lang)];
       const designed = await require("./qwentts").speak(text, lang).catch(() => null);
-      if (designed && designed.wav) return [200, designed];
+      if (designed && designed.wav) return [200, await timed(designed,text,lang)];
       const natural = await require("./kokoro").speak(text, String(j.lang || "en").slice(0, 8)).catch(() => null);
       if (natural && natural.wav) return [200, natural];
       return [200, await ask({ op: "tts", text: text.slice(0, 4000), lang: String(j.lang || "en").slice(0, 8) }, 10 * 60 * 1000)];
@@ -71,4 +81,4 @@ async function handle(method, p, body, note) {
   return [404, { error: "Unknown voice request" }];
 }
 process.on("exit", stop);
-module.exports = { handle, stop };
+module.exports = { handle, stop, timed };

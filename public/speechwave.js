@@ -34,6 +34,7 @@
 
   const now = () => performance.now() / 1000;
   const players = new Map();                       // block key -> Audio (kept while the card is redrawn)
+  let intent = 0;
   const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
   const ICON_PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.5" height="14" rx="1.3"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.3"/></svg>';
 
@@ -68,8 +69,8 @@
     const chars = pieces.map((p) => Math.max(1, p.length)), all = chars.reduce((a, c) => a + c, 0);
     let acc = 0; const spans = chars.map((c) => { const s = Math.round(acc / all * N); acc += c; return [s, Math.round(acc / all * N), c]; });
     const old = b._wave;
-    b._wave = { phase: loaded === false ? "loading" : "making", spans, pieces: pieces.slice(), dur: [], cur: 0, curT: now(), doneT: 0,
-      h: old ? old.h : new Float32Array(N), tgt: new Float32Array(N), real: new Uint8Array(N), last: now() };
+    Object.defineProperty(b, "_wave", { writable: true, configurable: true, enumerable: false, value: { phase: loaded === false ? "loading" : "making", spans, pieces: pieces.slice(), dur: [], cur: 0, curT: now(), doneT: 0,
+      h: old ? old.h : new Float32Array(N), tgt: new Float32Array(N), real: new Uint8Array(N), last: now() } });
     const p = players.get(b.key); if (p) { p.pause(); players.delete(b.key); }
   }
   function ready(b) { const w = b._wave; if (w && w.phase === "loading") { w.phase = "making"; w.curT = now(); } }
@@ -146,7 +147,7 @@
   const fmt = (s) => !isFinite(s) ? "0:00" : Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
   // the whole card: voice name, the bars (with the play button once it's done), the text, and Download and Make it again
-  function card(b, url, again) {
+  function card(b, url, again, splitAt) {
     const el = document.createElement("div"); el.className = "viz speech-card sw"; el.dataset.key = b.key;
     const st = b._state || {};
     if (!b._wave && url) b._wave = { phase: "done", spans: [], cur: 0, curT: 0, doneT: 0, h: new Float32Array(N), tgt: new Float32Array(N), real: new Uint8Array(N).fill(1), last: now(), lazy: true };
@@ -157,22 +158,24 @@
       <p class="sp-text"></p><div class="sp-row"></div>`;
     el.querySelector(".viz-title").textContent = b.name; el.querySelector(".sw-kind").textContent = "Voice · " + String(b.lang || "").toUpperCase();
     const tx = el.querySelector(".sp-text"), words = [];
-    (w.pieces && w.pieces.length ? w.pieces : [b.text]).forEach((pc, pi) => {
-      const ws = String(pc).match(/\S+\s*/g) || [];
-      const wt = ws.map((x) => x.trim().length + 1 + (/[.!?。！？]["')\]]*$/.test(x.trim()) ? 8 : /[,;:]$/.test(x.trim()) ? 4 : 0));
-      const tot = wt.reduce((m, c) => m + c, 0) || 1; let acc = 0;
-      ws.forEach((x, k) => { const sp = document.createElement("span"); sp.className = "sw-w"; sp.textContent = x; tx.appendChild(sp); if (pi || k) tx.insertBefore(document.createTextNode(k ? "" : " "), sp); words.push({ sp, pi, f: acc / tot }); acc += wt[k]; });
+    let base = 0;
+    const intervals = [];
+    (w.pieces || [b.text]).forEach((pc, pi) => {
+      const tokens = pc.match(/\S+\s*/gu) || [];
+      if (pi) tx.append(" ");
+      tokens.forEach((text, k) => {
+        const sp = document.createElement("span"); sp.className = "sw-w"; sp.textContent = text;
+        const timing = w.words?.[pi]?.[k], dur = w.dur?.[pi] || 0;
+        const measured = Array.isArray(timing) && timing.length === 2 && Number.isFinite(timing[0]) &&
+          Number.isFinite(timing[1]) && timing[0] >= 0 && timing[1] > timing[0] && timing[0] < dur;
+        const start = measured ? base + timing[0] : k === 0 ? base : null;
+        if (measured) intervals.push({ index: words.length, start, end: base + Math.min(timing[1], dur) });
+        if (url && w.phase === "done") { sp.tabIndex = 0; sp.setAttribute("role","button"); }
+        words.push({ sp, pi, k, start }); tx.append(sp);
+      });
+      base += w.dur?.[pi] || 0;
     });
-    // when each word starts, in seconds (each piece's own length if known, else shared out by length of text)
-    const starts = (total) => {
-      const n = w.pieces && w.pieces.length ? w.pieces.length : 1, d = [];
-      const known = w.dur && w.dur.length === n && w.dur.every((x) => x > 0) ? w.dur : null;
-      const lens = (w.pieces && w.pieces.length ? w.pieces : [b.text]).map((x) => x.length || 1), all = lens.reduce((m, c) => m + c, 0);
-      const k = known ? total / known.reduce((m, c) => m + c, 0) : 1;
-      let at = 0; for (let i = 0; i < n; i++) { d.push(at); at += known ? known[i] * k : total * lens[i] / all; }
-      return words.map((x) => d[x.pi] + (known ? known[x.pi] * k : total * lens[x.pi] / all) * x.f);
-    };
-    let wStart = null, wIdx = -2;
+    let wIdx = -1, pending = 0, seekError = "";
     const box = el.querySelector(".sw-wave"), cv = box.querySelector("canvas"), lbl = el.querySelector(".sw-lbl"), tm = el.querySelector(".sw-time"), bar = el.querySelector(".progress div"), row = el.querySelector(".sp-row");
     let pal = null;
     let a = null, btn = null;
@@ -181,13 +184,36 @@
       if (!a || a._url !== url) { if (a) a.pause(); a = new Audio(url); a._url = url; a.preload = "auto"; players.set(b.key, a); }
       if (w.lazy) fetch(url).then((r) => r.arrayBuffer()).then((ab) => { const u = new Uint8Array(ab), pk = peaks(u, N); for (let k = 0; k < N; k++) w.tgt[k] = pk[k]; w.env = envelope(u); w.lazy = false; }).catch(() => {});
       tx.classList.add("sw-on");
-      tx.onclick = (e) => { const i = words.findIndex((x) => x.sp === e.target); if (i < 0 || !a.duration) return; wStart = wStart || starts(a.duration); a.currentTime = Math.max(0, wStart[i] - 0.05); if (a.paused) { for (const [k, o] of players) if (k !== b.key) o.pause(); a.play().catch(() => {}); } };
+      function playAt(seconds) {
+        const ticket = ++intent;
+        seekError = "";
+        for (const other of players.values()) if (other !== a) other.pause();
+        const play = () => {
+          if (ticket !== intent || players.get(b.key) !== a) return;
+          if (seconds != null) a.currentTime = seconds;
+          a.play().catch(e => { if (intent === ticket && e.name !== "AbortError") seekError = "Press play to hear the recording."; });
+        };
+        if (seconds > 0 && a.readyState < 1) a.addEventListener("loadedmetadata", play, { once: true });
+        else play();
+      }
+      tx.onclick = async e => {
+        const word = words.find(x => x.sp === e.target);
+        if (!word) return;
+        if (word.start !== null) { playAt(word.start); return; }
+        const ticket = ++intent; pending = ticket; seekError = "";
+        for (const other of players.values()) other.pause();
+        const active = () => intent === ticket && el.isConnected && players.get(b.key) === a;
+        try { await splitAt(word.pi, word.k, active); }
+        catch (err) { if (active()) seekError = err.message || "Could not prepare this word."; }
+        finally { if (pending === ticket) pending = 0; }
+      };
+      tx.onkeydown = e => { if ((e.key === " " || e.key === "Enter") && e.target.matches(".sw-w")) { e.preventDefault(); e.target.click(); } };
       box.classList.add("has-play");
       btn = document.createElement("button"); btn.type = "button"; btn.className = "sw-play"; btn.setAttribute("aria-label", "Play");
       box.insertBefore(btn, cv); bar.parentNode.hidden = true;
-      btn.onclick = () => { if (a.paused) { for (const [k, o] of players) if (k !== b.key) o.pause(); a.play().catch(() => {}); } else a.pause(); };
-      cv.onclick = (e) => { const r = cv.getBoundingClientRect(); if (a.duration) { a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * a.duration; if (a.paused) a.play().catch(() => {}); } };
-      if (st.play) { st.play = false; a.currentTime = 0; a.play().catch(() => {}); }
+      btn.onclick = () => { if (a.paused) playAt(null); else { intent++; a.pause(); } };
+      cv.onclick = e => { const r = cv.getBoundingClientRect(); if (a.duration && r.width) playAt(Math.max(0, Math.min(1, (e.clientX-r.left)/r.width)) * a.duration); };
+      if (st.play) { st.play = false; playAt(st.startAt || 0); }
       const dl = document.createElement("a"); dl.className = "btn small"; dl.href = url; dl.download = "albatross-" + String(b.name || "voice").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".wav"; dl.textContent = "Download"; row.appendChild(dl);
       const ag = document.createElement("button"); ag.type = "button"; ag.className = "btn small"; ag.textContent = "Make it again"; ag.onclick = again; row.appendChild(ag);
     }
@@ -199,11 +225,10 @@
         bar.style.width = Math.round(30 + 70 * p) + "%";
       } else if (a) {
         if (btn) { const pl = !a.paused && !a.ended; if (btn._pl !== pl) { btn._pl = pl; btn.innerHTML = pl ? ICON_PAUSE : ICON_PLAY; btn.setAttribute("aria-label", pl ? "Pause" : "Play"); } }
-        // the word being said, and the ones before it, in the appearance colour
-        let idx = -1;
-        if (a.duration && a.currentTime > 0 && !a.ended) { wStart = wStart || starts(a.duration); const ct = a.currentTime; while (idx + 1 < words.length && wStart[idx + 1] <= ct) idx++; }
-        if (idx !== wIdx) { words.forEach((x, i) => { x.sp.classList.toggle("said", i < idx); x.sp.classList.toggle("now", i === idx); }); wIdx = idx; }
-        lbl.textContent = ""; tm.textContent = (a.currentTime > 0 ? fmt(a.currentTime) + " / " : "") + fmt(a.duration);
+        const ct = a.currentTime;
+        const idx = !a.ended && ct > 0 ? intervals.find(t => ct >= t.start && ct < t.end)?.index ?? -1 : -1;
+        if (idx !== wIdx) { words.forEach((x,i) => { x.sp.classList.toggle("said", i < idx); x.sp.classList.toggle("now", i === idx); }); wIdx = idx; }
+        lbl.textContent = pending && intent === pending ? "Preparing selected word…" : seekError; tm.textContent = (a.currentTime > 0 ? fmt(a.currentTime) + " / " : "") + fmt(a.duration);
       } else { lbl.textContent = ""; tm.textContent = ""; }
     };
     const born = now();                             // stops once the card leaves the page (or was never put on it)
@@ -212,5 +237,10 @@
     return el;
   }
 
-  window.speechWave = { begin, ready, piece, done, card, peaks, N };
+  function reset() {
+    intent++;
+    for (const audio of players.values()) audio.pause();
+    players.clear();
+  }
+  window.speechWave = { begin, ready, piece, done, card, peaks, reset, N };
 })();
