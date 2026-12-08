@@ -232,11 +232,10 @@ function hoursEditor() {
     return `<option value="${esc(key)}"${hoursKey === key ? " selected" : ""}>${esc(label)} · ${w ? w.map(hourText).join("–") : "All day"}</option>`;
   }).join("");
   const w = S.alarmHours?.[hoursKey];
-  const mode = !w ? "all" : w[0] === 1380 && w[1] === 480 ? "night" : w[0] === 240 && w[1] === 960 ? "day" : "custom";
   return `<div id="hoursEditor" class="row col"><label>Alarm <select class="snd" id="hoursKey">${options}</select></label>
-    <label>Active hours <select class="snd" id="hoursMode">${[["all","All day"],["night","23:00–08:00"],["day","04:00–16:00"],["custom","Custom times"]].map(([key,label]) => `<option value="${key}"${mode === key ? " selected" : ""}>${label}</option>`).join("")}</select></label>
-    <div id="hoursTimes"${mode === "custom" ? "" : " hidden"}><label>From <input type="time" class="snd" id="hoursStart" value="${hourText(w?.[0] ?? 1380)}"></label>
-      <label>Until <input type="time" class="snd" id="hoursEnd" value="${hourText(w?.[1] ?? 480)}"></label></div>
+    <label>Active hours <select class="snd" id="hoursMode"><option value="all">All day</option><option value="custom"${w ? " selected" : ""}>Custom times</option></select></label>
+    <div id="hoursTimes"${w ? "" : " hidden"}><label>From <input type="time" class="snd" id="hoursStart" value="${w ? hourText(w[0]) : ""}"></label>
+      <label>Until <input type="time" class="snd" id="hoursEnd" value="${w ? hourText(w[1]) : ""}"></label></div>
     <small>Each alarm follows its own daily window in the phone’s local time. An end time before the start runs into the next day.</small>
     <div><button class="btn" id="hoursSave">Save hours</button> <small id="hoursMessage" role="status"></small></div></div>`;
 }
@@ -355,7 +354,7 @@ function wire() {
   mode.onchange = () => { editor.dataset.edited = "1"; $("#hoursTimes").hidden = mode.value !== "custom"; };
   $("#hoursSave").onclick = () => {
     const minutes = id => { const t = $(id).value; return /^\d{2}:\d{2}$/.test(t) ? +t.slice(0, 2) * 60 + +t.slice(3) : NaN; };
-    const [start, end] = mode.value === "night" ? [1380,480] : mode.value === "day" ? [240,960] : [minutes("#hoursStart"),minutes("#hoursEnd")];
+    const start = minutes("#hoursStart"), end = minutes("#hoursEnd");
     if (mode.value === "custom" && (!Number.isFinite(start) || !Number.isFinite(end) || start === end)) {
       $("#hoursMessage").textContent = "Choose two different times, or select All day."; return;
     }
