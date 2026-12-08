@@ -99,7 +99,7 @@ const pcPower = {
     if (method === "POST" && p === "/pc/wake") {
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
       const str = (v, n) => String(v || "").trim().slice(0, n);
-      const w = { host: str(j.host, 200), port: str(j.port, 6), mac: str(j.mac, 40), at: Number(j.at) || Date.now() };
+      const w = { host: str(j.host, 200), host2: str(j.host2, 200), port: str(j.port, 6), mac: str(j.mac, 40), at: Number(j.at) || Date.now() };
       if (!state.wake || w.at >= (state.wake.at || 0)) { state.wake = w; fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2)); note("Wake-on-LAN settings updated from a device"); }
       return [200, { wake: state.wake }];
     }

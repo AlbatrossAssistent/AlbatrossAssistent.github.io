@@ -916,13 +916,13 @@ $("#topFold").onclick = () => { S.topFold = !S.topFold; saveSettings(); applyFol
 // Your own turn-on link (Settings → Connection), e.g. a smart-plug or Alexa routine link. The browser opens it
 // directly, so the Albatross server never sees it. The button only shows while the remote PC is offline.
 let powerWait = null;
-const wake = () => ({ host: store.get("wakeHost", ""), port: store.get("wakePort", "") || 9, mac: store.get("wakeMac", "") });
+const wake = () => ({ host: store.get("wakeHost", ""), host2: store.get("wakeHost2", ""), port: store.get("wakePort", "") || 9, mac: store.get("wakeMac", "") });
 const remotePC = () => S.conn.mode === "remote" && CODE_RE.test(S.conn.code);
 // Hosting ("Host on this device" on): this device is the PC. Everything goes to itself on localhost, never through the relay.
 const hosting = () => hasHostSwitch && !!S.hostSelf && S.conn.mode !== "remote";
 function updatePowerBox(online) {
   const box = $("#powerBox"), w = wake();
-  const canWake = !guestMode && ((w.host && w.mac) || store.get("powerUrl", ""));
+  const canWake = !guestMode && (((w.host || w.host2) && w.mac) || store.get("powerUrl", ""));
   $("#pcBtns").hidden = guestMode || !(online && (remotePC() || viaHost));
   if (online && !guestMode && !$("#pcBtns").hidden) loadSchedule();
   if (online || !remotePC() || !canWake) {
@@ -952,7 +952,7 @@ async function learnPC() {
     const pw = j.wake, mine = +store.get("wakeAt", 0) || 0;
     if (pw && pw.at > mine) {
       // someone set them on another device: take them (filled in by hand there, so left alone by the auto-follow below)
-      for (const [k, v] of [["wakeHost", pw.host], ["wakePort", pw.port], ["wakeMac", pw.mac]]) { if (v) store.set(k, v); else store.del(k); if ($("#" + k)) $("#" + k).value = v || ""; }
+      for (const [k, v] of [["wakeHost", pw.host], ["wakePort", pw.port], ["wakeMac", pw.mac], ...("host2" in pw ? [["wakeHost2", pw.host2]] : [])]) { if (v) store.set(k, v); else store.del(k); if ($("#" + k)) $("#" + k).value = v || ""; }
       store.set("wakeAt", pw.at); updatePowerBox(connected);
     } else if (mine && (!pw || pw.at < mine)) pushWake();   // set here while the PC was off: give them to it now
     const mac = store.get("wakeMac", ""), macAuto = store.get("wakeMacAuto", "");
@@ -966,7 +966,7 @@ async function learnPC() {
 }
 function pushWake() {
   if (guestMode || !(remotePC() || viaHost || hosting())) return;
-  const w = { host: store.get("wakeHost", ""), port: store.get("wakePort", ""), mac: store.get("wakeMac", ""), at: +store.get("wakeAt", 0) || Date.now() };
+  const w = { host: store.get("wakeHost", ""), host2: store.get("wakeHost2", ""), port: store.get("wakePort", ""), mac: store.get("wakeMac", ""), at: +store.get("wakeAt", 0) || Date.now() };
   pcStream("/pc/wake", w).catch(() => {});
 }
 // a device that stays connected looks again every minute, and right away when the app comes back to the screen,
@@ -990,11 +990,18 @@ $("#powerBtn").onclick = async () => {
   $("#powerBtn").disabled = true;
   msg.textContent = "Sending…";
   try {
-    if (w.host && w.mac) {
-      const r = await fetch(toolsBase() + "/power/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(w) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
-      msg.textContent = "Wake-up signal sent. Your PC is starting, which usually takes 1 to 2 minutes. This connects by itself.";
+    if ((w.host || w.host2) && w.mac) {
+      // to the home address and the second one (if set) at the same time: the PC wakes from whichever reaches it
+      const send = async (host) => {
+        const r = await fetch(toolsBase() + "/power/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host, port: w.port, mac: w.mac }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      };
+      const hosts = [...new Set([w.host, w.host2].filter(Boolean))];
+      const res = await Promise.allSettled(hosts.map(send)), bad = res.filter((x) => x.status === "rejected");
+      if (bad.length === hosts.length) throw bad[0].reason;
+      msg.textContent = (hosts.length < 2 ? "Wake-up signal sent. " : bad.length ? `Wake-up signal sent to ${hosts[res.findIndex((x) => x.status === "fulfilled")]} (the other address: ${bad[0].reason.message}). ` : "Wake-up signal sent to both addresses. ")
+        + "Your PC is starting, which usually takes 1 to 2 minutes. This connects by itself.";
       waitForPC(msg, "wol");
     } else if (/^https:\/\//i.test(url)) {
       // "no-cors": the trigger services don't allow reading their answer, but the request still goes through.
@@ -1172,7 +1179,7 @@ $("#powerUrl").onchange = e => {
   toast(v ? "Turn-on link saved" : "Turn-on link removed");
   updatePowerBox(connected);
 };
-for (const k of ["wakeHost", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); store.set("wakeAt", Date.now()); pushWake(); updatePowerBox(connected); };
+for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); store.set("wakeAt", Date.now()); pushWake(); updatePowerBox(connected); };
 // hidden with CSS, not type="password": a password field made browsers treat the page as a login and
 // autofill a saved "username" (the server address) into the chat search
 $("#powerUrlShow").onclick = () => { const m = $("#powerUrl").classList.toggle("masked"); $("#powerUrlShow").textContent = m ? "Show" : "Hide"; };
@@ -5571,7 +5578,7 @@ function openSettings(tab) {
   $("#serverHint").textContent = S.conn.relay || DEFAULT_SERVER;
   $("#powerUrl").value = store.get("powerUrl", ""); $("#powerUrl").classList.add("masked"); $("#powerUrlShow").textContent = "Show";
   if (!guestMode) { loadSchedule(); loadOwnerGuestInfo(); }
-  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", "");
+  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakeHost2").value = store.get("wakeHost2", ""); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", "");
   $("#connResult").textContent = "";
   // params
   for (const k of ["temperature", "top_p", "top_k", "repeat_penalty"]) { const r = $("#p_" + k); r.value = S.params[k]; r.nextElementSibling.textContent = r.value; }
@@ -5704,10 +5711,10 @@ async function useConn(c) {
   S.conn.mode = c.mode; S.conn.url = c.url; S.conn.relay = c.relay; S.conn.code = c.mode === "remote" ? sec.code || "" : S.conn.code;
   hostSelfOffIfRemote();
   if (hosting()) S.conn.url = "http://localhost:11434";        // hosting: only this device itself
-  for (const k of ["powerUrl", "wakeHost", "wakePort", "wakeMac"]) { if (sec[k]) store.set(k, sec[k]); else store.del(k); }
+  for (const k of ["powerUrl", "wakeHost", "wakeHost2", "wakePort", "wakeMac"]) { if (sec[k]) store.set(k, sec[k]); else store.del(k); }
   saveSettings(); applyAppearance();
   $("#ollamaUrl").value = S.conn.url; $("#codeInput").value = S.conn.code; $("#relayUrl").value = S.conn.relay; setConnCards(S.conn.mode);
-  for (const k of ["wakeHost", "wakePort", "wakeMac"]) if ($("#" + k)) $("#" + k).value = store.get(k, "");
+  for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) if ($("#" + k)) $("#" + k).value = store.get(k, "");
   $("#connResult").textContent = "Connecting to " + c.name + "…"; renderSavedConns();
   const ok = await connect(true);
   if (seq !== connSeq) return;
@@ -5723,7 +5730,7 @@ $("#saveConnBtn").onclick = () => {
   const c = list.find((x) => x.name.toLowerCase() === name.toLowerCase()) || { id: "c" + Date.now().toString(36) };
   Object.assign(c, { name, mode, url: $("#ollamaUrl").value.trim() || "http://localhost:11434", relay: $("#relayUrl").value.trim().replace(/\/+$/, "") || DEFAULT_SERVER });
   if (!list.includes(c)) list.push(c);
-  const sec = connSecrets(); sec[c.id] = { code: mode === "remote" ? code : "", powerUrl: store.get("powerUrl", ""), wakeHost: store.get("wakeHost", ""), wakePort: store.get("wakePort", ""), wakeMac: store.get("wakeMac", "") };
+  const sec = connSecrets(); sec[c.id] = { code: mode === "remote" ? code : "", powerUrl: store.get("powerUrl", ""), wakeHost: store.get("wakeHost", ""), wakeHost2: store.get("wakeHost2", ""), wakePort: store.get("wakePort", ""), wakeMac: store.get("wakeMac", "") };
   store.set("connSecrets", sec); saveSettings();
   $("#saveConnName").value = ""; renderSavedConns(); toast(name + " saved");
 };
@@ -7859,8 +7866,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-07.17";
+const APP_VERSION = "2026-12-08.1";
 const WHATS_NEW = [
+  ["2026-12-08.1", ["Wake-on-LAN: an optional second address (another home or router). Turn on sends to both"]],
   ["2026-12-07.17", ["Wake-on-LAN settings changed on one device now reach your other connected devices within a minute"]],
   ["2026-12-07.16", ["Gluco can read labeled values from the visible CamAPS screen, preview the landscape view on Android 14+, and share timestamped readings with your paired PC."]],
   ["2026-12-07.15", ["The remote pointer follows continuous movement and changes in display size.","Windows updates show download progress and installation status. On the website, reload the page to update."]],

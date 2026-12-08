@@ -33,7 +33,7 @@ async function deriveVault(pass, salt) {
   const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-const secrets = () => ({ code: S.conn.code || "", powerUrl: store.get("powerUrl", ""), wakeHost: store.get("wakeHost", ""), wakePort: store.get("wakePort", ""), wakeMac: store.get("wakeMac", ""), connSecrets: store.get("connSecrets", {}) });
+const secrets = () => ({ code: S.conn.code || "", powerUrl: store.get("powerUrl", ""), wakeHost: store.get("wakeHost", ""), wakeHost2: store.get("wakeHost2", ""), wakePort: store.get("wakePort", ""), wakeMac: store.get("wakeMac", ""), connSecrets: store.get("connSecrets", {}) });
 // What belongs to one device and never travels with the account: the name you go by in Beam and this device's own name. If they
 // were shared, all your devices would have the same name, the server would refuse the second one (a Beam name belongs to one
 // device), and the devices could not be told apart in Beam → My PC.
@@ -64,7 +64,7 @@ const schedulePush = () => { clearTimeout(pushTimer); pushTimer = setTimeout(pus
 const _save = saveSettings;
 saveSettings = function () { _save(); schedulePush(); };
 const _set = store.set;
-store.set = function (k, v) { const r = _set.call(store, k, v); if (/^(powerUrl|wakeHost|wakePort|wakeMac|connSecrets)$/.test(k)) schedulePush(); return r; };
+store.set = function (k, v) { const r = _set.call(store, k, v); if (/^(powerUrl|wakeHost2?|wakePort|wakeMac|connSecrets)$/.test(k)) schedulePush(); return r; };
 
 function applyCloud(settings) {
   applying = true;
@@ -96,7 +96,7 @@ async function openVault(pass) {
     applying = true;
     if (sec.code) S.conn.code = sec.code;
     if (sec.powerUrl) _set.call(store, "powerUrl", sec.powerUrl);
-    for (const k of ["wakeHost", "wakePort", "wakeMac"]) if (sec[k]) _set.call(store, k, sec[k]);
+    for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) if (sec[k]) _set.call(store, k, sec[k]);
     if (sec.connSecrets && typeof sec.connSecrets === "object") _set.call(store, "connSecrets", { ...store.get("connSecrets", {}), ...sec.connSecrets });   // the saved connections' codes
     updatePowerBox(connected);
     _save(); applying = false;
