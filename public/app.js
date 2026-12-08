@@ -922,7 +922,7 @@ const remotePC = () => S.conn.mode === "remote" && CODE_RE.test(S.conn.code);
 const hosting = () => hasHostSwitch && !!S.hostSelf && S.conn.mode !== "remote";
 function updatePowerBox(online) {
   const box = $("#powerBox"), w = wake();
-  const canWake = !guestMode && (((w.host || w.host2) && w.mac) || store.get("powerUrl", ""));
+  const canWake = !guestMode && (wakeTargets(w).length || store.get("powerUrl", ""));
   $("#pcBtns").hidden = guestMode || !(online && (remotePC() || viaHost));
   if (online && !guestMode && !$("#pcBtns").hidden) loadSchedule();
   if (online || !remotePC() || !canWake) {
@@ -934,10 +934,9 @@ function updatePowerBox(online) {
   }
   box.hidden = false;
 }
-// while the PC is connected, remember what Wake-on-LAN needs (its network card and the home's address), and keep it current: when
-// the PC is somewhere else (another home, another network card) the next look (every 10 minutes while connected) follows it. What
-// was filled in here is marked (wakeHostAuto / wakeMacAuto); something typed in by hand is left alone, except an old plain IP address
-// as the home address (a name such as a MyFRITZ! address stays).
+// while the PC is connected, remember what it reports for Wake-on-LAN (its network card and the home's public address) as the
+// "detected" set (wakeHostAuto / wakeMacAuto), kept current when the PC moves. It never overwrites what was typed in: Turn on sends
+// to the typed address(es) and to the detected one (see wakeTargets).
 // Settings typed in on any device are also kept on the PC (/pc/wake, with the time they were typed): every device connected to it
 // takes the newest ones at the next look (every 2 minutes), so they are the same everywhere.
 let learnedAt = 0;
@@ -947,7 +946,6 @@ async function learnPC() {
   try {
     const r = remotePC() ? await e2eFetch("/pc/info", { base: hostBase() }) : await fetch("http://127.0.0.1:4747/pc/info", { signal: AbortSignal.timeout(3000) });
     const j = await r.json();
-    const ip4 = (x) => /^\d{1,3}(\.\d{1,3}){3}$/.test(x || "");
     let moved = false;
     const pw = j.wake, mine = +store.get("wakeAt", 0) || 0;
     if (pw && pw.at > mine) {
@@ -955,14 +953,29 @@ async function learnPC() {
       for (const [k, v] of [["wakeHost", pw.host], ["wakePort", pw.port], ["wakeMac", pw.mac], ...("host2" in pw ? [["wakeHost2", pw.host2]] : [])]) { if (v) store.set(k, v); else store.del(k); if ($("#" + k)) $("#" + k).value = v || ""; }
       store.set("wakeAt", pw.at); updatePowerBox(connected);
     } else if (mine && (!pw || pw.at < mine)) pushWake();   // set here while the PC was off: give them to it now
-    const mac = store.get("wakeMac", ""), macAuto = store.get("wakeMacAuto", "");
-    if (j.mac && j.mac !== mac && (!mac || mac === macAuto)) { store.set("wakeMac", j.mac); if (mac) moved = true; }
-    if (j.mac && (!mac || mac === macAuto || mac === j.mac)) store.set("wakeMacAuto", j.mac);
-    const host = store.get("wakeHost", ""), hostAuto = store.get("wakeHostAuto", "");
-    if (j.publicIp && j.publicIp !== host && (!host || host === hostAuto || ip4(host))) { store.set("wakeHost", j.publicIp); if (host) moved = true; }
-    if (j.publicIp && (!host || host === hostAuto || ip4(host) || host === j.publicIp)) store.set("wakeHostAuto", j.publicIp);
-    if (moved) toast("Your PC is on a different network now: Wake-on-LAN uses its new address");
+    const hostAuto = store.get("wakeHostAuto", "");
+    if (j.mac) store.set("wakeMacAuto", j.mac);
+    if (j.publicIp) { store.set("wakeHostAuto", j.publicIp); if (hostAuto && hostAuto !== j.publicIp) moved = true; }
+    showDetected(); updatePowerBox(connected);
+    if (moved) toast("Your PC is on a different network now: Turn on also uses its new address");
   } catch { learnedAt = 0; }
+}
+// what Turn on wakes: the typed home address, the second address, and the detected one (each with a network card: the typed
+// one, else the detected one), without doubles
+function wakeTargets(w) {
+  const ah = store.get("wakeHostAuto", ""), am = store.get("wakeMacAuto", ""), seen = new Set(), out = [];
+  for (const [host, mac] of [[w.host, w.mac || am], [w.host2, w.mac || am], [ah, am || w.mac]]) {
+    if (!host || !mac) continue;
+    const k = host.toLowerCase() + "|" + mac.replace(/[^0-9a-f]/gi, "").toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push({ host, mac, port: w.port }); }
+  }
+  return out;
+}
+function showDetected() {
+  const el = $("#wakeDetected"); if (!el) return;
+  const h = store.get("wakeHostAuto", ""), m = store.get("wakeMacAuto", "");
+  el.textContent = h || m ? `Detected from your PC: ${h || "no address yet"} · ${m || "no network card yet"}. Turn on uses this as well as what you typed.`
+    : "Detected from your PC: nothing yet (it fills in while the PC is connected).";
 }
 function pushWake() {
   if (guestMode || !(remotePC() || viaHost || hosting())) return;
@@ -990,17 +1003,17 @@ $("#powerBtn").onclick = async () => {
   $("#powerBtn").disabled = true;
   msg.textContent = "Sending…";
   try {
-    if ((w.host || w.host2) && w.mac) {
-      // to the home address and the second one (if set) at the same time: the PC wakes from whichever reaches it
-      const send = async (host) => {
-        const r = await fetch(toolsBase() + "/power/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host, port: w.port, mac: w.mac }) });
+    const targets = wakeTargets(w);
+    if (targets.length) {
+      // to every address at the same time (typed, second, detected): the PC wakes from whichever reaches it
+      const send = async (t) => {
+        const r = await fetch(toolsBase() + "/power/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(t) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
       };
-      const hosts = [...new Set([w.host, w.host2].filter(Boolean))];
-      const res = await Promise.allSettled(hosts.map(send)), bad = res.filter((x) => x.status === "rejected");
-      if (bad.length === hosts.length) throw bad[0].reason;
-      msg.textContent = (hosts.length < 2 ? "Wake-up signal sent. " : bad.length ? `Wake-up signal sent to ${hosts[res.findIndex((x) => x.status === "fulfilled")]} (the other address: ${bad[0].reason.message}). ` : "Wake-up signal sent to both addresses. ")
+      const res = await Promise.allSettled(targets.map(send)), bad = res.filter((x) => x.status === "rejected");
+      if (bad.length === targets.length) throw bad[0].reason;
+      msg.textContent = (targets.length < 2 ? "Wake-up signal sent. " : bad.length ? `Wake-up signal sent to ${targets.length - bad.length} of ${targets.length} addresses (${bad[0].reason.message}). ` : `Wake-up signal sent to all ${targets.length} addresses. `)
         + "Your PC is starting, which usually takes 1 to 2 minutes. This connects by itself.";
       waitForPC(msg, "wol");
     } else if (/^https:\/\//i.test(url)) {
@@ -5578,7 +5591,7 @@ function openSettings(tab) {
   $("#serverHint").textContent = S.conn.relay || DEFAULT_SERVER;
   $("#powerUrl").value = store.get("powerUrl", ""); $("#powerUrl").classList.add("masked"); $("#powerUrlShow").textContent = "Show";
   if (!guestMode) { loadSchedule(); loadOwnerGuestInfo(); }
-  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakeHost2").value = store.get("wakeHost2", ""); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", "");
+  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakeHost2").value = store.get("wakeHost2", ""); showDetected(); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", "");
   $("#connResult").textContent = "";
   // params
   for (const k of ["temperature", "top_p", "top_k", "repeat_penalty"]) { const r = $("#p_" + k); r.value = S.params[k]; r.nextElementSibling.textContent = r.value; }
@@ -7866,8 +7879,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-08.1";
+const APP_VERSION = "2026-12-08.2";
 const WHATS_NEW = [
+  ["2026-12-08.2", ["Wake-on-LAN keeps what you typed and also uses the address and network card detected from your PC. Turn on sends to all of them"]],
   ["2026-12-08.1", ["Wake-on-LAN: an optional second address (another home or router). Turn on sends to both"]],
   ["2026-12-07.17", ["Wake-on-LAN settings changed on one device now reach your other connected devices within a minute"]],
   ["2026-12-07.16", ["Gluco can read labeled values from the visible CamAPS screen, preview the landscape view on Android 14+, and share timestamped readings with your paired PC."]],
