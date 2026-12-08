@@ -20,10 +20,17 @@ function typeText(t) { BV.text += t; clearTimeout(BV.textT); BV.textT = setTimeo
 function flushText() { clearTimeout(BV.textT); const t = BV.text; BV.text = ""; if (t) BV.queue = BV.queue.then(() => call("/browser/input", { t: "text", text: t }).catch(() => {})); }
 const mods = (e) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 
+function fitBrowserPage() {
+  const page = $("#browserPage"), viewport = window.visualViewport;
+  if (!BV.open || !viewport || viewport.scale !== 1) return;
+  const bottom = viewport.offsetTop + viewport.height;
+  page.style.maxHeight = Math.max(0, Math.floor(bottom - page.getBoundingClientRect().top)) + "px";
+}
 function viewSize() {
-  const r = $("#bvScreen").getBoundingClientRect();
+  fitBrowserPage();
+  const screen = $("#bvScreen");
   const touch = matchMedia("(pointer: coarse)").matches;
-  return { w: Math.max(240, Math.floor(r.width)), h: Math.max(240, Math.floor(r.height)), dpr: remotePC() ? 1 : Math.min(devicePixelRatio || 1, 1.5), mobile: touch && r.width < 760, quality: remotePC() ? 42 : 60 };
+  return { w: Math.max(240, screen.clientWidth), h: Math.max(240, screen.clientHeight), dpr: remotePC() ? 1 : Math.min(devicePixelRatio || 1, 1.5), mobile: touch && screen.clientWidth < 760, quality: remotePC() ? 42 : 60 };
 }
 async function open() {
   BV.open = true;
@@ -31,11 +38,20 @@ async function open() {
   if (!connected) { msg.hidden = false; msg.textContent = "Connect to your PC first (Home → Connect)."; return; }
   msg.hidden = false; msg.textContent = mine() ? "Connecting to your Chrome…" : "Starting Chrome on your PC…";
   await new Promise((r) => requestAnimationFrame(r));
-  try { BV.vp = viewSize(); paint(await call("/browser/start", BV.vp)); }
+  if (!BV.open) return;
+  try {
+    const size = viewSize();
+    // The viewport endpoint also starts Chrome and reapplies the size to an already-open tab.
+    const state = await call(mine() ? "/browser/start" : "/browser/viewport", size);
+    if (!BV.open) return;
+    BV.vp = size;
+    paint(state);
+    queueResize();
+  }
   catch (e) { msg.textContent = "Couldn't start the browser: " + e.message + (/Unknown|404/.test(e.message) ? " (restart the Albatross host on your PC to update it)" : ""); return; }
   watch();
 }
-function close() { BV.open = false; if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
+function close() { BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
 async function watch() {
   if (BV.ctrl) BV.ctrl.abort();
   const ctrl = BV.ctrl = new AbortController(), dec = new TextDecoder();
@@ -227,12 +243,26 @@ function wire() {
   ta.addEventListener("keydown", (e) => { if (["Enter", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Escape"].includes(e.key)) { e.preventDefault(); sendInput({ t: "key", key: e.key }); } });
   $("#bvKbd").onclick = () => { reset(); ta.focus({ preventScroll: true }); };
 
-  // the page follows the size of this window
-  new ResizeObserver(() => {
-    if (!BV.open || !BV.vp) return;
-    clearTimeout(BV.resizeT);
-    BV.resizeT = setTimeout(() => { const v = viewSize(); if (v.w !== BV.vp.w || v.h !== BV.vp.h || v.mobile !== BV.vp.mobile) { BV.vp = v; call("/browser/viewport", v).catch(() => {}); } }, 400);
-  }).observe(scr);
+  new ResizeObserver(queueResize).observe(scr);
+  window.visualViewport?.addEventListener("resize", queueResize);
+}
+let resizing = false;
+function queueResize() {
+  if (!BV.open || !BV.vp) return;
+  fitBrowserPage();
+  clearTimeout(BV.resizeT);
+  BV.resizeT = setTimeout(resizeBrowser, 180);
+}
+async function resizeBrowser() {
+  if (!BV.open || !BV.vp || resizing || !$("#bvScreen").clientHeight) return;
+  const size = viewSize();
+  if (size.w === BV.vp.w && size.h === BV.vp.h && size.mobile === BV.vp.mobile && size.dpr === BV.vp.dpr) return;
+  resizing = true;
+  try {
+    await call("/browser/viewport", size);
+    if (BV.open) { BV.vp = size; queueResize(); }
+  } catch { /* The next viewport change retries. */ }
+  finally { resizing = false; }
 }
 window.browserOpen = () => { wire(); if (!BV.open) open(); };
 window.browserClose = () => { if (BV.open) close(); };
