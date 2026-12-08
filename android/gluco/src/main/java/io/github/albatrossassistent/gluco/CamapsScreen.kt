@@ -7,6 +7,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
 import android.view.accessibility.AccessibilityEvent
@@ -17,12 +20,53 @@ import org.json.JSONObject
 
 class CamapsScreen : AccessibilityService() {
     private val packages by lazy { getString(R.string.camaps_packages).split(',').toSet() }
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastWindow = -1
+    private fun screenReadable() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private val rescan = object : Runnable {
+        override fun run() {
+            var visible = false
+            try {
+                if (screenReadable()) {
+                    val root = rootInActiveWindow
+                    if (root != null && root.packageName?.toString() in packages) {
+                        inspect(root)
+                        visible = true
+                    } else {
+                        root?.recycle()
+                        if (lastWindow >= 0) windowRoot(lastWindow)?.let {
+                            if (it.packageName?.toString() in packages) { inspect(it); visible = true } else it.recycle()
+                        }
+                    }
+                }
+                if (!visible) lastWindow = -1
+            } catch (_: IllegalStateException) {
+                lastWindow = -1 // Android can replace a window between lookup and refresh.
+            } finally { handler.postDelayed(this, if (visible) 2000L else 10000L) }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        handler.removeCallbacks(rescan)
+        handler.post(rescan)
+    }
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg !in packages || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        if (pkg !in packages || !screenReadable()) return
+        lastWindow = event.windowId
         val root = eventRoot(event) ?: return
         if (root.packageName?.toString() != pkg) { root.recycle(); return }
+        inspect(root)
+    }
+
+    private fun inspect(root: AccessibilityNodeInfo) {
+        val pkg = root.packageName?.toString()
+        lastWindow = root.windowId
+        if (!root.refresh()) { root.recycle(); return }
         val bounds = Rect().also(root::getBoundsInScreen)
         if (Build.VERSION.SDK_INT >= 34 && armedUntil > SystemClock.elapsedRealtime() && bounds.width() > bounds.height())
             captureLandscape(root.windowId)
@@ -57,9 +101,12 @@ class CamapsScreen : AccessibilityService() {
         val found = ScreenFields.read(rows) + CamapsForms.read(labels)
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (found.isEmpty() && now - p.getLong("inspected", 0) < 60_000) return
+        val changed = found.filter { (key, value) ->
+            p.getString(key, null) != value.toString() || now - p.getLong(key + "At", 0) !in 0L until 60_000L
+        }
+        if (changed.isEmpty() && now - p.getLong("inspected", 0) in 0L until 60_000L) return
         val edit = p.edit().putLong("inspected", now)
-        for ((key, value) in found) edit.putString(key, value.toString()).putLong(key + "At", now)
+        for ((key, value) in changed) edit.putString(key, value.toString()).putLong(key + "At", now)
         edit.apply()
     }
 
@@ -68,8 +115,12 @@ class CamapsScreen : AccessibilityService() {
         val focused = rootInActiveWindow
         if (focused != null && focused.windowId == event.windowId) return focused
         focused?.recycle()
+        return windowRoot(event.windowId)
+    }
+
+    private fun windowRoot(id: Int): AccessibilityNodeInfo? {
         val panes = windows
-        try { return panes.firstOrNull { it.id == event.windowId }?.root }
+        try { return panes.firstOrNull { it.id == id }?.root }
         finally { panes.forEach { it.recycle() } }
     }
 
@@ -103,7 +154,7 @@ class CamapsScreen : AccessibilityService() {
         } catch (_: SecurityException) { chartStatus = "Android blocked this capture." }
     }
 
-    override fun onDestroy() { clearChart(); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(rescan); clearChart(); super.onDestroy() }
 
     companion object {
         private const val PREFS = "camaps_visible"

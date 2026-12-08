@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScreenFieldsTest {
+    @Test fun onlyExplicitCompletedBolusesQualify() {
+        for (row in listOf("Insulin abgegeben: 1,75 IE", "Insulin given 1.75 units",
+            "1,75 IE Insulin abgegeben", "Bolus erfolgreich verabreicht\n1,75 Einheiten")) {
+            assertEquals(mapOf("bolusDelivered" to 1.75), ScreenFields.read(listOf(row)))
+        }
+        for (row in listOf("Abgabe 1,75 IE", "Kein Bolus abgegeben: 1,75 IE", "Bolus abgebrochen: 1,75 IE",
+            "Deliver 1.75 U", "Bolus delivered: 1.75 U/h", "Reservoir: 175 IE")) {
+            assertEquals(emptyMap<String, Double>(), ScreenFields.read(listOf(row)))
+        }
+        assertEquals(emptyMap<String, Double>(), ScreenFields.read(listOf("Bolus given: 1 U","Bolus given: 2 U")))
+    }
     @Test fun labeledNotificationFieldsKeepCurrentDeliverySeparateFromPlans() {
         assertEquals(mapOf("activeInsulin" to 0.8, "infusionRate" to 0.65, "carbsShown" to 20.0, "bolusDelivered" to 1.5),
             ScreenFields.read(listOf("Active insulin 0.8 U", "Aktuelle Basalrate: 0,65 IE/h", "Carbs entered: 20 g",

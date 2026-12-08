@@ -1,5 +1,7 @@
 package io.github.albatrossassistent.gluco
 
+import io.github.albatrossassistent.app.DeliveredBolus
+
 // Each candidate is one accessible label, or a label paired with the value in its own row.
 // A calculator entry and a displayed delivery are distinct observations.
 internal object ScreenFields {
@@ -11,13 +13,15 @@ internal object ScreenFields {
     private val fields = mapOf(
         "activeInsulin" to field("Active insulin|Aktives Insulin|Insuline active", units),
         "infusionRate" to field("Insulin infusion rate|Insulin delivery rate|Current basal rate|Aktuelle Basalrate|Aktuelle Insulininfusionsrate|Aktuelle Insulinabgaberate|Insulinabgaberate|Insulinabgaberate aktuell|Débit d.insuline", "$units\\s*/\\s*(?:h|Stunde)"),
-        "carbsShown" to field("Carbs|Carbohydrates|Carbs entered|Carbohydrates entered|Kohlenhydrate|Eingegebene Kohlenhydrate|Glucides", "g(?:\\s*CHO)?"),
-        "bolusDelivered" to field("Bolus delivered|Delivered bolus|Bolus given|Abgegebener Bolus|Bolus abgegeben|Bolus administré", units)
+        "carbsShown" to field("Carbs|Carbohydrates|Carbs entered|Carbohydrates entered|Kohlenhydrate|Eingegebene Kohlenhydrate|Glucides", "g(?:\\s*CHO)?")
     )
 
     fun read(rows: Iterable<String>): Map<String, Double> {
         val values = mutableMapOf<String, MutableSet<Double>>()
         fun check(text: String) {
+            DeliveredBolus.read(listOf(text))?.let {
+                values.getOrPut("bolusDelivered") { mutableSetOf() }.add(it)
+            }
             carbEntry.matchEntire(text.trim())?.let {
                 values.getOrPut("carbsShown") { mutableSetOf() }.add(it.groupValues[1].replace(',', '.').toDouble())
             }
