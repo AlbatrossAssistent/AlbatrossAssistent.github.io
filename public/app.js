@@ -82,8 +82,14 @@ const chatKey = (k) => (acctUid ? `${k}.${acctUid}` : k);
 const cleanChats = (a) => (Array.isArray(a) ? a : []).filter((c) => c && typeof c === "object" && Array.isArray(c.messages));
 let chats = S.persist ? cleanChats(store.get(chatKey("chats"), [])) : [];
 // ---------- who this device is (shown to the PC, under Beam -> Devices) ----------
+let beamDeviceId = "";
 function deviceInfo() {
-  let id = store.get("deviceId", ""); if (!id) { id = crypto.randomUUID(); store.set("deviceId", id); }
+  if (!beamDeviceId) {
+    const saved = store.get("deviceId", "");
+    beamDeviceId = window.albatrossDesktop?.beamDeviceId?.(saved) || saved || crypto.randomUUID();
+    store.set("deviceId", beamDeviceId);
+  }
+  const id = beamDeviceId;
   const ua = navigator.userAgent, phone = /iPhone|Android.+Mobile|Mobile/.test(ua), tablet = !phone && (/iPad|Android/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   const os = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Device";
   const br = /Edg\//.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Browser";
@@ -538,7 +544,7 @@ async function unseal(key, b64, aad) {
 async function e2eFetch(path, opts = {}) {
   const key = await e2eKey();
   const id = crypto.randomUUID();
-  const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: opts.method || "GET", path, body: opts.body, dev: deviceInfo() }), "req");
+  const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: opts.method || "GET", path, body: opts.body, dev: store.get("testNoSignIn", false) ? null : deviceInfo() }), "req");
   const res = await fetch((opts.base || baseUrl()) + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal: opts.signal });
   if (!res.ok) return res; // the server or PC refused before anything was encrypted (offline, wrong code…)
   // The answer is encrypted lines: meta, data…, end. They're numbered, so nothing can be dropped, swapped or added.
@@ -1030,7 +1036,7 @@ $("#powerBtn").onclick = async () => {
 let offArmed = 0, offPending = 0;
 // Chats, lists and requests that keep running on the PC belong to the signed-in account: they carry its sign-in token (inside
 // the end-to-end encryption), which the PC checks (host/account.js).
-const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/list$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
+const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
 let acctReadyOk = false;
 const acctReady = new Promise((res) => { window.acctResolve = () => { acctReadyOk = true; res(true); }; });
 async function acctToken() {
@@ -1059,6 +1065,7 @@ window.onAccountChange = (uid) => {
     if (window.listRefresh) window.listRefresh();
   }
   window.acctResolve();
+  switchBeamAccount(uid);
   chatSyncSoon(200);
   gateFollow(uid);
 };
@@ -1120,7 +1127,8 @@ window.moveSharedChats = async () => {
 const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|clone\/try|qwentts\/try|run|print|upload|mail\/send)|^\/browser\/(open|act|start)|^\/pc\/(shutdown|sleep)/;
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
-    const t = await acctToken();
+    const owner = acctUid, t = await acctToken();
+    if (path === "/pc/beamchat" && (!t || owner !== acctUid)) throw new Error("Sign in again to use Beam chat.");
     if (t) { method = "POST"; body = { ...(body || {}), _acct: t }; }
   }
   const opts = method === "GET" ? { method } : { method, body: JSON.stringify(body || {}) };
@@ -6148,7 +6156,7 @@ function renderHome() {
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
       ["print", I.print, "Print", "printer", "owner"],
-      ["beam", I.beam, "Beam", "send files", "owner"],
+      ["beam", I.beam, "Beam", "message people and send files", "owner"],
       ["pcstatus", I.pc, "Status", "load, graphics card", "owner"],
       ["power", I.power, "Power", "sleep, shut down", "owner"],
     ]],
@@ -6726,7 +6734,7 @@ const fsize = b => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6
 const b64ToU8 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 function openFiles(tab) {
   if (guestMode) return toast("Not available in guest mode");
-  if (tab) filesTab(tab);
+  filesTab(tab || "chats");
   $("#pubName").value = S.files.name;
   $("#filesDlg").showModal();
   checkHost(); loadDevices(); pollDrops(); renderPeople(); renderXfers();
@@ -6734,6 +6742,7 @@ function openFiles(tab) {
 function filesTab(t) {
   $$("#filesDlg [data-ft]").forEach(b => b.classList.toggle("on", b.dataset.ft === t));
   $$("#filesDlg [data-fp]").forEach(p => (p.hidden = p.dataset.fp !== t));
+  if (t === "chats") window.beamChat?.refresh();
 }
 $$("#filesDlg [data-ft]").forEach(b => (b.onclick = () => filesTab(b.dataset.ft)));
 // a person's round initial, with a colour that stays the same for the same name
@@ -6963,7 +6972,7 @@ $("#pcRefresh").onclick = checkHost;
 // asks the PC every 20 seconds what's waiting for it, which also tells the PC this device is online.
 const DEV_ICON = { phone: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg>', tablet: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.4"/><path d="M11 18h2"/></svg>', computer: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.2"/><path d="M8 20h8M12 16v4"/></svg>' };
 const beam = { devices: [], inbox: [], sent: [], seen: new Set(store.get("dropSeen", [])), target: null, busy: false, timer: 0 };
-const dropCall = (path, body) => pcCall(path, { ...(body || {}), me: deviceInfo() });
+const dropCall = (path, body) => store.get("testNoSignIn", false) ? Promise.reject(new Error("Device registration is disabled in self-checks")) : pcCall(path, { ...(body || {}), me: deviceInfo() });
 async function loadDevices() {
   const el = $("#devList"); if (!el) return;
   if (!connected || guestMode) { el.innerHTML = '<div class="empty-note">Connect to your PC to see the devices that use it.</div>'; return; }
@@ -6972,10 +6981,26 @@ async function loadDevices() {
     beam.devices = j.devices || []; renderDevices();
   } catch (e) { el.innerHTML = `<div class="empty-note">Can't list devices: ${esc(/older|not allowed|Unknown/i.test(e.message) ? "your PC runs an older Albatross host (restart it to update)" : e.message)}</div>`; }
 }
+// Old versions registered a different browser ID for each temporary profile. Keep the
+// individual destinations available, including real computers with the same default name.
+function windowsConnections(devices, me) {
+  const seen = new Set(), current = [], earlier = [];
+  for (const d of [...devices].sort((a,b) => (b.id === me) - (a.id === me) || Number(b.online) - Number(a.online) || b.last - a.last)) {
+    const key = d.kind === "computer" && /^Windows(?:$|\s*·)/i.test(d.name) ? d.name.toLowerCase() : "";
+    if (key && seen.has(key) && !d.online && d.id !== me) earlier.push(d);
+    else current.push(d);
+    if (key) seen.add(key);
+  }
+  return { current, earlier };
+}
 function renderDevices() {
   const el = $("#devList"), me = deviceInfo().id; el.innerHTML = "";
   const list = [...beam.devices].sort((a, b) => (a.id === me) - (b.id === me) || b.online - a.online || b.last - a.last);
   if (!list.filter(d => d.id !== me).length) el.innerHTML = '<div class="empty-note">No other device uses your PC yet. Open Albatross on your phone or laptop and connect it with the PC\'s code.</div>';
+  const groups = windowsConnections(list, me), earlier = new Set(groups.earlier);
+  const old = document.createElement("details"), summary = document.createElement("summary");
+  summary.textContent = "Earlier Windows connections (" + earlier.size + ")";
+  old.appendChild(summary);
   for (const d of list) {
     const self = d.id === me;
     const card = document.createElement(self ? "div" : "button");
@@ -6996,8 +7021,9 @@ function renderDevices() {
         card.appendChild(f);
       }
     }
-    el.appendChild(card);
+    (earlier.has(d) ? old : el).appendChild(card);
   }
+  if (earlier.size) el.appendChild(old);
 }
 $("#devPick").onchange = e => { const files = [...e.target.files]; e.target.value = ""; if (beam.target && files.length) sendToDevice(beam.target, files); };
 // sending: each file goes up to the PC in pieces; then it waits there for the other device
@@ -7101,27 +7127,44 @@ $("#devRefresh").onclick = () => { loadDevices(); pollDrops(); };
 // same AES key from their keys, so the server only passes along data it can't read.
 const peer = { ws: null, id: null, cid: "", online: new Map(), keys: null, pub: "", status: "off", target: null, retry: 0, sharedKeys: new Map(), nameTaken: false, err: "" };
 const requests = new Map();                       // cid -> { cid, name, at }: people who asked me
-let sentReqs = store.get("sentReqs", []);         // [{ cid, name, at }]: people I asked
-const saveSent = () => store.set("sentReqs", sentReqs);
+const previousBeamUser = store.get("acctUid", "");
+let beamUid = null;
+const peerKey = k => store.get("beamLegacyOwner", "") === beamUid ? k : k + "." + (beamUid || "signed-out");
+let sentReqs = [];         // [{ cid, name, at }]: people I asked
+const saveSent = () => store.set(peerKey("sentReqs"), sentReqs);
 // ---------- who I am to other people: a signing key kept on this device, and the contact code made from it ----------
 // The code is a fingerprint of the public key. Each time I go online I sign my session key with it, so nobody can pretend to be me.
 const CID_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-let ident = null;
+let ident = null, identityTask = null;
 async function cidOf(raw) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", raw)); let t = ""; for (let i = 0; i < 16; i++) t += CID_ALPHA[h[i] % 32]; return t.match(/.{4}/g).join("-"); }
-async function identity() {
-  if (ident) return ident;
+function identity() {
+  if (!beamUid) return Promise.reject(new Error("Sign in first"));
+  if (!identityTask) {
+    const owner = beamUid, key = peerKey("identity");
+    const make = async () => {
+      const result = await loadIdentity(key);
+      if (owner !== beamUid) throw new Error("Account changed");
+      return ident = result;
+    };
+    identityTask = (navigator.locks ? navigator.locks.request("beam-" + key, make) : make()).catch(e => {
+      if (owner === beamUid) identityTask = null;
+      throw e;
+    });
+  }
+  return identityTask;
+}
+async function loadIdentity(key) {
   const alg = { name: "ECDSA", namedCurve: "P-256" };
-  let saved = store.get("identity", null), priv = null, raw = null;
+  let saved = store.get(key, null), priv = null, raw = null;
   if (saved) { try { priv = await crypto.subtle.importKey("jwk", saved.priv, alg, false, ["sign"]); raw = b64ToU8(saved.pub); } catch { saved = null; } }
   if (!saved) {
     const kp = await crypto.subtle.generateKey(alg, true, ["sign", "verify"]);
     raw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
     const jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
-    store.set("identity", { priv: jwk, pub: toB64(raw) });
+    if (!store.set(key, { priv: jwk, pub: toB64(raw) })) throw new Error("Device storage is full");
     priv = await crypto.subtle.importKey("jwk", jwk, alg, false, ["sign"]);
   }
-  ident = { priv, pub: toB64(raw), cid: await cidOf(raw) };
-  return ident;
+  return { priv, pub: toB64(raw), cid: await cidOf(raw) };
 }
 async function verifyPeer(p) {
   try {
@@ -7131,9 +7174,30 @@ async function verifyPeer(p) {
     return ok ? await cidOf(b64ToU8(p.idpub)) : "";
   } catch { return ""; }
 }
-let contacts = store.get("contacts", []);
+let contacts = [];
+function switchBeamAccount(uid) {
+  if (beamUid === uid) return;
+  const legacy = store.get("beamLegacyOwner", "");
+  if (!uid && !legacy && S.files.name) store.set("beamLegacyName", S.files.name);
+  if (uid && !legacy) {
+    const owner = previousBeamUser || uid;
+    store.set("beamLegacyOwner", owner);
+    store.set("beamName." + owner, S.files.name || store.get("beamLegacyName", ""));
+  }
+  beamUid = uid; ident = null; identityTask = null;
+  contacts = uid ? store.get(peerKey("contacts"), []) : [];
+  sentReqs = uid ? store.get(peerKey("sentReqs"), []) : [];
+  for (const cid of requests.keys()) notify("req-" + cid, null);
+  requests.clear(); peer.cid = ""; peer.id = null;
+  peer.sharedKeys.clear(); peer.keys = null; peer.pub = "";
+  S.files.name = uid ? store.get("beamName." + uid, "") : "";
+  $("#pubName").value = S.files.name;
+  peerDisconnect();
+  window.beamChat?.reset();
+  if (uid) peerConnect();
+}
 const isContact = (cid) => !!cid && contacts.some(c => c.cid === cid);
-function saveContacts() { store.set("contacts", contacts); }
+function saveContacts() { store.set(peerKey("contacts"), contacts); }
 function addContact(cid, name) {
   if (isContact(cid)) return false;
   contacts.push({ cid, name: String(name || "Contact").slice(0, 32), added: Date.now() }); saveContacts(); sendWatch(); return true;
@@ -7142,10 +7206,11 @@ function removeContact(cid) { contacts = contacts.filter(c => c.cid !== cid); sa
 const onlineByCid = (cid) => peer.online.get(cid) || null;
 const onlineById = (id) => [...peer.online.values()].find(p => p.id === id) || null;
 function sendWatch() { if (peer.ws && peer.status === "on") peer.ws.send(JSON.stringify({ type: "watch", cids: contacts.map(c => c.cid) })); }
-async function peerKeys() {
+async function peerKeys(owner) {
   if (peer.keys) return;
-  peer.keys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
-  peer.pub = toB64(new Uint8Array(await crypto.subtle.exportKey("raw", peer.keys.publicKey)));
+  const keys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+  const pub = toB64(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
+  if (beamUid === owner) { peer.keys = keys; peer.pub = pub; }
 }
 function keyFor(pub) {
   if (!peer.sharedKeys.has(pub)) peer.sharedKeys.set(pub, crypto.subtle.importKey("raw", b64ToU8(pub), { name: "ECDH", namedCurve: "P-256" }, false, [])
@@ -7159,20 +7224,23 @@ function pubText() {
 }
 function setPeerStatus(st) { peer.status = st; renderPeople(); }
 function peerConnect() {
-  if (peer.ws || guestMode || !S.files.name) return;
+  if (!beamUid || peer.ws || peer.status === "connecting" || guestMode || !S.files.name) return;
+  const owner = beamUid;
   if (!crypto.subtle) return;
   setPeerStatus("connecting");
-  peerKeys().then(() => {
+  peerKeys(owner).then(() => {
+    if (owner !== beamUid || peer.ws) return;
     const ws = new WebSocket((S.conn.relay || DEFAULT_SERVER).replace(/\/+$/, "").replace(/^http/, "ws") + "/peer");
     peer.ws = ws;
     ws.onopen = async () => {
       const id = await identity();
       const sig = toB64(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, id.priv, te.encode(peer.pub))));
+      if (peer.ws !== ws) return;
       ws.send(JSON.stringify({ type: "hello", name: S.files.name, pub: peer.pub, idpub: id.pub, sig }));
     };
     // Decrypting is async, so handle messages strictly one after another to keep file pieces in order.
     let chain = Promise.resolve();
-    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } chain = chain.then(() => onPeerMessage(m)).catch(() => {}); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } chain = chain.then(() => peer.ws === ws && onPeerMessage(m, ws)).catch(() => {}); };
     ws.onclose = (e) => {
       if (peer.ws !== ws) return;
       peer.ws = null; peer.id = null; peer.online.clear();
@@ -7184,13 +7252,14 @@ function peerConnect() {
 }
 function peerDisconnect() { const ws = peer.ws; peer.ws = null; peer.target = null; if (ws) ws.close(); peer.online.clear(); setPeerStatus("off"); }
 async function peerSend(to, obj) {
-  const p = onlineById(to);
-  if (!p || !peer.ws) throw new Error("They aren't online anymore");
+  const p = onlineById(to), socket = peer.ws;
+  if (!p || !socket) throw new Error("They aren't online anymore");
   const sealed = await seal(await keyFor(p.pub), JSON.stringify(obj), "albatross-peer");
-  peer.ws.send(JSON.stringify({ type: "to", to, msg: sealed }));
+  if (peer.ws !== socket || onlineById(to) !== p) throw new Error("The contact connection changed");
+  socket.send(JSON.stringify({ type: "to", to, msg: sealed }));
 }
 function reqNotify(r) {
-  notify("req-" + r.cid, { who: r.name, title: `${r.name} wants to add you`, text: "As a contact, you can send each other files.", actions: [["Decline", () => answerRequest(r.cid, false), "ghost"], ["Accept", () => answerRequest(r.cid, true), true]] });
+  notify("req-" + r.cid, { who: r.name, title: `${r.name} wants to add you`, text: "As contacts, you can chat and send files.", actions: [["Decline", () => answerRequest(r.cid, false), "ghost"], ["Accept", () => answerRequest(r.cid, true), true]] });
 }
 function answerRequest(cid, yes) {
   const r = requests.get(cid); if (!r) return;
@@ -7199,7 +7268,7 @@ function answerRequest(cid, yes) {
   if (yes) { addContact(cid, r.name); toast(`${r.name} is now a contact`); }
   renderPeople();
 }
-async function onPeerMessage(m) {
+async function onPeerMessage(m, socket = peer.ws) {
   if (m.type === "welcome") {
     peer.id = m.id; peer.cid = m.cid; peer.retry = 0; peer.err = ""; peer.nameTaken = !!m.nameTaken; setPeerStatus("on"); sendWatch();
     if (m.nameTaken) toast(`The name “${S.files.name}” is already used by another device or person. Pick a different name for this device in Beam → People (people can still add you by your code).`);
@@ -7211,7 +7280,7 @@ async function onPeerMessage(m) {
       const was = peer.online.get(m.cid); peer.online.delete(m.cid);
       if (was) for (const x of xfers.peer) if (x.peerId === was.id && x.active()) x.fail("They went offline");
       if (peer.target === m.cid) peer.target = null;
-    } else if (isContact(m.cid) && await verifyPeer(m) === m.cid) {
+    } else if (isContact(m.cid) && await verifyPeer(m) === m.cid && socket === peer.ws) {
       peer.online.set(m.cid, m);
       const c = contacts.find(x => x.cid === m.cid); if (c && c.name !== m.name) { c.name = m.name; saveContacts(); }
     }
@@ -7230,7 +7299,7 @@ async function onPeerMessage(m) {
   if (m.type === "answer") {
     const s = sentReqs.find(x => x.cid === m.from.cid);
     sentReqs = sentReqs.filter(x => x.cid !== m.from.cid); saveSent();
-    if (m.yes) { addContact(m.from.cid, m.from.name); notify("ans-" + m.from.cid, { who: m.from.name, title: `${m.from.name} accepted`, text: "You can now send each other files.", ttl: 5000 }); }
+    if (m.yes) { addContact(m.from.cid, m.from.name); notify("ans-" + m.from.cid, { who: m.from.name, title: `${m.from.name} accepted`, text: "You can now chat and send files.", ttl: 5000 }); }
     else if (s) notify("ans-" + m.from.cid, { who: m.from.name, title: `${m.from.name} declined your request`, ttl: 5000 });
     renderPeople(); return;
   }
@@ -7245,6 +7314,8 @@ async function onPeerMessage(m) {
   if (m.type !== "from") return;
   const from = onlineById(m.from); if (!from) return;
   let o; try { o = JSON.parse(await unseal(await keyFor(from.pub), m.msg, "albatross-peer")); } catch { return; }
+  if (socket !== peer.ws || !isContact(from.cid)) return;
+  if (o.t === "message" || o.t === "message-received") return window.beamChat?.receive(from, o);
   const out = xfers.peer.find(x => x.tid === o.tid && x.dir === "out");
   const inc = xfers.peer.find(x => x.tid === o.tid && x.dir === "in");
   if (o.t === "offer") {
@@ -7333,6 +7404,7 @@ function renderPeople() {
   l.querySelector(".dot").className = "dot " + (peer.status === "on" ? (peer.nameTaken ? "wait" : "ok") : peer.status === "connecting" ? "wait" : S.files.name ? "bad" : "");
   l.querySelector(".t").textContent = pubText();
   pav(S.files.name || "?", $("#meAvatar"));
+  window.beamChat?.contactsChanged();
   identity().then(i => { $("#myCid").textContent = i.cid; }).catch(() => { $("#myCid").textContent = "needs https"; });
   // requests: theirs (accept / decline) and mine (waiting, can be taken back)
   const rl = $("#reqList"); rl.innerHTML = "";
@@ -7348,7 +7420,7 @@ function renderPeople() {
   if (!contacts.length) cl.innerHTML = '<div class="empty-note">No contacts yet. Send a request with someone\'s name or code above.</div>';
   for (const c of [...contacts].sort((a, b) => !!onlineByCid(b.cid) - !!onlineByCid(a.cid) || a.name.localeCompare(b.name))) {
     const live = onlineByCid(c.cid), on = live && peer.target === c.cid;
-    const btns = [];
+    const btns = [smallBtn("Chat", () => window.beamChat?.open("contact", c.cid, c.name), true)];
     if (live) btns.push(smallBtn("Send files", () => { peer.target = c.cid; renderPeople(); $("#peerPick").click(); }, true));
     btns.push(sureBtn("Remove", () => removeContact(c.cid)));
     const row = personRow(c.name, on ? "Selected · drop files below" : live ? "Online" : "Offline", btns, (live ? "live" : "") + (on ? " on" : ""));
@@ -7374,7 +7446,7 @@ $("#addForm").onsubmit = (e) => {
   peer.ws.send(JSON.stringify({ type: "request", q }));
 };
 $("#pubName").onchange = e => {
-  S.files.name = e.target.value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 32); e.target.value = S.files.name; saveSettings();
+  S.files.name = e.target.value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 32); e.target.value = S.files.name; store.set("beamName." + beamUid, S.files.name); saveSettings();
   if (S.files.name.length === 1) { toast("Use at least 2 characters"); return; }
   if (peer.ws) peerDisconnect();
   peer.retry = 0; peerConnect(); renderPeople();
@@ -7879,8 +7951,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-08.2";
+const APP_VERSION = "2026-12-08.3";
 const WHATS_NEW = [
+  ["2026-12-08.3", ["Beam now opens to chats with other users of your PC and your contacts.", "Older Windows connections are grouped. App update notifications are more reliable."]],
   ["2026-12-08.2", ["Wake-on-LAN keeps what you typed and also uses the address and network card detected from your PC. Turn on sends to all of them"]],
   ["2026-12-08.1", ["Wake-on-LAN: an optional second address (another home or router). Turn on sends to both"]],
   ["2026-12-07.17", ["Wake-on-LAN settings changed on one device now reach your other connected devices within a minute"]],
@@ -8141,16 +8214,16 @@ function showWhatsNew() {
   const items = WHATS_NEW.filter(([v]) => newerVersion(v, seen)).flatMap(([, l]) => l).slice(0, 8);
   if (items.length) setTimeout(() => updatePop("What's new", items, [["Got it", null, true]], { kicker: "Updated", from: seen, to: APP_VERSION }), S.intro ? 3600 : 900);
 }
-let updateOffered = false;
+let updateOffered = "";
 async function checkForUpdate() {
-  if (updateOffered || document.hidden || !/^https?:/.test(location.protocol)) return;
+  if (document.hidden || !/^https?:/.test(location.protocol)) return;
   try {
     const html = await (await fetch(new URL("app.js?v=" + Date.now(), location.href), { cache: "no-store" })).text();   // the version lives in app.js
     const v = (/const APP_VERSION = "([^"]+)"/.exec(html) || [])[1];
-    if (v && newerVersion(v, APP_VERSION)) { updateOffered = true; updatePop("A new version is ready", [], [["Later", null, false], [window.albatrossDesktop ? "Update now" : "Reload page", updateNow, true]], { kicker: "Update available", to: v }); }
+    if (v && newerVersion(v, updateOffered || APP_VERSION)) { updateOffered = v; updatePop("A new version is ready", [], [["Later", null, false], [window.albatrossDesktop ? "Update now" : "Reload page", updateNow, true]], { kicker: "Update available", to: v }); }
   } catch {}
 }
-setInterval(checkForUpdate, 10 * 60 * 1000);
+setTimeout(checkForUpdate, 12000); setInterval(checkForUpdate, 10 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
 
 // ---------- the version you're on, and live settings from the server (no GitHub push needed to change them) ----------
@@ -8179,10 +8252,11 @@ async function checkLive() {
   if (window.albatrossDesktop) return;                 // the Windows app tells about its own new versions (onUpdate above)
   const tooOld = typeof cfg.minVersion === "string" && newerVersion(cfg.minVersion, APP_VERSION);
   const behind = j.version && newerVersion(j.version, APP_VERSION);
-  if ((tooOld || behind) && !updateOffered) {
-    updateOffered = true;
+  const offered = tooOld && (!behind || newerVersion(cfg.minVersion, j.version)) ? cfg.minVersion : j.version;
+  if ((tooOld || behind) && newerVersion(offered, updateOffered || APP_VERSION)) {
+    updateOffered = offered;
     updatePop(tooOld ? "Please update Albatross" : "A new version is ready", [],
-      [["Later", null, false], ["Reload page", updateNow, true]], { kicker: tooOld ? "Update needed" : "Update available", to: j.version || cfg.minVersion, badge: tooOld ? "Required" : "" });
+      [["Later", null, false], ["Reload page", updateNow, true]], { kicker: tooOld ? "Update needed" : "Update available", to: offered, badge: tooOld ? "Required" : "" });
   }
 }
 setTimeout(checkLive, 5000); setInterval(checkLive, 10 * 60 * 1000);

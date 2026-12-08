@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("albatrossDesktop", {
   isDesktop: true,
+  beamDeviceId: previous => ipcRenderer.sendSync("beam-device-id", previous),
   version: () => ipcRenderer.invoke("version"),
   // start at boot (before sign-in): Windows asks for admin rights and your password
   setBootStart: (on) => ipcRenderer.invoke("boot", !!on),

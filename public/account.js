@@ -17,7 +17,7 @@ const app = initializeApp(FIREBASE);
 const auth = getAuth(app), db = getFirestore(app);
 let user = null, cloud = null, vaultKey = null, pushTimer = 0, applying = false;
 // for the main page: the signed-in account's ID token (Firebase renews it every hour), so the PC keeps chats and lists per account
-window.albAcct = { token: () => (user ? user.getIdToken() : Promise.resolve("")), publicSettings: () => publicSettings(), applyCloud: (s) => applyCloud(s) };
+window.albAcct = { displayName: () => user?.displayName || "", token: () => (user ? user.getIdToken() : Promise.resolve("")), publicSettings: () => publicSettings(), applyCloud: (s) => applyCloud(s) };
 
 const msg = (t, bad) => { const m = $("#accMsg"); m.hidden = !t; m.textContent = t || ""; m.style.color = bad ? "var(--danger)" : ""; };
 const nice = (e) => ({

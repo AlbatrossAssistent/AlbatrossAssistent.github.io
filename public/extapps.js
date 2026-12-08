@@ -180,15 +180,16 @@ async function loadDevs(force) {
   paint();
 }
 function albatrossHtml() {
-  const d = P.devs, fresh = (t) => Date.now() - t < 15 * 60e3;
+  const d = P.devs;
   if (!d) return head("Loading", "") + '<div class="hero"><div class="sub">Asking your PC…</div></div>';
   if (d.err) return head("No PC", "bad") + `<div class="hero"><div class="sub">${esc(connected ? d.err : "Connect to your PC to see its apps.")}</div></div>`;
   const groups = [["android", "Android app"], ["windows", "Windows app"], ["remote", "Albatross Remote"], ["web", "Browsers"]];
-  const on = d.list.filter((x) => fresh(x.last)).length;
-  const rows = (app) => d.list.filter((x) => (x.app || "web") === app).sort((a, b) => b.last - a.last).slice(0, 6)
-    .map((x) => `<div class="row"><div>${esc(x.name)}<small>${fresh(x.last) ? "Connected now" : "Last connected " + esc(ago(x.last))}</small></div><span class="dot ${fresh(x.last) ? "ok" : ""}"></span></div>`).join("");
+  const { current, earlier } = windowsConnections(d.list, deviceInfo().id);
+  const on = current.filter(x => x.online).length;
+  const rows = (app) => current.filter((x) => (x.app || "web") === app).sort((a, b) => b.last - a.last).slice(0, 6)
+    .map((x) => `<div class="row"><div>${esc(x.name)}<small>${x.online ? "Connected now" : "Last connected " + esc(ago(x.last))}</small></div><span class="dot ${x.online ? "ok" : ""}"></span></div>`).join("");
   return head(on ? on + " connected now" : "None connected now", on ? "ok" : "") + `
-  <div class="hero"><div class="val"><b>${d.list.length}</b><span>device${d.list.length === 1 ? "" : "s"}</span></div><div class="sub">have used Albatross on this PC</div></div>
+  <div class="hero"><div class="val"><b>${current.length}</b><span>device${current.length === 1 ? "" : "s"}</span></div><div class="sub">have used Albatross on this PC${earlier.length ? ' · Earlier Windows connections are in Beam' : ''}</div></div>
   ${groups.map(([k, n]) => { const r = rows(k); return r ? `<section><h2>${n}</h2>${r}</section>` : ""; }).join("")}
   <section><h2>Get the apps</h2>
     <div class="row"><div>Albatross for Android<small>Open it on the phone to install (Android asks to allow it once)</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/albatross.apk" target="_blank" rel="noopener">Download</a></div>

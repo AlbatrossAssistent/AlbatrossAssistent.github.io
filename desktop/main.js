@@ -24,6 +24,19 @@ const os = require("os");
 const https = require("https");
 const { spawn } = require("child_process");
 
+if (process.platform === "win32") app.setAppUserModelId("app.albatross.desktop");
+ipcMain.on("beam-device-id", (event, previous) => {
+  const file = path.join(app.getPath("userData"), "beam-device-id");
+  const valid = id => typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id);
+  let id = valid(previous) ? previous : require("node:crypto").randomUUID();
+  try {
+    try { fs.writeFileSync(file, id, { flag: "wx" }); }
+    catch (e) { if (e.code !== "EEXIST") throw e; }
+    const saved = fs.readFileSync(file, "utf8").trim();
+    if (valid(saved)) id = saved;
+  } catch {}
+  event.returnValue = id;
+});
 const PANEL = "http://localhost:4747";
 const APP_URL = PANEL + "/app/";
 const FILES = app.isPackaged ? path.join(process.resourcesPath, "albatross") : path.resolve(__dirname, "..");
@@ -385,7 +398,16 @@ app.whenReady().then(async () => {
     if (!hidden) { step("open", "active"); status("Opening…"); openMain(); }
     // after an update (also a quiet one in the tray): check the new version once, in the background
     try { fs.writeFileSync(LAST_VER, app.getVersion()); } catch {}
-    if (justUpdated) setTimeout(() => runSelfTest("after update from " + prevVer), 8000);
+    if (justUpdated) {
+      function announceInstalled() {
+        if (quiet()) { setTimeout(announceInstalled, 60000).unref(); return; }
+        if (!Notification.isSupported()) return;
+        const n = new Notification({ title: "Albatross updated to " + app.getVersion(), body: "Click to open Albatross." });
+        n.on("click", show); n.show();
+      }
+      announceInstalled();
+      setTimeout(() => runSelfTest("after update from " + prevVer), 8000);
+    }
   } catch (e) {
     if (splash && !splash.isDestroyed()) splash.close();
     dialog.showErrorBox("Albatross", e.message || String(e));

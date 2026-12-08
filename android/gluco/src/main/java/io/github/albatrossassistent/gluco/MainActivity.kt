@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA, false) != true) return
         i.removeExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA); io.github.albatrossassistent.app.UpdateNotice.clear(this); GlucoUpdate.install(this)
     }
-    override fun onResume() { super.onResume(); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
+    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
 
     private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paint&&paint()", null) } }
 

@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         web.loadUrl(SITE)
         updateNow(intent)
     }
-    override fun onResume() { super.onResume(); AppInstall.check(this, "remote", packageName) }
+    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); AppInstall.check(this, "remote", packageName) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); updateNow(i) }
     private fun updateNow(i: Intent?) {
         if (i?.getBooleanExtra(UpdateNotice.EXTRA, false) != true) return

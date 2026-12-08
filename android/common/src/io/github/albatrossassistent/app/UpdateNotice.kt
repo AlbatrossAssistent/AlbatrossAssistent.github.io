@@ -1,6 +1,14 @@
 package io.github.albatrossassistent.app
 
+import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -34,21 +42,50 @@ object UpdateNotice {
     } catch (_: Exception) { 0 }
     private fun pi(c: Context, flags: Int) = PendingIntent.getBroadcast(c, NOTE, Intent(c, UpdateCheckReceiver::class.java).setPackage(c.packageName), flags or PendingIntent.FLAG_IMMUTABLE)
 
-    // sets up the repeating check once (again after a restart or an update, which clear it); cheap to call often
+    // A persisted network job can run even if the app has not been opened since a reboot.
     fun start(c: Context) {
         try {
             if (prefs(c).getLong("code", 0) in 1..own(c)) clear(c)        // updated since the note: it's done
-            if (prefs(c).getLong("interval", 0) == EVERY && pi(c, PendingIntent.FLAG_NO_CREATE) != null) return
-            c.getSystemService(AlarmManager::class.java).setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
-                SystemClock.elapsedRealtime() + 20 * 60_000L, EVERY, pi(c, PendingIntent.FLAG_UPDATE_CURRENT))
-            prefs(c).edit().putLong("interval", EVERY).apply()
+            val jobs = c.getSystemService(JobScheduler::class.java)
+            if (jobs.getPendingJob(NOTE) == null) {
+                val job = JobInfo.Builder(NOTE, ComponentName(c, UpdateCheckJob::class.java))
+                    .setPeriodic(EVERY).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build()
+                if (jobs.schedule(job) != JobScheduler.RESULT_SUCCESS) return
+            }
+            pi(c, PendingIntent.FLAG_NO_CREATE)?.let { alarm ->
+                c.getSystemService(AlarmManager::class.java).cancel(alarm)
+                alarm.cancel()
+            }
         } catch (_: Exception) {}
     }
     fun clear(c: Context) { NotificationManagerCompat.from(c).cancel(NOTE); prefs(c).edit().remove("code").apply() }
 
-    fun check(c: Context) {
+    private var lastForegroundCheck = -EVERY
+    fun visible(a: Activity) {
+        start(a)
+        if (!gluco(a) && !a.getSharedPreferences("updates", Context.MODE_PRIVATE).getBoolean("auto", true)) return
+        if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            if (!prefs(a).getBoolean("askedNotifications", false)) {
+                prefs(a).edit().putBoolean("askedNotifications", true).apply()
+                a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTE)
+            }
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastForegroundCheck < 5 * 60_000L) return
+        lastForegroundCheck = now
+        val c = a.applicationContext
+        Thread { try { check(c) } catch (_: Exception) {} }.start()
+    }
+
+    @Synchronized fun check(c: Context) {
         val up = c.getSharedPreferences("updates", Context.MODE_PRIVATE)       // Albatross's own update settings
         if (!gluco(c) && !up.getBoolean("auto", true)) return
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CH)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            prefs(c).edit().remove("code").apply()
+            return
+        }
         var u = URL(BASE + (extra(c)?.let { "$it.json" } ?: "version.json")); var h: HttpURLConnection? = null
         for (i in 0 until 5) {
             val x = u.openConnection() as HttpURLConnection
@@ -56,12 +93,11 @@ object UpdateNotice {
             if (x.responseCode in 300..399) { u = URL(u, x.getHeaderField("Location")); x.disconnect() } else { h = x; break }
         }
         val conn = h ?: return; if (conn.responseCode != 200) { conn.disconnect(); return }
-        val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        val j = try { JSONObject(conn.inputStream.bufferedReader().use { it.readText() }) } finally { conn.disconnect() }
         val code = j.optLong("code"); val name = j.optString("name"); val important = j.optBoolean("important")
         if (code <= own(c)) { clear(c); return }
         if (!important && up.getString("skip", "") == name) return
         if (prefs(c).getLong("code", 0) == code) return                         // already said
-        val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When a new version is ready" })
         val app = when (extra(c)) { "gluco" -> "Albatross Gluco"; "remote" -> "Albatross Remote"; else -> "Albatross" }
         val open = c.packageManager.getLaunchIntentForPackage(c.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)?.putExtra(EXTRA, true) ?: return
@@ -72,6 +108,21 @@ object UpdateNotice {
             .setAutoCancel(true).setContentIntent(go).addAction(0, "Update now", go).build()
         try { NotificationManagerCompat.from(c).notify(NOTE, n); prefs(c).edit().putLong("code", code).apply() } catch (_: SecurityException) {}
     }
+}
+
+class UpdateCheckJob : JobService() {
+    private var active: JobParameters? = null
+    override fun onStartJob(params: JobParameters): Boolean {
+        active = params
+        Thread {
+            val retry = try { UpdateNotice.check(applicationContext); false } catch (_: Exception) { true }
+            android.os.Handler(mainLooper).post {
+                if (active === params) { active = null; jobFinished(params, retry) }
+            }
+        }.start()
+        return true
+    }
+    override fun onStopJob(params: JobParameters): Boolean { active = null; return true }
 }
 
 class UpdateCheckReceiver : BroadcastReceiver() {
