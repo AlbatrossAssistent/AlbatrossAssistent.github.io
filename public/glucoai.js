@@ -9,13 +9,16 @@
   const series = (rows) => (rows || []).map(([t, v]) => hm(t) + " " + v).join(", ");
   function observedFields(readings, fromNotification = false) {
     const units = { activeInsulin: "U", infusionRate: "U/h", carbsShown: "g", bolusDelivered: "U" };
+    if (!fromNotification) Object.assign(units, { calculatorCarbsGrams: "g", calculatorTotalUnits: "U",
+      bolusReviewUnits: "U", mealFormGrams: "g", mealOrSnackFormGrams: "g", hypoTreatmentFormGrams: "g",
+      slowMealFormGrams: "g", boostSecondsSeen: "s", easeOffSecondsSeen: "s" });
     const observations = {};
     for (const [field, unit] of Object.entries(units)) {
       const row = readings?.[field];
       if (!Number.isFinite(row?.value) || !Number.isSafeInteger(row.seenAt) || Date.now() - row.seenAt >= 86400000 || row.seenAt > Date.now()) continue;
       observations[field] = { value: row.value, unit, [fromNotification ? "notification_posted_at" : "screen_seen_at"]: new Date(row.seenAt).toISOString() };
     }
-    if (Object.keys(observations).length) return { observations, note: fromNotification ? "Last labeled values in CamAPS notifications. Times are notification posting times. Carbohydrates may be entries. Each field is a snapshot." : "Last labeled values seen on a CamAPS screen. Observation times can differ from event times. Carbs shown may be a calculator entry. These snapshots are not a delivery history or a basis for a dose." };
+    if (Object.keys(observations).length) return { observations, note: fromNotification ? "Last labeled values in CamAPS notifications. Times are notification posting times. Carbohydrates may be entries. Each field is a snapshot." : "Each field is a separate observation at its screen_seen_at time. Calculator, meal form and bolus review values can be edited or cancelled. Only bolusDelivered explicitly labels delivery. Mode timers give the remaining time shown then. These snapshots do not establish meals eaten, current mode, dose history, or a basis for a dose." };
   }
   function fromPhone(g) {
     const out = {

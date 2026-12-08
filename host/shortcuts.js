@@ -358,11 +358,15 @@ let glucose = null;
 let screenReadings = {};
 let notificationReadings = {};
 let screenReadingAt = 0;
-function recentScreenReadings(input, now = Date.now()) {
+function recentScreenReadings(input, includeForms = false, now = Date.now()) {
   const result = {};
-  for (const key of ["activeInsulin", "infusionRate", "carbsShown", "bolusDelivered"]) {
+  const keys = ["activeInsulin", "infusionRate", "carbsShown", "bolusDelivered"];
+  if (includeForms) keys.push("calculatorCarbsGrams", "calculatorTotalUnits", "bolusReviewUnits", "mealFormGrams",
+    "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams", "boostSecondsSeen", "easeOffSecondsSeen");
+  for (const key of keys) {
     const item = input?.[key];
-    if (Number.isFinite(item?.value) && item.value >= 0 && item.value < 10000 &&
+    const limit = key.endsWith("SecondsSeen") ? 100 * 3600 : 10000;
+    if (Number.isFinite(item?.value) && item.value >= 0 && item.value < limit &&
         Number.isSafeInteger(item.seenAt) && item.seenAt <= now && now - item.seenAt < 86400000)
       result[key] = { value: item.value, seenAt: item.seenAt };
   }
@@ -375,7 +379,7 @@ function glucoseIn(body) {
   const v = Number(j.v), at = Number(j.at);
   if (!(v >= 20 && v <= 600) || !(at > 0)) return [400, { error: "No reading" }];
   if (at >= screenReadingAt && at <= Date.now() + 60000) {
-    screenReadings = recentScreenReadings(j.screenReadings);
+    screenReadings = recentScreenReadings(j.screenReadings, true);
     notificationReadings = recentScreenReadings(j.notificationReadings);
     screenReadingAt = at;
   }
@@ -420,7 +424,7 @@ function view() {
     holidays: { ...db.holidays, regions: holidays.regions(db.holidays.country), today: holidays.on(holidays.ymd(new Date()), db.holidays), next: holidays.upcoming(db.holidays, 8) },
     alexa: { endpoint: `${base}/alexa`, linked: !!db.alexa.app },
     glucose,                                           // the newest reading Albatross Gluco sent (memory only)
-    screenReadings: recentScreenReadings(screenReadings),
+    screenReadings: recentScreenReadings(screenReadings, true),
     notificationReadings: recentScreenReadings(notificationReadings),
     glucoseHist: glucoseHist.filter(([t]) => Date.now() - t < 3 * 3600e3),
     kinds: KINDS, hook: base,                          // for the Android app: kinds of places, and where its links start

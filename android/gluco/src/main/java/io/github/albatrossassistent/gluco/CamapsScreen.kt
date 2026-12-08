@@ -27,23 +27,34 @@ class CamapsScreen : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 34 && armedUntil > SystemClock.elapsedRealtime() && bounds.width() > bounds.height())
             captureLandscape(root.windowId)
         val rows = mutableSetOf<String>()
+        val labels = mutableListOf<FormLabel>()
         var visited = 0
-        fun collect(node: AccessibilityNodeInfo, depth: Int): String? {
+        fun collect(node: AccessibilityNodeInfo, depth: Int, checkedParent: Boolean = false): String? {
             if (++visited > 500 || depth > 30 || node.packageName?.toString() != pkg ||
-                !node.isVisibleToUser || node.isPassword || node.isEditable) return null
+                !node.isVisibleToUser || node.isPassword) return null
+            val rect = Rect().also(node::getBoundsInScreen)
+            if (node.isEditable) {
+                val number = node.text?.toString()?.trim().orEmpty()
+                if (CamapsForms.numeric.matches(number) && !rect.isEmpty)
+                    labels.add(FormLabel(number, rect.left, rect.top, rect.right, rect.bottom))
+                return null
+            }
             val text = listOfNotNull(node.text, node.contentDescription).filter { it.length in 1..2000 }.map { it.toString() }.distinct()
+            val checked = if (node.isCheckable) node.isChecked else checkedParent
+            if (!rect.isEmpty) for (value in text)
+                labels.add(FormLabel(value.trim(), rect.left, rect.top, rect.right, rect.bottom, checked))
             rows.addAll(text)
             val children = mutableListOf<String>()
             for (i in 0 until node.childCount) {
                 if (visited >= 500) break
                 val child = node.getChild(i) ?: continue
-                try { collect(child, depth + 1)?.let(children::add) } finally { child.recycle() }
+                try { collect(child, depth + 1, checked)?.let(children::add) } finally { child.recycle() }
             }
             if (node.childCount in 2..3 && children.size == node.childCount) rows.add(children.joinToString(" "))
             return if (node.childCount == 0) text.firstOrNull() else null
         }
         try { collect(root, 0) } finally { root.recycle() }
-        val found = ScreenFields.read(rows)
+        val found = ScreenFields.read(rows) + CamapsForms.read(labels)
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (found.isEmpty() && now - p.getLong("inspected", 0) < 60_000) return
@@ -129,7 +140,7 @@ class CamapsScreen : AccessibilityService() {
             .any { ComponentName.unflattenFromString(it.id) == ComponentName(c, CamapsScreen::class.java) }
         private fun readings(p: android.content.SharedPreferences): JSONObject {
             val readings = JSONObject()
-            for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered")) {
+            for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered") + CamapsForms.keys) {
                 val value = p.getString(key, null)?.toDoubleOrNull() ?: continue
                 val at = p.getLong(key + "At", 0)
                 if (System.currentTimeMillis() - at in 0L until DAY)

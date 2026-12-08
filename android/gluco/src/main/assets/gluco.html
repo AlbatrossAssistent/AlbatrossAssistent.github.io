@@ -336,6 +336,19 @@ function paint() {
       const obs = fromNotice ? notice : screen;
       return obs ? row(label, (fromNotice ? "Notification posted " : "Screen seen ") + new Date(obs.seenAt).toLocaleString(), esc(obs.value) + " " + unit) : row(label, "No labeled value in the last 24 hours");
     }).join("")}
+    ${Object.entries({
+      calculatorCarbsGrams:["Calculator carbs","g"], calculatorTotalUnits:["Calculator total","U"],
+      bolusReviewUnits:["Bolus awaiting delivery","U"], mealFormGrams:["Meal entry (type unavailable)","g"],
+      mealOrSnackFormGrams:["Meal or snack entry","g"], hypoTreatmentFormGrams:["Hypo treatment entry","g"],
+      slowMealFormGrams:["Slowly absorbed meal entry","g"], boostSecondsSeen:["Boost timer when seen","s"],
+      easeOffSecondsSeen:["Ease-off timer when seen","s"]
+    }).map(([key,[label,unit]]) => {
+      const obs = S.camapsScreen?.readings?.[key];
+      if (!obs) return "";
+      const v = obs.value;
+      const value = unit === "s" ? [Math.floor(v / 3600), Math.floor(v / 60) % 60, v % 60].map(n => String(n).padStart(2, "0")).join(":") : esc(v) + " " + unit;
+      return row(label, "Screen seen " + new Date(obs.seenAt).toLocaleString(), value);
+    }).join("")}
   </section>
   <section><h2>Your PC</h2>
     ${lv.hook ? sw("screenShare", S.screenShare, "Sync screen readings", "Send the last labeled values and observation times with glucose updates to this PC for AI recall.") : ""}

@@ -11,6 +11,8 @@ test("paired phone snapshots reach glucose_info with their own observation times
   const screenReadings = { activeInsulin: { value: 0, seenAt }, infusionRate: { value: 0.6, seenAt },
     bolusDelivered: { value: 1, seenAt: at - 86400001 }, carbsShown: { value: "16", seenAt } };
   const notificationReadings = { carbsShown: { value: 18, seenAt: at - 600000 } };
+  screenReadings.bolusReviewUnits = { value: 1.2, seenAt };
+  screenReadings.boostSecondsSeen = { value: 10800, seenAt };
   const payload = JSON.stringify({ v: 106, at, screenReadings, notificationReadings });
   const key = shortcuts._db().key;
   assert.equal(shortcuts.hook("wrong/glucose", "POST", payload)[0], 403);
@@ -24,7 +26,9 @@ test("paired phone snapshots reach glucose_info with their own observation times
   });
   assert.deepEqual(pc.camaps_screen.observations, {
     activeInsulin: { value: 0, unit: "U", screen_seen_at: new Date(seenAt).toISOString() },
-    infusionRate: { value: 0.6, unit: "U/h", screen_seen_at: new Date(seenAt).toISOString() }
+    infusionRate: { value: 0.6, unit: "U/h", screen_seen_at: new Date(seenAt).toISOString() },
+    bolusReviewUnits: { value: 1.2, unit: "U", screen_seen_at: new Date(seenAt).toISOString() },
+    boostSecondsSeen: { value: 10800, unit: "s", screen_seen_at: new Date(seenAt).toISOString() }
   });
   shortcuts.hook(key + "/glucose", "POST", JSON.stringify({ v: 106, at: at - 1 }));
   assert.deepEqual((await read()).camaps_screen, pc.camaps_screen);
