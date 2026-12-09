@@ -16,7 +16,7 @@ function viewer() {
     "#rdImg": { getBoundingClientRect: rect, naturalWidth: 600, naturalHeight: 800 },
   };
   const context = {
-    dc, hover, window: { addEventListener() {} }, document: { getElementById() {} }, bindTapFeedback() {},
+    dc, hover, window: { addEventListener() {} }, document: Object.assign(new EventTarget(), { getElementById() {} }), bindTapFeedback() {},
     performance: { now: () => time }, $: selector => media[selector],
     setTimeout(fn, delay) { timers.set(++id, { fn, at: time + delay }); return id; },
     clearTimeout(n) { timers.delete(n); },
@@ -32,8 +32,23 @@ function viewer() {
     }
     time = end;
   }
-  return { ...context.window.pointer, reliable, dc, hover, advance };
+  return { ...context.window.pointer, reliable, dc, hover, advance, document: context.document };
 }
+
+test("backgrounding an established desktop session tells the host to stop and closes the peer", () => {
+  const v = viewer();
+  const ctrl = new AbortController();
+  let closed = 0;
+  Object.assign(v.R, { open: true, ctrl, pc: { close() { closed++; } } });
+  v.document.hidden = true;
+  v.document.dispatchEvent(new Event("visibilitychange"));
+  v.document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(ctrl.signal.aborted, true);
+  assert.equal(closed, 1);
+  assert.deepEqual(v.reliable, [{ t: "bye" }]);
+  assert.equal(v.R.video, false);
+  assert.equal(v.R.open, true);
+});
 
 test("sustained hover confirms the latest position when the motion channel drops every packet", () => {
   const v = viewer();

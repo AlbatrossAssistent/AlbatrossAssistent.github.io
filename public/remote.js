@@ -518,6 +518,7 @@ async function rtcStart(seq, early = true) {
     if (seq !== R.seq) throw new Error("replaced");
     if (r.screens && r.screens.length) screensList(r.screens, r.screen);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
+    if (seq !== R.seq) throw new Error("replaced");
     if (r.iceSession) exchangeIce(pc, dc, r.iceSession, local);
     // Track, first picture and input can become ready in any order. Give them one shared deadline.
     const channel = new Promise((ok, no) => {
@@ -769,7 +770,29 @@ async function liveStats(fps) {
 }
 
 // ---------- the pictures ----------
+let pageHidden = false;
+function viewerVisible() { return R.open && !document.hidden && !pageHidden; }
+function stopWatching() {
+  ++R.seq;
+  clearTimeout(fitTimer); requestedFit = null;
+  R.retryLive = null;
+  R.ctrl?.abort(); R.ctrl = null;
+  R.cancelTouch?.();
+  rtcStop();
+}
+function syncViewer() {
+  if (viewerVisible()) {
+    if (!R.ctrl) watch();
+  } else if (R.ctrl) {
+    stopWatching();
+  }
+}
+document.addEventListener("visibilitychange", syncViewer);
+window.addEventListener("pagehide", () => { pageHidden = true; syncViewer(); });
+window.addEventListener("pageshow", () => { pageHidden = false; syncViewer(); });
+
 async function watch() {
+  if (!viewerVisible()) return;
   R.cancelAim?.(); R.closeWindows?.();
   $("#rdRetry").hidden = true;
   $("#rdStat").title = "";
@@ -778,6 +801,8 @@ async function watch() {
   rtcStop();
   const seq = ++R.seq;
   const ctrl = R.ctrl = new AbortController();
+  R.fpsT = Date.now(); R.frames = 0;
+  $("#rdStat").textContent = "Connecting…";
   R.rtcWhy = "Connecting live video"; R.frame = null;
   let preview = window.RTCPeerConnection ? new AbortController() : null;
   if (preview) ctrl.signal.addEventListener("abort", () => preview?.abort(), { once: true });
@@ -995,6 +1020,13 @@ function wireInput() {
   st.addEventListener("pointercancel", up);
   // two-finger tap: right-click; two-finger drag: scroll
   let two = null;
+  R.cancelTouch = () => {
+    if (touch) {
+      clearTimeout(touch.long);
+      if (touch.dragging) send({ t: "up", button: "left", ...(R.lastMove || touch.start) });
+    }
+    touch = two = null;
+  };
   st.addEventListener("touchstart", (e) => { if (aiming || fingerMode()) return; if (e.touches.length === 2) { if (touch) { clearTimeout(touch.long); touch = null; } const y = (e.touches[0].clientY + e.touches[1].clientY) / 2; two = { y, y0: y, t: Date.now(), p: at(e.touches[0]) }; } }, { passive: true });
   st.addEventListener("touchmove", (e) => {
     if (!two || e.touches.length !== 2) return;
@@ -1122,23 +1154,19 @@ window.remoteOpen = function () {
     fitObserver = new ResizeObserver(stageResized);
     fitObserver.observe($("#rdStage"));
   } else window.addEventListener("resize", stageResized);
-  R.fpsT = Date.now(); R.frames = 0;
   R.hzP = screenHz().then((h) => { R.hz = h; });
-  watch();
+  syncViewer();
   setTimeout(() => $("#rdStage") && $("#rdStage").focus({ preventScroll: true }), 80);
 };
 window.remoteClose = function () {
   if (!R.open) return;
-  releaseKeys();
   fitObserver?.disconnect();
   window.visualViewport?.removeEventListener("resize", syncVisibleHeight);
   page().style.removeProperty("--rd-visible-height");
   window.removeEventListener("resize", stageResized);
-  clearTimeout(fitTimer); requestedFit = null;
-  R.open = false; R.seq++;
-  R.retryLive = null; R.closeWindows?.();
-  if (R.ctrl) R.ctrl.abort(); R.ctrl = null;
-  rtcStop();
+  R.open = false;
+  R.closeWindows?.();
+  stopWatching();
   if (document.fullscreenElement === page()) document.exitFullscreen().catch(() => {});
 };
 })();

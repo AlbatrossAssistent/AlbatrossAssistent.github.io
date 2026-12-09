@@ -136,6 +136,52 @@ window.albatrossSelfTest = async function (w) {
     w.setView("home"); await sleep(60);
     return ok && !!d.querySelector(".hm-row[data-go=remote]") && w.getComputedStyle(d.querySelector("#remotePage")).display === "none";
   });
+  await tryIt("Remote Desktop stops hidden streams and resumes only an open viewer", async () => {
+    const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, connected: ev("connected") };
+    const hiddenProperty = Object.getOwnPropertyDescriptor(d, "hidden");
+    const streams = [], peers = [];
+    let hidden = true;
+    const visibility = value => { hidden = value; d.dispatchEvent(new w.Event("visibilitychange")); };
+    try {
+      Object.defineProperty(d, "hidden", { configurable: true, get: () => hidden });
+      ev("connected = true");
+      w.pcStream = async (_path, _body, signal) => {
+        streams.push(signal);
+        return new w.Response(new w.ReadableStream({ start(c) {
+          signal.addEventListener("abort", () => c.close(), { once: true });
+        } }));
+      };
+      w.RTCPeerConnection = undefined;
+      w.setView("remote");
+      if (streams.length) return false;
+      visibility(false); visibility(false);
+      if (streams.length !== 1 || streams[0].aborted) return false;
+      visibility(true);
+      if (!streams[0].aborted) return false;
+      // Background the next session during video negotiation, while preview pictures are arriving.
+      w.RTCPeerConnection = class {
+        constructor() { peers.push(this); }
+        addTransceiver() { return {}; }
+        createDataChannel() { return {}; }
+        createOffer() { return new Promise(() => {}); }
+        close() { this.closed = true; }
+      };
+      visibility(false);
+      w.dispatchEvent(new w.Event("pagehide"));
+      if (peers.length !== 1 || !peers[0].closed || streams.length !== 2 || !streams[1].aborted) return false;
+      visibility(false);
+      if (streams.length !== 2) return false;
+      w.dispatchEvent(new w.Event("pageshow"));
+      if (streams.length !== 3 || peers.length !== 2) return false;
+      visibility(true); w.setView("home"); visibility(false);
+      return streams.length === 3 && streams.every(signal => signal.aborted) && peers.every(pc => pc.closed);
+    } finally {
+      w.setView("home");
+      if (hiddenProperty) Object.defineProperty(d, "hidden", hiddenProperty); else delete d.hidden;
+      w.dispatchEvent(new w.Event("pageshow"));
+      w.pcStream = saved.stream; w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
+    }
+  });
   await tryIt("Remote Desktop brings a chosen window onto the screen being viewed", async () => {
     const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
     try {
