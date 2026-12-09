@@ -1,12 +1,36 @@
 "use strict";
 window.whatsapp = (() => {
   const dlg = $("#whatsappDlg"), review = $("#waReview"), workspace = $("#waWorkspace");
-  const ctx = () => !guestMode && acctUid ? JSON.stringify([acctUid,remotePC() ? hostBase() : "local"]) : "";
+  const device = () => !guestMode && acctUid ? JSON.stringify([acctUid,remotePC() ? hostBase() : "local"]) : "";
+  const choices = new Map();
+  function preference(key) {
+    if (choices.has(key)) return choices.get(key);
+    try { return localStorage.getItem("wa-source:"+key); } catch { return ""; }
+  }
+  function remember(key,value) {
+    choices.set(key,value);
+    try { localStorage.setItem("wa-source:"+key,value); } catch {}
+  }
+  const source = () => preference(device()) === "web" ? "web" : "windows";
+  const ctx = () => device() ? JSON.stringify([device(),source()]) : "";
+  async function initialSource() {
+    const key=device();
+    if (!key || preference(key)) return;
+    // Keep an existing Chrome pairing when upgrading.
+    let chosen="windows";
+    try { if ((await pcCall("/pc/whatsapp",{action:"status"})).linked) chosen="web"; } catch {}
+    if (key===device() && !preference(key)) remember(key,chosen);
+  }
+  function sourceLayout() {
+    const windows=source()==="windows";
+    $("#waSource").value=source(); $("#waWinHelp").hidden=!windows;
+    $("#waWebHelp").hidden=windows; $("#waSettings").hidden=windows;
+  }
   let owner = "", generation = 0, timer = 0, active = null, chats = [], linked = false, agent = null, pending = null, assistant = false;
   let before = "", older = false;
   async function call(action, data = {}, expected = ctx()) {
     if (!expected || expected !== ctx()) throw Error("Sign in and connect to your PC first.");
-    const r = await pcCall("/pc/whatsapp",{action,...data});
+    const r = await pcCall(source()==="windows"?"/pc/whatsapp/windows":"/pc/whatsapp",{action,...data});
     if (expected !== ctx()) throw Error("The account or PC changed.");
     return r;
   }
@@ -26,10 +50,12 @@ window.whatsapp = (() => {
   function selected(c) {
     if (active?.chat !== c?.chat) { before=""; older=false; $("#waLatest").hidden=true; $("#waText").value = ""; $("#waMessages").replaceChildren(); $("#waMessages").removeAttribute("data-content"); }
     active = c;
-    $("#waName").textContent = c?.name || "Choose a chat";
-    $("#waCompose").hidden = !c;
+    $("#waName").textContent = c ? recipient(c) : "Choose a chat";
+    const unverified = c && source()==="windows" && !c.identifiable;
+    $("#waIdentity").hidden=!unverified;
+    $("#waCompose").hidden = !c || unverified;
     $("#waHistory").hidden = !c;
-    $("#waAsk").disabled = !c;
+    $("#waAsk").disabled = !c || unverified;
     drawChats();
   }
   function drawMessages(messages) {
@@ -48,6 +74,7 @@ window.whatsapp = (() => {
     if (bottom) log.scrollTop = log.scrollHeight;
   }
   function layout() {
+    sourceLayout();
     $("#waSetup").hidden = linked;
     $("#waDisconnect").hidden = !linked;
     workspace.hidden = !linked || assistant;
@@ -107,7 +134,7 @@ window.whatsapp = (() => {
     }
     const matches = r.chats.filter(c => c.name.toLocaleLowerCase() === requested.toLocaleLowerCase());
     if (matches.length > 1) throw Error("Several chats match. Open the intended conversation on the PC and ask about the current chat.");
-    if (r.current?.name === requested) return r.current;
+    if (r.current?.name === requested && (r.current.identifiable || source() === "web")) return r.current;
     if (matches.length !== 1) throw Error("Open that conversation on the PC or select it in Albatross → WhatsApp.");
     return call("open",{key:matches[0].key},who);
   }
@@ -129,7 +156,7 @@ window.whatsapp = (() => {
       resolve(message);
     }
     p.dismiss = () => {
-      if (p.sending) { finish("Submission already started. Check WhatsApp Web for the result."); return; }
+      if (p.sending) { finish("Submission already started. Check WhatsApp on the PC for the result."); return; }
       cancelTicket(p.draft); finish("Cancelled.");
     };
     signal?.addEventListener("abort",p.dismiss,{once:true});
@@ -167,7 +194,7 @@ window.whatsapp = (() => {
         if (!p.draft) return;
         p.busy = p.sending = true; paint(); $("#waCancel").disabled = true;
         await call("confirm",{ticket:p.draft.ticket},who);
-        finish("Submitted to WhatsApp Web.");
+        finish("Submitted to WhatsApp.");
       } catch (err) {
         if (p.sending) finish(err.message + " Check the chat on the PC before trying again.");
         else $("#waReviewStatus").textContent = err.message;
@@ -176,6 +203,16 @@ window.whatsapp = (() => {
     try { await prepare(text); } catch (e) { p.dismiss(); throw e; }
     return result;
   }
+  $("#waVerify").onclick = async () => {
+    if (!active) return;
+    const rev=++generation; clearTimeout(timer);
+    try {
+      const c=await call("verify",{chat:active.chat},owner);
+      if (rev!==generation) return;
+      selected(c); status(c.identifiable ? "" : "WhatsApp did not expose a contact address for this chat. You can read it here or use Chrome tab for an AI reply.");
+    } catch (e) { if (rev===generation) status(e.message); }
+    finally { if (rev===generation) schedule(); }
+  };
   $("#waEarlier").onclick = async () => {
     if (!active || !before) return;
     clearTimeout(timer);
@@ -193,17 +230,25 @@ window.whatsapp = (() => {
     if (!text || !c) return;
     try {
       const result = await reviewReply(c,text,owner);
-      if (result === "Submitted to WhatsApp Web." && active?.chat === c.chat && $("#waText").value.trim() === text) $("#waText").value = "";
+      if (result === "Submitted to WhatsApp." && active?.chat === c.chat && $("#waText").value.trim() === text) $("#waText").value = "";
       status(result); schedule();
     } catch (err) { status(err.message); }
   };
   $("#waPair").onsubmit = async e => {
     e.preventDefault();
+    remember(device(),source());
     try { await call("link",{code:$("#waCode").value.replace(/[\s-]/g,"").toUpperCase()},owner); $("#waCode").value=""; await refresh(); }
     catch (err) { status(err.message); }
   };
   $("#waDisconnect").onclick = async () => {
     try { await call("disconnect",{},owner); reset(); } catch (e) { status(e.message); }
+  };
+  $("#waSource").onchange = e => {
+    const next=e.target.value;
+    if (pending) { e.target.value=source(); return; }
+    ++generation; clearTimeout(timer); disposeAgent(); assistant=linked=false;
+    remember(device(), next); owner=ctx(); chats=[]; selected(null); before=""; older=false;
+    $("#waCode").value=$("#waFilter").value=""; status(""); workspace.classList.remove("wa-open"); layout(); refresh();
   };
   $("#waSettings").onclick = () => { dlg.close(); openSettings("tools"); $("#agVia")?.scrollIntoView({block:"center"}); };
   $("#waFilter").oninput = drawChats;
@@ -221,15 +266,18 @@ window.whatsapp = (() => {
   dlg.addEventListener("close",() => { if (!dlg.open) reset(); });
   return { reset,open() {
     if (guestMode) return;
-    owner = ctx(); if (!dlg.open) dlg.showModal(); layout(); refresh();
+    const key=device(); owner = ctx(); if (!dlg.open) dlg.showModal(); layout();
+    initialSource().then(()=>{ if (dlg.open && device()===key) { owner=ctx(); layout(); refresh(); } });
   }, async tool(name,args,approve,signal) {
+    const key=device(); await initialSource();
+    if (!key || key!==device() || signal?.aborted) throw Error("The WhatsApp request was cancelled.");
     const who = ctx();
     const c = await target(args.recipient,who);
     if (signal?.aborted) return "Cancelled.";
     if (name === "whatsapp_read") {
       if (!c.identifiable) throw Error("WhatsApp could not verify the conversation ID for this read.");
       if (!await approve("Allow reading this WhatsApp chat?", "Share the loaded messages from " + recipient(c) + " with the AI for this request.") || signal?.aborted) return "Reading was declined.";
-      const r = await call("read",{chat:c.chat},who);
+      const r = await call("read",{chat:c.chat,verified:true},who);
       return JSON.stringify({recipient:r.name,messages:r.messages});
     }
     return reviewReply(c,args.text,who,signal);

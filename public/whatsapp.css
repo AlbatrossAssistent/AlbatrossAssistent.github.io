@@ -7,6 +7,7 @@
 #whatsappDlg input::placeholder,#waText::placeholder {color:var(--muted)}
 #whatsappDlg :focus-visible,#waReview :focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 #waText {max-height:22dvh}#waCode {font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase}
+.wa-source {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}.wa-source select {font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:4px}
 .wa-head h2,.wa-thread h3,.wa-review h2 {margin:0}.wa-head small,.wa-status,.wa-list label,.wa-stamp {color:var(--muted)}
 .wa-status {margin:0;padding:6px 18px;font-size:13px}.wa-status:empty {display:none}
 #waSetup {max-width:520px;margin:auto;padding:20px;line-height:1.55}

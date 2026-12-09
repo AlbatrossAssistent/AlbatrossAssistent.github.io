@@ -115,8 +115,13 @@ const pcPower = {
     if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
     if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
-    if (p === "/pc/whatsapp") {
+    if (p === "/pc/whatsapp" || p === "/pc/whatsapp/windows") {
       const [owner,payload] = await account.fromBody(body);
+      if (p.endsWith("/windows")) {
+        let q; try { q=JSON.parse(payload); } catch { return [400,{error:"Invalid request."}]; }
+        if (!q || typeof q !== "object") return [400,{error:"Invalid request."}];
+        return require("./whatsapp-windows").whatsapp(method,owner,q);
+      }
       return require("./browserext").whatsapp(method,owner,payload);
     }
     if (p === "/pc/beamchat") {

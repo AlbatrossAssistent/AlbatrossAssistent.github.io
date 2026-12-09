@@ -189,6 +189,17 @@ function makeTray() {
     { label: "Open Albatross", click: () => show() },
     { label: "Side panel (explain, control my PC)", accelerator: "CommandOrControl+Alt+Space", registerAccelerator: false, click: () => sidePanel && sidePanel.toggle() },
     { type: "separator" },
+    { label: "WhatsApp for Windows", submenu: [
+      { label: "Get link code", click: async () => {
+        try {
+          const code = require(path.join(FILES, "host", "whatsapp-windows")).offer();
+          await dialog.showMessageBox({type:"info",title:"Link WhatsApp for Windows",message:code.match(/.{4}/g).join("-"),
+            detail:"Open WhatsApp in Albatross, select Windows app and enter this code within five minutes. Getting a new code replaces the previous link."});
+        } catch { dialog.showErrorBox("WhatsApp for Windows","The link code could not be created."); }
+      }},
+      { label: "Disconnect", click: () => { try { require(path.join(FILES,"host","whatsapp-windows")).revoke(); }
+        catch { dialog.showErrorBox("WhatsApp for Windows","The link could not be removed."); } }}
+    ]},
     { label: "Start with Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => { app.setLoginItemSettings({ openAtLogin: i.checked, args: ["--hidden"] }); tray.setContextMenu(menu()); } },
     { label: "Slowdown warnings", type: "checkbox", checked: !health || health.enabled(), click: (i) => { if (health) health.setEnabled(i.checked); } },
     { label: "Clear highlights", click: () => { if (screenHelp) screenHelp.clear(); } },

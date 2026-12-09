@@ -1037,7 +1037,7 @@ $("#powerBtn").onclick = async () => {
 let offArmed = 0, offPending = 0;
 // Chats, lists and requests that keep running on the PC belong to the signed-in account: they carry its sign-in token (inside
 // the end-to-end encryption), which the PC checks (host/account.js).
-const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
+const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp(?:\/windows)?)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
 let acctReadyOk = false;
 const acctReady = new Promise((res) => { window.acctResolve = () => { acctReadyOk = true; res(true); }; });
 async function acctToken() {
@@ -1133,7 +1133,7 @@ const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
     const owner = acctUid, t = await acctToken();
-    if (path === "/pc/whatsapp" && (!t || owner !== acctUid || guestMode)) throw new Error("Sign in to your Albatross account to use WhatsApp.");
+    if ((path === "/pc/whatsapp" || path === "/pc/whatsapp/windows") && (!t || owner !== acctUid || guestMode)) throw new Error("Sign in to your Albatross account to use WhatsApp.");
     if (path === "/pc/beamchat" && (!t || owner !== acctUid)) throw new Error("Sign in again to use Beam chat.");
     if (t) { method = "POST"; body = { ...(body || {}), _acct: t }; }
   }
@@ -7960,8 +7960,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-08.5";
+const APP_VERSION = "2026-12-09.1";
 const WHATS_NEW = [
+  ["2026-12-09.1", ["Connect WhatsApp for Windows from the Albatross tray. Browse chats from another device and review replies for verified recipients."]],
   ["2026-12-08.5", ["Connect a WhatsApp Web tab from your PC to Albatross. Read chats and review the exact recipient and message before sending an AI-drafted reply."]],
   ["2026-12-08.4", ["Beam adds conversation search, delivery and read receipts, shared files, and message deletion.", "Tap a word in a speech recording to play from that word. Voice playback handles interruptions without restarting the answer."]],
   ["2026-12-08.3", ["Beam now opens to chats with other users of your PC and your contacts.", "Older Windows connections are grouped. App update notifications are more reliable."]],

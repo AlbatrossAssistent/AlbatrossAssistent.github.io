@@ -9,6 +9,10 @@ fs.rmSync(OUT, { recursive: true, force: true });
 const skip = /(^|[\\/])(host-code\.json|schedule\.json|shortcuts\.json|notify\.json|notify-guests\.json|holidays-.*\.json|.*\.log(\.old)?|comfyui\.log|node_modules|my-tools)$/i;     // my-tools: the user's own tools (may hold API keys), never in the installer
 const copy = (from, to) => fs.cpSync(path.join(ROOT, from), path.join(OUT, to), { recursive: true, filter: (f) => !skip.test(path.relative(ROOT, f)) || f === path.join(ROOT, from) });
 copy("host", "host");
+if (process.platform === "win32") {
+  require("node:child_process").execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    path.join(__dirname, "build-whatsapp.ps1"), "-Destination", path.join(OUT, "host", "native")], {windowsHide:true,stdio:"inherit"});
+}
 copy("public", "public");
 copy("extension", "extension");
 for (const dep of ["ws", "pdfjs-dist", "@napi-rs"]) fs.cpSync(path.join(ROOT, "node_modules", dep), path.join(OUT, "node_modules", dep), { recursive: true });
