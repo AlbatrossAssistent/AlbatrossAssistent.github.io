@@ -8030,8 +8030,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.15";
+const APP_VERSION = "2026-12-09.16";
 const WHATS_NEW = [
+  ["2026-12-09.16", ["Intro: the name bends into a ring and unrolls into PROTECTED, each part opens into a little working preview of itself, there is a Skip intro link, and pressing play fades into the app."]],
   ["2026-12-09.15", ["Remote Desktop pauses streaming while the viewer is in the background and reconnects when you return."]],
   ["2026-12-09.14", ["The intro is calmer and cleaner: no glows or bursts, and the twirl is made of real data streams, bits and hex flowing into Jarvis."]],
   ["2026-12-09.13", ["A new intro: the logo swells and vanishes, the letters scramble into a twirl, lock on PROTECTED, fold into Jarvis, and Jarvis splits into Albatross, the Chrome extension and remote desktop before a play button starts the app."]],

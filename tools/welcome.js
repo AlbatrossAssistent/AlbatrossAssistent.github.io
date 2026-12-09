@@ -14,9 +14,11 @@ const add = `
 <!-- welcome.html: made by tools/welcome.js from index.html; change the landing page, not this file -->
 <style>.nav .links, .nav .btn, .web-only { display: none !important; }</style>
 <script>
+// remembers that the intro was seen and goes on to signing in; the play button calls it after its fade-out
+window.welcomeContinue = () => { try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {} location.replace("./"); };
 document.querySelectorAll("[data-continue]").forEach((a) => {
   if (/Start now/.test(a.textContent)) a.textContent = "Continue →";
-  a.addEventListener("click", (e) => { e.preventDefault(); try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {} location.replace("./"); });
+  a.addEventListener("click", (e) => { e.preventDefault(); window.welcomeContinue(); });
 });
 </script>
 </body>`;
