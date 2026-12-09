@@ -21,7 +21,7 @@ const DEFAULTS = {
   model: "", imageModel: "", mode: "chat",
   img: { size: "1024x1024", steps: "", seed: "", style: "", history: true, ctxModel: "", keep: 10 },
   files: { name: "" },
-  tools: {}, stars: true, glass: false,
+  tools: {}, stars: true, glass: true,
 };
 
 const store = {
@@ -71,8 +71,12 @@ if (window.EMBED_CHROME) {
 // Older versions saved whatever address the page was opened from as the server.
 // Switch every saved setup to the Render server once; changes made after that are kept.
 if (store.get("settings", {}).serverVersion !== 2) { S.conn.relay = DEFAULT_SERVER; S.serverVersion = 2; store.set("settings", S); }
-// the flat interface (2026-12-09): liquid glass starts off once for everyone; it can be switched back on in Appearance
-if (!S.flatUi) { S.glass = false; S.flatUi = 1; store.set("settings", S); }
+// Versions .19 and .20 set glass to false for every profile, without recording a user choice.
+if (S.flatUi === 1) {
+  S.glass = true;
+  delete S.flatUi;
+  store.set("settings", S);
+}
 if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER;
 // Chats belong to an account: signed in, this device keeps that account's chats under their own key (and the PC keeps them in
 // the account's own folder, host/chats.js); signed out, the shared ones. acctUid is the account that was signed in last time, so
@@ -5635,6 +5639,35 @@ function paintWallBox() {
 for (const [el, key] of [["#wallText", "name"], ["#wallStyle", "style"], ["#wallSize", "size"], ["#wallPos", "pos"], ["#wallLook", "look"]]) $(el).onchange = e => { S.wall = { ...wallCfg(), [key]: e.target.value }; saveSettings(); paintWall(); paintWallBox(); };
 $("#wallCustom").oninput = e => { S.wall = { ...wallCfg(), custom: e.target.value }; saveSettings(); paintWall(); };
 let wallResize = 0; addEventListener("resize", () => { clearTimeout(wallResize); wallResize = setTimeout(paintWall, 150); });
+// Put refraction on a few persistent controls. Tool cards use a lighter frosted surface.
+const glassSurfaces = new Map();
+const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
+function applyLiquidGlass() {
+  const engine = window.LiquidGlass;
+  const enabled = !!engine && S.glass === true && !reducedTransparency.matches;
+  document.documentElement.classList.toggle("liquid-ui", enabled);
+  if (!engine) return;
+  engine.setEnabled(enabled);
+  for (const [el, instance] of glassSurfaces) {
+    if (!enabled || !el.isConnected) {
+      instance.destroy();
+      glassSurfaces.delete(el);
+    }
+  }
+  if (!enabled) return;
+  const surfaces = [
+    ["#sidebar, #sidePanel", { bezel: 18, refraction: 56, frost: .40 }],
+    ["main > .topbar", { bezel: 11, refraction: 35, frost: .46 }],
+    ["#box, #home .hm-cmd", { bezel: 18, refraction: 84, frost: .34, specular: .78 }],
+  ];
+  for (const [selector, options] of surfaces) {
+    for (const el of document.querySelectorAll(selector)) {
+      if (!glassSurfaces.has(el)) glassSurfaces.set(el, engine.attach(el, options));
+    }
+  }
+}
+reducedTransparency.addEventListener?.("change", applyLiquidGlass);
+
 function applyAppearance() {
   // Aurora and Lagoon keep their accent colours while sharing the black/white backgrounds.
   const scene = S.theme === "aurora" || S.theme === "lagoon" ? S.theme : "";
@@ -5643,6 +5676,7 @@ function applyAppearance() {
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // the background: shapes, stars or plain (automatic: shapes in light, stars in dark; the old "night sky off" means plain)
   const bg = S.bgStyle && S.bgStyle !== "auto" ? S.bgStyle : S.stars === false ? "plain" : theme === "light" ? "shapes" : "stars";
+  applyLiquidGlass();
   const previousBackground = document.documentElement.dataset.bg;
   document.documentElement.dataset.bg = bg;
   if (previousBackground !== bg && current && !current.messages.length && $("#inner .empty")) renderMessages();
@@ -5993,7 +6027,11 @@ addEventListener("pointermove", (e) => { appSky && appSky.pointer(e.clientX, e.c
 document.documentElement.addEventListener("pointerleave", () => { appSky && appSky.pointer(null); });
 document.addEventListener("visibilitychange", startSky);
 $("#starsOn").onchange = (e) => { S.stars = e.target.checked; saveSettings(); startSky(); };
-$("#glassOn").onchange = (e) => { S.glass = e.target.checked; saveSettings(); window.LiquidGlass && LiquidGlass.setEnabled(S.glass); if (S.glass) toast("Liquid glass is on after the app reloads"); };
+$("#glassOn").onchange = (e) => {
+  S.glass = e.target.checked;
+  saveSettings();
+  applyLiquidGlass();
+};
 
 // Settings → Tools
 // the look of new presentations: each choice is "the AI chooses" or a fixed one
@@ -6420,6 +6458,7 @@ function renderHome() {
     b.onclick = () => openChat(c);
     rec.appendChild(b);
   }
+  applyLiquidGlass();
   renderHomeStatus();
   if (!guestMode) paintHomeExt(); else $("#homeExt")?.remove();
   setTimeout(() => { if (isHome() && !matchMedia("(pointer: coarse)").matches) ta.focus({ preventScroll: true }); }, 60);
@@ -8087,8 +8126,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.20";
+const APP_VERSION = "2026-12-09.21";
 const WHATS_NEW = [
+  ["2026-12-09.21", ["Rounded corners and Liquid Glass are back. Glass starts on after the flat redesign. You can switch it off instantly in Settings → Appearance.", "The intro shows Albatross, Chrome extension and Remote desktop side by side. Follow a message from your phone through the relay to the model on your PC."]],
   ["2026-12-09.20", ["Home now has a searchable tool directory and category filters. Chat has editable starting prompts and a larger writing area. Navigation, settings and tool layouts have been rebuilt for desktop and phone."]],
   ["2026-12-09.19", ["Albatross has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],
   ["2026-12-09.18", ["In the intro, Jarvis now splits into a column at the side. Each part comes to the middle in turn and opens up while its name stays lit in the column."]],
@@ -8435,16 +8475,6 @@ const hashView = () => {
 addEventListener("load", hashView); addEventListener("hashchange", hashView);
 if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
-if (window.LiquidGlass) {
-  LiquidGlass.setEnabled(S.glass === true);
-  if (S.glass === true) LiquidGlass.auto([
-    // thin bars bend less (bezel, refraction), or what passes behind them smears into streaks
-    ["aside", { bezel: 30, frost: .3 }], [".topbar", { bezel: 14, refraction: 70, frost: .3 }], [".box", { bezel: 16, refraction: 90, frost: .3 }],
-    [".home-card", { bezel: 24, frost: .35 }], [".jv-card", { bezel: 26, frost: .35 }], ["#jvPop", { bezel: 28, frost: .4 }], [".deck-side", { bezel: 30, frost: .4 }],
-    // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
-    [".attach-menu, .effort-menu", { bezel: 16, refraction: 80, frost: .7 }],
-  ]);
-}
 current = chats[0] && !chats[0].messages.length ? chats[0] : null;
 if (!current) newChat(); else renderAll();
 showWhatsNew();

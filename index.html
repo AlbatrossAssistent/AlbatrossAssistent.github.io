@@ -94,20 +94,14 @@ main, footer { position: relative; z-index: 2; }
 .btn.ghost:hover { background: var(--card-hi); }
 .btn.small { padding: 8px 16px; font-size: 14px; }
 
-/* ---------- 1. the film: one tall section, a pinned stage, every scene driven by the scroll ----------
-   logo and name → the logo swells and goes → the letters shuffle and curl into a ring → lines of text (things people ask
-   Albatross) stream in and the ring rides them → it unrolls into PROTECTED, the lines turn to ciphertext, a shield of words
-   writes itself → the word curls up and pours into Jarvis with the streams → Jarvis splits into Albatross, the Chrome
-   extension and remote desktop → each opens up in turn → back together, one AI behind all three → play.
-   Flat and typographic on purpose: no stars, glows or letterbox in here, the words are the picture. */
+/* ---------- 1. the film: a pinned stage with scroll-driven scenes ---------- */
 .story { position: relative; height: 1300vh; }
 @media (pointer: coarse) { .story { height: 950vh; } }
 .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--bg); }
 .stage::after { content: ""; position: absolute; inset: 0; z-index: 20; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .42s cubic-bezier(.4,0,.2,1); }
 .stage.leaving::after { opacity: 1; }
 .layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; transform: translate(-50%, -50%); }
-#ocean, #swirl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#swirl { z-index: 2; } #ocean { z-index: 3; }
+#ocean { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 /* the stage is flat; the stars of the page below fade in under the top of the next section instead of starting at a line */
 .story + .flow::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 36vh; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .skip { position: absolute; right: clamp(18px, 4vw, 44px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 9; padding: 6px 0; font-size: 14px; color: var(--muted);
@@ -120,23 +114,42 @@ main, footer { position: relative; z-index: 2; }
 .lt { position: absolute; left: 50%; top: 50%; z-index: 5; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; color: var(--fg); will-change: transform, opacity; white-space: pre; opacity: 0; }
 .scroll-hint { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); color: var(--faint); font-size: 13px; opacity: 0; animation: fade 1s 1.4s forwards; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-/* PROTECTED: the shield is written along this outline (on #swirl), the element itself only gives the size */
-.shield { z-index: 1; width: clamp(118px, 12vw, 168px); visibility: hidden; }
-.shield svg { width: 100%; display: block; }
-.shield path { fill: none; stroke: none; }
+.prompt-sequence { z-index: 3; width: min(810px, 85vw); visibility: hidden; }
+.prompt-line { margin: 0; padding: clamp(12px, 2.4vmin, 24px) 0; border-top: 1px solid var(--line); font-size: clamp(22px, 3.4vw, 48px);
+  font-weight: 500; letter-spacing: -.035em; line-height: 1.18; text-wrap: pretty; }
+.prompt-line:last-child { border-bottom: 1px solid var(--line); }
+.shield { z-index: 3; width: clamp(96px, 11vmin, 146px); color: var(--fg); visibility: hidden; }
+.shield svg { width: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.shield .outline { stroke-dasharray: 1; }
 .note { z-index: 5; width: min(480px, 88vw); text-align: center; color: var(--muted); font-size: clamp(14px, 1.3vw, 16px); line-height: 1.55; }
 /* Jarvis is drawn on #ocean by public/orb.js; .planet only gives its size */
 .planet { width: min(40vmin, 400px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 3; }
 .planet.fallback { background: radial-gradient(circle at 35% 30%, #fff, #d9dbe0 60%, #9a9ca3 100%); }
 @media (prefers-color-scheme: light) { .planet.fallback { background: radial-gradient(circle at 35% 30%, #555, #151515 60%, #000 100%); } }
-/* the three parts: small copies of Jarvis's face in a column at the side, their names beside them; in turn each comes to the
-   middle and opens into a card with a working picture of itself, while its name stays lit in the column */
-.pod { z-index: 5; width: clamp(54px, 5.4vw, 74px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
-.pod > .mark { width: 100%; height: 100%; fill: currentColor; display: block; }
-.podl { z-index: 5; white-space: nowrap; color: var(--muted); font-size: 15px; font-weight: 500; letter-spacing: -.01em; transition: color .3s; }
-.podl.on { color: var(--fg); }
-.slot { z-index: 4; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); opacity: 0; }
-@media (max-width: 699px) { .podl { display: none; } }
+/* The marks and labels stay anchored while their previews take turns on the shelf below. */
+.product-scene { z-index: 5; width: min(640px, calc(100% - 32px)); display: grid; justify-items: center;
+  gap: clamp(14px, 3.2vmin, 30px); opacity: 0; visibility: hidden; }
+.product-index { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 2vw, 22px); }
+.product-cell { min-width: 0; display: grid; grid-template-rows: auto 1fr; justify-items: center; align-content: start; gap: 7px;
+  padding: 0 0 clamp(9px, 1.6vmin, 16px); border-bottom: 1px solid var(--line); color: var(--muted); }
+.product-cell.current { color: var(--fg); border-color: currentColor; }
+.pod { width: clamp(33px, 6vmin, 53px); aspect-ratio: 1; display: grid; place-items: center; }
+.pod .mark { width: 100%; height: 100%; display: block; fill: currentColor; }
+.pod .outline-icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.podl { font-size: clamp(12px, 1.8vmin, 16px); line-height: 1.25; font-weight: 550; text-align: center; text-wrap: balance; }
+@media (max-width: 380px) {
+  .product-index { grid-template-columns: minmax(0, .84fr) minmax(0, 1.15fr) minmax(0, 1.01fr); gap: 4px; }
+}
+.product-previews, .product-captions { width: min(100%, 520px); }
+.product-previews { position: relative; height: min(310px, 34svh, 65vw); border-radius: 15px; }
+.product-captions { display: grid; }
+.product-captions .desc { grid-area: 1 / 1; text-align: center; visibility: hidden; }
+@media (max-height: 460px) {
+  .product-scene { gap: 8px; }
+  .product-cell { gap: 3px; padding-bottom: 4px; }
+  .product-captions .desc h2 { font-size: 19px; margin-bottom: 3px; }
+  .product-captions .desc p { font-size: 13px; line-height: 1.3; }
+}
 .pv { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0; pointer-events: none; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); }
 .pv-in { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; text-align: left; color: var(--fg); transform-origin: 50% 50%;
   font: 400 12.5px/1.45 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
@@ -187,7 +200,7 @@ main, footer { position: relative; z-index: 2; }
 .pv-cur svg { width: 100%; height: 100%; display: block; fill: currentColor; stroke: var(--bg2); stroke-width: 1.2; }
 .pv-tap { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1px solid var(--fg); background: color-mix(in srgb, var(--fg) 14%, transparent); }
 .pv-file { position: absolute; left: 0; top: 0; padding: 5px 8px; border-radius: 6px; font-size: 11px; background: var(--fg); color: var(--bg); white-space: nowrap; transform: translate(-50%, -50%); opacity: 0; }
-/* the words under a card start where the card starts; Jarvis's are centred under the circle */
+/* Product captions and Jarvis's introduction */
 .desc { z-index: 6; text-align: left; }
 .desc h2 { margin: 0 0 8px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 600; letter-spacing: -.025em; line-height: 1.1; }
 .desc p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.2vw, 17px); line-height: 1.5; }
@@ -219,33 +232,27 @@ main, footer { position: relative; z-index: 2; }
 [data-reveal].in { opacity: 1; transform: none; filter: none; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 26px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 
-/* ---------- 3. how it connects: the line draws itself as you scroll ---------- */
-.flow { position: relative; height: 300vh; }
-.flow .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: 5vh; }
-.diagram { position: relative; width: min(1000px, calc(100vw - 40px)); margin: 0 auto; aspect-ratio: 10 / 3; }
-.diagram svg.path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.diagram .track { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 2 8; stroke-linecap: round; }
-.diagram .draw { fill: none; stroke: url(#flowGrad); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 8px var(--glow)); }
-.node { position: absolute; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
-.node .ic { width: clamp(54px, 7.5vw, 86px); aspect-ratio: 1; border-radius: 26%; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: border-color .5s, box-shadow .5s, transform .6s cubic-bezier(.16,1,.3,1); }
-.node .ic svg { width: 46%; height: 46%; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .5s; }
-.node .lbl { font-size: clamp(12px, 1.4vw, 15px); color: var(--faint); font-weight: 600; transition: color .5s; white-space: nowrap; }
-.node.on .ic { border-color: color-mix(in srgb, var(--a1) 60%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--a1) 10%, transparent), 0 14px 40px var(--glow); transform: translate(0, -4px); }
-.node.on .ic svg { stroke: var(--a1); }
-.node.on .lbl { color: var(--fg); }
-.lock { position: absolute; top: -6px; left: 50%; transform: translate(-50%, -100%); font-size: 12px; color: var(--a3); letter-spacing: 1.4px; text-transform: uppercase; font-weight: 700;
-  opacity: 0; transition: opacity .5s; white-space: nowrap; }
-.lock.on { opacity: 1; }
-.steps { position: relative; width: min(720px, calc(100vw - 40px)); margin: 0 auto; min-height: 170px; text-align: center; }
-.step { position: absolute; inset: 0; opacity: 0; transform: translateY(20px); transition: opacity .6s, transform .6s cubic-bezier(.16,1,.3,1); pointer-events: none; }
-.step.on { opacity: 1; transform: none; pointer-events: auto; }
-.step .n { font-size: 13px; color: var(--a1); letter-spacing: 2px; font-weight: 700; }
-.step h3 { font-size: clamp(24px, 3.2vw, 36px); letter-spacing: -.02em; margin: 10px 0 10px; }
+/* ---------- 3. one encrypted message travels from the phone to the host ---------- */
+.flow { position: relative; height: 300vh; background: var(--bg); }
+.flow .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: clamp(20px, 6vh, 60px); }
+.flow .head, .diagram, .steps { width: min(880px, calc(100% - 48px)); margin: 0 auto; }
+.flow .head .h2 { margin: 0; font-size: clamp(30px, 4.6vw, 56px); text-wrap: balance; }
+.diagram { --drawing-height: clamp(72px, 13vw, 136px); position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.diagram .path { position: absolute; top: calc(var(--drawing-height) / 2); inset-inline: calc(100% / 6); height: 1px; background: var(--muted); }
+.diagram .draw { position: absolute; left: 0; top: 50%; width: 7px; height: 7px; transform: translate(-50%, -50%) rotate(45deg); background: var(--fg); }
+.diagram .node { position: relative; text-align: center; }
+.diagram .ic { height: var(--drawing-height); display: flex; justify-content: center; align-items: center; }
+.diagram .ic svg { height: 100%; max-width: 100%; fill: var(--bg); stroke: var(--fg); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.diagram .detail { fill: none; stroke: var(--muted); }
+.diagram .lbl { margin: 12px 0 2px; font-size: clamp(16px, 2.2vw, 23px); font-weight: 600; letter-spacing: -.025em; }
+.diagram .role { display: block; font-size: clamp(12px, 1.5vw, 15px); line-height: 1.35; color: var(--muted); text-wrap: balance; }
+.steps { position: relative; min-height: 150px; border-top: 1px solid var(--line); }
+.step { position: absolute; inset: 0; display: grid; grid-template-columns: auto minmax(0, .85fr) minmax(0, 1.15fr); gap: 16px; align-content: start; padding-top: 22px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .35s, transform .35s, visibility 0s .35s; pointer-events: none; }
+.step.on { opacity: 1; visibility: visible; transition-delay: 0s; transform: none; pointer-events: auto; }
+.step .n { padding-top: 5px; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); }
+.step h3 { font-size: clamp(22px, 2.8vw, 30px); line-height: 1.15; letter-spacing: -.025em; margin: 0; }
 .step p { color: var(--muted); font-size: 16.5px; line-height: 1.55; margin: 0; }
 .step code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; padding: 2px 7px; border-radius: 6px; background: var(--card-hi); border: 1px solid var(--line); }
-.flow .head { text-align: center; }
-.flow .head .h2 { font-size: clamp(30px, 4.6vw, 56px); }
 
 /* ---------- 4. features: the row slides sideways while the page holds still ---------- */
 .rail { position: relative; }
@@ -313,7 +320,10 @@ footer .sp { flex: 1; }
 
 /* small screens: the pinned rows are shorter, the diagram stacks its labels tighter */
 @media (max-width: 640px) {
-  .diagram { aspect-ratio: 10 / 5; }
+  .flow .head, .diagram, .steps { width: calc(100% - 36px); }
+  .step { grid-template-columns: auto 1fr; gap: 8px 12px; padding-top: 16px; }
+  .step p { grid-column: 2; font-size: 15px; }
+  .steps { min-height: 170px; }
   .feat { min-height: 320px; padding: 26px; }
   section.block { padding: 13vh 0; }
 }
@@ -321,10 +331,14 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
   [data-reveal] { opacity: 1; transform: none; filter: none; }
-  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, #swirl, .skip, .scroll-hint { display: none; }
+  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, .prompt-sequence, .product-scene, .skip, .scroll-hint { display: none; }
+  .story > .product-scene { position: static; display: block; margin: 0 auto; padding: 14px 0 32px; transform: none; visibility: visible; opacity: 1; }
+  .story > .product-scene .pod { display: grid; }
+  .story > .product-scene :is(.product-previews, .product-captions) { display: none; }
   .logo { opacity: 1; animation: none; } .intro p, .cta-row { opacity: 1; transform: none; filter: none; animation: none; }
   .flow { height: auto; } .flow .pin { position: relative; height: auto; padding: 16vh 0; }
-  .step { position: relative; opacity: 1; transform: none; margin-bottom: 28px; } .steps { min-height: 0; }
+  .step { position: relative; visibility: visible; opacity: 1; transform: none; margin-bottom: 28px; pointer-events: auto; } .steps { min-height: 0; }
+  .diagram .draw { display: none; }
   .rail .pin { position: relative; height: auto; padding: 14vh 0; } .rail .track { flex-wrap: wrap; width: auto; justify-content: center; }
   .mrow { animation: none; flex-wrap: wrap; width: auto; justify-content: center; }
 }
@@ -351,7 +365,6 @@ footer .sp { flex: 1; }
   <!-- 1. the film -->
   <section class="story" id="story">
     <div class="stage" id="stage">
-      <canvas id="swirl" aria-hidden="true"></canvas>
       <div class="layer planet" id="planet"></div>
       <canvas id="ocean" aria-hidden="true"></canvas>
 
@@ -367,41 +380,45 @@ footer .sp { flex: 1; }
       </div>
       <div class="scroll-hint" id="hint">Scroll</div>
 
-      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/></svg></div>
-      <div class="layer note" id="note">Only your devices hold the key. The relay in between passes along data it can't read.</div>
+      <div class="layer prompt-sequence" id="prompts"><p class="prompt-line"></p><p class="prompt-line"></p><p class="prompt-line"></p></div>
+      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="outline" pathLength="1" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><rect x="38" y="46" width="24" height="19" rx="4"/><path d="M42 46v-6a8 8 0 0 1 16 0v6"/></svg></div>
+      <div class="layer note" id="note">End-to-end encrypted. Only your devices hold the key. The relay in between passes along data it can't read.</div>
 
       <div class="layer desc c" id="capJ"><h2>Jarvis</h2><p>The assistant on your PC. It answers by voice or text, reads the screen, opens apps, types and clicks, and asks before it acts.</p></div>
 
-      <div class="layer pod" id="pod0" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>
-        <div class="pv"><div class="pv-in">
-          <div class="pv-top"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross<em>qwen3:14b · on your PC</em></div>
-          <div class="pv-body"><span class="pv-chip">lease.pdf</span><p class="pv-me" data-t="Can you summarise this for me?"></p><p class="pv-ai" data-t="It's a 12-month lease from March: €950 a month, two months' deposit, and pets only with the landlord's OK."></p><div class="pv-input">Ask anything<svg viewBox="0 0 12 12"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></div></div>
-        </div></div>
+      <div class="layer product-scene" id="productScene">
+        <div class="product-index">
+          <div class="product-cell"><div class="pod" id="pod0" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></div><span class="podl" id="pl0">Albatross</span></div>
+          <div class="product-cell"><div class="pod" id="pod1" aria-hidden="true"><svg class="mark outline-icon" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M3 8h18M15 8v12"/></svg></div><span class="podl" id="pl1">Chrome extension</span></div>
+          <div class="product-cell"><div class="pod" id="pod2" aria-hidden="true"><svg class="mark outline-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 10l2 2 4-4"/></svg></div><span class="podl" id="pl2">Remote desktop</span></div>
+        </div>
+        <div class="product-previews" aria-hidden="true">
+          <div class="pv" id="pv0"><div class="pv-in">
+            <div class="pv-top"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross<em>qwen3:14b · on your PC</em></div>
+            <div class="pv-body"><span class="pv-chip">lease.pdf</span><p class="pv-me" data-t="Can you summarise this for me?"></p><p class="pv-ai" data-t="It's a 12-month lease from March: €950 a month, two months' deposit, and pets only with the landlord's OK."></p><div class="pv-input">Ask anything<svg viewBox="0 0 12 12"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></div></div>
+          </div></div>
+          <div class="pv" id="pv1"><div class="pv-in">
+            <div class="pv-top"><i class="pv-d"></i><i class="pv-d"></i><i class="pv-d"></i><span class="pv-url">example.com/contact</span></div>
+            <div class="pv-cols">
+              <div class="pv-page"><div class="pv-h"></div><div class="pv-f">Name<span data-t="Ada Lovelace"></span></div><div class="pv-f">Email<span data-t="ada@example.com"></span></div><div class="pv-f">Message<span class="pv-ta"></span></div><div class="pv-send">Send</div></div>
+              <div class="pv-side"><p class="pv-me" data-t="Fill this in with my details"></p><ol class="pv-log"><li>Read the page</li><li>Typed your name</li><li>Typed your email</li><li>Send it? I'll wait for you</li></ol></div>
+            </div>
+          </div></div>
+          <div class="pv" id="pv2"><div class="pv-in">
+            <div class="pv-top"><i class="pv-d" style="background:var(--fg)"></i>Connected to your PC<em>1920 × 1080</em></div>
+            <div class="pv-rd">
+              <div class="pv-mon"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-cur"><svg viewBox="0 0 11 14"><path d="M1 1v11.2l2.9-2.7 2.2 4.4 1.9-.9-2.1-4.3H10z"/></svg></span></div></div>
+              <div class="pv-phone"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-tap"></span></div></div>
+              <span class="pv-file">report.pdf</span>
+            </div>
+          </div></div>
+        </div>
+        <div class="product-captions">
+          <div class="desc" id="cap0"><h2>Albatross</h2><p>Chat, write, code and make pictures with models running on your PC, from your phone or any browser.</p></div>
+          <div class="desc" id="cap1"><h2>Chrome extension</h2><p>A sidebar in Chrome that reads the page you're on, and clicks and types there when you ask it to.</p></div>
+          <div class="desc" id="cap2"><h2>Remote desktop</h2><p>Your PC's screen on your phone, with a shared clipboard and files going both ways.</p></div>
+        </div>
       </div>
-      <div class="layer pod" id="pod1" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>
-        <div class="pv"><div class="pv-in">
-          <div class="pv-top"><i class="pv-d"></i><i class="pv-d"></i><i class="pv-d"></i><span class="pv-url">example.com/contact</span></div>
-          <div class="pv-cols">
-            <div class="pv-page"><div class="pv-h"></div><div class="pv-f">Name<span data-t="Ada Lovelace"></span></div><div class="pv-f">Email<span data-t="ada@example.com"></span></div><div class="pv-f">Message<span class="pv-ta"></span></div><div class="pv-send">Send</div></div>
-            <div class="pv-side"><p class="pv-me" data-t="Fill this in with my details"></p><ol class="pv-log"><li>Read the page</li><li>Typed your name</li><li>Typed your email</li><li>Send it? I'll wait for you</li></ol></div>
-          </div>
-        </div></div>
-      </div>
-      <div class="layer pod" id="pod2" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>
-        <div class="pv"><div class="pv-in">
-          <div class="pv-top"><i class="pv-d" style="background:var(--fg)"></i>Connected to your PC<em>1920 × 1080</em></div>
-          <div class="pv-rd">
-            <div class="pv-mon"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-cur"><svg viewBox="0 0 11 14"><path d="M1 1v11.2l2.9-2.7 2.2 4.4 1.9-.9-2.1-4.3H10z"/></svg></span></div></div>
-            <div class="pv-phone"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-tap"></span></div></div>
-            <span class="pv-file">report.pdf</span>
-          </div>
-        </div></div>
-      </div>
-      <span class="layer slot" id="sl0" aria-hidden="true"></span><span class="layer slot" id="sl1" aria-hidden="true"></span><span class="layer slot" id="sl2" aria-hidden="true"></span>
-      <span class="layer podl" id="pl0" aria-hidden="true">Albatross</span><span class="layer podl" id="pl1" aria-hidden="true">Chrome extension</span><span class="layer podl" id="pl2" aria-hidden="true">Remote desktop</span>
-      <div class="layer desc" id="cap0"><h2>Albatross</h2><p>Chat, write, code and make pictures with models running on your PC, from your phone or any browser.</p></div>
-      <div class="layer desc" id="cap1"><h2>Chrome extension</h2><p>A sidebar in Chrome that reads the page you're on, and clicks and types there when you ask it to.</p></div>
-      <div class="layer desc" id="cap2"><h2>Remote desktop</h2><p>Your PC's screen on your phone, with a shared clipboard and files going both ways.</p></div>
 
       <div class="layer united" id="united"><h2>One AI behind all three.</h2><p>The app, the extension and remote desktop all talk to the same assistant, running on your PC.</p></div>
       <a class="layer play" id="play" href="public/" aria-label="Start Albatross"><svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></a>
@@ -414,18 +431,30 @@ footer .sp { flex: 1; }
   <!-- 3. how it connects -->
   <section class="flow" id="how">
     <div class="pin">
-      <div class="head wrap"><div class="eyebrow">How it works</div><h2 class="h2">From your pocket to your PC.</h2></div>
-      <div class="diagram" id="diagram">
-        <svg class="path" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="flowGrad" x1="0" x2="1"><stop offset="0" style="stop-color:var(--a1)"/><stop offset=".6" style="stop-color:var(--a2)"/><stop offset="1" style="stop-color:var(--a3)"/></linearGradient></defs>
-          <path class="track" d="M120 150C250 40 330 40 380 150S520 260 620 150S760 40 880 150"/>
-          <path class="draw" id="flowPath" d="M120 150C250 40 330 40 380 150S520 260 620 150S760 40 880 150"/>
-        </svg>
-        <div class="node" style="left:12%" data-at=".02"><div class="ic"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg></div><div class="lbl">Your phone</div></div>
-        <div class="node" style="left:38%" data-at=".36"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9"/></svg></div><div class="lbl">Relay</div></div>
-        <div class="node" style="left:62%" data-at=".66"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><div class="lbl">Your PC</div></div>
-        <div class="node" style="left:88%" data-at=".97"><div class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></svg></div><div class="lbl">The model</div></div>
-        <div class="lock" id="lock">Encrypted end to end</div>
+      <div class="head wrap"><h2 class="h2">How your phone reaches your PC</h2></div>
+      <div class="diagram" id="diagram" role="group" aria-label="How a message reaches your local model">
+        <div class="path" aria-hidden="true"><span class="draw" id="flowPath"></span></div>
+        <div class="node">
+          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
+            <rect x="59" y="11" width="42" height="87" rx="7"/><path class="detail" d="M74 17h12m-13 75h14"/>
+            <path d="M67 40h26v16H78l-6 5v-5h-5z"/><path class="detail" d="M72 46h16m-16 5h10"/>
+          </svg></div>
+          <div class="lbl">Your phone</div><span class="role">Encrypts your message</span>
+        </div>
+        <div class="node">
+          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
+            <path d="M48 42l7-7h57v35l-7 7H48z"/><path class="detail" d="M48 42h57l7-7m-7 7v35"/>
+            <path d="M55 51h20v7H55z"/><path class="detail" d="M82 53h4m4 0h4M55 67h38"/>
+          </svg></div>
+          <div class="lbl">Relay</div><span class="role" id="lock">Forwards encrypted messages</span>
+        </div>
+        <div class="node">
+          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
+            <rect x="22" y="18" width="116" height="69" rx="4"/><path d="M73 87h14l2 11H71zM62 99h36"/><path class="detail" d="M23 79h114"/>
+            <rect x="69" y="38" width="22" height="22" rx="2"/><path class="detail" d="M74 33v5m6-5v5m6-5v5m-12 22v5m6-5v5m6-5v5m-22-21h5m-5 5h5m-5 5h5m22-10h5m-5 5h5m-5 5h5"/>
+          </svg></div>
+          <div class="lbl">Your PC</div><span class="role">The model runs here</span>
+        </div>
       </div>
       <div class="steps" id="steps">
         <div class="step on"><div class="n">01</div><h3>Install on your PC</h3><p>Install <a href="https://ollama.com/download">Ollama</a>, download a model like <code>qwen3:14b</code>, and start the Albatross host. It runs quietly in the background, even at boot.</p></div>
@@ -548,7 +577,6 @@ footer .sp { flex: 1; }
   const lightQ = matchMedia("(prefers-color-scheme: light)"), dark = () => !lightQ.matches;
   const MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
   const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
-  const dpr = Math.min(2, devicePixelRatio || 1);
 
   // ---------- models: three rows, each written twice so the loop is seamless ----------
   const MODELS = [["Qwen3", "0.6B – 14B"], ["gpt-oss", "20B"], ["Llama 3.2", "1B · 3B"], ["Qwen2.5-Coder", "7B · 14B · code"], ["Phi-4", "14B"], ["Mistral NeMo", "12B"],
@@ -596,75 +624,37 @@ footer .sp { flex: 1; }
   document.documentElement.addEventListener("pointerleave", () => { mouse.on = false; field && field.pointer(null); });
 
   // ---------- the film ----------
-  // Scenes, by how far the film section is scrolled (0..1):
-  //  .00 logo and name · .012 the logo swells, .045 shrinks away · .065 the letters start to shuffle, .085 the name curls into a ring
-  //  .135 lines of text stream in from the edges (things people ask Albatross), the ring rides them · .255 it unrolls into
-  //  PROTECTED, the lines turn to ciphertext and a shield of words writes itself · .355 the word curls up and pours into the
-  //  middle with the streams, where Jarvis forms · .52 Jarvis splits in three, into a column at the side · .565 in turn each
-  //  comes to the middle and opens into a working picture of itself, then goes back · .87 back together · .905 one AI behind
-  //  all three, and the play button
-  const story = $("#story"), stage = $("#stage"), sw = $("#swirl"), sg = sw.getContext("2d");
-  const L = Object.fromEntries(["logo", "intro", "hint", "planet", "shield", "note", "capJ", "pod0", "pod1", "pod2", "cap0", "cap1", "cap2",
-    "pl0", "pl1", "pl2", "sl0", "sl1", "sl2", "united", "play", "press", "skip"].map((id) => [id, document.getElementById(id)]));
+  const story = $("#story"), stage = $("#stage");
+  const L = Object.fromEntries(["logo", "intro", "hint", "planet", "shield", "note", "capJ", "productScene", "prompts", "united", "play", "press", "skip"]
+    .map((id) => [id, document.getElementById(id)]));
   // CSS fade-ins hold their end state over the inline styles the scroll sets, so they let go once they have played
   for (const el of [L.hint, L.logo]) el.addEventListener("animationend", () => { el.style.animation = "none"; });
-  // the shield's outline (in its 100 x 110 box), sampled once: its words are written along it
-  const SHP = (() => {
-    const pth = L.shield.querySelector("path"), n = 120, len = pth.getTotalLength ? pth.getTotalLength() : 0, out = [];
-    for (let i = 0; i <= n; i++) { const a = 2 * Math.PI * i / n, pt = len ? pth.getPointAtLength(len * i / n) : { x: 50 + 38 * Math.sin(a), y: 55 - 50 * Math.cos(a) }; out.push([pt.x, pt.y]); }
-    return out;
-  })();
+  const shieldOutline = L.shield.querySelector(".outline");
+  const promptLines = [...L.prompts.querySelectorAll(".prompt-line")];
+  const previewShelf = L.productScene.querySelector(".product-previews");
 
-  // the three parts, and the moving bits of their previews
-  const PODS = [0, 1, 2].map((k) => { const el = L["pod" + k], pv = el.querySelector(".pv"), q = (s) => pv.querySelector(s), qa = (s) => [...pv.querySelectorAll(s)];
-    return { el, mark: el.querySelector(".mark"), label: L["pl" + k], ring: L["sl" + k], pv, pin: q(".pv-in"), morph: false,
+  const PODS = [0, 1, 2].map((k) => {
+    const pv = $("#pv" + k), q = (s) => pv.querySelector(s), qa = (s) => [...pv.querySelectorAll(s)];
+    return { cell: $("#pod" + k).parentElement, caption: $("#cap" + k), pv, pin: q(".pv-in"),
       chip: q(".pv-chip"), me: q(".pv-me"), ai: q(".pv-ai"), fields: qa(".pv-f span"), send: q(".pv-send"), log: qa(".pv-log li"),
       wins: qa(".pv-win"), cur: q(".pv-cur"), tap: q(".pv-tap"), file: q(".pv-file") }; });
 
   // the name: one span per letter, moved on its own; the h1 stays for search engines and screen readers
-  const WORD = "ALBATROSS", PROT = "PROTECTED", AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const WORD = "ALBATROSS", PROT = "PROTECTED";
   $("#word").classList.add("sr");
   const box = $("#letters");
   const LT = [...WORD].map((c) => { const s = document.createElement("span"); s.className = "lt"; s.textContent = c; box.appendChild(s); return s; });
   const meas = document.createElement("span"); meas.className = "lt"; meas.style.visibility = "hidden"; box.appendChild(meas);
   const widths = (str) => [...str].map((c) => { meas.textContent = c; return meas.offsetWidth; });
   const rowXs = (ws, gap) => { const tot = ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1); let x = -tot / 2; return { tot, xs: ws.map((w) => { const c = x + w / 2; x += w + gap; return c; }) }; };
-  const hash = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return (n ^ (n >>> 15)) >>> 0; };
   const lerp = (a, b, k) => a + (b - a) * k;
-  // the letters' places on the ring (the middle one on top), and the spiral through each of them
-  const TH = (i) => -Math.PI / 2 + (i - 4) * 2 * Math.PI / 9;
-  const spiral = (i, r, rot, tw, Rc) => { const a = TH(i) + rot + tw * (1 - r / Rc); return { x: Math.cos(a) * r, y: Math.sin(a) * r, a }; };
-  const tang = (a) => { let d = a * 180 / Math.PI + 90; d = ((d + 180) % 360 + 360) % 360 - 180; return d; };
-  // letters along an arc: (mx, my) is the arc's middle, a its direction there, k its curvature (0 = straight); a letter
-  // s pixels along it from the middle lands at x, y, turned r degrees. The same curve bends a word into a ring and back.
-  function arc(s, mx, my, a, k) {
-    let u = s, v = 0;
-    if (Math.abs(s * k) > 1e-5) { u = Math.sin(s * k) / k; v = (1 - Math.cos(s * k)) / k; }
-    const ca = Math.cos(a), sa = Math.sin(a);
-    return { x: mx + ca * u - sa * v, y: my + sa * u + ca * v, r: (a + s * k) * 180 / Math.PI };
-  }
-
   let SW = innerWidth, SH = innerHeight; const H = {}, LAY = {};
-  const FONT = '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   function measure() {
     SW = stage.clientWidth || innerWidth; SH = stage.clientHeight || innerHeight;
-    sw.width = SW * dpr; sw.height = SH * dpr; swDirty = false;
-    for (const P of PODS) { P.el.style.width = P.el.style.height = P.el.style.borderRadius = ""; P.mark.style.width = P.mark.style.height = P.mark.style.opacity = ""; P.pv.style.opacity = "0"; P.morph = false; }
-    // the three wait in a column at the side, their names beside them (only the faces on narrow screens); the card a part
-    // opens into sits beside the column, the column and the card centred together; the words under the card are as wide as it
-    const podB = L.pod0.offsetWidth, wide = SW >= 700; LAY.podB = podB;
-    const faceD = wide ? Math.min(52, podB * .72) : 34, plW = [0, 1, 2].map((k) => L["pl" + k].offsetWidth);
-    const colW = faceD + (wide ? 18 + Math.max(...plW) : 0), margin = wide ? Math.max(32, SW * .05) : 12, gapC = wide ? 72 : 12;
-    LAY.CH = Math.round(Math.min(SH * .36, 320)); LAY.CW = Math.round(Math.min(LAY.CH * 1.6, 520, SW - 2 * margin - colW - gapC));
-    if (!wide) LAY.CH = Math.round(Math.min(LAY.CH, LAY.CW * 1.05));
-    const left = Math.max(-SW / 2 + margin, -(colW + gapC + LAY.CW) / 2);
-    LAY.sCol = faceD / podB; LAY.colX = left + faceD / 2; LAY.plX = plW.map((w) => left + faceD + 18 + w / 2); LAY.cardX = left + colW + gapC + LAY.CW / 2;
-    for (const k of [0, 1, 2]) { L["cap" + k].style.width = LAY.CW + "px"; L["sl" + k].style.width = L["sl" + k].style.height = faceD + "px"; }
-    for (const k of ["capJ", "cap0", "cap1", "cap2", "united", "note", "intro"]) H[k] = L[k].offsetHeight;
+    for (const k of ["capJ", "united", "note", "intro"]) H[k] = L[k].offsetHeight;
     const FS = parseFloat(getComputedStyle(meas).fontSize) || 100, gap = FS * .06, logoD = L.logo.offsetWidth;
     const rowA = rowXs(widths(WORD), gap), rowP = rowXs(widths(PROT), gap);
-    LAY.FS = FS; LAY.rowA = rowA.xs; LAY.rowP = rowP.xs; LAY.rowPtot = rowP.tot; LAY.logoD = logoD;
-    LAY.SF = `400 ${SW < 700 ? 10.5 : 12}px ${FONT}`; LAY.SEALF = `600 ${SW < 700 ? 9 : 10.5}px ${FONT}`;
+    LAY.rowA = rowA.xs; LAY.rowP = rowP.xs;
     // scene 1: logo and name side by side (stacked on narrow screens), the line and buttons under them
     if (SW >= 700) {
       const sp = FS * .32, tot = logoD + sp + rowA.tot, s1 = Math.min(1, SW * .9 / tot), rowH = Math.max(logoD, FS) * s1, all = rowH + 40 + H.intro, top = -all / 2 - SH * .02;
@@ -673,101 +663,50 @@ footer .sp { flex: 1; }
       const s1 = Math.min(1, SW * .9 / rowA.tot), all = logoD + 20 + FS * s1 + 34 + H.intro, top = -all / 2 - SH * .02, logoY = top + logoD / 2, wordY0 = top + logoD + 20 + FS * s1 / 2;
       Object.assign(LAY, { s1, logoX: 0, wordX0: 0, logoY, wordY0, wordY1: (logoY + wordY0) / 2, introY: wordY0 + FS * s1 / 2 + 34 + H.intro / 2 });
     }
-    // the ring the name curls into, and the streams through it
-    LAY.Rc = Math.min(SW * .36, SH * .3);
-    LAY.sc = Math.min(.5, .42 * (2 * Math.PI * LAY.Rc / 9) / (.7 * FS));
     // PROTECTED under the shield, the line under it
     const shieldH = L.shield.offsetHeight, pf = Math.min(80, SW * .86 / rowP.tot * FS);
-    LAY.sp = pf / FS; LAY.shieldW = L.shield.offsetWidth;
+    LAY.sp = pf / FS;
     { const tot = shieldH + 30 + pf + 24 + H.note, top = -tot / 2; LAY.shieldY = top + shieldH / 2; LAY.protY = top + shieldH + 30 + pf / 2; LAY.noteY = LAY.protY + pf / 2 + 24 + H.note / 2; }
     // Jarvis, with its words under it
     LAY.R0 = (L.planet.offsetWidth / 2) || 120;
     { const tot = LAY.R0 * 2 + 36 + H.capJ, top = -tot / 2; LAY.orbY = top + LAY.R0; LAY.capJY = top + LAY.R0 * 2 + 36 + H.capJ / 2; }
-    // the three: the column, and the card a part opens into with its words under it
-    LAY.rT = Math.min(SW * .27, SH * .24, 300);
-    const psc = Math.min(1, LAY.CH / 230, LAY.CW / 320);       // short screens: the preview is drawn smaller rather than cut off
-    for (const P of PODS) { P.pin.style.width = (LAY.CW / psc) + "px"; P.pin.style.height = (LAY.CH / psc) + "px"; P.pin.style.transform = `translate(-50%, -50%) scale(${psc})`; }
-    LAY.sF = Math.min(LAY.CH * .62, 170) / podB;
-    { const dh = Math.max(H.cap0, H.cap1, H.cap2), tot = LAY.CH + 26 + dh, top = -tot / 2 + SH * .01; LAY.yF = top + LAY.CH / 2; LAY.descY = top + LAY.CH + 26 + dh / 2; }
-    { const gy = faceD + (wide ? 44 : 24); LAY.colY = [0, 1, 2].map((k) => LAY.yF + (k - 1) * gy); }
+    const cardW = previewShelf.clientWidth, cardH = previewShelf.clientHeight;
+    LAY.indexOffset = (L.productScene.offsetHeight - L.productScene.firstElementChild.offsetHeight) / 2;
+    if (cardW && cardH) {
+      const scale = Math.min(1, cardH / 230, cardW / 320);
+      for (const { pin } of PODS) {
+        pin.style.width = (cardW / scale) + "px"; pin.style.height = (cardH / scale) + "px";
+        pin.style.transform = `translate(-50%, -50%) scale(${scale})`;
+      }
+    }
     // the end: the line, the play button, a word under it
     { const playD = L.play.offsetWidth, pH = L.press.offsetHeight || 18, tot = H.united + 52 + playD + 18 + pH, top = -tot / 2;
       LAY.uniY = top + H.united / 2; LAY.playY = top + H.united + 52 + playD / 2; LAY.pressY = LAY.playY + playD / 2 + 18 + pH / 2; }
   }
-  // put a layer at x, y pixels from the middle of the screen, scaled, turned and faded
-  function place(n, { x = 0, y = 0, s = 1, r = 0, o = 1 }) {
-    n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${Math.max(.001, s).toFixed(4)}) rotate(${r.toFixed(2)}deg)`;
+  // Position a layer relative to the stage center.
+  function place(n, { x = 0, y = 0, s = 1, o = 1 }) {
+    n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${Math.max(.001, s).toFixed(4)})`;
     n.style.opacity = o.toFixed(3); n.style.visibility = o <= .003 ? "hidden" : "visible"; n.style.pointerEvents = o > .5 ? "auto" : "none";
   }
   const orb = window.createOrb ? createOrb($("#ocean"), { budget: MOBILE ? 1.2e6 : 5e6, halo: 0 }) : null;
   if (!orb) L.planet.classList.add("fallback");
 
-  // ---------- the streams are lines of text: things people ask Albatross, and the same lines once they are encrypted ----------
   const ASKS = ["summarise lease.pdf in three lines", "what's on my calendar tomorrow?", "turn the living room lights off",
     "draft a reply: Thursday works for me", "find the photos from Lisbon", "why does this test fail?",
     "make a picture of an albatross over the sea", "open report.pdf on my PC", "remind me to water the plants at six"];
-  const LINKS = ["summarise lease.pdf", "fill in this form for me", "send report.pdf to my phone"];
-  const SEP = "   ", SEAL = "END-TO-END ENCRYPTED · ";
-  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let FG = "#eef2fb", FGk = "";
-  const fg = () => { const k = dark() ? "d" : "l"; if (k !== FGk) { FGk = k; FG = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || (dark() ? "#eef2fb" : "#0a1020"); } };
-  // a line's letters and their widths, and for each letter the base64 letters about as wide (ciphertext keeps the line's rhythm)
-  const TL = new Map(), B64W = new Map();
-  function layout(str, font) {
-    const key = font + "|" + str; let T = TL.get(key); if (T) return T;
-    sg.font = font;
-    let list = B64W.get(font);
-    if (!list) { list = [...B64].map((c) => [c, sg.measureText(c).width]).sort((a, b) => a[1] - b[1]); B64W.set(font, list); }
-    const ch = [...str], w = ch.map((c) => sg.measureText(c).width), x = [], cr = []; let s = 0;
-    for (let j = 0; j < ch.length; j++) {
-      x.push(s + w[j] / 2); s += w[j];
-      let lo = 0; while (lo < list.length - 1 && list[lo][1] < w[j] * .75) lo++;
-      let hi = lo; while (hi < list.length - 1 && list[hi + 1][1] <= w[j] * 1.25) hi++;
-      if (hi === lo && lo > 0) lo--;
-      cr.push([lo, hi]);
-    }
-    T = { ch, w, x, W: s, cr, list }; TL.set(key, T); return T;
+  function fade(node, opacity) {
+    node.style.opacity = opacity.toFixed(3);
+    node.style.visibility = opacity > .003 ? "visible" : "hidden";
   }
-  const SAMP = 56, cum = new Float32Array(SAMP + 1), qx = new Float32Array(SAMP + 1), qy = new Float32Array(SAMP + 1);
-  // a line of text along path(u) (u 0..1, screen pixels), reading toward u = 1 and moved off pixels along it: as off falls it
-  // flows toward u = 0, so a sentence arrives head first. enc (0..1) turns its letters into ciphertext one by one; o.closed
-  // fits the text around a loop a whole number of times (o.track spaces the letters out); o.draw shows only the first part
-  function textPath(path, str, off, a, enc, o = {}) {
-    if (a <= .01) return;
-    for (let j = 0; j <= SAMP; j++) { const [x, y] = path(j / SAMP); qx[j] = x; qy[j] = y; cum[j] = j ? cum[j - 1] + Math.hypot(x - qx[j - 1], y - qy[j - 1]) : 0; }
-    const len = cum[SAMP]; if (len < 24) return;
-    const font = o.font || LAY.SF, T = layout(str, font), n = T.ch.length;
-    let track = o.track || 0;
-    if (o.closed) { const reps = Math.max(1, Math.round(len / (T.W + track * n))); track = (len / reps - T.W) / n; }
-    const per = T.W + track * n, lim = len * (o.draw === undefined ? 1 : o.draw), seed = o.seed || 0;
-    sg.font = font; sg.fillStyle = FG; sg.textAlign = "center"; sg.textBaseline = "middle";
-    let si = 0;
-    for (let k = Math.floor(-off / per) - 1; ; k++) {
-      const base = k * per + off; if (base > lim) break;
-      for (let j = 0; j < n; j++) {
-        const d = base + T.x[j] + track * (j + .5);
-        if (d > lim) break;
-        if (d < 0) continue;
-        const c0 = T.ch[j]; if (c0 === " ") continue;
-        const h = hash((k * n + j) * 131 + seed * 7919 + 17), cip = enc > 0 && (h % 997) / 997 < enc;
-        if (c0 === " " && !cip) continue;
-        while (si < SAMP - 1 && cum[si + 1] < d) si++;
-        const sl = cum[si + 1] - cum[si] || 1, f = (d - cum[si]) / sl;
-        const x = qx[si] + (qx[si + 1] - qx[si]) * f, y = qy[si] + (qy[si + 1] - qy[si]) * f, ang = Math.atan2(qy[si + 1] - qy[si], qx[si + 1] - qx[si]);
-        const u = d / len, edge = o.closed ? 1 : Math.min(1, u / .1, (1 - u) / .14), al = a * edge * (cip ? .72 : 1);
-        if (al < .02) continue;
-        const rg = T.cr[j], c = cip ? T.list[rg[0] + (h >>> 8) % (rg[1] - rg[0] + 1)][0] : c0;
-        const cs = Math.cos(ang) * dpr, sn = Math.sin(ang) * dpr;
-        sg.setTransform(cs, sn, -sn, cs, x * dpr, y * dpr); sg.globalAlpha = al; sg.fillText(c, 0, 0);
-      }
+  let promptGroup = -1;
+  function showPrompts(p) {
+    const part = clamp((p - .104) / .163) * 3, group = Math.min(2, Math.floor(part)), beat = part - group;
+    const opacity = smooth(seg(beat, 0, .14)) * (1 - smooth(seg(beat, .85, 1)));
+    if (promptGroup !== group) {
+      promptLines.forEach((line, i) => { line.textContent = ASKS[group * 3 + i]; });
+      promptGroup = group;
     }
-    sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.globalAlpha = 1;
-  }
-  // nine lines spiralling in from the edges to the middle, each through one letter's place on the ring
-  function spiralStreams(o) {
-    const Rm = o.Rc * 1.85, ri = Math.max(Rm - (Rm - o.Rc * .06) * o.draw, o.clear || 0);
-    for (let k = 0; k < 9; k++) textPath((u) => { const r = ri + (Rm - ri) * u, a = TH(k) + o.rot + o.tw * (1 - r / o.Rc); return [o.cx + Math.cos(a) * r, o.cy + Math.sin(a) * r]; },
-      ASKS[k] + SEP, o.off + k * 61, o.a, o.enc, { seed: k + 1 });
+    fade(L.prompts, opacity);
   }
 
   // ---------- the previews, played by the scroll while their part is at the front ----------
@@ -802,78 +741,38 @@ footer .sp { flex: 1; }
       P.file.style.left = lerp(76, 36, ease(fk)).toFixed(2) + "%"; P.file.style.top = (lerp(70, 42, ease(fk)) - Math.sin(Math.PI * fk) * 12).toFixed(2) + "%"; P.file.style.opacity = fo.toFixed(3);
     }];
   const PV_AT = [[.6, .652], [.693, .747], [.788, .84]];
+  const productFrames = [[.565, .595, .652, .672], [.672, .692, .748, .768], [.768, .788, .842, .862]];
 
-  const T0 = performance.now(); let orbOn = false, swDirty = false; const shown = Array(9).fill("");
+  const T0 = performance.now(); let orbOn = false;
   measure(); addEventListener("resize", measure);
   function film(p, t) {
     L.hint.style.opacity = 1 - seg(p, 0, .015);
     const sk = seg(p, .015, .03) * (1 - seg(p, .88, .9));
     L.skip.style.opacity = sk.toFixed(3); L.skip.style.visibility = sk > .01 ? "visible" : "hidden";
-    if (swDirty) { sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, sw.width, sw.height); swDirty = false; }
-    fg();
-
     // 1. the logo swells for a moment, then shrinks away where it stands; the name slides into the middle
     const swell = easeOut(seg(p, .012, .045)), van = ease(seg(p, .045, .085));
     place(L.logo, { x: LAY.logoX, y: LAY.logoY, s: LAY.s1 * (1 + .3 * swell) * (1 - van), o: 1 - smooth(seg(van, .55, 1)) });
     place(L.intro, { y: LAY.introY, o: 1 - seg(p, .006, .035) });
 
-    // 2-5. the letters: shuffling, a ring, riding the streams, PROTECTED, back into the middle
-    const Rc = LAY.Rc, ring = 2 * Math.PI * Rc / 9;
-    const kc = ease(seg(p, .085, .135));                                         // the name curls into the ring
-    const w = smooth(seg(p, .135, .19)), still = 1 - smooth(seg(p, .235, .255));  // riding the streams; settling back onto the ring
-    const fold = ease(seg(p, .355, .42)), cy0 = lerp(0, LAY.orbY, smooth(seg(p, .355, .41)));
-    const rot = 18 * (clamp(p, .135, .27) - .135) + .2 * Math.sin(t / 2600) * w * still + 7 * fold, tw = 1.7 * w + 4 * fold;
-    const rotW = rot - 2 * Math.PI * Math.round(rot / (2 * Math.PI));
-    const kd1 = ease(seg(p, .255, .273)), kd = ease(seg(p, .273, .297)), ke = seg(p, .355, .412);
-    const Lp = LAY.rowPtot * LAY.sp, rr = Lp / (2 * Math.PI) * 1.45;              // a ring a bit longer than PROTECTED
-    for (let i = 0; i < 9; i++) {
-      const el = LT[i], ie = easeOut(clamp((t - T0 - 150 - i * 50) / 600));
-      // the row, bending into the ring
-      let q = arc(lerp(LAY.rowA[i] * LAY.s1, (i - 4) * ring, kc), lerp(LAY.wordX0, 0, van) * (1 - kc), lerp(lerp(LAY.wordY0, LAY.wordY1, van), -Rc, kc), 0, kc / Rc);
-      let x = q.x, y = q.y, r = q.r, s = lerp(LAY.s1, LAY.sc, kc), o = ie;
-      // riding the streams, in and out along them
-      if (w > 0) { const sp = spiral(i, Rc * (1 + .3 * w * still * Math.sin((p - .135) * 46 + i * 1.7)), rot, tw, Rc); x = sp.x; y = sp.y; r = tang(sp.a); }
-      // the ring draws in to the length of the word and turns upright, then unrolls into PROTECTED
-      if (kd1 > 0) { const a = TH(i) + lerp(rotW, 0, kd1), R = lerp(Rc, rr, kd1); x = Math.cos(a) * R; y = Math.sin(a) * R; r = tang(a); s = lerp(LAY.sc, LAY.sp, kd1); }
-      if (kd > 0) {
-        q = arc(lerp((i - 4) * 2 * Math.PI * rr / 9, LAY.rowP[i] * LAY.sp, kd), 0, lerp(-rr, LAY.protY, kd), 0, (1 - kd) / rr);
-        x = q.x; y = q.y; r = q.r; s = LAY.sp;
+    showPrompts(p);
+    const revealShield = smooth(seg(p, .264, .289)), protection = revealShield * (1 - smooth(seg(p, .361, .408)));
+    const protectedWord = p >= .26;
+    for (let i = 0; i < LT.length; i++) {
+      const el = LT[i], c = (protectedWord ? PROT : WORD)[i];
+      if (el.textContent !== c) el.textContent = c;
+      if (protectedWord) {
+        place(el, { x: LAY.rowP[i] * LAY.sp, y: LAY.protY, s: LAY.sp, o: protection });
+      } else {
+        const enter = easeOut(clamp((t - T0 - 150 - i * 50) / 600));
+        place(el, { x: lerp(LAY.wordX0, 0, van) + LAY.rowA[i] * LAY.s1, y: lerp(LAY.wordY0, LAY.wordY1, van),
+          s: LAY.s1, o: enter * (1 - smooth(seg(p, .076, .105))) });
       }
-      // it curls up into a small ring, which spins down into the middle as the streams fold in
-      if (ke > 0) {
-        const kk = ease(clamp(ke / .55)), shr = ease(seg(ke, .35, 1)), scl = 1 - .9 * shr, kr = Math.max(kk, .001) / (rr * scl);
-        const top = lerp(LAY.protY, LAY.orbY - rr * scl, shr);
-        q = arc(LAY.rowP[i] * LAY.sp * scl, 0, top, 0, kr);
-        const spin = 4 * shr, ccy = top + 1 / kr, ox = q.x, oy = q.y - ccy, cr = Math.cos(spin), sr = Math.sin(spin);
-        x = ox * cr - oy * sr; y = ccy + ox * sr + oy * cr; r = q.r + spin * 180 / Math.PI; s = LAY.sp * scl; o *= 1 - smooth(seg(ke, .72, 1));
-      }
-      place(el, { x, y, s, r, o });
-      // which letter it shows: the alphabet shuffling while it travels, PROTECTED once that holds
-      const scr = (p > .065 + i * .002 && p < .28 + i * .002) || p > .355 + i * .002, per = 150 + (i % 3) * 70;
-      const c = scr ? AZ[hash(Math.floor((t + hash(i + 9) % per) / per) * 31 + i * 977) % 26] : p >= .28 + i * .002 ? PROT[i] : WORD[i];
-      if (shown[i] !== c) { el.textContent = c; shown[i] = c; }
     }
-    // the streams: in from the edges, quieter and encrypted while PROTECTED holds, pouring into the middle as Jarvis forms; again when the three merge
-    const M = ease(seg(p, .87, .905)), echo = smooth(seg(p, .855, .885)) * (1 - smooth(seg(p, .9, .915)));
-    const off = -(t * .024 + p * 900 + fold * 300), enc = smooth(seg(p, .262, .3));
-    if (echo > 0) { spiralStreams({ cx: SW / 2, cy: SH / 2 + LAY.playY, Rc: LAY.rT * (1.05 - .8 * M), rot: 14 * (p - .855) + t * .0003, tw: 2 + 4 * M, a: echo * .62, draw: 1, off: off - M * 200, enc: 0 }); swDirty = true; }
-    else {
-      const sa = seg(p, .135, .19) * (1 - .35 * seg(p, .262, .29) + .35 * seg(p, .345, .365)) * (1 - seg(p, .412, .44));
-      // while PROTECTED holds, the ciphertext is pushed back into a ring around it and the middle stays clear
-      const clear = smooth(seg(p, .262, .292)) * (1 - smooth(seg(p, .345, .375))) * Math.min(Rc * 1.85 * .86, Math.max(Rc * 1.12, LAY.rowPtot * LAY.sp / 2 + 24));
-      if (sa > .003) { spiralStreams({ cx: SW / 2, cy: SH / 2 + cy0, Rc: Rc * (1 - fold * (1 - Math.min(1, LAY.R0 * 1.1 / Rc))), rot, tw, a: sa * .62, draw: ease(seg(p, .135, .21)), off, enc, clear }); swDirty = true; }
-    }
-    // the shield writes itself in words above PROTECTED, once the ring has opened out of its way
-    const sh = seg(p, .282, .312), shOut = seg(p, .355, .385);
-    if (sh > 0 && shOut < 1) {
-      const k = LAY.shieldW / 100 * (1 - .3 * shOut), cx = SW / 2, cy = SH / 2 + LAY.shieldY, n = SHP.length - 1;
-      textPath((u) => { const f = u * n, i0 = Math.min(n - 1, f | 0), fr = f - i0, A0 = SHP[i0], B0 = SHP[i0 + 1]; return [cx + (A0[0] + (B0[0] - A0[0]) * fr - 50) * k, cy + (A0[1] + (B0[1] - A0[1]) * fr - 55) * k]; },
-        SEAL, -t * .01, 1 - shOut, 0, { font: LAY.SEALF, closed: true, track: 2, draw: ease(sh), seed: 40 });
-      swDirty = true;
-    }
-    const nt = seg(p, .306, .324) * (1 - seg(p, .35, .362)); place(L.note, { y: LAY.noteY, o: nt });
+    shieldOutline.style.strokeDashoffset = 1 - revealShield;
+    place(L.shield, { y: LAY.shieldY, o: protection });
+    place(L.note, { y: LAY.noteY, o: smooth(seg(p, .276, .305)) * (1 - smooth(seg(p, .361, .399))) });
 
-    // 6. Jarvis forms where the streams meet, says hello, then splits
+    // Jarvis introduces the assistant on the PC.
     const born = seg(p, .412, .45), split = ease(seg(p, .52, .555));
     const orbS = (.2 + .8 * easeOut(born)) * (1 - .85 * split), orbA = clamp(born * 3) * (1 - seg(p, .525, .55)), R = LAY.R0 * orbS;
     const ocx = SW / 2, ocy = SH / 2 + LAY.orbY;
@@ -885,50 +784,22 @@ footer .sp { flex: 1; }
       orbOn = orbA > 0;
     }
 
-    // 7-8. the three: out of Jarvis along three lines of text into a column at the side; in turn each comes to the middle,
-    // opens into a working picture of itself and goes back, its name lit in the column meanwhile; then they merge
-    const links = seg(p, .522, .535) * (1 - smooth(seg(p, .572, .595)));
-    const OUT = [smooth(seg(p, .565, .595)) * (1 - smooth(seg(p, .652, .672))),
-      smooth(seg(p, .672, .692)) * (1 - smooth(seg(p, .748, .768))),
-      smooth(seg(p, .768, .788)) * (1 - smooth(seg(p, .842, .862)))];
-    const busy = Math.max(OUT[0], OUT[1], OUT[2]), gone = 1 - seg(p, .897, .907);
-    for (let k = 0; k < 3; k++) {
-      const P = PODS[k], el = P.el, em = seg(p, .522 + k * .006, .556 + k * .006), e = easeOut(em);
-      const sx = LAY.colX, sy = LAY.colY[k], out = OUT[k], tr = smooth(seg(out, 0, .55)), m = smooth(seg(out, .45, 1)), wait = 1 - .6 * (busy - out);
-      // out of Jarvis to its place in the column; the others wait there, quieter, while one is out
-      let x = lerp(0, sx, e), y = lerp(LAY.orbY, sy, e), s = LAY.sCol * (.35 + .65 * e), o = clamp(em * 3) * gone * wait;
-      // to the middle, growing on the way
-      if (tr > 0) { x = lerp(x, LAY.cardX, tr); y = lerp(y, LAY.yF, tr); s = lerp(s, LAY.sF, tr); }
-      // all three into the play button, turning around it
-      if (M > 0) { const dx = sx, dy = sy - LAY.playY, a = Math.atan2(dy, dx) + 2.6 * M, r = Math.hypot(dx, dy) * (1 - M); x = Math.cos(a) * r; y = LAY.playY + Math.sin(a) * r; s *= 1 - .55 * M; }
-      // in the middle the face gives way to a card with the preview in it
-      if (m > .001) {
-        const d = LAY.podB * s, ww = lerp(d, LAY.CW, m), hh = lerp(d, LAY.CH, m);
-        el.style.width = ww.toFixed(1) + "px"; el.style.height = hh.toFixed(1) + "px"; el.style.borderRadius = lerp(d / 2, 14, m).toFixed(1) + "px";
-        P.mark.style.width = P.mark.style.height = d.toFixed(1) + "px"; P.mark.style.opacity = (1 - smooth(seg(m, 0, .3))).toFixed(3);
-        place(el, { x, y, s: 1, o }); P.morph = true;
-        P.pv.style.opacity = smooth(seg(m, .15, .45)).toFixed(3); P.pin.style.opacity = smooth(seg(m, .25, .6)).toFixed(3);
-        if (m > .4) PREVIEW[k](P, seg(p, PV_AT[k][0], PV_AT[k][1]));
-      } else {
-        if (P.morph) { el.style.width = el.style.height = el.style.borderRadius = ""; P.mark.style.width = P.mark.style.height = P.mark.style.opacity = ""; P.pv.style.opacity = "0"; P.morph = false; }
-        place(el, { x, y, s, o });
-      }
-      el.style.zIndex = 5 + Math.round(out * 3);
-      // its name beside its place, lit while it is out; the place it left stays drawn as a thin ring
-      place(P.label, { x: LAY.plX[k], y: sy, o: smooth(seg(em, .55, 1)) * wait * (1 - seg(p, .868, .885)) });
-      P.label.classList.toggle("on", out > .25);
-      place(P.ring, { x: sx, y: sy, o: tr * wait * (1 - M) });
-      // its words under the card
-      place(L["cap" + k], { x: LAY.cardX, y: LAY.descY, o: smooth(seg(out, .78, 1)) });
-      // the line of text that carries it out of Jarvis (read from the part back toward Jarvis, arriving at the part)
-      if (links > .01 && em > 0) {
-        const tx = SW / 2 + x, ty = SH / 2 + y, nx = -(ty - ocy), ny = tx - ocx, nl = Math.hypot(nx, ny) || 1, bend = .18;
-        textPath((u) => { const v = 1 - u, b = Math.sin(Math.PI * v) * bend; return [ocx + (tx - ocx) * v + nx * b, ocy + (ty - ocy) * v + ny * b]; }, LINKS[k] + SEP, off * .8, links * .62, 0, { seed: 20 + k });
-        swDirty = true;
-      }
+    // A single horizontal index gives each product a fixed place throughout the demos.
+    if (!reduce) {
+      const productOpacity = smooth(seg(p, .550, .564)) * (1 - smooth(seg(p, .878, .903)));
+      const shelfOpen = smooth(seg(p, .566, .590)) * (1 - smooth(seg(p, .862, .880)));
+      place(L.productScene, { y: LAY.indexOffset * (1 - shelfOpen), o: productOpacity });
+      PODS.forEach((product, k) => {
+        const [enter, on, off, end] = productFrames[k];
+        const opacity = smooth(seg(p, enter, on)) * (1 - smooth(seg(p, off, end)));
+        product.cell.classList.toggle("current", opacity > .05);
+        fade(product.pv, opacity);
+        fade(product.caption, opacity);
+        if (opacity > .003) PREVIEW[k](product, seg(p, PV_AT[k][0], PV_AT[k][1]));
+      });
     }
 
-    // 9-10. one AI behind all three, and the play button where they merged
+    // The final invitation to open the app.
     const un = easeOut(seg(p, .905, .935)); place(L.united, { y: LAY.uniY, o: un });
     const pl = seg(p, .91, .94); place(L.play, { y: LAY.playY, s: .6 + .4 * easeOut(pl), o: clamp(pl * 2.5) });
     const pr = seg(p, .94, .96); place(L.press, { y: LAY.pressY, o: pr });
@@ -943,17 +814,20 @@ footer .sp { flex: 1; }
   addEventListener("pageshow", () => stage.classList.remove("leaving"));
 
   // reduced motion: only the first scene, standing still
-  if (reduce) { const still = () => { measure(); film(0, T0 + 1e7); }; still(); addEventListener("resize", still); }
+  if (reduce) {
+    story.append(L.productScene);
+    const still = () => { measure(); film(0, T0 + 1e7); };
+    still(); addEventListener("resize", still);
+  }
 
   // ---------- everything else that follows the scroll ----------
-  const nav = $("#nav"), flow = $("#how"), path = $("#flowPath"), nodes = $$("#diagram .node"), steps = $$("#steps .step"), lock = $("#lock");
+  const nav = $("#nav"), flow = $("#how"), signal = $("#flowPath"), steps = $$("#steps .step");
   const rail = $("#features"), track = $("#track"), railBar = $("#railBar"), finale = $("#finale"), endGlow = $("#endGlow");
-  const len = path.getTotalLength(); path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
   // the features section is as tall as its row is wide, so scrolling down moves the row sideways
   function railHeight() { if (reduce) { rail.style.height = ""; return; } rail.style.height = (track.scrollWidth - innerWidth + innerHeight * 1.1) + "px"; }
   railHeight(); addEventListener("resize", railHeight);
   const progress = (el) => { const r = el.getBoundingClientRect(); return clamp(-r.top / (r.height - innerHeight || 1)); };
-  let lastY = 0;
+  let lastY = 0, lastFlow = -1;
   function frame(t) {
     if (lenis) lenis.raf(t);
     const y = lenis ? lenis.scroll : scrollY, P = progress(story);
@@ -964,10 +838,12 @@ footer .sp { flex: 1; }
     if (!reduce) {
       film(P, t);
       const f = progress(flow);
-      path.style.strokeDashoffset = len * (1 - clamp(f * 1.08));
-      nodes.forEach((n) => n.classList.toggle("on", f >= +n.dataset.at * .93));
-      lock.classList.toggle("on", f > .3);
-      const si = f < .36 ? 0 : f < .66 ? 1 : 2; steps.forEach((s, i) => s.classList.toggle("on", i === si));
+      if (f !== lastFlow) {
+        signal.style.left = (f * 100) + "%";
+        const si = f < .36 ? 0 : f < .66 ? 1 : 2;
+        steps.forEach((s, i) => s.classList.toggle("on", i === si));
+        lastFlow = f;
+      }
       const r = progress(rail), dist = track.scrollWidth - innerWidth;
       track.style.transform = `translateX(${-r * Math.max(0, dist)}px)`; railBar.style.width = (r * 100) + "%";
       const fr = finale.getBoundingClientRect(), fp = clamp(1 - fr.top / innerHeight);
