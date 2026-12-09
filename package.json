@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "host": "node host/host.js",
-    "test": "node test/smoke.js && node test/mytools.js && node --test test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/remote-pointer.js test/gluco-screen.js",
+    "test": "node test/smoke.js && node test/mytools.js && node --test test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/remote-pointer.js test/remote-display.js test/gluco-screen.js",
     "install-hook": "node test/install-hook.js"
   },
   "engines": {

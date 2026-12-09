@@ -124,7 +124,7 @@ async function monOpen({ url, x = 0, y = 0, w = 1280, h = 720 }) {
 }
 
 // ---------- remote desktop: its own PowerShell (remotedesk.ps1), so a stream of pictures never holds up the Hub ----------
-const RD = new Set(["screens", "shot", "move", "down", "up", "click", "wheel", "key", "scan", "combo", "text"]);
+const RD = new Set(["screens", "windows", "bringWindow", "shot", "move", "down", "up", "click", "wheel", "key", "scan", "combo", "text"]);
 let rd = null, rdReady = null, rdBuf = "", rdSeq = 0, rdIdle = 0;
 const rdWait = new Map();
 function rdStart() {
@@ -210,7 +210,7 @@ async function run(cmd, arg) {
     await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15000, env: { ...process.env, ALB_TEXT: text } }, () => ok()));
     return { ok: true };
   }
-  if (cmd === "ping") return { ok: true, pid: process.pid, v: 6 };
+  if (cmd === "ping") return { ok: true, pid: process.pid, v: 7 };
   throw new Error("Unknown command");
 }
 

@@ -54,19 +54,21 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
   }
   async function offer(o) {
     stop("a new one");
+    const selected = displayFor(o.rect);
     // "fit to my screen": the monitor switches to the resolution nearest the other device's screen shape before the capture starts
     if (o.fit && o.rect && psStart()) {
       clearTimeout(restoreT); restoreT = 0;
       const r = await psAsk("fit", { x: o.rect.x, y: o.rect.y, w: Number(o.fit.w) || 0, h: Number(o.fit.h) || 0 }, 6000).catch(() => null);
       if (r && r.w) { fitted = true; o.rect = { ...o.rect, w: r.w, h: r.h }; log("remote desktop: the monitor shows " + r.w + "x" + r.h + " to fit the other screen"); await new Promise((ok) => setTimeout(ok, 1500)); }
     } else if (!o.fit && fitted) { fitted = false; psWrite("fit", { back: true }); await new Promise((ok) => setTimeout(ok, 1500)); }
-    const d = displayFor(o.rect);
+    const d = screen.getAllDisplays().find(display => display.id === selected.id);
+    if (!d) throw new Error("The selected display disconnected during setup.");
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
     const src = sources.find(s => String(s.display_id) === String(d.id))
       || (sources.length === 1 && screen.getAllDisplays().length === 1 && sources[0]);
     if (!src) throw new Error("Live video couldn't identify the selected display");
     const id = crypto.randomBytes(16).toString("hex");
-    cur = { screen: o.screen, id, captureDisplay: String(d.id) };
+    cur = { screen: o.screen, display: o.display, id, captureDisplay: String(d.id) };
     // the mouse and keyboard's PowerShell starts now, not at the first click (starting it takes a second or two); HDR goes off before
     // the capture starts, so the video starts with the right colours
     let hdrReady;
@@ -303,7 +305,7 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
       if (!f) return;
       o = { t: f.s === "down" ? "down" : f.s === "up" ? "up" : "move", button: "left", x: f.x, y: f.y };
     }
-    const msg = { ...o, screen: cur.screen };
+    const msg = { ...o, screen: cur.screen, display: cur.display };
     if (o.t === "move" && queuedMove && queuedMove.screen === msg.screen) {
       Object.assign(queuedMove, msg); return;
     }

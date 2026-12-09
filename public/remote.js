@@ -18,6 +18,7 @@ const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto",
   canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
 const desktopPeer = () => remotePC() ? hostBase() : "local";
+const viewedDisplay = () => R.screens.find(s => s.i === R.screen)?.name;
 let sessionPeer, lastPing;
 window.lastDesktopPing = () => lastPing && sessionPeer === desktopPeer() ? lastPing : null;
 bindTapFeedback(document.getElementById("remotePage"), "button[data-combo], button[data-rd]:not([aria-pressed])");
@@ -95,9 +96,9 @@ function send(o) {
       R.dc.send(JSON.stringify(o)); return Promise.resolve();
     } catch {}
   }
-  const msg = { screen: R.screen, ...o };
+  const msg = { screen: R.screen, display: viewedDisplay(), ...o };
   const last = queuedInputs?.[queuedInputs.length - 1];
-  if (last?.screen === msg.screen && last?.t === o.t) {
+  if (last?.screen === msg.screen && last?.display === msg.display && last?.t === o.t) {
     if (o.t === "move") { Object.assign(last, msg); return R.queue; }
     if (o.t === "text" && last.text.length + msg.text.length <= 2000) {
       last.text += msg.text; return R.queue;
@@ -126,6 +127,12 @@ const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 // and files are in a drawer behind the tab at the top (Full screen in it is the real one).
 const RD_CSS = `
 body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; height: 100dvh; height: var(--rd-visible-height, 100dvh); box-sizing: border-box; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
+body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
+#rdDrawer .rd-bar { flex-wrap: wrap; }
+.rd-windows { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rd-windows[hidden] { display: none; }
+.rd-windows select { max-width: 100%; min-width: 0; }
+.rd-windows small { color: var(--muted); }
 #remotePage .rd-stage { border-radius: 12px; }
 .rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
   border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
@@ -184,6 +191,12 @@ function shell() {
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
     </div>
     <div id="rdDetails" hidden><span></span> <button type="button" id="rdRetry" hidden>Retry live video</button></div>
+    <div class="rd-keys"><button type="button" id="rdFindWindow" aria-expanded="false" aria-controls="rdWindows">Bring a window here</button></div>
+    <div class="rd-windows" id="rdWindows" hidden>
+      <select class="rd-sel" id="rdWindow" aria-label="Open windows"></select>
+      <button type="button" id="rdBring" disabled>Bring here</button>
+      <small role="status" id="rdWindowStatus"></small>
+    </div>
     <div class="rd-keys" id="rdKeys">
       <button type="button" id="rdAim" aria-pressed="false" title="Magnify a spot, then click a target">Precision click</button>
       <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys">Physical keys: off</button>
@@ -211,7 +224,8 @@ function shell() {
   $("#rdRetry").onclick = () => R.retryLive?.();
   $("#rdTab").onclick = () => drawer();
   wireShare();
-  page().querySelector('[data-rd="full"]').onclick = () => { const st = $("#rdStage"); (document.fullscreenElement ? document.exitFullscreen() : st.requestFullscreen && st.requestFullscreen()).catch?.(() => {}); };
+  wireWindows();
+  page().querySelector('[data-rd="full"]').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : page().requestFullscreen?.())?.catch(() => {}); };
   page().querySelector('[data-rd="cover"]').onclick = () => {
     R.coverWant = !R.coverWant;
     try { localStorage.setItem("burrow.rdCover", JSON.stringify(R.coverWant)); } catch {}
@@ -240,7 +254,47 @@ function drawer(open) {
   const d = $("#rdDrawer"), t = $("#rdTab"); if (!d || !t) return;
   open = open == null ? d.hidden : open;
   d.hidden = !open; t.setAttribute("aria-expanded", String(open)); t.querySelector("span").textContent = open ? "Close" : "Options";
-  if (!open) $("#rdStage").focus({ preventScroll: true });
+  if (!open) { R.closeWindows?.(); $("#rdStage").focus({ preventScroll: true }); }
+}
+function wireWindows() {
+  const toggle = $("#rdFindWindow"), panel = $("#rdWindows"), select = $("#rdWindow");
+  const bring = $("#rdBring"), status = $("#rdWindowStatus");
+  let generation = 0;
+  R.closeWindows = () => {
+    generation++; panel.hidden = true; toggle.setAttribute("aria-expanded", "false");
+    select.replaceChildren(); status.textContent = ""; bring.disabled = true;
+  };
+  const errorText = e => /unknown|404/i.test(e.message) ? "Update Albatross on the PC to bring a window here." : e.message;
+  toggle.onclick = async () => {
+    if (!panel.hidden) { R.closeWindows(); return; }
+    const request = ++generation, peer = desktopPeer();
+    panel.hidden = false; toggle.setAttribute("aria-expanded", "true");
+    select.replaceChildren(new Option("Choose a window", "")); select.disabled = true;
+    status.textContent = "Finding open windows…";
+    try {
+      const result = await pcCall("/pc/desk", { t: "windows" });
+      if (request !== generation || !R.open || peer !== desktopPeer()) return;
+      for (const w of result.windows || []) select.add(new Option(w.title, w.key));
+      select.disabled = select.length <= 1;
+      status.textContent = select.disabled ? "No open windows found." : "";
+      if (!select.disabled) select.focus();
+    } catch (e) { if (request === generation) status.textContent = errorText(e); }
+  };
+  select.onchange = () => { bring.disabled = !select.value; };
+  bring.onclick = async () => {
+    const display = viewedDisplay(), key = select.value, request = generation;
+    if (!display) { status.textContent = "Waiting for the PC’s screen."; return; }
+    if (!key || bring.disabled || sessionPeer !== desktopPeer()) return;
+    bring.disabled = true; select.disabled = true; status.textContent = "Moving window…";
+    try {
+      await pcCall("/pc/desk", { t: "bringWindow", display, key });
+      if (request !== generation || !R.open) return;
+      R.cancelAim?.(); drawer(false); toast("Window brought to this screen.");
+    } catch (e) {
+      if (request !== generation) return;
+      status.textContent = errorText(e); select.disabled = false; bring.disabled = false;
+    }
+  };
 }
 // ---------- the clipboard and files between this device and the PC (host/rdshare.js) ----------
 function wireShare() {
@@ -460,7 +514,7 @@ async function rtcStart(seq, early = true) {
     const size = stagePixels();
     const maxW = R.quality === "auto" ? Math.max(1280, Math.min(q.maxW, size ? Math.max(size.w, size.h) : q.maxW)) : q.maxW;
     const fit = requestedFit = R.fitWant ? size : null;
-    const r = await within(30000, "Live video setup timed out", pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), trickle: true, screen: R.screen, maxW, fps: q.fps, bitrate: q.bitrate, fit }));
+    const r = await within(30000, "Live video setup timed out", pcCall("/pc/rtc", { sdp: fastStart(pc.localDescription.sdp, q.bitrate / 1000), trickle: true, screen: R.screen, display: viewedDisplay(), maxW, fps: q.fps, bitrate: q.bitrate, fit }));
     if (seq !== R.seq) throw new Error("replaced");
     if (r.screens && r.screens.length) screensList(r.screens, r.screen);
     await pc.setRemoteDescription({ type: "answer", sdp: r.sdp });
@@ -716,7 +770,7 @@ async function liveStats(fps) {
 
 // ---------- the pictures ----------
 async function watch() {
-  R.cancelAim?.();
+  R.cancelAim?.(); R.closeWindows?.();
   $("#rdRetry").hidden = true;
   $("#rdStat").title = "";
   $("#rdDetails span").textContent = "Connecting…";
@@ -753,7 +807,7 @@ async function pictures(ctrl, preview) {
   while (R.open && !ctrl.signal.aborted) {
     try {
       const q = preview ? { fps: 2, max: 800, q: 35 } : settings();
-      const res = await pcStream("/pc/deskstream", { screen: R.screen, ...q }, ctrl.signal);
+      const res = await pcStream("/pc/deskstream", { screen: R.screen, display: viewedDisplay(), ...q }, ctrl.signal);
       if (!res.ok) throw new Error(res.status === 404 ? "This PC's Albatross is too old for remote desktop: update it." : "HTTP " + res.status);
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = ""; fails = 0;
       for (;;) {
@@ -793,7 +847,9 @@ function frame(o) {
   }
 }
 function screensList(list, cur) {
-  R.screens = list || []; if (R.screen == null) R.screen = cur;
+  const previous = viewedDisplay();
+  R.screens = list || []; R.screen = cur ?? null;
+  if (previous && previous !== viewedDisplay()) R.closeWindows?.();
   const sel = $("#rdScreen");
   sel.hidden = R.screens.length < 2;
   sel.innerHTML = R.screens.map((s) => `<option value="${s.i}">Screen ${s.i + 1}${s.primary ? " (main)" : ""} · ${s.w}×${s.h}</option>`).join("");
@@ -1050,6 +1106,7 @@ function stageResized() {
 
 window.remoteOpen = function () {
   if (R.open) return;
+  if (sessionPeer !== desktopPeer()) { R.screens = []; R.screen = null; }
   sessionPeer = desktopPeer();
   lastPing = null;
   R.open = true;
@@ -1079,9 +1136,9 @@ window.remoteClose = function () {
   window.removeEventListener("resize", stageResized);
   clearTimeout(fitTimer); requestedFit = null;
   R.open = false; R.seq++;
-  R.retryLive = null;
+  R.retryLive = null; R.closeWindows?.();
   if (R.ctrl) R.ctrl.abort(); R.ctrl = null;
   rtcStop();
-  if (document.fullscreenElement && document.fullscreenElement.id === "rdStage") document.exitFullscreen().catch(() => {});
+  if (document.fullscreenElement === page()) document.exitFullscreen().catch(() => {});
 };
 })();

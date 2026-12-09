@@ -20,13 +20,16 @@ const rd = (cmd, arg) => pcDesk.call("rd", { cmd, arg });
 const inputListeners = new Set();
 let screens = null, screensAt = 0, pendingScreens = null;
 async function getScreens(fresh) {
-  if (screens && !fresh && Date.now() - screensAt <= 15000) return screens;
+  if (screens && !fresh && Date.now() - screensAt <= 1500) return screens;
   if (!pendingScreens) pendingScreens = rd("screens").then(r => {
     screens = r.screens || []; screensAt = Date.now(); return screens;
   }).finally(() => { pendingScreens = null; });
   return pendingScreens;
 }
-const pick = (list, i) => list.find((s) => s.i === Number(i)) || list.find((s) => s.primary) || list[0];
+function pick(list, index, name) {
+  if (name) return list.find(s => s.name === name);
+  return (index != null && list.find(s => s.i === Number(index))) || list.find(s => s.primary) || list[0];
+}
 
 const VK = { ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5B, meta: 0x5B, enter: 0x0D, tab: 0x09, esc: 0x1B, escape: 0x1B, space: 0x20, backspace: 0x08,
   delete: 0x2E, insert: 0x2D, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, up: 0x26, down: 0x28, left: 0x25, right: 0x27, capslock: 0x14, printscreen: 0x2C, menu: 0x5D };
@@ -61,6 +64,16 @@ function vkOf(k) {
 async function handle(method, body, note) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
   if (j?.t === "screens") return [200, { screens: await getScreens(true) }];
+  if (j?.t === "windows") return [200, await rd("windows")];
+  if (j?.t === "bringWindow") {
+    if (method !== "POST" || typeof j.key !== "string" || !/^\d{1,10}-\d{1,20}$/.test(j.key) || typeof j.display !== "string" || !j.display)
+      return [400, { error: "Choose an open window and a screen." }];
+    const display = pick(await getScreens(true), null, j.display);
+    if (!display) return [409, { error: "The selected display disconnected. Choose a screen again." }];
+    const result = await rd("bringWindow", { key: j.key, display: display.name });
+    for (const notify of inputListeners) notify(display.i);
+    return [200, result];
+  }
   if (j?.t !== "batch") return applyInput(j || {});
   const events = j.events;
   if (!Array.isArray(events) || !events.length || events.length > 32 ||
@@ -81,7 +94,7 @@ async function handle(method, body, note) {
 
 async function applyInput(j) {
   const t = j.t;
-  const list = await getScreens(), s = pick(list, j.screen);
+  const list = await getScreens(), s = pick(list, j.screen, j.display);
   if (!s) return [500, { error: "No screen found on the PC." }];
   const fx = Math.max(0, Math.min(1, Number(j.x) || 0)), fy = Math.max(0, Math.min(1, Number(j.y) || 0));
   const x = Math.round(s.x + fx * (s.w - 1)), y = Math.round(s.y + fy * (s.h - 1));
@@ -116,14 +129,23 @@ async function stream(j, write, signal, busy, note) {
   inputListeners.add(notify);
   try {
     write(JSON.stringify({ rtcTrickle: true, turn: turnTicket() }) + "\n");
-    const list = await getScreens(true);
-    let s = pick(list, j.screen);
-    write(JSON.stringify({ screens: list, screen: s ? s.i : 0, inputBatch: true }) + "\n");
+    let list = await getScreens(true);
+    let s = pick(list, j.screen, j.display) || pick(list, null);
+    const announce = () => write(JSON.stringify({ screens: list, screen: s?.i, inputBatch: true }) + "\n");
+    announce();
     while (!(signal && signal.aborted)) {
       const t0 = Date.now();
       screenId = s?.i; dirty = false;
       if (!(busy && busy())) {
         try {
+          const fresh = await getScreens();
+          if (fresh !== list) {
+            const next = pick(fresh, s?.i, s?.name) || pick(fresh, null);
+            const changed = JSON.stringify(fresh) !== JSON.stringify(list);
+            list = fresh; s = next; screenId = s?.i;
+            if (changed) { since = ""; last = ""; announce(); }
+          }
+          if (!s) throw Error("No display is connected.");
           const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q, since });
           fails = 0;
           // an unchanged screen sends nothing: a still desktop costs no data
@@ -133,7 +155,7 @@ async function stream(j, write, signal, busy, note) {
           }
         } catch (e) {
           if (++fails >= 3) { write(JSON.stringify({ error: e.message }) + "\n"); await new Promise((r) => setTimeout(r, 2000)); }
-          screens = null; const fresh = await getScreens(true).catch(() => list); s = pick(fresh, s ? s.i : 0) || s;
+          screens = null;
         }
       }
       if (Date.now() - lastKa > 15000) { lastKa = Date.now(); write(JSON.stringify({ ka: 1 }) + "\n"); }
@@ -164,15 +186,19 @@ async function rtc(body) {
     return r ? [r.status, await r.json()] : [503, { error: "Windows app unavailable" }];
   }
   let list = []; try { list = await getScreens(true); } catch {}
-  const s = pick(list, j.screen);
+  const s = pick(list, j.screen, j.display);
+  if (!s && j.display) return [409, { error: "The selected display disconnected." }];
   const r = await fetch("http://127.0.0.1:" + info.port + "/offer", {
     method: "POST", headers, signal: AbortSignal.timeout(25000),
-    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), trickle: j.trickle === true, turn: turnTicket(), screen: s ? s.i : 0, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate, fit: j.fit && typeof j.fit === "object" ? { w: Number(j.fit.w) || 0, h: Number(j.fit.h) || 0 } : null }),
+    body: JSON.stringify({ sdp: String(j.sdp || "").slice(0, 100000), trickle: j.trickle === true, turn: turnTicket(), screen: s ? s.i : 0, display: s?.name, rect: s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null, maxW: j.maxW, fps: j.fps, bitrate: j.bitrate, fit: j.fit && typeof j.fit === "object" ? { w: Number(j.fit.w) || 0, h: Number(j.fit.h) || 0 } : null }),
   }).catch(() => null);
   if (!r) return [503, { error: "The Albatross app on the PC doesn't answer (live video needs it open, also in the tray)." }];
   const out = await r.json().catch(() => ({}));
   if (!r.ok || !out.sdp) return [502, { error: out.error || "HTTP " + r.status }];
-  return [200, { sdp: out.sdp, iceSession: out.iceSession, screens: list, screen: s ? s.i : 0 }];
+  if (s) list = await getScreens(true).catch(() => list);
+  const selected = pick(list, s?.i, s?.name);
+  if (s && !selected) return [409, { error: "The selected display disconnected during setup." }];
+  return [200, { sdp: out.sdp, iceSession: out.iceSession, screens: list, screen: selected?.i ?? 0 }];
 }
 // POST /pc/cover { on: true | false } (or nothing: just ask): the Monitor page's "Disable screen", the cover on the PC's monitors,
 // done by the Windows app (desktop/rtc.js)

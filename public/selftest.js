@@ -120,6 +120,34 @@ window.albatrossSelfTest = async function (w) {
     w.setView("home"); await sleep(60);
     return ok && !!d.querySelector(".hm-row[data-go=remote]") && w.getComputedStyle(d.querySelector("#remotePage")).display === "none";
   });
+  await tryIt("Remote Desktop brings a chosen window onto the screen being viewed", async () => {
+    const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
+    try {
+      w.RTCPeerConnection = undefined; ev("connected = true");
+      const calls = [], screens = [{ i: 0, name: "Main", w: 1920, h: 1080 }, { i: 1, name: "Left", w: 1280, h: 800 }];
+      w.pcStream = async (_path, _body, signal) => new w.Response(new w.ReadableStream({
+        start(c) {
+          c.enqueue(new w.TextEncoder().encode(JSON.stringify({ screen: 1, screens }) + "\n"));
+          signal.addEventListener("abort", () => c.close(), { once: true });
+        }
+      }));
+      w.pcCall = async (path, body) => {
+        if (path !== "/pc/desk") throw Error("Unexpected request");
+        calls.push(body);
+        return body.t === "windows" ? { windows: [{ key: "12-34", title: "Budget <draft>" }] } : { ok: true };
+      };
+      w.setView("remote"); await sleep(20);
+      d.querySelector("#rdTab").click(); d.querySelector("#rdFindWindow").click(); await sleep(0);
+      const select = d.querySelector("#rdWindow"), bring = d.querySelector("#rdBring");
+      if (select.options[1]?.text !== "Budget <draft>" || !bring.disabled) return false;
+      select.value = "12-34"; select.dispatchEvent(new w.Event("change")); bring.click(); await sleep(0);
+      return calls.length === 2 && calls[1].key === "12-34" && calls[1].display === "Left" &&
+        calls[1].t === "bringWindow" && d.querySelector("#rdDrawer").hidden;
+    } finally {
+      w.setView("home"); w.pcStream = saved.stream; w.pcCall = saved.call;
+      w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
+    }
+  });
   await tryIt("picture-mode input stays ordered on slow connections with new and older hosts", async () => {
     const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
     try {

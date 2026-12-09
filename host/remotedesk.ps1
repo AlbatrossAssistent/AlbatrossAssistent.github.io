@@ -14,7 +14,7 @@ param([switch]$ManageDisplay)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::InputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+$desktopSource = @'
 using System; using System.Runtime.InteropServices; using System.Threading; using System.Drawing; using System.Drawing.Imaging; using System.IO;
 public class AlbDesk {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -254,16 +254,19 @@ public class AlbDesk {
           ChangeDisplaySettingsEx(dd.DeviceName, ref exact, IntPtr.Zero, 0x2, IntPtr.Zero) == 0) best = exact; // CDS_TEST
       if (best.dmPelsWidth == cur.dmPelsWidth && best.dmPelsHeight == cur.dmPelsHeight) return "";
       best.dmFields = 0x80000 | 0x100000 | 0x400000;                         // width, height, refresh rate
+      var windows = best.dmPelsWidth < cur.dmPelsWidth || best.dmPelsHeight < cur.dmPelsHeight
+        ? Albatross.Remote.DesktopWindows.OnDisplay(dd.DeviceName) : null;
       if (ChangeDisplaySettingsEx(dd.DeviceName, ref best, IntPtr.Zero, 0x4, IntPtr.Zero) != 0) return "";   // CDS_FULLSCREEN: temporary
       if (!fitted.Contains(dd.DeviceName)) fitted.Add(dd.DeviceName);
       try { System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FitFile)); System.IO.File.WriteAllLines(FitFile, fitted.ToArray()); } catch { }
+      if (windows != null) Albatross.Remote.DesktopWindows.AfterFit(dd.DeviceName, windows);
       return best.dmPelsWidth + "," + best.dmPelsHeight;
     }
     return "";
   }
   public static int FitBack() {
     if (fitted.Count == 0) try { fitted.AddRange(System.IO.File.ReadAllLines(FitFile)); } catch { }
-    int n = 0; foreach (var d in fitted) if (ChangeDisplaySettingsBack(d, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero) == 0) n++;
+    int n = 0; foreach (var d in fitted) if (ChangeDisplaySettingsBack(d, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero) == 0) { n++; Albatross.Remote.DesktopWindows.AfterRestore(d); }
     fitted.Clear(); try { System.IO.File.Delete(FitFile); } catch { }
     return n;
   }
@@ -308,7 +311,9 @@ public class AlbDesk {
   }
 }
 '@
+Add-Type -ReferencedAssemblies System.Drawing,System.Core -TypeDefinition ($desktopSource + [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'remote-windows.cs')))
 [void][AlbDesk]::SetProcessDPIAware()
+[Albatross.Remote.DesktopWindows]::PhysicalPixels()
 function Restore-Display {
   if ($ManageDisplay) {
     [AlbDesk]::Pointer($false)
@@ -326,10 +331,10 @@ while ($true) {
     $j = ConvertFrom-Json $line; $id = $j.id; $a = $j.arg; $out = '{"ok":true}'
     switch ($j.cmd) {
       "screens" {
-        $i = 0
-        $list = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { $b = $_.Bounds; @{ i = $i++; primary = $_.Primary; x = $b.X; y = $b.Y; w = $b.Width; h = $b.Height; name = $_.DeviceName } })
-        $out = ConvertTo-Json -Compress -Depth 3 @{ screens = $list }
+        $out = ConvertTo-Json -Compress -Depth 3 @{ screens = @([Albatross.Remote.DesktopWindows]::Displays()) }
       }
+      "windows" { $out = ConvertTo-Json -Compress -Depth 3 @{ windows = @([Albatross.Remote.DesktopWindows]::Windows()) } }
+      "bringWindow" { [Albatross.Remote.DesktopWindows]::BringHere([string]$a.key, [string]$a.display) }
       "shot" {
         $r = [AlbDesk]::Shot((Num $a.x), (Num $a.y), (Num $a.w 1280), (Num $a.h 720), (Num $a.max 1280), [long](Num $a.q 60))
         if ($a.since -eq [AlbDesk]::FrameId) { $out = '{}' }
