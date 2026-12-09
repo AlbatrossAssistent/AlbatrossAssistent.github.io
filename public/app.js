@@ -668,6 +668,7 @@ function guessKind(m) {
 }
 function fillModelSelect() {
   const sel = $("#model");
+  sel.hidden = !connected;
   sel.innerHTML = "";
   const imageMode = curMode() === "image";
   const list = models.filter(m => m.kind !== "embed" && (imageMode ? m.kind === "image" : m.kind !== "image"));
@@ -1307,6 +1308,7 @@ function ago(t) {
   return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 function renderSidebar() {
+  if (document.body.dataset.workspace === "chat") $("#workspaceTitle").textContent = current?.title || "New chat";
   const list = $("#chatList");
   const q = $("#search").value.trim().toLowerCase();
   list.innerHTML = "";
@@ -1473,23 +1475,43 @@ function renderAll() { stick = true; applyType(); renderSidebar(); renderMessage
 
 function renderEmpty() {
   if (window.EMBED_CHROME) return renderEmptySidebar();
-  const imageMode = false;
-  const sugg = imageMode
-    ? [["A lighthouse in a storm", "oil painting, dramatic light"], ["Isometric tiny city", "pastel colors, 3D render"], ["Portrait of a fox astronaut", "studio lighting"], ["Minimal navy logo", "for a coffee shop"]]
-    : [["Explain a concept", "like I'm new to it"], ["Help me write", "an email, essay or message"], ["Debug my code", "paste it in"], ["Draw a picture", "of a lighthouse in a storm, oil painting"]];
+  const imageMode = current?.type === "image";
+  const suggestions = imageMode
+    ? [
+        ["Lighthouse", "A stormy seascape in oils", "Draw a lighthouse in a storm as an oil painting with dramatic light."],
+        ["Miniature city", "An isometric city in pastel colors", "Draw an isometric miniature city in pastel colors."],
+        ["Fox astronaut", "A portrait with studio lighting", "Draw a studio portrait of a fox astronaut."],
+        ["Coffee shop logo", "A simple navy illustration", "Draw a minimal navy logo for a coffee shop."],
+      ]
+    : [
+        ["Explain something", "Work through a concept", "Help me understand "],
+        ["Write a draft", "Start an email or a message", "Help me draft a message about "],
+        ["Review code", "Find a bug or improve a function", "Help me review this code:\n\n"],
+        ["Make a picture", "Describe a scene to draw", "Draw a picture of "],
+      ];
   const d = document.createElement("div");
   d.className = "empty";
-  if (!(connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed"))) { $("#inner").appendChild(d); return; }   // a new chat is an empty screen
-  d.innerHTML = `<h1>${imageMode ? "What should I draw?" : "What can I help with?"}</h1><p>Everything runs on ${S.conn.mode === "remote" ? "your connected PC" : "this computer"} — nothing goes to the cloud.</p><div class="suggestions"></div>`;
-  for (const [a, b] of sugg) {
+  const needsModel = connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed");
+  if (document.documentElement.dataset.bg === "wall" && !needsModel) {
+    $("#inner").appendChild(d);
+    return;
+  }
+  d.innerHTML = `<h1>${imageMode ? "What would you like to draw?" : "What are we working on?"}</h1><div class="suggestions" role="group" aria-label="Conversation starters"></div>`;
+  for (const [label, detail, seed] of suggestions) {
     const btn = document.createElement("button");
     btn.innerHTML = "<strong></strong><small></small>";
-    btn.querySelector("strong").textContent = a; btn.querySelector("small").textContent = b;
-    btn.onclick = () => { const p = $("#prompt"); p.value = imageMode ? `${a}, ${b}` : `${a} ${b}: `; autosize(); p.focus(); };
+    btn.querySelector("strong").textContent = label; btn.querySelector("small").textContent = detail;
+    btn.type = "button";
+    btn.onclick = () => {
+      const prompt = $("#prompt");
+      prompt.value = seed;
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      prompt.focus();
+    };
     d.querySelector(".suggestions").appendChild(btn);
   }
-  // connected, but no model to chat with yet (a new PC): offer to install one right here
-  if (connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed")) {
+  // A new PC can install its first chat model here.
+  if (needsModel) {
     const b = document.createElement("button"); b.className = "btn primary"; b.type = "button"; b.style.marginTop = "14px";
     b.textContent = "Install a model to get started";
     b.onclick = () => { openSettings("models"); switchTab("models"); };
@@ -5621,7 +5643,9 @@ function applyAppearance() {
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // the background: shapes, stars or plain (automatic: shapes in light, stars in dark; the old "night sky off" means plain)
   const bg = S.bgStyle && S.bgStyle !== "auto" ? S.bgStyle : S.stars === false ? "plain" : theme === "light" ? "shapes" : "stars";
+  const previousBackground = document.documentElement.dataset.bg;
   document.documentElement.dataset.bg = bg;
+  if (previousBackground !== bg && current && !current.messages.length && $("#inner .empty")) renderMessages();
   polygonField && polygonField.setEnabled(!window.AlbatrossRemote && bg === "shapes" && !document.body.classList.contains("remote-view"));
   paintWall();
   startSky();
@@ -6118,6 +6142,9 @@ function setView(v, opt) {
   }
   if ((v === "browser" || v === "agent") && window.sideClose) window.sideClose();   // the full-size page instead of the side panel
   if (v === "jarvis" && pcLocked) { ensureUnlocked("Jarvis").then(ok => ok && setView("jarvis", opt)); return; }
+  document.body.dataset.workspace = v;
+  const titles = { home: "Home", pc: "Your PC", jarvis: "Jarvis", browser: "Browser", notes: "Notes", mail: "Mail", hub: "Hub", monitor: "Monitor", remote: "Remote desktop", shortcuts: "Shortcuts", aigames: "AI games", list: "List" };
+  $("#workspaceTitle").textContent = titles[v] || current?.title || "New chat";
   const wasHome = document.body.classList.contains("home-view");
   // remembered, so the next start opens here again instead of on Home (only places that make sense to come back to)
   if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "notes", "mail", "hub", "monitor", "shortcuts"].includes(v) ? v : "chat");
@@ -6251,6 +6278,14 @@ function renderHome() {
     ]],
   ];
   const show = ([k, , , , only]) => (only === "desk" ? !guestMode && (k === "sidepanel" ? panelOk : desk) : only === "owner" ? !guestMode : k === "install" ? !isAppWindow() : true);
+  const availableGroups = groups.map(([title, items]) => [title, items.filter(show)]).filter(([, items]) => items.length);
+  const oldPrompt = home.querySelector(".hm-cmd textarea");
+  const draft = oldPrompt?.value || "";
+  const selection = document.activeElement === oldPrompt && oldPrompt ? [oldPrompt.selectionStart, oldPrompt.selectionEnd] : null;
+  let category = home.querySelector('.hm-filter[aria-pressed="true"]')?.dataset.group || "";
+  if (!availableGroups.some(([title]) => title === category)) category = "";
+  const groupButtons = ["", ...availableGroups.map(([title]) => title)].map((title) =>
+    `<button type="button" class="hm-filter" data-group="${esc(title)}" aria-pressed="${title === category}">${esc(title || "All")}</button>`).join("");
   const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
   const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
@@ -6278,7 +6313,11 @@ function renderHome() {
     </section>
     <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
-      <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
+      <nav class="hm-tools" aria-label="Tool directory">
+        <header class="hm-directory-head"><h2>Tool directory</h2><div class="hm-directory-tabs" role="group" aria-label="Filter tools by category">${groupButtons}</div></header>
+        ${availableGroups.map(([title, items]) => `<section class="hm-group" data-group="${esc(title)}"><h2>${esc(title)}</h2><div class="hm-grid">${items.map(row).join("")}</div></section>`).join("")}
+        <p class="hm-none" role="status" hidden>No matching tool. Press Enter to ask the AI.</p>
+      </nav>
       <div class="hm-side">
         <section class="hm-card hm-ext" aria-label="Extension apps" id="homeExt"></section>
         ${gluOn ? '<section class="hm-card hm-glu" id="homeGlu"></section>' : ""}
@@ -6329,7 +6368,10 @@ function renderHome() {
     const q = ta.value.trim().toLowerCase();
     // a short query that matches a tool name filters; a sentence is a question for the AI
     const findMode = q && q.split(/\s+/).length <= 2;
-    rows.forEach((r) => (r.hidden = !!findMode && !r.dataset.find.includes(q)));
+    rows.forEach((row) => {
+      row.hidden = findMode ? !row.dataset.find.includes(q) : !!category && row.closest(".hm-group").dataset.group !== category;
+    });
+    home.querySelector(".hm-directory-tabs").hidden = !!findMode;
     home.querySelectorAll(".hm-group").forEach((g) => (g.hidden = !g.querySelector(".hm-row:not([hidden])")));
     home.querySelector(".hm-none").hidden = !findMode || visible().length > 0;
     home.querySelector(".hm-quick").hidden = !!findMode;
@@ -6338,11 +6380,22 @@ function renderHome() {
     pick = findMode && visible().length ? 0 : -1; mark();
     home.querySelector(".hm-enter").textContent = pick >= 0 ? "Enter · open" : q ? "Enter · ask" : "Enter";
   };
+  const filters = home.querySelectorAll(".hm-filter");
+  filters.forEach((button) => {
+    button.onclick = () => {
+      category = button.dataset.group;
+      filters.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      filter();
+    };
+  });
   ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(180, ta.scrollHeight) + "px"; ta.style.overflowY = ta.scrollHeight > 180 ? "auto" : "hidden"; filter(); };
+  ta.value = draft;
+  if (draft) ta.oninput(); else filter();
+  if (selection) { ta.focus({ preventScroll: true }); ta.setSelectionRange(...selection); }
   ta.onkeydown = (e) => {
     const v = visible();
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ta.value.trim() && v.length) { e.preventDefault(); pick = (pick + (e.key === "ArrowDown" ? 1 : -1) + v.length) % v.length; mark(); return; }
-    if (e.key === "Escape" && ta.value) { ta.value = ""; filter(); return; }
+    if (e.key === "Escape" && ta.value) { ta.value = ""; ta.oninput(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   };
   form.onsubmit = (e) => {
@@ -6350,6 +6403,7 @@ function renderHome() {
     const v = visible();
     if (pick >= 0 && v[pick]) { go(v[pick].dataset.go); return; }
     const text = ta.value.trim();
+    ta.value = "";
     newChat("chat", "", false); setView("chat");
     if (!text) { setTimeout(() => $("#prompt").focus(), 30); return; }
     const p = $("#prompt"); p.value = text; p.dispatchEvent(new Event("input", { bubbles: true }));
@@ -8033,8 +8087,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.19";
+const APP_VERSION = "2026-12-09.20";
 const WHATS_NEW = [
+  ["2026-12-09.20", ["Home now has a searchable tool directory and category filters. Chat has editable starting prompts and a larger writing area. Navigation, settings and tool layouts have been rebuilt for desktop and phone."]],
   ["2026-12-09.19", ["Albatross has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],
   ["2026-12-09.18", ["In the intro, Jarvis now splits into a column at the side. Each part comes to the middle in turn and opens up while its name stays lit in the column."]],
   ["2026-12-09.17", ["The intro is now flat and typographic: the streams are lines of real requests that turn into ciphertext at PROTECTED, the shield is written in words, and the three parts are small copies of Jarvis's face."]],
