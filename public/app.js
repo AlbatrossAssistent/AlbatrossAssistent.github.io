@@ -8030,8 +8030,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.8";
+const APP_VERSION = "2026-12-09.9";
 const WHATS_NEW = [
+  ["2026-12-09.9", ["The night-sky intro is now a longer scroll film, from a window at night through the local model to a second exposure filled with star trails."]],
   ["2026-12-09.8", ["The night-sky welcome tour follows a chat message to your PC and back, then turns an image prompt into a full-screen sky."]],
   ["2026-12-09.7", ["The welcome tour now opens with an interactive mountain print. Adjust the light, then explore chat, pictures, and voice."]],
   ["2026-12-09.6", ["A new scroll-through introduction covers chat, pictures, and Jarvis. Pictures show live previews and rendering steps. Home groups messaging tools together, and Settings has a section picker on phones."]],

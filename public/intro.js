@@ -7,7 +7,11 @@
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
   const room = matchMedia("(min-height: 570px)");
   const bar = $(".topbar"), hero = $(".hero"), exchange = $("#chat"), picture = $("#pictures");
-  const descriptions = [...document.querySelectorAll(".prologue article")];
+  const overture = $(".overture"), locations = [...document.querySelectorAll(".location")];
+  const flightShot = $(".flight-shot"), flightCanvas = $(".flight-canvas"), flightInk = flightCanvas.getContext("2d");
+  const engineShot = $(".engine-shot"), engineQuote = $(".engine-quote");
+  const outboundCaption = $(".outbound-caption"), inboundCaption = $(".inbound-caption");
+  const menu = $(".chapter-menu");
   const board = $(".exchange-board"), client = $(".client"), question = $(".asked");
   const clientPort = $(".client-port"), pcPort = $(".pc-port"), pcStatus = $(".pc-status");
   const draft = $(".pc-draft"), reply = $(".answer p"), answerText = reply.textContent;
@@ -94,6 +98,93 @@
     ink.globalAlpha = 1;
   }
 
+  function cut(element, opacity) {
+    element.style.visibility = opacity > .001 ? "visible" : "hidden";
+    element.style.setProperty("--cut", opacity.toFixed(3));
+  }
+  function windowAt(p, a, b, c, d) {
+    return smooth(between(p, a, b)) * (1 - smooth(between(p, c, d)));
+  }
+  function drawFlight(t, returning) {
+    const w = flightCanvas.clientWidth, h = flightCanvas.clientHeight;
+    if (!w || !h) return;
+    const density = Math.min(devicePixelRatio || 1, 1.5);
+    const pw = Math.round(w * density), ph = Math.round(h * density);
+    if (flightCanvas.width !== pw || flightCanvas.height !== ph) {
+      flightCanvas.width = pw; flightCanvas.height = ph;
+    }
+    const ctx = flightInk;
+    ctx.setTransform(pw / w, 0, 0, ph / h, 0, 0);
+    const travel = returning ? 1 - t : t;
+    const cx = w * (.62 + .09 * Math.sin(travel * 3)), cy = h * (.52 + .08 * Math.cos(travel * 4));
+    const radius = Math.max(w, h);
+    const fog = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius * .85);
+    fog.addColorStop(0, returning ? "#f8c58c" : "#b9eaff");
+    fog.addColorStop(.025, returning ? "#975e3b" : "#426988");
+    fog.addColorStop(.17, returning ? "#372336" : "#1c294b");
+    fog.addColorStop(.62, "#090d20"); fog.addColorStop(1, "#040811");
+    ctx.fillStyle = fog; ctx.fillRect(0, 0, w, h);
+    function point(lane, depth) {
+      const angle = lane * .253 + depth * 2.4 + travel * 2.1 + .21 * Math.sin(depth * 8 + travel * 6 + lane * .36);
+      const spread = radius * (.008 + depth * depth * 1.32);
+      return [cx + Math.cos(angle) * spread * 1.12, cy + Math.sin(angle) * spread * .69];
+    }
+    const color = returning ? "255,191,139" : "153,208,255";
+    for (let lane = 0; lane < 26; lane++) {
+      ctx.beginPath();
+      for (let j = 0; j <= 56; j++) {
+        const [x,y] = point(lane, j / 56);
+        if (j === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.strokeStyle = "rgba(" + color + "," + (.16 + (lane % 4) * .095) + ")";
+      ctx.lineWidth = lane % 5 === 0 ? 1.7 : .8; ctx.stroke();
+      // A packet lights a short stretch of its strand as the camera passes.
+      const lead = (lane * .38197 + travel * 1.35) % 1;
+      const tail = Math.max(0, lead - .085);
+      ctx.beginPath();
+      for (let j = 0; j <= 10; j++) {
+        const [x,y] = point(lane, mix(tail, lead, j / 10));
+        if (!j) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.lineWidth = .7 + 1.8 * lead;
+      ctx.strokeStyle = "rgba(" + color + "," + (.32 + .6 * lead) + ")";
+      ctx.stroke();
+    }
+    const letters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (let i = 0; i < 118; i++) {
+      const lane = (i * 17) % 26, depth = (i * .618034 + travel * .82) % 1;
+      const [x,y] = point(lane, depth);
+      if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue;
+      const opacity = .16 + .76 * depth;
+      ctx.fillStyle = "rgba(" + color + "," + opacity + ")";
+      if (i % 3 || depth < .28) {
+        ctx.beginPath(); ctx.arc(x, y, .5 + 2 * depth, 0, 2 * Math.PI); ctx.fill();
+      } else {
+        const character = letters[(i + Math.floor(t * 43)) % letters.length];
+        ctx.font = "500 " + Math.round(8 + 22 * depth * depth) + "px ui-monospace, monospace";
+        ctx.fillText(character, x, y);
+      }
+    }
+  }
+
+  function paintCutaways(p, generated) {
+    const out = windowAt(p, .22, .255, .395, .435);
+    const inside = windowAt(p, .465, .495, .62, .655);
+    const inbound = windowAt(p, .67, .70, .755, .795);
+    cut(flightShot, Math.max(out, inbound)); cut(engineShot, inside);
+    outboundCaption.style.visibility = out > .001 ? "visible" : "hidden";
+    inboundCaption.style.visibility = inbound > .001 ? "visible" : "hidden";
+    inboundCaption.style.setProperty("--inbound", inbound);
+    if (out || inbound) drawFlight(inbound ? between(p,.67,.795) : between(p,.22,.435), !!inbound);
+    if (inside) {
+      const zoom = smooth(between(p, .46, .66));
+      engineShot.style.setProperty("--lens", 1.27 - .22 * zoom);
+      engineShot.style.setProperty("--pan", mix(-3, 0, zoom) + "%");
+      showText(engineQuote, answerText.slice(0, Math.ceil(answerText.length * generated)));
+    }
+  }
+
   function paintChat(p) {
     const enter = smooth(between(p, .08, .27));
     const narrow = board.clientWidth < 590 && innerWidth <= 640;
@@ -116,16 +207,17 @@
     showText(pcStatus, p < .18 ? "Ready" : p < .48 ? "Receiving question" : p < .65 ? "Generating a reply" : p < .86 ? "Sending reply" : "Response sent");
     showText(draft, answerText.slice(0, Math.ceil(answerText.length * generated)));
     showText(reply, answerText.slice(0, Math.ceil(answerText.length * delivered)));
-    const current = p < .43 ? 0 : p < .79 ? 1 : 2;
+    const current = p < .22 ? 0 : p < .46 ? 1 : p < .67 ? 2 : 3;
     buttons.forEach((button, i) => {
       if (i === current) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current");
     });
     drawSignal(p);
+    paintCutaways(p, generated);
   }
 
   function paintPicture(p) {
     const pin = picturePin.getBoundingClientRect(), preview = slot.getBoundingClientRect();
-    const zoom = smooth(between(p, .56, .90)), reveal = between(p, .04, .51);
+    const zoom = smooth(between(p, .37, .60)), reveal = between(p, .025, .34);
     // Expand the actual preview bounds into the viewport. The same image remains
     // under the moving frame throughout the transition, including on rotation.
     exposure.style.left = mix(preview.left - pin.left, 0, zoom) + "px";
@@ -134,35 +226,54 @@
     exposure.style.height = mix(preview.height, pin.height, zoom) + "px";
     exposure.style.borderRadius = mix(14, 0, zoom) + "px";
     exposure.style.setProperty("--shade", zoom);
-    pixels.style.opacity = 1 - smooth(between(reveal, .35, 1));
+    makePreview(reveal);
+    pixels.style.opacity = 1 - smooth(between(reveal, .82, 1));
     photo.style.opacity = between(reveal, .2, .95);
-    exposure.style.opacity = .12 + .88 * between(p, .035, .24);
-    picturePin.style.setProperty("--ui-alpha", 1 - smooth(between(p, .55, .72)));
-    picturePin.style.setProperty("--final-alpha", smooth(between(p, .82, .93)));
-    finalCopy.inert = p < .86;
+    exposure.style.opacity = .16 + .84 * between(p, .02, .12);
+    picturePin.style.setProperty("--ui-alpha", 1 - smooth(between(p, .37, .52)));
+    const trails = smooth(between(p, .735, .905));
+    picturePin.style.setProperty("--revision", windowAt(p, .62, .67, .755, .815));
+    // Locate the pole in the cropped photograph so the long exposure sweeps
+    // around the stars on both wide and portrait screens.
+    const crop = innerWidth <= 760 ? .43 : .5;
+    const cover = Math.max(pin.width / 1672, pin.height / 941);
+    picturePin.style.setProperty("--pole-x", (596 * cover - (1672 * cover - pin.width) * crop) + "px");
+    picturePin.style.setProperty("--pole-y", (112 * cover - (941 * cover - pin.height) * .5) + "px");
+    picturePin.style.setProperty("--arc", (trails * 360).toFixed(1) + "deg");
+    picturePin.style.setProperty("--trails", smooth(between(p, .735, .825)));
+    picturePin.style.setProperty("--last-lens", 1 + .07 * smooth(between(p, .84, 1)));
+    picturePin.style.setProperty("--final-alpha", smooth(between(p, .89, .965)));
+    finalCopy.inert = p < .93;
     percent.textContent = Math.round(reveal * 100) + "%";
     scale.style.setProperty("--render", percent.textContent);
-    showText(label, reveal === 1 ? "Image ready" : "Rendering preview");
+    showText(label, reveal < .28 ? "Finding the horizon" : reveal < .66 ? "Shaping the mountains" : reveal < 1 ? "Resolving the stars" : "Image ready");
   }
-  function makePreview() {
+  function makePreview(reveal) {
     if (!pixelContext || !photo.naturalWidth) return;
-    pixels.width = 38; pixels.height = Math.round(38 * photo.naturalHeight / photo.naturalWidth);
+    // New sample sizes give the developing photograph distinct levels of detail.
+    const samples = [12, 22, 38, 64, 112, 200];
+    const width = samples[Math.min(samples.length - 1, Math.floor(reveal * samples.length))];
+    if (pixels.width === width) return;
+    pixels.width = width; pixels.height = Math.round(width * photo.naturalHeight / photo.naturalWidth);
     pixelContext.drawImage(photo, 0, 0, pixels.width, pixels.height);
-    refresh();
   }
   function paint() {
+    const end = scrollY + picture.getBoundingClientRect().bottom - innerHeight;
+    bar.style.setProperty("--film", clamp(scrollY / Math.max(1, end)));
     if (!animated) return;
-    const y = scrollY;
-    if (y < hero.offsetHeight) hero.style.setProperty("--sky-shift", Math.min(y * .08, hero.offsetHeight * .025) + "px");
-    descriptions.forEach((description, i) => {
-      const entry = smooth(clamp((innerHeight - description.getBoundingClientRect().top) / (innerHeight * .45)));
-      description.style.setProperty("--arrival", ((1 - entry) * (i ? 20 : -20)) + "px");
-    });
-    for (const section of [exchange, picture]) {
+    for (const section of [overture, ...locations, exchange, picture]) {
       const pin = section.firstElementChild, rect = section.getBoundingClientRect();
       if (rect.top > innerHeight || rect.bottom < 0) continue;
       const p = scrollProgress(section, pin.offsetHeight);
-      if (section === exchange) paintChat(p); else paintPicture(p);
+      if (section === exchange) paintChat(p);
+      else if (section === picture) paintPicture(p);
+      else {
+        const camera = smooth(p);
+        pin.style.setProperty("--lens", (1.035 + camera * .20).toFixed(3));
+        pin.style.setProperty("--pan", ((section === locations[1] ? 1 : -1) * camera * 3.2).toFixed(2) + "%");
+        pin.style.setProperty("--tilt", (camera * 1.5).toFixed(2) + "%");
+        pin.style.setProperty("--lift", (-camera * 28).toFixed(1) + "px");
+      }
     }
   }
   function tick(time) {
@@ -175,12 +286,12 @@
   function configure() {
     lenis?.destroy();
     lenis = !preference.matches && window.Lenis ? new Lenis({ duration: 1.05, smoothWheel: true }) : null;
-    animated = !preference.matches && room.matches && !!ink && !!pixelContext;
+    animated = !preference.matches && room.matches && !!ink && !!pixelContext && !!flightInk;
     document.documentElement.classList.toggle("journey", animated);
     $(".beats").hidden = !animated; scale.hidden = !animated;
     if (!animated) {
-      for (const el of [board, hero, picturePin, exposure, pixels, photo]) el.removeAttribute("style");
-      showText(pcStatus, "Response generated"); showText(reply, answerText); showText(draft, ""); finalCopy.inert = false;
+      for (const el of [board, hero, picturePin, exposure, pixels, photo, flightShot, engineShot, outboundCaption, inboundCaption]) el.removeAttribute("style");
+      showText(engineQuote, ""); showText(pcStatus, "Response generated"); showText(reply, answerText); showText(draft, ""); finalCopy.inert = false;
     } else {
       // Also initialize off-screen controls before tabbing or following deep links.
       finalCopy.inert = true;
@@ -195,13 +306,34 @@
     const y = scrollY + exchange.getBoundingClientRect().top - bar.offsetHeight + distance * Number(button.dataset.beat);
     if (lenis) lenis.scrollTo(y); else window.scrollTo(0, y);
   }));
+  function positionFor(target) {
+    if (target.id === "top") return 0;
+    const scene = animated && target.hasAttribute("data-time") && target.closest(".sequence");
+    if (!scene) return scrollY + target.getBoundingClientRect().top - bar.offsetHeight;
+    return scrollY + scene.getBoundingClientRect().top - bar.offsetHeight +
+      (scene.offsetHeight - scene.firstElementChild.offsetHeight) * Number(target.dataset.time);
+  }
+  function alignFragment() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (!animated || !target?.hasAttribute("data-time")) return;
+    if (lenis) lenis.scrollTo(positionFor(target), { immediate: true });
+    else scrollTo(0, positionFor(target));
+  }
+  addEventListener("hashchange", alignFragment);
+  addEventListener("pageshow", event => {
+    if (!event.persisted) requestAnimationFrame(alignFragment);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+  });
   document.addEventListener("click", event => {
     const link = event.target.closest('a[href^="#"]');
+    if (menu.open && (!menu.contains(event.target) || link)) menu.open = false;
     if (!lenis || !link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
-    const y = target.id === "top" ? 0 : scrollY + target.getBoundingClientRect().top - bar.offsetHeight;
+    const y = positionFor(target);
     lenis.scrollTo(y, { onComplete() {
       if (location.hash !== link.hash) history.pushState(null, "", link.hash);
       if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
@@ -214,7 +346,6 @@
   addEventListener("resize", refresh);
   addEventListener("scroll", schedule, { passive: true });
   preference.addEventListener("change", configure); room.addEventListener("change", configure);
-  photo.addEventListener("load", makePreview);
-  if (photo.complete) makePreview();
+  photo.addEventListener("load", refresh);
   configure();
 })();

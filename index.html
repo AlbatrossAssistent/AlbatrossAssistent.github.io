@@ -29,27 +29,36 @@
   // Old links like …/#code=XXXX go straight to the app (the code stays after the #, never sent anywhere).
   if (/code=/.test(location.hash) || /code=/.test(location.search)) location.replace("public/" + location.search + location.hash);
 </script>
-<link rel="stylesheet" href="public/intro.css?v=2026-12-09.8">
+<link rel="stylesheet" href="public/intro.css?v=2026-12-09.9">
 </head>
 <body id="top">
 <a class="skip" href="#how">Skip to setup</a>
 <header class="topbar"><nav class="wrap" aria-label="Main navigation">
   <a class="brand" href="#top" aria-label="Albatross home"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></a>
-  <div class="top-links"><a href="#chat">Chat</a><a href="#pictures">Pictures</a><a href="#how">Setup</a></div>
+  <details class="chapter-menu"><summary>Chapters</summary><div class="chapter-links" data-lenis-prevent>
+    <a href="#top">Opening sky</a><a href="#features">By the window</a><a href="#home-pc">Back home</a>
+    <a href="#chat">The question</a><a href="#signal-flight">Through the signal</a><a href="#model-room">Inside the PC</a>
+    <a href="#reply-flight">The way back</a><a href="#pictures">The first exposure</a><a href="#long-exposure">Star trails</a><a href="#how">Setup</a>
+  </div></details>
   <a class="nav-app" href="public/">Open app <span aria-hidden="true">↗</span></a>
-</nav></header>
+</nav><div class="film-progress" aria-hidden="true"></div></header>
 <main>
-<section class="hero" aria-labelledby="name">
+<div class="overture"><section class="hero" aria-labelledby="name">
   <img class="hero-sky" src="public/intro-night-sky.webp" fetchpriority="high" alt="">
   <div class="wrap hero-inner"><h1 id="name"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><span>Albatross</span></h1>
     <p>A private AI that runs on your PC.<br>Take it with you on any screen.</p>
     <a class="hero-tour" href="#features"><span aria-hidden="true">↓</span> Explore the story</a>
   </div>
-</section>
-<section class="prologue wrap" id="features" aria-label="How Albatross works">
-  <div class="thread" aria-hidden="true"></div>
-  <article><h2>Start on your device.</h2><p>Open a chat on your phone, tablet, or laptop. Ask a question, share a file, or describe a picture.</p></article>
-  <article><h2>Answer on your PC.</h2><p>Your paired PC runs the model. The question travels to it through an encrypted connection, and the answer comes back to the screen in your hand.</p></article>
+</section></div>
+<section class="locations" aria-label="Two ends of the connection">
+  <article class="location" id="features"><div class="location-shot">
+    <img class="location-image" src="public/intro-window.webp" alt="A phone held beside a rain-streaked window after dark." loading="lazy">
+    <div class="location-caption wrap"><h2>By the window.</h2><p>You’re away from your desk. A point of light flickers outside, and a question comes to mind. You open Albatross on your phone.</p></div>
+  </div></article>
+  <article class="location home-location" id="home-pc"><div class="location-shot">
+    <img class="location-image" src="public/intro-hardware.webp" alt="Copper heat pipes and cooling fins inside a desktop PC." loading="lazy">
+    <div class="location-caption wrap"><h2>Back home.</h2><p>Your PC holds the model. The pairing code connects these two screens, so you can talk to it from here.</p></div>
+  </div></article>
 </section>
 <section class="sequence exchange" id="chat" aria-labelledby="exchange-title">
   <div class="pin chat-pin"><div class="exchange-inner wrap">
@@ -67,8 +76,17 @@
         <span class="port pc-port" aria-hidden="true"></span>
       </div>
     </div>
-    <nav class="beats" aria-label="Chat animation controls" hidden><button type="button" data-beat=".08">Question</button><button type="button" data-beat=".55">On your PC</button><button type="button" data-beat=".96">Reply</button></nav>
-  </div></div>
+  </div>
+    <div class="flight-shot"><canvas class="flight-canvas" aria-hidden="true"></canvas>
+      <div class="film-caption wrap outbound-caption" id="signal-flight" data-time=".33"><h3>In transit.</h3><p>Your paired devices encrypt the message as it leaves the phone.</p></div>
+    </div>
+    <div class="engine-shot" id="model-room" data-time=".56">
+      <img src="public/intro-hardware.webp" loading="lazy" alt="">
+      <div class="film-caption wrap"><h3>Inside your PC.</h3><p>The local model builds the answer one token at a time.</p><blockquote class="engine-quote" aria-hidden="true"></blockquote></div>
+    </div>
+      <div class="film-caption inbound-caption" id="reply-flight" data-time=".735"><h3>The way back.</h3><p>The reply travels back through the same connection. Your chat puts the words back on screen.</p></div>
+    <nav class="beats wrap" aria-label="Chat animation controls" hidden><button type="button" data-beat=".08">Question</button><button type="button" data-beat=".33">Signal</button><button type="button" data-beat=".56">Model</button><button type="button" data-beat=".96">Reply</button></nav>
+  </div>
 </section>
 <section class="sequence picture" id="pictures" aria-labelledby="picture-title">
   <div class="pin picture-pin">
@@ -80,7 +98,9 @@
       <div class="preview-slot" aria-hidden="true"></div>
     </div>
     <figure class="exposure"><img src="public/intro-night-sky.webp" alt="The Milky Way above a still lake framed by dark mountain ridges."><canvas aria-hidden="true"></canvas></figure>
-    <div class="final-copy wrap"><h2>That sky started<br>with a sentence.</h2><a class="button" href="public/">Open Albatross <span aria-hidden="true">↗</span></a></div>
+    <div class="revision wrap" id="long-exposure" data-time=".72"><div class="revision-bubble"><span class="sender">You</span><p>Keep the lake still. Turn the stars into trails.</p></div></div>
+    <figure class="long-exposure"><img src="public/intro-trails.webp" loading="lazy" alt="Arcs of starlight circle above the same still lake and mountains."></figure>
+    <div class="final-copy wrap"><h2>That sky started<br>with a sentence.</h2><a class="button" href="public/">Open Albatross <span aria-hidden="true">↗</span></a><a class="replay" href="#top">Replay the film ↺</a></div>
   </div>
 </section>
   <section class="setup" id="how"><div class="wrap"><div class="section-head"><h2>Connect your PC.</h2><a class="tour-link" href="guides/set-up-your-own-ai.html">Setup guide <span aria-hidden="true">↗</span></a></div>
@@ -102,6 +122,6 @@
 </main>
 <footer><div class="wrap"><a class="back" href="#top">Back to top ↑</a><div class="footer-links"><a href="guides/">Guides</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a></div><a class="nav-app" href="public/">Open app ↗</a></div></footer>
 <script defer src="public/vendor/lenis-1.1.13.min.js"></script>
-<script defer src="public/intro.js?v=2026-12-09.8"></script>
+<script defer src="public/intro.js?v=2026-12-09.9"></script>
 </body>
 </html>
