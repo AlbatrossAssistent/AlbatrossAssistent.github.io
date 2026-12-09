@@ -23,6 +23,7 @@
 #waMessages {display:flex;flex-direction:column;gap:8px;padding:14px 18px}
 .wa-bubble {max-width:85%;align-self:flex-start;border-radius:12px;padding:8px 12px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-bubble.mine {align-self:flex-end;background:color-mix(in srgb,var(--accent) 15%,var(--bg))}
+.wa-time {display:block;text-align:end;color:var(--muted);font-size:11px;margin-top:3px}
 .wa-stamp {display:block;font-size:11px;margin-bottom:3px}
 #waCompose {padding:12px;align-items:flex-end;border-top:1px solid var(--line)}#waText {flex:1;min-width:0;resize:vertical}
 #waAssistant {padding:14px}#waReturn {margin-bottom:10px}#waReview {width:min(440px,92vw);color:var(--fg);background:var(--bg)}

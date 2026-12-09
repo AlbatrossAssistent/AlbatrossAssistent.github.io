@@ -12,7 +12,7 @@ using System.Web.Script.Serialization;
 using Albatross.Uia;
 using Element = Albatross.Uia.IUIAutomationElement;
 
-internal sealed class WhatsAppBridge {
+internal sealed partial class WhatsAppBridge {
     const string Family = "5319275A.WhatsAppDesktop_cv1g1gvanyjgm";
     const string Changed = "The conversation changed on the PC. Select it again.";
     static readonly IUIAutomation Ui = (IUIAutomation)new CUIAutomation8Class();
@@ -86,11 +86,49 @@ internal sealed class WhatsAppBridge {
         }
     }
     Element Grid() {
+        var visible=doc.FindFirst(TreeScope.TreeScope_Descendants,Ui.CreatePropertyCondition(30101,"grid"));
+        if(visible!=null && Is(Name(visible),"Chat list","Chatliste","Chat-Liste")) return visible;
         var grid = Find(doc, e => Role(e,"grid") && Is(Name(e),"Chat list","Chatliste","Chat-Liste"), SkipRows);
         if (grid == null) throw Error("Open Chats in WhatsApp for Windows. This chat list could not be recognized.");
         return grid;
     }
-    Element MainPanel() { return Find(doc,e => e.CurrentAutomationId=="main",SkipRows); }
+    Element MainPanel() {
+        foreach(var footer in Desc(doc,"contentinfo")) {
+            for(var p=Walker.GetParentElement(footer);p!=null;p=Walker.GetParentElement(p)) {
+                if(p.CurrentAutomationId=="main") return p;
+                if(Role(p,"document")) break;
+            }
+        }
+        return Find(doc,e=>e.CurrentAutomationId=="main",SkipRows);
+    }
+    // Read role and name for a row in one UI Automation request. Children and properties
+    // are then available locally even if WhatsApp redraws a control during the read.
+    static IUIAutomationCacheRequest RowCache() {
+        var cache=Ui.CreateCacheRequest();
+        cache.TreeScope=TreeScope.TreeScope_Subtree;
+        cache.TreeFilter=Ui.RawViewCondition;
+        cache.AddProperty(30101); // AriaRole
+        cache.AddProperty(30005); // Name
+        return cache;
+    }
+    sealed class RowNode {
+        public Element element;
+        public string role,name;
+        public RowNode parent;
+        public readonly List<RowNode> children=new List<RowNode>();
+        public RowNode(string ariaRole,string accessibleName,RowNode parentNode) {
+            role=ariaRole??""; name=(accessibleName??"").Trim(); parent=parentNode;
+        }
+        public RowNode(Element cached,RowNode parentNode=null):this(cached.CachedAriaRole,cached.CachedName,parentNode) {
+            element=cached;
+            var kids=cached.GetCachedChildren();
+            if(kids!=null) for(int i=0;i<kids.Length;i++) children.Add(new RowNode(kids.GetElement(i),this));
+        }
+        public IEnumerable<RowNode> Nodes() {
+            yield return this;
+            foreach(var child in children) foreach(var n in child.Nodes()) yield return n;
+        }
+    }
 
     sealed class Entry {
         public string key, name;
@@ -98,23 +136,30 @@ internal sealed class WhatsAppBridge {
     }
     List<Entry> Entries(Element grid) {
         var entries = new List<Entry>();
-        foreach (var row in Desc(grid,"row").Take(250)) {
-            var cells = Desc(row,"gridcell");
-            Element title=null, label=null;
-            foreach(var cell in cells) {
-                if(Desc(cell,"gridcell").Count!=0) continue;
-                label=Find(cell,part=>Role(part,"description") && Name(part).Length>0);
-                if(label!=null) { title=cell; break; }
+        var rows=grid.FindAllBuildCache(TreeScope.TreeScope_Descendants,Ui.CreatePropertyCondition(30101,"row"),RowCache());
+        for(int i=0;i<Math.Min(250,rows.Length);i++) {
+            var row=new RowNode(rows.GetElement(i));
+            foreach(var cell in row.Nodes().Where(n=>n.role=="gridcell")) {
+                if(cell.Nodes().Skip(1).Any(n=>n.role=="gridcell")) continue;
+                var label=cell.Nodes().FirstOrDefault(n=>n.role=="description" && n.name.Length>0);
+                if(label==null) continue;
+                entries.Add(new Entry{key=Key("row",Id(cell.element),label.name),name=label.name,title=cell.element});
+                break;
             }
-            if(title==null) continue;
-            string name = Name(label);
-            entries.Add(new Entry{key=Key("row",Id(title),name),name=name,title=title});
         }
         return entries;
     }
     Element ProfileBanner() {
-        return Find(doc,e => Role(e,"banner") && Desc(e,"heading").Any(h=>Is(Name(h),"Contact info","Kontaktinfo","Kontaktinformationen")),
-            e=>SkipRows(e) || e.CurrentAutomationId=="main" || e.CurrentAutomationId=="side");
+        foreach(var heading in Desc(doc,"heading")) {
+            if(!Is(Name(heading),"Contact info","Kontaktinfo","Kontaktinformationen")) continue;
+            Element banner=null;
+            for(var p=Walker.GetParentElement(heading);p!=null;p=Walker.GetParentElement(p)) {
+                if(SkipRows(p) || p.CurrentAutomationId=="main" || p.CurrentAutomationId=="side") break;
+                if(banner==null && Role(p,"banner")) banner=p;
+                if(Role(p,"document")) { if(banner!=null) return banner; break; }
+            }
+        }
+        return null;
     }
     static void Invoke(Element button) {
         var invoke = button == null ? null : button.GetCurrentPattern(10000) as IUIAutomationInvokePattern;
@@ -184,7 +229,7 @@ internal sealed class WhatsAppBridge {
         var header=Find(panel,e=>Role(e,"banner"),SkipRows);
         var contact=Desc(header,"button").FirstOrDefault(b=>Info.IsMatch(Name(b)) || Group.IsMatch(Name(b)));
         if (contact==null) return null;
-        var footer=Find(panel,e=>Role(e,"contentinfo"),SkipRows);
+        var footer=panel.FindFirst(TreeScope.TreeScope_Descendants,Ui.CreatePropertyCondition(30101,"contentinfo")) ?? Find(panel,e=>Role(e,"contentinfo"),SkipRows);
         var composer=Desc(footer,"textbox").SingleOrDefault();
         var label=Name(contact);
         bool direct=Info.IsMatch(label);
@@ -203,13 +248,14 @@ internal sealed class WhatsAppBridge {
         if(verified && !c.identifiable) throw Error("WhatsApp has not exposed a verified contact address. Select the chat again or use the linked Web tab.");
         return c;
     }
-    object Open(string key) {
+    object Open(string key,bool withHistory) {
         var entries=Entries(Grid());
         var hit=entries.SingleOrDefault(e=>e.key==key);
         if(hit==null) throw Error("The chat list changed. Refresh and select the chat again.");
         var before=Current();
         bool unique=entries.Count(e=>MatchesTitle(e.name,hit.name))==1;
-        if(unique && before!=null && MatchesTitle(before.name,hit.name)) return before;
+        if(unique && before!=null && MatchesTitle(before.name,hit.name)) return OpenResult(before,withHistory,null);
+        var previousRows=withHistory && before!=null ? new HashSet<string>(Desc(before.panel,"row").Select(Id)) : null;
         if(ProfileBanner()!=null) {
             CloseProfile();
             hit=Entries(Grid()).FirstOrDefault(e=>e.key==key);
@@ -234,7 +280,11 @@ internal sealed class WhatsAppBridge {
             c=Current();
             return c!=null && MatchesTitle(c.name,hit.name) && (unique || before==null || before.view!=c.view);
         });
-        return c;
+        return OpenResult(c,withHistory,previousRows);
+    }
+    object OpenResult(Chat c,bool withHistory,HashSet<string> previousRows) {
+        if(!withHistory) return c;
+        return new {current=c,history=Read(c,"",false,previousRows)};
     }
     Chat CheckRecipient(Chat c) {
         if(!c.direct || c.identifiable || ProfileBanner()!=null) return c;
@@ -255,32 +305,66 @@ internal sealed class WhatsAppBridge {
         }
         return c;
     }
-    static void ReadText(Element e,List<string> output,int depth=0) {
-        if(depth>20 || Role(e,"button") || Role(e,"img")) return;
-        if(Role(e,"description")) { string t=Name(e); if(t.Length>0) output.Add(t); return; }
-        foreach(var child in Children(e)) ReadText(child,output,depth+1);
+    static readonly Regex ClockText=new Regex(@"^(?:[01]?\d|2[0-3])[:.][0-5]\d(?::[0-5]\d)?(?:\s*(?:[ap]\.?\s*m\.?|Uhr))?$",RegexOptions.IgnoreCase);
+    static bool IsClock(string name) { return ClockText.IsMatch(Title(name)); }
+    static bool InsideControl(RowNode n) {
+        for(var p=n.parent;p!=null;p=p.parent) if(p.role=="button" || p.role=="img") return true;
+        return false;
     }
-    object Read(string key,string before,bool verified) {
-        var c=Require(key,verified);
+    static bool IsTimestamp(RowNode n) {
+        if(!IsClock(n.name)) return false;
+        for(var p=n;p!=null;p=p.parent) {
+            if(p.role=="time") return true;
+            if(p.role=="button") return Title(p.name).Contains(Title(n.name));
+        }
+        // Received messages often have a separate, unlabelled time group after the body or attachment.
+        // A clock in a paragraph, or the only text in the message, can be the user's actual words.
+        var group=n.parent;
+        if(group==null || group.role!="group" || group.children.Count!=1 || group.parent==null) return false;
+        return group.parent.children.TakeWhile(other=>other!=group).Any(other=>other.Nodes().Any(
+            child=>child.role=="img" || child.role=="button" || (child.role=="description" && child.name.Length>0)));
+    }
+    sealed class Message {
+        public string text,label,time;
+        public bool mine;
+        internal bool hasText;
+    }
+    static Message ParseMessage(RowNode row) {
+        var nodes=row.Nodes().ToList();
+        var leaves=nodes.Where(n=>(n.role=="description" || (n.role=="time" && n.children.Count==0)) && n.name.Length>0).ToList();
+        var lastBody=leaves.LastOrDefault(n=>!InsideControl(n));
+        var stamp=leaves.LastOrDefault(n=>(InsideControl(n) || n==lastBody || n.role=="time") && IsTimestamp(n));
+        var body=leaves.Where(n=>n!=stamp && !InsideControl(n) && n.role!="time").Select(n=>n.name);
+        string text=String.Join("\n",body);
+        bool hasText=text.Length!=0;
+        if(!hasText) {
+            if(!nodes.Any(n=>n.role=="img" || n.role=="button")) return null;
+            text="[Media or attachment]";
+        }
+        var sender=nodes.FirstOrDefault(n=>n.role=="group" && n.name.EndsWith(":"));
+        var label=sender==null?"":sender.name.TrimEnd(':');
+        return new Message{text=text,hasText=hasText,time=stamp==null?"":stamp.name,label=label,mine=Is(label,"You","Du","Sie")};
+    }
+    object Read(Chat c,string before,bool verified,HashSet<string> previousRows=null) {
         var rows=Desc(c.panel,"row");
+        // A newly selected header can appear before WhatsApp replaces the previous conversation’s timeline.
+        if(previousRows!=null && previousRows.Count!=0) rows.RemoveAll(row=>previousRows.Contains(Id(row)));
         int end=rows.Count;
         if(before.Length>0) {
-            end=rows.FindIndex(row=>Key("message",key,Id(row))==before);
+            end=rows.FindIndex(row=>Key("message",c.chat,Id(row))==before);
             if(end<0) throw Error("Those messages have moved. Return to the latest messages.");
         }
         int start=Math.Max(0,end-35);
-        var messages=new List<object>();
+        var cache=RowCache();
+        var messages=new List<Message>();
         foreach(var row in rows.Skip(start).Take(end-start)) {
-            var parts=new List<string>();
-            ReadText(row,parts);
-            var sender=Find(row,e=>Role(e,"group") && Name(e).EndsWith(":"));
-            var label=sender==null?"":Name(sender).TrimEnd(':');
-            string text=parts.Count==0?"[Media or attachment]":String.Join("\n",parts);
-            messages.Add(new {text=text.Substring(0,Math.Min(8000,text.Length)),
-                label=label,mine=Is(label,"You","Du","Sie")});
+            var message=ParseMessage(new RowNode(row.BuildUpdatedCache(cache)));
+            if(message==null) continue;
+            if(message.text.Length>8000) message.text=message.text.Substring(0,8000);
+            messages.Add(message);
         }
-        Require(key,verified);
-        return new {name=c.name,messages=messages,before=start>0?Key("message",key,Id(rows[start])):""};
+        Require(c.chat,verified);
+        return new {name=c.name,messages=messages,before=start>0?Key("message",c.chat,Id(rows[start])):""};
     }
     object Scroll(string direction) {
         if(direction!="up" && direction!="down") throw Error("Invalid scroll direction.");
@@ -378,12 +462,12 @@ internal sealed class WhatsAppBridge {
         var match=Entries(Grid()).Where(e=>MatchesTitle(c.name,e.name)).Take(2).ToList();
         if(match.Count!=1) throw Error("WhatsApp could not distinguish this recipient. Check the contact details on the PC.");
         var rows=Desc(c.panel,"row");
+        var cache=RowCache();
         foreach(var row in rows.AsEnumerable().Reverse().Take(35)) {
-            var parts=new List<string>();
-            ReadText(row,parts);
-            var excerpt=parts.FirstOrDefault(p=>!Regex.IsMatch(p,@"^[\d\s:./-]+(?:\s*[AP]M)?$",RegexOptions.IgnoreCase));
-            if(excerpt==null) continue;
-            string proof=Key("reviewed message",c.view,match[0].key,Id(row),Json.Serialize(parts));
+            var message=ParseMessage(new RowNode(row.BuildUpdatedCache(cache)));
+            if(message==null || !message.hasText) continue;
+            var excerpt=message.text;
+            string proof=Key("reviewed message",c.view,match[0].key,Id(row),Json.Serialize(message));
             if(expected==null || expected==proof)
                 return new MessageAnchor{proof=proof,context=excerpt.Length>180?excerpt.Substring(0,177)+"…":excerpt};
         }
@@ -420,15 +504,22 @@ internal sealed class WhatsAppBridge {
         return new {submitted=true};
     }
     string Field(Dictionary<string,object> q,string key) { object v; return q.TryGetValue(key,out v)?v as string??"":""; }
+    static bool Flag(Dictionary<string,object> q,string key) { object v; return q.TryGetValue(key,out v) && Object.Equals(v,true); }
     object Run(Dictionary<string,object> q) {
         string key=Field(q,"chat");
         switch(Field(q,"action")) {
             case "probe": Grid(); return new {instance=instance};
             case "list": return new {chats=Entries(Grid()),current=Current(),instance=instance};
-            case "open": return Open(Field(q,"key"));
+            case "inbox": {
+                var chats=Entries(Grid());
+                var current=Current();
+                var history=current!=null && Flag(q,"withHistory") && current.view!=Field(q,"skipView") ? Read(current,"",false) : null;
+                return new {linked=true,chats,current,history};
+            }
+            case "open": return Open(Field(q,"key"),Flag(q,"withHistory"));
             case "verify": return CheckRecipient(Require(key));
             case "scroll": return Scroll(Field(q,"direction"));
-            case "read": case "earlier": return Read(key,Field(q,"before"),q.ContainsKey("verified") && Object.Equals(q["verified"],true));
+            case "read": case "earlier": { bool verified=Flag(q,"verified"); return Read(Require(key,verified),Field(q,"before"),verified); }
             case "prepare": return Prepare(key,q.ContainsKey("reviewContext") && Object.Equals(q["reviewContext"],true));
             case "send": return Send(key,Field(q,"text"),Field(q,"grantId"),Field(q,"proof"));
             default: throw Error("Unknown Windows WhatsApp operation.");
@@ -442,7 +533,10 @@ internal sealed class WhatsAppBridge {
             var q=Json.Deserialize<Dictionary<string,object>>(Console.In.ReadToEnd());
             var app=new WhatsAppBridge();
             object expected;
-            if(q.TryGetValue("instance",out expected) && !Object.Equals(expected,app.instance)) throw Error("WhatsApp restarted. Pair the Windows app again.");
+            if(q.TryGetValue("instance",out expected) && !Object.Equals(expected,app.instance)) {
+                if(app.Field(q,"action")=="inbox") { Console.Write(Json.Serialize(new {value=new {linked=false}})); return; }
+                throw Error("WhatsApp restarted. Pair the Windows app again.");
+            }
             Console.Write(Json.Serialize(new {value=app.Run(q)}));
         } catch(Exception e) {
             string message=e is InvalidOperationException ? e.Message : "WhatsApp changed or is unavailable. Reopen Chats on the PC and try again.";

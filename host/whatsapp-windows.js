@@ -75,6 +75,12 @@ function connector(dir,native,now=Date.now) {
     const link=owner();
     if(q.action==="status") {
       if(!link || link.user!==user) return {linked:false};
+      if(q.inbox===true) {
+        const result=await native({action:"inbox",instance:link.instance,withHistory:q.withHistory===true,
+          skipView:typeof q.skipView==="string"?q.skipView:""});
+        if(owner()?.id!==link.id) return {linked:false};
+        return result;
+      }
       const app=await native({action:"probe"});
       return {linked:app.instance===link.instance};
     }
@@ -100,7 +106,7 @@ function connector(dir,native,now=Date.now) {
     };
     switch(q.action) {
       case "list": return invoke("list");
-      case "open": return invoke("open",{key:q.key});
+      case "open": return invoke("open",{key:q.key,withHistory:q.withHistory===true});
       case "verify": return invoke("verify",{chat:q.chat});
       case "scroll": return invoke("scroll",{direction:q.direction});
       case "read": case "earlier": return invoke(q.action,{chat:q.chat,before:q.action==="earlier"?q.before:"",verified:q.verified===true});

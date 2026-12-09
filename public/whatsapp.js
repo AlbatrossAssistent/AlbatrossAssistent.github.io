@@ -68,8 +68,15 @@ window.whatsapp = (() => {
     log.replaceChildren();
     for (const m of messages) {
       const bubble = document.createElement("div"); bubble.className = "wa-bubble" + (m.mine ? " mine" : "");
-      const stamp = document.createElement("small"); stamp.className = "wa-stamp"; stamp.textContent = m.label || (m.mine ? "You" : "");
-      bubble.append(stamp,document.createTextNode(m.text)); log.append(bubble);
+      const label=m.label || (m.mine ? "You" : "");
+      if(label) {
+        const sender=document.createElement("small"); sender.className="wa-stamp"; sender.textContent=label; bubble.append(sender);
+      }
+      bubble.append(document.createTextNode(m.text));
+      if(m.time) {
+        const time=document.createElement("small"); time.className="wa-time"; time.textContent=m.time; bubble.append(time);
+      }
+      log.append(bubble);
     }
     if (!messages.length) log.textContent = "No messages loaded in this chat.";
     if (bottom) log.scrollTop = log.scrollHeight;
@@ -81,14 +88,16 @@ window.whatsapp = (() => {
     workspace.hidden = !linked || assistant;
     $("#waAssistant").hidden = !linked || !assistant;
   }
-  function schedule() {
+  function schedule(delay=5000) {
     clearTimeout(timer);
-    if (dlg.open) timer = setTimeout(() => refresh(),5000);
+    if (dlg.open) timer = setTimeout(() => refresh(),delay);
+  }
+  function showHistory(h) {
+    before=h.before; $("#waEarlier").disabled=!before; drawMessages(h.messages);
   }
   async function loadMessages(c,rev,who) {
     const h=await call("read",{chat:c.chat},who);
-    if(rev!==generation) return;
-    before=h.before; $("#waEarlier").disabled=!before; drawMessages(h.messages);
+    if(rev===generation) showHistory(h);
   }
   async function refresh() {
     const rev = ++generation, who = owner;
@@ -97,15 +106,19 @@ window.whatsapp = (() => {
     if (ctx() !== who) { reset(); return; }
     try {
       if (document.hidden) return;
-      const s = await call("status",{},who);
+      const windows=source()==="windows";
+      const threadVisible=workspace.classList.contains("wa-open") || !window.matchMedia("(max-width:640px)").matches;
+      const s = await call("status",windows && !assistant ? {inbox:true,withHistory:threadVisible,skipView:older?viewKey(active):""} : {},who);
       if (rev !== generation) return;
       linked = s.linked; layout();
       if (!linked) { chats = []; selected(null); disposeAgent(); assistant = false; layout(); return; }
       if (assistant) return;
-      const r = await call("list",{},who);
+      const r = Array.isArray(s.chats) ? s : await call("list",{},who);
       if (rev !== generation) return;
       chats = r.chats; selected(r.current);
-      if (active && !older) await loadMessages(active,rev,who);
+      if (active && !older && threadVisible) {
+        if(r.history) showHistory(r.history); else await loadMessages(active,rev,who);
+      }
       if (rev===generation) status("");
     } catch (e) { if (rev === generation) status(e.message); }
     finally { if (rev === generation) schedule(); }
@@ -113,14 +126,19 @@ window.whatsapp = (() => {
   async function select(chat) {
     const rev = ++generation;
     clearTimeout(timer);
+    let delay=5000;
     status("Opening "+chat.name+"…");
     try {
-      const c = await call("open",{key:chat.key},owner);
+      const r = await call("open",{key:chat.key,withHistory:source()==="windows"},owner);
       if (generation !== rev) return;
-      selected(c); workspace.classList.add("wa-open"); status("");
-      await loadMessages(c,rev,owner);
+      const c=r.current || r;
+      selected(c); older=false; $("#waLatest").hidden=true; workspace.classList.add("wa-open"); status("");
+      if(r.history) {
+        showHistory(r.history);
+        if(!r.history.messages.length) delay=500;
+      } else await loadMessages(c,rev,owner);
     } catch (e) { if (generation===rev) status(e.message); }
-    finally { if (generation===rev) schedule(); }
+    finally { if (generation===rev) schedule(delay); }
   }
   function disposeAgent() { agent?.stop(); agent = null; $("#waAgent").replaceChildren(); }
   function reset() {

@@ -9,8 +9,12 @@ function fixture(t) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"albatross-wa-link-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   let selected="one", instance="process-1", offset=0, verified=true, proof="";
-  const sent=[];
+  const sent=[], calls=[];
   const native=async q=>{
+    calls.push(q);
+    if(q.action==="inbox") return q.instance===instance ?
+      {linked:true,chats:[],current:{chat:selected},history:q.withHistory && q.skipView!==selected?{messages:[],before:""}:null} : {linked:false};
+    if(q.action==="open" && q.withHistory) return {current:{chat:selected},history:{messages:[],before:""}};
     if(q.instance && instance!==q.instance) throw Error("WhatsApp restarted.");
     if(q.action==="probe") return {instance};
     if(q.chat!==selected) throw Error("Conversation changed.");
@@ -21,9 +25,42 @@ function fixture(t) {
   };
   const request=connector(dir,native,()=>Date.now()+offset);
   const act=(action,data={},user="owner")=>request(user,{action,...data});
-  return {act,dir,sent,link:()=>act("link",{code:offer(dir)}),select:key=>{selected=key;},
+  return {act,dir,sent,calls,link:()=>act("link",{code:offer(dir)}),select:key=>{selected=key;},
     advance:ms=>{offset+=ms;},restart:()=>{instance="process-2";},unverify:()=>{verified=false;},anchor:value=>{proof=value;}};
 }
+test("inbox and chat opening return requested history in one native call, scoped to the paired instance",async t=>{
+  const f=fixture(t);
+  await f.link();
+  f.calls.length=0;
+  assert.deepEqual(await f.act("status",{inbox:true,withHistory:true},"other"),{linked:false});
+  assert.equal(f.calls.length,0);
+  const inbox=await f.act("status",{inbox:true,withHistory:true});
+  assert.ok(inbox.history);
+  assert.deepEqual(f.calls.map(q=>q.action),["inbox"]);
+  assert.equal(f.calls[0].instance,"process-1");
+  assert.equal((await f.act("status",{inbox:true})).history,null);
+  assert.equal((await f.act("status",{inbox:true,withHistory:true,skipView:"one"})).history,null);
+  const opened=await f.act("open",{key:"row",withHistory:true});
+  assert.ok(opened.history);
+  assert.equal(f.calls.at(-1).action,"open");
+  f.restart();
+  assert.deepEqual(await f.act("status",{inbox:true,withHistory:true}),{linked:false});
+});
+
+const interop=path.join(__dirname,"../desktop/bundle/host/native/Albatross.Uia.dll");
+test("Windows message rows separate timestamps and preserve time-only replies",{
+  skip: process.platform!=="win32" || !fs.existsSync(interop) ? "Requires a prepared Windows bundle" : false
+},t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"albatross-wa-timestamp-test-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const {execFileSync}=require("node:child_process");
+  const compiler=path.join(process.env.SystemRoot,"Microsoft.NET/Framework64/v4.0.30319/csc.exe");
+  fs.copyFileSync(interop,path.join(dir,"Albatross.Uia.dll"));
+  execFileSync(compiler,["/nologo","/platform:x64","/main:TimestampTests","/out:Rows.exe","/r:Albatross.Uia.dll","/r:System.Web.Extensions.dll",
+    path.join(__dirname,"../desktop/WhatsAppBridge.cs"),path.join(__dirname,"whatsapp-timestamps.cs")],{cwd:dir,windowsHide:true,stdio:"inherit"});
+  execFileSync(path.join(dir,"Rows.exe"),[],{cwd:dir,windowsHide:true});
+});
+
 test("a local code is required, expires, and grants exactly one account",async t=>{
   const f=fixture(t);
   await assert.rejects(f.act("link",{code:"12345"}),/expired/);
