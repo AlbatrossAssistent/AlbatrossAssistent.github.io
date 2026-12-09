@@ -27,6 +27,7 @@
 #waCompose {padding:12px;align-items:flex-end;border-top:1px solid var(--line)}#waText {flex:1;min-width:0;resize:vertical}
 #waAssistant {padding:14px}#waReturn {margin-bottom:10px}#waReview {width:min(440px,92vw);color:var(--fg);background:var(--bg)}
 .wa-review {padding:18px}.wa-review>div {justify-content:flex-end;flex-wrap:wrap}
+#waContext {color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap}
 #waExact {white-space:pre-wrap;overflow-wrap:anywhere;max-height:40dvh;overflow:auto;background:var(--soft);border-radius:8px;padding:12px}#waEditText {width:100%;box-sizing:border-box}
 #waBack {display:none}
 @media (max-width:640px) {

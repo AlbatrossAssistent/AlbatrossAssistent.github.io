@@ -7960,8 +7960,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.1";
+const APP_VERSION = "2026-12-09.2";
 const WHATS_NEW = [
+  ["2026-12-09.2", ["WhatsApp for Windows now opens chats through contact-card updates, keeps your draft while you type, and supports reviewed group replies."]],
   ["2026-12-09.1", ["Connect WhatsApp for Windows from the Albatross tray. Browse chats from another device and review replies for verified recipients."]],
   ["2026-12-08.5", ["Connect a WhatsApp Web tab from your PC to Albatross. Read chats and review the exact recipient and message before sending an AI-drafted reply."]],
   ["2026-12-08.4", ["Beam adds conversation search, delivery and read receipts, shared files, and message deletion.", "Tap a word in a speech recording to play from that word. Voice playback handles interruptions without restarting the answer."]],

@@ -107,17 +107,19 @@ function connector(dir,native,now=Date.now) {
       case "prepare": {
         const text=typeof q.text==="string"?q.text.replace(/\r\n/g,"\n").trim():"";
         if(!text || text.length>4000) throw Error("Enter a reply of 1–4000 characters.");
-        const c=await invoke("prepare",{chat:q.chat});
-        if(!c.identifiable || c.chat!==q.chat) throw Error("The recipient could not be verified.");
-        draft={ticket:crypto.randomUUID(),id:link.id,until:now()+180000,chat:c.chat,name:c.name,address:c.address,text};
-        return {ticket:draft.ticket,chat:c.chat,name:c.name,address:c.address,text};
+        const reviewContext=q.reviewContext===true;
+        const c=await invoke("prepare",{chat:q.chat,reviewContext});
+        const anchored=reviewContext && typeof c.proof==="string" && c.proof.length>0 && typeof c.context==="string" && c.context.length>0;
+        if((!c.identifiable && !anchored) || c.chat!==q.chat) throw Error("The recipient could not be verified.");
+        draft={ticket:crypto.randomUUID(),id:link.id,until:now()+180000,chat:c.chat,proof:anchored?c.proof:"",text};
+        return {ticket:draft.ticket,chat:c.chat,name:c.name,address:c.address,context:anchored?c.context:"",text};
       }
       case "cancel": if(draft?.id===link.id && draft.ticket===q.ticket) draft=null; return {};
       case "confirm": {
         const d=draft;
         if(!d || d.id!==link.id || d.ticket!==q.ticket || d.until<now()) throw Error("This approval expired or was already used. Review a new draft.");
         draft=null;
-        return invoke("send",{chat:d.chat,text:d.text,grantId:link.id});
+        return invoke("send",{chat:d.chat,text:d.text,grantId:link.id,proof:d.proof});
       }
       default: throw Error("Unknown Windows WhatsApp action.");
     }

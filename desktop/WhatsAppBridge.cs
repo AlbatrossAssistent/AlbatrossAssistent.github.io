@@ -67,6 +67,12 @@ internal sealed class WhatsAppBridge {
         }
         return null;
     }
+    static string Title(string text) {
+        return Regex.Replace(Regex.Replace(text??"", @"[\u200e\u200f\u2066-\u2069]", ""), @"\s+", " ").Trim().Normalize();
+    }
+    static bool MatchesTitle(string header,string row) {
+        return Title(header)==Title(row) || Title(Regex.Replace(header,@"\s+\((You|Du|Sie)\)$","",RegexOptions.IgnoreCase))==Title(row);
+    }
     static bool SkipRows(Element e) { return Role(e,"row") || Role(e,"grid"); }
     static List<Element> Desc(Element e, string role) {
         if (e == null) return new List<Element>();
@@ -94,10 +100,13 @@ internal sealed class WhatsAppBridge {
         var entries = new List<Entry>();
         foreach (var row in Desc(grid,"row").Take(250)) {
             var cells = Desc(row,"gridcell");
-            if (cells.Count < 2) continue;
-            var title = cells[1];
-            var label = Find(title,e => Role(e,"description") && Name(e).Length>0);
-            if (label == null) continue;
+            Element title=null, label=null;
+            foreach(var cell in cells) {
+                if(Desc(cell,"gridcell").Count!=0) continue;
+                label=Find(cell,part=>Role(part,"description") && Name(part).Length>0);
+                if(label!=null) { title=cell; break; }
+            }
+            if(title==null) continue;
             string name = Name(label);
             entries.Add(new Entry{key=Key("row",Id(title),name),name=name,title=title});
         }
@@ -113,13 +122,19 @@ internal sealed class WhatsAppBridge {
         invoke.Invoke();
     }
     static void Await(Func<bool> ready) {
-        for (int i=0; i<24; i++) { if (ready()) return; Thread.Sleep(100); }
+        var wait=Stopwatch.StartNew();
+        do {
+            try { if(ready()) return; }
+            catch(COMException) { /* WhatsApp can replace an accessibility node during this observation. */ }
+            Thread.Sleep(100);
+        } while(wait.ElapsedMilliseconds<4500);
         throw Error("WhatsApp did not finish opening the requested view. Try again on the PC.");
     }
     void CloseProfile() {
         var banner = ProfileBanner();
         if (banner==null) return;
-        Invoke(Desc(banner,"button").FirstOrDefault(e=>Is(Name(e),"Close","Schließen")));
+        try { Invoke(Desc(banner,"button").FirstOrDefault(e=>Is(Name(e),"Close","Schließen"))); }
+        catch(COMException) { /* A closed panel can detach before Invoke returns. */ }
         Await(()=>ProfileBanner()==null);
     }
     // The contact card starts with the photo, title and address. Ignore later controls, media and group members.
@@ -135,9 +150,17 @@ internal sealed class WhatsAppBridge {
         var photo=Find(box,e=>Role(e,"button") && Is(Name(e),"View photo","Profile photo","Profile picture","Profilbild","Profilfoto","Foto ansehen","Profilbild ansehen"),
             e=>Role(e,"dialog") || Role(e,"row"));
         if (photo==null) return "";
-        var fields=Children(Walker.GetParentElement(photo)).SkipWhile(e=>Ui.CompareElements(e,photo)==0).Skip(1)
-            .TakeWhile(e=>!Role(e,"button") && !Role(e,"dialog")).ToList();
-        if (fields.Count==0 || !Role(fields[0],"description") || Name(fields[0])!=title) return "";
+        // Newer layouts wrap only the photo button. The title and address are siblings of that wrapper.
+        var photoField=photo;
+        for(int i=0;i<3 && Walker.GetNextSiblingElement(photoField)==null;i++) {
+            var parent=Walker.GetParentElement(photoField);
+            if(parent==null || !Role(parent,"group") || SoleChild(parent)==null) return "";
+            photoField=parent;
+        }
+        var fields=new List<Element>();
+        for(var next=Walker.GetNextSiblingElement(photoField);next!=null && !Role(next,"button") && !Role(next,"dialog");next=Walker.GetNextSiblingElement(next))
+            fields.Add(next);
+        if (fields.Count==0 || !Role(fields[0],"description") || Title(Name(fields[0]))!=Title(title)) return "";
         var numbers=new HashSet<string>();
         foreach (var field in fields.Skip(1)) {
             // An unlabelled direct text field is the secondary address on a contact card.
@@ -150,10 +173,10 @@ internal sealed class WhatsAppBridge {
         return numbers.Count==1 ? numbers.Single() : "";
     }
     sealed class Chat {
-        public string name, address, chat;
+        public string name, address, chat, view;
         public bool identifiable;
         internal Element panel, header, composer, footer;
-        internal bool direct;
+        public bool direct;
     }
     Chat Current() {
         var panel=MainPanel();
@@ -170,8 +193,9 @@ internal sealed class WhatsAppBridge {
         bool self=direct && labels.Any(n=>Is(n,"(You)","(Du)","(Sie)")) &&
             labels.Any(n=>Is(n,"Message yourself","Nachricht an dich selbst","Nachricht an dich"));
         string address=self ? (labels.Contains("(You)")?"Message yourself":"Nachricht an dich selbst") : direct ? ProfileAddress(title) : "";
-        return new Chat{name=title,address=address,identifiable=address.Length>0,chat=Key("chat",Id(contact),
-            composer==null?"":Id(composer),title,address),panel=panel,header=contact,composer=composer,footer=footer,direct=direct};
+        string view=Key("view",Id(contact),composer==null?"":Id(composer),title);
+        return new Chat{name=title,address=address,identifiable=address.Length>0,view=view,
+            chat=Key("chat",Id(contact),composer==null?"":Id(composer),title,address),panel=panel,header=contact,composer=composer,footer=footer,direct=direct};
     }
     Chat Require(string key, bool verified=false) {
         var c=Current();
@@ -183,24 +207,51 @@ internal sealed class WhatsAppBridge {
         var entries=Entries(Grid());
         var hit=entries.SingleOrDefault(e=>e.key==key);
         if(hit==null) throw Error("The chat list changed. Refresh and select the chat again.");
-        if(entries.Count(e=>String.Equals(e.name,hit.name,StringComparison.OrdinalIgnoreCase))!=1)
-            throw Error("Several chats share that name. Open the intended chat on the PC, then choose Check current recipient.");
-        CloseProfile();
+        var before=Current();
+        bool unique=entries.Count(e=>MatchesTitle(e.name,hit.name))==1;
+        if(unique && before!=null && MatchesTitle(before.name,hit.name)) return before;
+        if(ProfileBanner()!=null) {
+            CloseProfile();
+            hit=Entries(Grid()).FirstOrDefault(e=>e.key==key);
+            if(hit==null) throw Error("The chat list changed. Refresh and select the chat again.");
+        }
+        var action=hit.title.GetCurrentPattern(10000) as IUIAutomationInvokePattern;
+        var legacy=hit.title.GetCurrentPattern(10018) as IUIAutomationLegacyIAccessiblePattern;
         var select=hit.title.GetCurrentPattern(10010) as IUIAutomationSelectionItemPattern;
-        var action=hit.title.GetCurrentPattern(10018) as IUIAutomationLegacyIAccessiblePattern;
-        if(select==null || action==null) throw Error("Open this conversation on the PC.");
-        select.Select(); action.DoDefaultAction();
+        if(action==null && select==null && legacy==null) throw Error("WhatsApp could not activate this chat row.");
+        try {
+            if(action!=null) action.Invoke();
+            else {
+                if(select!=null) select.Select();
+                if(legacy!=null) legacy.DoDefaultAction();
+            }
+        } catch(COMException) {
+            // Selection can already have opened the thread and detached the original control.
+            // Observe the destination before deciding whether activation failed.
+        }
         Chat c=null;
-        Await(()=>{c=Current();return c!=null && (c.name==hit.name ||
-            Regex.Replace(c.name,@"\s+\((You|Du|Sie)\)$","",RegexOptions.IgnoreCase)==hit.name);});
-        return CheckRecipient(c);
+        Await(()=>{
+            c=Current();
+            return c!=null && MatchesTitle(c.name,hit.name) && (unique || before==null || before.view!=c.view);
+        });
+        return c;
     }
     Chat CheckRecipient(Chat c) {
-        if(c.direct && !c.identifiable && ProfileBanner()==null) {
+        if(!c.direct || c.identifiable || ProfileBanner()!=null) return c;
+        try {
             Invoke(c.header);
             Await(()=>ProfileBanner()!=null);
-            // The profile card can load after its banner.
-            for(int i=0;i<8;i++){c=Current(); if(c==null) throw Error(Changed); if(c.identifiable) break; Thread.Sleep(100);}
+        } catch(COMException) { /* Check the same conversation after a card redraw. */ }
+        catch(InvalidOperationException) {
+            var unchanged=Current();
+            if(unchanged==null || unchanged.view!=c.view) throw Error(Changed);
+            return unchanged;
+        }
+        for(int i=0;i<9;i++) {
+            var current=Current();
+            if(current==null || current.view!=c.view) throw Error(Changed);
+            if(current.identifiable || i==8) return current;
+            Thread.Sleep(100);
         }
         return c;
     }
@@ -320,18 +371,48 @@ internal sealed class WhatsAppBridge {
         }
         return c;
     }
-    object Send(string key,string text,string grantId) {
+    sealed class MessageAnchor {
+        public string proof, context;
+    }
+    MessageAnchor FindAnchor(Chat c,string expected) {
+        var match=Entries(Grid()).Where(e=>MatchesTitle(c.name,e.name)).Take(2).ToList();
+        if(match.Count!=1) throw Error("WhatsApp could not distinguish this recipient. Check the contact details on the PC.");
+        var rows=Desc(c.panel,"row");
+        foreach(var row in rows.AsEnumerable().Reverse().Take(35)) {
+            var parts=new List<string>();
+            ReadText(row,parts);
+            var excerpt=parts.FirstOrDefault(p=>!Regex.IsMatch(p,@"^[\d\s:./-]+(?:\s*[AP]M)?$",RegexOptions.IgnoreCase));
+            if(excerpt==null) continue;
+            string proof=Key("reviewed message",c.view,match[0].key,Id(row),Json.Serialize(parts));
+            if(expected==null || expected==proof)
+                return new MessageAnchor{proof=proof,context=excerpt.Length>180?excerpt.Substring(0,177)+"…":excerpt};
+        }
+        throw Error(expected==null?"WhatsApp needs a contact number or a visible text message to confirm this recipient.":"The reviewed conversation changed. Review the reply again.");
+    }
+    object Prepare(string key,bool reviewContext) {
+        var c=Require(key);
+        if(!Empty(Editor(c))) throw Error("Finish the draft already on the PC first.");
+        if(c.identifiable) return c;
+        if(!reviewContext) throw Error("Check the recipient before reviewing this reply.");
+        var anchor=FindAnchor(c,null);
+        Require(key);
+        return new {c.chat,c.name,c.address,c.identifiable,anchor.proof,anchor.context};
+    }
+    object Send(string key,string text,string grantId,string proof) {
         if(String.IsNullOrWhiteSpace(text) || text.Length>4000) throw Error("Invalid reply.");
         CheckGrant(grantId);
-        var c=ConfirmRecipient(key);
+        bool pinned=proof.Length>0;
+        var c=pinned?Require(key):ConfirmRecipient(key);
+        if(pinned) FindAnchor(c,proof);
         var value=Editor(c);
         if(!Empty(value)) throw Error("There is already a draft on the PC. Finish it first.");
         Fill(c,value,text);
         Await(()=>Value(value)==text);
         // Keep a draft visible on failures. Only invoke the button that belongs to this conversation.
         Element send=null;
-        Await(()=>{var current=Require(key,true); send=Desc(current.footer,"button").FirstOrDefault(b=>Is(Name(b),"Send","Send message","Senden","Nachricht senden")); return send!=null;});
-        var final=Require(key,true);
+        Await(()=>{var current=Require(key,!pinned); send=Desc(current.footer,"button").FirstOrDefault(b=>Is(Name(b),"Send","Send message","Senden","Nachricht senden")); return send!=null;});
+        var final=Require(key,!pinned);
+        if(pinned) FindAnchor(final,proof);
         if(Value(Editor(final))!=text || Ui.CompareElements(c.composer,final.composer)==0) throw Error("The draft changed on the PC. Review it there.");
         var button=Desc(final.footer,"button").FirstOrDefault(b=>Ui.CompareElements(b,send)!=0);
         CheckGrant(grantId);
@@ -348,8 +429,8 @@ internal sealed class WhatsAppBridge {
             case "verify": return CheckRecipient(Require(key));
             case "scroll": return Scroll(Field(q,"direction"));
             case "read": case "earlier": return Read(key,Field(q,"before"),q.ContainsKey("verified") && Object.Equals(q["verified"],true));
-            case "prepare": var c=Require(key,true); if(!Empty(Editor(c))) throw Error("Finish the draft already on the PC first."); return c;
-            case "send": return Send(key,Field(q,"text"),Field(q,"grantId"));
+            case "prepare": return Prepare(key,q.ContainsKey("reviewContext") && Object.Equals(q["reviewContext"],true));
+            case "send": return Send(key,Field(q,"text"),Field(q,"grantId"),Field(q,"proof"));
             default: throw Error("Unknown Windows WhatsApp operation.");
         }
     }

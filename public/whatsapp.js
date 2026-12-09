@@ -47,15 +47,16 @@ window.whatsapp = (() => {
     }
     if (!list.childElementCount) list.textContent = filter ? "No matching visible chats." : "Open a conversation on the PC.";
   }
+  const viewKey = c => c?.view || c?.chat;
   function selected(c) {
-    if (active?.chat !== c?.chat) { before=""; older=false; $("#waLatest").hidden=true; $("#waText").value = ""; $("#waMessages").replaceChildren(); $("#waMessages").removeAttribute("data-content"); }
+    if (viewKey(active) !== viewKey(c)) { before=""; older=false; $("#waLatest").hidden=true; $("#waText").value = ""; $("#waMessages").replaceChildren(); $("#waMessages").removeAttribute("data-content"); }
     active = c;
     $("#waName").textContent = c ? recipient(c) : "Choose a chat";
     const unverified = c && source()==="windows" && !c.identifiable;
-    $("#waIdentity").hidden=!unverified;
-    $("#waCompose").hidden = !c || unverified;
+    $("#waIdentity").hidden=!unverified || c.direct===false;
+    $("#waCompose").hidden = !c;
     $("#waHistory").hidden = !c;
-    $("#waAsk").disabled = !c || unverified;
+    $("#waAsk").disabled = !c;
     drawChats();
   }
   function drawMessages(messages) {
@@ -84,6 +85,11 @@ window.whatsapp = (() => {
     clearTimeout(timer);
     if (dlg.open) timer = setTimeout(() => refresh(),5000);
   }
+  async function loadMessages(c,rev,who) {
+    const h=await call("read",{chat:c.chat},who);
+    if(rev!==generation) return;
+    before=h.before; $("#waEarlier").disabled=!before; drawMessages(h.messages);
+  }
   async function refresh() {
     const rev = ++generation, who = owner;
     clearTimeout(timer);
@@ -94,28 +100,27 @@ window.whatsapp = (() => {
       const s = await call("status",{},who);
       if (rev !== generation) return;
       linked = s.linked; layout();
-      if (!linked) { selected(null); chats = []; disposeAgent(); assistant = false; layout(); return; }
+      if (!linked) { chats = []; selected(null); disposeAgent(); assistant = false; layout(); return; }
       if (assistant) return;
       const r = await call("list",{},who);
       if (rev !== generation) return;
       chats = r.chats; selected(r.current);
-      if (active && !older) {
-        const h = await call("read",{chat:active.chat},who);
-        if (rev !== generation) return;
-        before = h.before; $("#waEarlier").disabled = !before; drawMessages(h.messages);
-      }
-      status("");
-    } catch (e) { if (rev === generation) { selected(null); chats=[]; drawChats(); status(e.message); } }
+      if (active && !older) await loadMessages(active,rev,who);
+      if (rev===generation) status("");
+    } catch (e) { if (rev === generation) status(e.message); }
     finally { if (rev === generation) schedule(); }
   }
   async function select(chat) {
     const rev = ++generation;
     clearTimeout(timer);
+    status("Opening "+chat.name+"…");
     try {
       const c = await call("open",{key:chat.key},owner);
       if (generation !== rev) return;
-      selected(c); workspace.classList.add("wa-open"); await refresh();
-    } catch (e) { if (generation === rev) { status(e.message); schedule(); } }
+      selected(c); workspace.classList.add("wa-open"); status("");
+      await loadMessages(c,rev,owner);
+    } catch (e) { if (generation===rev) status(e.message); }
+    finally { if (generation===rev) schedule(); }
   }
   function disposeAgent() { agent?.stop(); agent = null; $("#waAgent").replaceChildren(); }
   function reset() {
@@ -138,8 +143,14 @@ window.whatsapp = (() => {
     if (matches.length !== 1) throw Error("Open that conversation on the PC or select it in Albatross → WhatsApp.");
     return call("open",{key:matches[0].key},who);
   }
+  async function checkRecipient(c,who) {
+    if(source()!=="windows" || c.identifiable) return c;
+    const checked=await call("verify",{chat:c.chat},who);
+    if(c.view && c.view!==checked.view) throw Error("The conversation changed. Select it again.");
+    return checked;
+  }
   // Approval belongs to this user, PC, chat and immutable extension-side draft. Editing makes a new ticket.
-  async function reviewReply(c,text,who,signal) {
+  async function reviewReply(c,text,who,signal,manual=false) {
     if (pending) throw Error("Finish the open WhatsApp review first.");
     if (signal?.aborted) throw Error("Cancelled.");
     const p = { draft:null, busy:true, editing:false, dismissed:false };
@@ -152,7 +163,7 @@ window.whatsapp = (() => {
       p.dismissed = true; pending = null;
       signal?.removeEventListener("abort",p.dismiss);
       if (review.open) review.close();
-      $("#waExact").textContent = $("#waRecipient").textContent = $("#waEditText").value = "";
+      $("#waExact").textContent = $("#waRecipient").textContent = $("#waContext").textContent = $("#waEditText").value = "";
       resolve(message);
     }
     p.dismiss = () => {
@@ -171,10 +182,14 @@ window.whatsapp = (() => {
     async function prepare(value) {
       p.busy = true; paint();
       try {
-        const draft = await call("prepare",{chat:c.chat,text:value},who);
+        c=await checkRecipient(c,who);
+        if(p.dismissed || signal?.aborted) return;
+        const draft = await call("prepare",{chat:c.chat,text:value,reviewContext:manual},who);
         if (p.dismissed || signal?.aborted) { cancelTicket(draft); return; }
         p.draft = draft; p.editing = false;
         $("#waRecipient").textContent = "To " + recipient(draft);
+        $("#waContext").hidden=!draft.context;
+        $("#waContext").textContent=draft.context ? "From this conversation\n“"+draft.context+"”" : "";
         $("#waExact").textContent = draft.text;
         $("#waReviewStatus").textContent = "";
         if (!review.open) review.showModal();
@@ -209,7 +224,7 @@ window.whatsapp = (() => {
     try {
       const c=await call("verify",{chat:active.chat},owner);
       if (rev!==generation) return;
-      selected(c); status(c.identifiable ? "" : "WhatsApp did not expose a contact address for this chat. You can read it here or use Chrome tab for an AI reply.");
+      selected(c); status(c.identifiable ? "" : "WhatsApp did not show a contact number. Review your reply using a message from this conversation.");
     } catch (e) { if (rev===generation) status(e.message); }
     finally { if (rev===generation) schedule(); }
   };
@@ -228,11 +243,14 @@ window.whatsapp = (() => {
   $("#waCompose").onsubmit = async e => {
     e.preventDefault(); const text = $("#waText").value.trim(), c = active;
     if (!text || !c) return;
+    const button=$("#waCompose button");
+    button.disabled=true; button.textContent="Opening review…";
     try {
-      const result = await reviewReply(c,text,owner);
-      if (result === "Submitted to WhatsApp." && active?.chat === c.chat && $("#waText").value.trim() === text) $("#waText").value = "";
+      const result = await reviewReply(c,text,owner,undefined,true);
+      if (result === "Submitted to WhatsApp." && viewKey(active) === viewKey(c) && $("#waText").value.trim() === text) $("#waText").value = "";
       status(result); schedule();
     } catch (err) { status(err.message); }
+    finally { button.disabled=false; button.textContent="Review reply"; }
   };
   $("#waPair").onsubmit = async e => {
     e.preventDefault();
@@ -272,9 +290,10 @@ window.whatsapp = (() => {
     const key=device(); await initialSource();
     if (!key || key!==device() || signal?.aborted) throw Error("The WhatsApp request was cancelled.");
     const who = ctx();
-    const c = await target(args.recipient,who);
+    let c = await target(args.recipient,who);
     if (signal?.aborted) return "Cancelled.";
     if (name === "whatsapp_read") {
+      c=await checkRecipient(c,who);
       if (!c.identifiable) throw Error("WhatsApp could not verify the conversation ID for this read.");
       if (!await approve("Allow reading this WhatsApp chat?", "Share the loaded messages from " + recipient(c) + " with the AI for this request.") || signal?.aborted) return "Reading was declined.";
       const r = await call("read",{chat:c.chat,verified:true},who);
