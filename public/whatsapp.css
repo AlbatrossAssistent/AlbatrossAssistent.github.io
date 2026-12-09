@@ -9,6 +9,9 @@
 #waText {max-height:22dvh}#waCode {font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase}
 .wa-source {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}.wa-source select {font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:4px}
 .wa-head h2,.wa-thread h3,.wa-review h2 {margin:0}.wa-head small,.wa-status,.wa-list label,.wa-stamp {color:var(--muted)}
+.wa-head > div:last-child {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.wa-source {flex-wrap:wrap}
+.wa-list {background:color-mix(in srgb,var(--soft) 32%,var(--bg))}
 .wa-status {margin:0;padding:6px 18px;font-size:13px}.wa-status:empty {display:none}
 #waSetup {max-width:520px;margin:auto;padding:20px;line-height:1.55}
 #waPair {margin:18px 0;align-items:flex-end} #waPair label,.wa-list label {display:grid;gap:5px;font-size:13px}
@@ -32,6 +35,9 @@
 #waExact {white-space:pre-wrap;overflow-wrap:anywhere;max-height:40dvh;overflow:auto;background:var(--soft);border-radius:8px;padding:12px}#waEditText {width:100%;box-sizing:border-box}
 #waBack {display:none}
 @media (max-width:640px) {
+  .wa-head {align-items:flex-start;padding:12px 14px;gap:6px}
+  .wa-shell .wa-list,.wa-shell .wa-thread header,#waMessages {padding-inline:14px}
+  #waPair {flex-wrap:wrap}
   #whatsappDlg {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;margin:0}
   .wa-shell {height:100%;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box}
   #waWorkspace {grid-template-columns:minmax(0,1fr)}.wa-list {border:0}

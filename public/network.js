@@ -7,8 +7,9 @@
   window.createNetwork = function (cv) {
     const ctx = cv.getContext("2d");
     if (!ctx) return null;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const N = 84, K = 3;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const columns = 12, rows = 7, N = columns * rows, K = 3;
+    let targetFormation = 0, formation = 0;
     // nodes: a Fibonacci sphere, jittered, some pulled inwards so it reads as a volume and not a shell
     const nodes = [];
     for (let i = 0; i < N; i++) {
@@ -51,6 +52,7 @@
     const frame = (now) => {
       if (stopped || !cv.isConnected) { host.removeEventListener("pointermove", onMove); host.removeEventListener("pointerdown", onDown); removeEventListener("pointerup", onUp); host.removeEventListener("pointerleave", onLeave); return; }
       requestAnimationFrame(frame);
+      if (document.hidden || motion.matches || !cv.clientWidth || !cv.clientHeight) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now;
       DPR = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
       const w = Math.max(1, Math.round(W * DPR)), h = Math.max(1, Math.round(H * DPR));
@@ -58,18 +60,25 @@
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
 
       // turning: a slow constant spin, the drag's momentum fading out, and a lean towards the pointer
-      if (!still) yaw += dt * .16;
+      yaw += dt * .16;
       if (!ptr.down) { yaw += spin; spin *= Math.pow(.04, dt); }
       tiltX += ((ptr.in ? ptr.y * .55 : 0) - tiltX) * Math.min(1, dt * 3); tiltY += ((ptr.in ? ptr.x * .6 : 0) - tiltY) * Math.min(1, dt * 3);
       const cy = Math.cos(yaw + tiltY), sy = Math.sin(yaw + tiltY), cp = Math.cos(pitch + tiltX), sp = Math.sin(pitch + tiltX);
-      const R = Math.min(W, H) * .33, CX = W / 2, CY = H * .44, D = 3.2;
-      proj = nodes.map((n) => {
+      const R = Math.min(W, H) * .33, CX = W / 2, CY = H * .5, D = 3.2;
+      formation += (targetFormation - formation) * (1 - Math.exp(-dt * 4));
+      proj = nodes.map((n, i) => {
         const x = n.x * cy + n.z * sy, z1 = -n.x * sy + n.z * cy, y = n.y * cp - z1 * sp, z = n.y * sp + z1 * cp, k = D / (D - z);
-        return { sx: CX + x * R * k, sy: CY + y * R * k, z, k };
+        // As steps arrive, the sphere opens into a moving wireframe landscape.
+        const u = (i % columns) / (columns - 1), v = 1 - Math.floor(i / columns) / (rows - 1);
+        const ridge = Math.sin(u * 7 + v * 3 + now * .00035) * Math.sin(Math.PI * u);
+        const fieldX = W * (.12 + .76 * u + (v - .5) * .06);
+        const fieldY = H * (.29 + .48 * v - .11 * ridge);
+        const sphereX = CX + x * R * k, sphereY = CY + y * R * k;
+        return { sx: sphereX + (fieldX - sphereX) * formation, sy: sphereY + (fieldY - sphereY) * formation, z, k };
       });
 
       // signals: one on its own now and then, more right at the start; each one passes on with some chance
-      if (!still && now > nextFire) { fire((Math.random() * N) | 0, .7); nextFire = now + 380 + Math.random() * 700; }
+      if (now > nextFire) { fire((Math.random() * N) | 0, .7); nextFire = now + 380 + Math.random() * 700; }
       const near = ptr.in ? (i) => { const p = proj[i], d = Math.hypot(p.sx - ptr.px, p.sy - ptr.py); return Math.max(0, 1 - d / (R * .55)); } : () => 0;
       for (const n of nodes) n.glow *= Math.pow(.25, dt);
       for (const e of edges) e.glow *= Math.pow(.2, dt);
@@ -84,12 +93,29 @@
 
       // wires, far ones fainter
       ctx.lineCap = "round";
+      ctx.globalAlpha = 1 - formation;
       for (const e of edges) {
         const a = proj[e.a], b = proj[e.b], depth = ((a.z + b.z) / 2 + 1) / 2, wake = Math.max(near(e.a), near(e.b));
         ctx.strokeStyle = `rgba(${110 + 120 * e.glow | 0},${165 + 70 * e.glow | 0},255,${(.07 + .22 * depth + .5 * e.glow + .35 * wake).toFixed(3)})`;
         ctx.lineWidth = .6 + .7 * depth + 1.2 * e.glow;
         ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
       }
+      if (formation > .01) {
+        ctx.globalAlpha = formation;
+        ctx.lineWidth = 1;
+        for (let row = 0; row < rows; row++) {
+          ctx.strokeStyle = `rgba(${130 + row * 11}, ${228 - row * 7}, 242, .65)`;
+          ctx.beginPath();
+          for (let col = 0; col < columns; col++) {
+            const index = row * columns + col, p = proj[index];
+            ctx.moveTo(p.sx, p.sy);
+            if (col + 1 < columns) ctx.lineTo(proj[index + 1].sx, proj[index + 1].sy);
+            if (row + 1 < rows) { ctx.moveTo(p.sx, p.sy); ctx.lineTo(proj[index + columns].sx, proj[index + columns].sy); }
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
       // the pointer joins up with the nodes around it
       if (ptr.in) {
         proj.forEach((p, i) => { const v = near(i); if (v <= .15) return; ctx.strokeStyle = `rgba(180,215,255,${(v * .45).toFixed(3)})`; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(ptr.px, ptr.py); ctx.lineTo(p.sx, p.sy); ctx.stroke(); });
@@ -113,6 +139,6 @@
     };
     for (let i = 0; i < 3; i++) fire((Math.random() * N) | 0, .8);
     requestAnimationFrame(frame);
-    return { stop() { stopped = true; } };
+    return { setProgress(fraction) { targetFormation = .15 + .85 * Math.max(0, Math.min(1, fraction)); }, stop() { stopped = true; } };
   };
 })();

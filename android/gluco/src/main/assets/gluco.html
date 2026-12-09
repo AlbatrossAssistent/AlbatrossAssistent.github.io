@@ -96,6 +96,22 @@
   @media (prefers-reduced-motion: no-preference) {
     #app .new-reading, section.just-opened > .row { animation: gluco-reveal 180ms ease-out; }
   }
+  body { max-width: 760px; margin-inline: auto; padding-inline: clamp(14px, 4vw, 26px); }
+  .glu-groups { display: flex; padding: 3px; margin-top: 20px; border-radius: 12px; background: var(--soft); }
+  .glu-groups button { flex: 1; min-height: 40px; padding: 5px; background: none; border: 0; border-radius: 10px; font: inherit; font-size: 14px; color: var(--muted); }
+  .glu-groups button[aria-pressed="true"] { color: var(--fg); background: var(--bg); box-shadow: 0 1px 5px #0002; font-weight: 600; }
+  section[data-settings] { padding: 8px clamp(10px, 3vw, 18px); border: 1px solid var(--line); border-radius: 15px; margin-top: 12px; }
+  section[data-settings] > h2 { min-height: 40px; color: var(--fg); font-weight: 600; font-size: 15px; margin: 0; }
+  section[data-settings] > .row:last-child { border-bottom: 0; }
+  section[data-settings] .row { flex-wrap: wrap; }
+  section[data-settings] .row:not(.col) > div:first-child { flex-basis: min(45%, 160px); }
+  section[data-settings] input, section[data-settings] select { max-width: 100%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .glu-groups button { transition: color .16s,background-color .16s; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stop { animation: none; } .sw i, .sw i::after, section > h2::after { transition: none; }
+  }
 </style>
 <link rel="stylesheet" href="tap.css">
 <script src="tap.js"></script>
@@ -266,7 +282,7 @@ function hoursEditor() {
     <small>Silent vibrates and shows a red alarm when the screen is on. Times follow the phone’s local clock and can run overnight.</small>
     <div><button class="btn" id="hoursSave">Save alarm settings</button> <small id="hoursMessage" role="status"></small></div></div>`;
 }
-let previousReading;
+let previousReading, settingsGroup = "Alarms";
 function paint() {
   const draft = document.querySelector("#ownDraft[data-edited]");
   const hoursDraft = document.querySelector("#hoursEditor[data-edited]");
@@ -291,7 +307,8 @@ function paint() {
 
   ${missing.length ? `<section><h2>Needs your permission</h2>${missing.map(([k, l, s]) => row(l, s, `<button class="btn solid" data-ask="${k}">Allow</button>`, "bad")).join("")}</section>` : ""}
 
-  <section><h2>Alarm</h2>
+  <nav class="glu-groups" aria-label="Settings sections">${["Alarms", "Display", "Connections"].map(name => `<button type="button" data-settings-group="${name}" aria-pressed="${settingsGroup === name}">${name}</button>`).join("")}</nav>
+  <section data-settings="Alarms"><h2>Alarm</h2>
     ${sw("on", S.on, "Diabetes alarm", `Urgent under ${r.urgent} at once · low under ${r.under} for ${r.underMin} min · high over ${r.high} for ${(r.hold || 120) / 60} h · no sensor reading for ${(r.nodata || 120) / 60} h`)}
     ${sw("dnd", S.dnd !== false, "Ring through Do not disturb")}
     ${row("Sound when high", "And when there is no sensor reading", sndPick("soundHigh", S.soundHigh))}
@@ -305,28 +322,28 @@ function paint() {
     ${row("Test", "", '<button class="btn" id="test">High</button><button class="btn" id="testlow">Low</button>')}
   </section>
 
-  <section><h2>Alarm hours</h2>${hoursEditor()}</section>
-  <section><h2>Falling quickly</h2>
+  <section data-settings="Alarms"><h2>Alarm hours</h2>${hoursEditor()}</section>
+  <section data-settings="Alarms"><h2>Falling quickly</h2>
     ${sw("fallOn", S.fallOn !== false, "Tell me when it falls quickly", "Choose the alert style in Alarm hours. At most once every 30 minutes.")}
     ${row("From", "Per minute, over the last 10 to 25 min", seg("fallRate", String(S.fallRate || 2), [["2", "2 mg/dL"], ["3", "3 mg/dL"]]))}
     ${row("Try it", "", '<button class="btn" id="testFall">Show</button>')}
   </section>
 
-  <section><h2>Sugar to eat</h2>
+  <section data-settings="Alarms"><h2>Sugar to eat</h2>
     ${eatCard()}
   </section>
 
-  <section><h2>Your own alarms</h2>
+  <section data-settings="Alarms"><h2>Your own alarms</h2>
     ${ownList()}
   </section>
 
-  <section><h2>Alarm levels</h2>
+  <section data-settings="Alarms"><h2>Alarm levels</h2>
     ${sw("alarmHigh", S.alarmHigh !== false, "Enable high alarm", "Choose Sound, Silent or Off in Alarm hours.")}
     ${sw("alarmNodata", S.alarmNodata !== false, "No sensor alarm", "When CamAPS sends nothing for a while")}
     ${levels(r, S.defaults || {})}
   </section>
 
-  <section><h2>Always-on display</h2>
+  <section data-settings="Display"><h2>Always-on display</h2>
     ${p.aod ? sw("aod", lv.aod !== false, "Show the number") : row("Off", "Accessibility → Downloaded apps → Albatross Gluco. It only draws the number.", '<button class="btn solid" data-ask="aod">Turn on</button>', "")}
     ${p.aod ? `
     ${row("Size", "", seg("aodSize", lv.aodSize || "medium", [["small", "S"], ["medium", "M"], ["large", "L"]]))}
@@ -339,13 +356,13 @@ function paint() {
     ${row("Preview", "", '<button class="btn" id="preview">Show for 6 s</button>')}` : ""}
   </section>
 
-  <section><h2>Lock screen</h2>
+  <section data-settings="Display"><h2>Lock screen</h2>
     ${sw("live", S.live !== false, "Value in a notification", "Lock screen and status bar; a live chip on Android 16")}
     ${lv.promoted === false ? row("Live chip", "Allow “Live updates”", '<button class="btn" data-ask="promoted">Allow</button>') : ""}
     ${row("Units", "", seg("unit", lv.unit || "mgdl", [["mgdl", "mg/dL"], ["mmol", "mmol/L"]]))}
   </section>
 
-  <section><h2>CamAPS readings</h2>
+  <section data-settings="Connections"><h2>CamAPS readings</h2>
     ${row("Background notifications", !p.notifaccess ? "Allow notification access to read CamAPS updates while the phone is locked." : S.camapsScreen?.notificationAt ? "Last CamAPS notification posted " + new Date(S.camapsScreen.notificationAt).toLocaleString() : "Listening for CamAPS notifications on this phone.", p.notifaccess ? "" : '<button class="btn" data-ask="notifaccess">Allow</button>')}
     ${S.camapsScreen?.enabled && S.camapsScreen.canCapture ? row("Landscape preview", esc(S.camapsScreen.chartStatus || "Capture the next visible CamAPS landscape window once. The image stays on this phone."), '<button class="btn" id="captureChart">Capture next view</button>') : ""}
     ${S.camapsScreen?.capturedAt ? '<img id="chartCapture" style="width:100%;height:auto" alt="CamAPS landscape window">' + row("Preview captured", new Date(S.camapsScreen.capturedAt).toLocaleString(), '<button class="btn" id="clearChart">Clear</button>') : ""}
@@ -370,7 +387,7 @@ function paint() {
       return row(label, "Screen seen " + new Date(obs.seenAt).toLocaleString(), value);
     }).join("")}
   </section>
-  <section><h2>Your PC</h2>
+  <section data-settings="Connections"><h2>Your PC</h2>
     ${lv.hook ? sw("screenShare", S.screenShare, "Sync screen readings", "Send the last labeled values and observation times with glucose updates to this PC for AI recall.") : ""}
     ${lv.hook ? sw("notificationShare", S.notificationShare, "Sync notification readings", "Include labeled CamAPS values and notification times with glucose updates to this PC for AI recall.") : ""}
     ${lv.hook ? row(lv.pcErr ? "Not reaching your PC" : "Connected", lv.pcErr ? `<span class="err">${esc(lv.pcErr)}</span>` : lv.pcAt ? "Last reading sent " + ago(lv.pcAt) : "Sends the next reading", '<button class="btn" id="pcoff">Disconnect</button>', lv.pcErr ? "bad" : "ok")
@@ -378,7 +395,7 @@ function paint() {
     ${lv.hook ? row("Connect another PC", "", '<button class="btn" id="pcscan">Scan</button>') : ""}
   </section>
 
-  <section><h2>App</h2>
+  <section data-settings="Connections"><h2>App</h2>
     ${up.state === "downloading" ? row("Updating…", up.progress >= 0 ? up.progress + "%" : "") : up.state === "installing" ? row("Installing…", esc(up.note)) :
       up.latest ? row("Version " + esc(up.latest) + " is ready", "You have " + esc(up.current), '<button class="btn solid" id="update">Update</button>') :
       row("Up to date", up.note ? `<span class="err">${esc(up.note)}</span>` : "Version " + esc(up.current), '<button class="btn" id="check">Check</button>')}
@@ -388,9 +405,18 @@ function paint() {
   if (hoursDraft && hoursDraft.querySelector("#hoursKey").value === hoursKey) $("#hoursEditor").replaceWith(hoursDraft);
   if (v != null && previousReading !== undefined && previousReading !== v) $("#app .val").classList.add("new-reading");
   previousReading = v;
+  showSettingsGroup(settingsGroup);
   wire();
   restoreTapFeedback();
   if (/downloading|installing/.test(up.state)) setTimeout(paint, 800);
+}
+function showSettingsGroup(name) {
+  settingsGroup = name;
+  document.querySelectorAll("[data-settings]").forEach(s => { s.hidden = s.dataset.settings !== name; });
+  document.querySelectorAll("[data-settings-group]").forEach(b => {
+    b.setAttribute("aria-pressed", String(b.dataset.settingsGroup === name));
+    b.onclick = () => showSettingsGroup(b.dataset.settingsGroup);
+  });
 }
 function wire() {
   const editor = $("#hoursEditor"), mode = $("#hoursMode");
@@ -462,6 +488,8 @@ function wire() {
   document.querySelectorAll("#app section > h2").forEach((h) => {
     const sec = h.parentElement, k = h.textContent.trim();
     sec.classList.toggle("shut", shut.includes(k));
+    h.tabIndex = 0;
+    h.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); h.click(); } };
     h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!shut.includes(k)));
     h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); sec.classList.toggle("just-opened", i >= 0); try { localStorage.setItem("gluShut", JSON.stringify(shut)); } catch {} };
   });

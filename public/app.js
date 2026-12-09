@@ -1649,7 +1649,7 @@ function fillHead(d, m, live) {
   head.parentElement.classList.toggle("has-activity", !!live && m.genImage === undefined);
   head.querySelector(".mname").textContent = m.model || "";
   head.hidden = !m.model;
-  if (!live || !m.phase) { liveHeads.delete(d); d.querySelector(".mstat").textContent = ""; d.querySelector(".pdot").dataset.s = "idle"; d.querySelector(".mbar").hidden = true; return; }
+  if (!live || !m.phase || m.genImage !== undefined) { liveHeads.delete(d); d.querySelector(".mstat").textContent = ""; d.querySelector(".pdot").dataset.s = "idle"; d.querySelector(".mbar").hidden = true; return; }
   liveHeads.set(d, m); paintHead(d, m);
 }
 setInterval(() => { for (const [d, m] of liveHeads) { if (!d.isConnected || !m.phase) { liveHeads.delete(d); continue; } paintHead(d, m); } }, 200);
@@ -1749,14 +1749,15 @@ function activityLabel(m) {
   if (last?.active) return last.status || ({
     search: "Searching the web", docs: "Reading documents", fetch: "Reading a page", images: "Searching for images",
     deck: "Creating slides", agent: "Working on your PC", mytool: last.name
-  })[last.type] || m.phaseText || "Working?";
-  return phaseInfo(m)?.t || "Thinking?";
+  })[last.type] || m.phaseText || "Working…";
+  return phaseInfo(m)?.t || "Thinking…";
 }
 function updateActivity(L, m) {
   const label = activityLabel(m);
   if (L.label.textContent !== label) L.label.textContent = label;
   const last = m.blocks?.at(-1);
   const icon = last?.active && ["search", "docs", "images", "fetch"].includes(last.type) ? MAG : m.phase === "answering" ? ICON.edit : BRAIN;
+  L.panel.dataset.phase = last?.pending ? "waiting" : m.phase || "working";
   if (L.icon !== icon) {
     L.panel.querySelector("summary > svg").outerHTML = icon;
     L.icon = icon;
@@ -1765,6 +1766,14 @@ function updateActivity(L, m) {
 function fillBot(d, m, idx, live) {
   fillHead(d, m, !!live);
   const c = d.querySelector(".content");
+  if (live && m.genImage === "") {
+    if (!c._generation) {
+      const [width, height] = (S.img.size || "1024x1024").split("x").map(Number);
+      c._generation = generationCard(width, height);
+      c.replaceChildren(c._generation.card); d.querySelector(".actions").replaceChildren();
+    }
+    return;
+  }
   if (live && m.genImage === undefined) { fillLive(c, m); return; }
   c.innerHTML = ""; c._live = null;
   if (m.genImage !== undefined) {
@@ -1776,11 +1785,6 @@ function fillBot(d, m, idx, live) {
         c.appendChild(gw);
       }
       if (m.asked && m.prompt && m.asked !== m.prompt) { const pd = document.createElement("details"); pd.style.cssText = "margin-top:8px;color:var(--muted);font-size:13px"; pd.innerHTML = "<summary style='cursor:pointer'>Prompt used (with context)</summary><div style='margin-top:4px'></div>"; pd.lastChild.textContent = m.prompt; c.appendChild(pd); }
-    } else if (live) {
-      const [gw, gh] = (S.img.size || "1024x1024").split("x").map(Number);
-      c.innerHTML = `<div class="gen-wait" style="aspect-ratio:${gw}/${gh}"><canvas class="gnet" aria-hidden="true"></canvas><div class="gfoot"><span class="pct">Starting…</span><div class="progress"><div></div></div></div></div>`;
-      if (!window.createNetwork || !createNetwork(c.querySelector(".gnet"))) c.querySelector(".gnet").outerHTML = `<div class="grk">${LOGO}</div>`;   // no canvas: the rocket
-      if (m.prev) setPreview(c.querySelector(".gen-wait"), m.prev);
     } else c.innerHTML = `<div style="color:var(--muted)">(image not stored)</div>`;
   } else {
     const blocks = m.blocks || (m.thinking ? [{ type: "thinking", text: m.thinking }] : []);
@@ -1819,7 +1823,6 @@ function fillBot(d, m, idx, live) {
 // thinking text is appended, finished paragraphs are rendered once, and only the
 // paragraph still being written is re-rendered. Keeps long replies smooth.
 const TYPING = '<div class="typing rk-load">' + LOGO + '<span></span><span></span><span></span></div>';
-setInterval(() => document.documentElement.style.setProperty("--sync", (-(performance.now() % 4800) / 1000).toFixed(3) + "s"), 100);
 function fillLive(c, m) {
   let L = c._live;
   if (!L) {
@@ -1827,6 +1830,7 @@ function fillLive(c, m) {
     const panel = activityBar(m);
     L = c._live = { blocks: [], panel, history: panel.querySelector(".activity-history"), label: panel.querySelector(".activity-label"),
       drafts: document.createElement("div"), wrap: document.createElement("div"), body: document.createElement("div"), draftKey: "", done: 0, n: 0, tail: null };
+    panel.classList.add("is-live");
     L.body.className = "md";
     c.append(panel, L.drafts, L.wrap, L.body);
     c.closest(".msg").querySelector(".actions").innerHTML = "";
@@ -5115,7 +5119,7 @@ function autoWriter() {
   return c[0] || models.find(m => m.kind === "vision" && !m.cloud) || null;
 }
 let imageModelForWriter = "";
-async function buildImagePrompt(text, bubble) {
+async function buildImagePrompt(text, onWriter) {
   const style = (S.img.style || "").trim();
   const ctx = [current.context, style].filter(Boolean).join(" ").trim();
   let last = current.messages.length - 1;
@@ -5128,7 +5132,7 @@ async function buildImagePrompt(text, bubble) {
   const chosen = models.find(m => m.name === S.img.ctxModel);
   const writer = S.img.ctxModel === "off" ? null : chosen || (/:comfyui$/.test(imageModelForWriter || "") ? null : autoWriter());
   if (writer) {
-    const note = bubble.querySelector(".pct"); if (note) note.textContent = "· writing the prompt with " + writer.name + "…";
+    onWriter(writer.name);
     try {
       const res = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({
         model: writer.name, stream: false, keep_alive: 0, think: false, options: { temperature: 0.4 },
@@ -5156,13 +5160,56 @@ async function loadStatus(model) {
     return await (await fetch("http://127.0.0.1:4747/load?model=" + encodeURIComponent(model), { signal: AbortSignal.timeout(1500) })).json();
   } catch { return null; }
 }
-// the picture as it develops (small previews from the PC while it is being drawn)
-function setPreview(w, p) {
-  if (!w || !p) return;
-  let img = w.querySelector(".gprev");
-  if (!img) { img = document.createElement("img"); img.className = "gprev"; img.alt = ""; w.insertBefore(img, w.firstChild); }
-  img.src = `data:${p.mime};base64,${p.b64}`;
-  w.classList.add("has-prev");
+// The preview and its controls stay mounted throughout the job, including prompt writing and model loading.
+function generationCard(width, height) {
+  const card = document.createElement("div");
+  card.className = "gen-wait";
+  card.innerHTML = `<div class="gen-stage"><svg class="gen-placeholder i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><canvas class="gnet" aria-hidden="true"></canvas><i class="gen-frame" aria-hidden="true"></i></div>
+    <div class="gen-caption"><strong role="status">Preparing request</strong><span class="gen-value"></span>
+      <div class="gen-track" role="progressbar" aria-label="Preparing request"><i></i></div>
+      <small class="gen-detail"></small><small class="gen-size"></small></div>`;
+  const stage = card.querySelector(".gen-stage"), canvas = stage.querySelector("canvas");
+  stage.style.aspectRatio = width + " / " + height;
+  card.style.setProperty("--gen-ratio", String(width / height));
+  card.querySelector(".gen-size").textContent = width + " × " + height;
+  const title = card.querySelector("strong"), detail = card.querySelector(".gen-detail");
+  const track = card.querySelector(".gen-track"), value = card.querySelector(".gen-value");
+  let previous, revision = 0, displayed = 0, closed = false, network;
+  function update(label, note = "", pct = null) {
+    if (closed) return;
+    if (title.textContent !== label) title.textContent = label;
+    detail.textContent = note;
+    track.setAttribute("aria-label", label);
+    const known = Number.isFinite(pct);
+    track.classList.toggle("measured", known);
+    value.textContent = known ? Math.max(0, Math.min(100, Math.round(pct))) + "%" : "";
+    if (known) {
+      track.setAttribute("aria-valuenow", value.textContent.slice(0, -1));
+      track.firstElementChild.style.transform = "scaleX(" + Math.max(0, Math.min(1, pct / 100)) + ")";
+    } else {
+      track.removeAttribute("aria-valuenow"); track.firstElementChild.style.removeProperty("transform");
+    }
+  }
+  function preview(data, mime) {
+    const sequence = ++revision, frame = new Image();
+    frame.alt = ""; frame.className = "gprev";
+    frame.onload = () => {
+      if (closed || sequence <= displayed) return;
+      displayed = sequence;
+      network?.stop(); network = null; canvas.hidden = true;
+      if (!previous) frame.classList.add("first-preview");
+      stage.appendChild(frame);
+      previous?.remove(); previous = frame;
+      card.classList.add("has-preview");
+    };
+    frame.src = "data:" + (mime || "image/jpeg") + ";base64," + data;
+  }
+  if (!reduceMotion()) network = window.createNetwork?.(canvas);
+  card.classList.toggle("has-network", !!network);
+  return { card, update, preview,
+    draw(fraction = 0) { card.classList.add("drawing"); network?.setProgress(fraction); },
+    stop() { closed = true; network?.stop(); }
+  };
 }
 function watchLoading(model, onPct, isDone) {
   const t = setInterval(async () => {
@@ -5179,16 +5226,19 @@ async function generateImage(model, prompt, refs = []) {
   $("#inner").appendChild(bubble);
   fillBot(bubble, reply, -1, true);
   scrollDown(true);
+  const card = bubble.querySelector(".content")._generation;
+  const conversation = current;
   setBusy(true);
   controller = new AbortController();
+  const signal = controller.signal;
   const [w, h] = (S.img.size || "1024x1024").split("x").map(Number);
   let finalPrompt = prompt;
   // editing: the picture itself carries the context, so the instruction goes as it is (plus your standing style notes)
   if (refs.length) finalPrompt = [prompt, (S.img.style || "").trim()].filter(Boolean).join(". ");
-  else try { imageModelForWriter = model; finalPrompt = await buildImagePrompt(prompt, bubble); } catch (e) { if (e.name === "AbortError") { controller = null; setBusy(false); renderMessages(); return; } }
+  else try { imageModelForWriter = model; finalPrompt = await buildImagePrompt(prompt, writer => card.update("Writing the prompt", writer)); } catch (e) { if (e.name === "AbortError") { card.stop(); controller = null; setBusy(false); renderMessages(); return; } }
   reply.prompt = finalPrompt; reply.asked = prompt;
   const body = { model, prompt: finalPrompt, stream: true, width: w, height: h, keepMinutes: S.img.keep || 10 };
-  if (guestMode && current?.id) body.chatId = current.id;
+  if (guestMode && conversation?.id) body.chatId = conversation.id;
   if (refs.length) { body.images = refs; reply.edited = true; }
   const steps = S.img.steps, seed = S.img.seed;
   if (steps) body.steps = Number(steps);
@@ -5196,33 +5246,35 @@ async function generateImage(model, prompt, refs = []) {
   const t0 = performance.now();
   let genPcFile = null;
   const isVid = !!models.find(m => m.name === model)?.details?.video;     // a video model (Settings → Models → Add a model file)
+  let drawing = false, loadSeconds = 0, loadPct = null, loadNote = model;
+  const drawLabel = isVid ? "Rendering video" : "Drawing image";
+  card.update("Starting the model", model);
+  const stopWatch = watchLoading(model, pct => {
+    loadPct = pct; card.update("Loading model", loadNote, pct);
+  }, () => drawing || signal.aborted);
   try {
-    let drawing = false;
-    let label = "Starting " + model + "…", lastPct = 0;
-    let sawLoad = 0;
-    const show = (text, pct) => {
-      label = text; if (pct != null) lastPct = pct;
-      // "Loading … 95 s" from the PC counts up; turn it into a countdown from what earlier loads took
-      const mm = /^(Loading|Starting)\b.*?(\d+) s$/.exec(text);
-      if (mm) { sawLoad = Number(mm[2]); label = etaText(model, sawLoad); ph(reply, "loading"); reply.loadStart = performance.now() - sawLoad * 1000; reply.loadPct = null; }
-      else if (/^(Loading|Starting)/.test(text)) { ph(reply, "loading"); reply.loadStart = reply.loadStart || performance.now(); }
-      const bar = bubble.querySelector(".gen-wait .progress div"); if (bar) bar.style.width = (reply.phase === "loading" && !lastPct ? Math.min(95, sawLoad / Math.max(1, loadAvg(model) || 60) * 100) : lastPct) + "%";
-      const t = bubble.querySelector(".gen-wait .pct"); if (t) t.textContent = lastPct && reply.phase !== "loading" ? `${label} ${lastPct}%` : label;
-    };
-    show(label, 0);
-    const stopWatch = watchLoading(model, pct => show(/from disk|engine/.test(label) ? label : "Loading " + model + " into memory…", pct), () => drawing || !controller);
-    // a job on the PC: if this device loses the connection (a phone locks), the picture is still made and arrives when it's back
-    const res = await jobApi("/api/generate", body, controller.signal);
-    if (reply.phase === "sent") { ph(reply, "received"); fillBot(bubble, reply, -1, true); setTimeout(() => { if (reply.phase === "received") { ph(reply, "working"); fillBot(bubble, reply, -1, true); } }, 700); }
+    const res = await jobApi("/api/generate", body, signal);
     await readNdjson(res, j => {
       if (j.error) throw new Error(j.error);
-      if (j.status && !drawing) show(j.status);      // ComfyUI starting / loading from disk (the host says what it's doing)
-      if (j.total) {
-        if (!drawing && sawLoad) recordLoad(model, sawLoad);
-        drawing = true; stopWatch(); ph(reply, "drawing"); delete reply.loadPct;
-        show(isVid ? "Making the video…" : "Drawing…", Math.round((j.completed || 0) / j.total * 100));
+      if (j.status && !drawing) {
+        const elapsed = /^(Loading|Starting).*?(\d+) s$/.exec(j.status);
+        if (elapsed) loadSeconds = Number(elapsed[2]);
+        loadNote = elapsed && elapsed[1] === "Loading" ? etaText(model, loadSeconds) : j.status;
+        card.update(/^Starting/.test(j.status) ? "Starting the engine" : "Loading model", loadNote, loadPct);
       }
-      if (j.preview) { reply.prev = { b64: j.preview, mime: j.mime || "image/jpeg" }; setPreview(bubble.querySelector(".gen-wait"), reply.prev); }
+      if (j.total > 0 || j.preview) {
+        if (!drawing) {
+          if (loadSeconds) recordLoad(model, loadSeconds);
+          drawing = true; stopWatch(); card.draw(); card.update(drawLabel);
+        }
+        if (j.total > 0 && Number.isFinite(j.completed)) {
+          const step = Math.max(0, Math.min(j.completed, j.total));
+          card.draw(step / j.total);
+          if (step === j.total) card.update(isVid ? "Finishing video" : "Finishing image", `Step ${step} of ${j.total}`, 100);
+          else card.update(drawLabel, `Step ${step} of ${j.total}`, step / j.total * 100);
+        }
+        if (j.preview) card.preview(j.preview, j.mime);
+      }
       if (j.pcFile) genPcFile = j.pcFile;
       const img = j.image || j.images?.[0];
       if (img) { reply.genImage = img; reply.genAt = Date.now(); if (j.mime && j.mime !== "image/png") reply.genMime = j.mime; if (j.video) reply.video = true; }
@@ -5231,11 +5283,11 @@ async function generateImage(model, prompt, refs = []) {
   } catch (e) {
     if (e.name !== "AbortError") errorBubble("Image generation failed: " + e.message);
   } finally {
-    controller = null; setBusy(false); delete reply.phase; delete reply.loadPct; delete reply.prev;
+    stopWatch(); card.stop(); controller = null; setBusy(false); delete reply.phase;
     if (reply.genImage) {
       reply.stats = `${model} · ${reply.video ? "video · " : ""}${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
-      current.messages.push(reply); current.updated = Date.now(); saveChats();
-      if (guestMode) sendGuestRecap(current, model, genPcFile ? [genPcFile] : []);
+      conversation.messages.push(reply); conversation.updated = Date.now(); saveChats();
+      if (guestMode) sendGuestRecap(conversation, model, genPcFile ? [genPcFile] : []);
     }
     renderMessages();
   }
@@ -5623,10 +5675,24 @@ function openSettings(tab) {
   $("#chatsOnPC").checked = S.chatsOnPC !== false; $("#keepLocal").checked = S.keepLocal !== false; $("#chatsDeviceOnly").checked = !!S.chatsDeviceOnly; $("#bgJobs").checked = S.bgJobs !== false; $("#askMid").checked = S.askMid !== false; $("#deviceName").value = S.deviceName || "";
   $("#theme").value = S.theme; $("#fontSize").value = S.fontSize; $("#fontSize").nextElementSibling.textContent = S.fontSize + "px";
   $("#bgStyle").value = S.bgStyle || (S.stars === false ? "plain" : "auto"); paintWallBox(); $("#sideIcons").checked = !!S.sideIcons; $("#lookSync").checked = !!S.lookSync; paintAccents();
-  if (tab) switchTab(tab);
+  const section = $("#settingsSection");
+  section.replaceChildren();
+  for (const group of $$("#settings .settings-group")) {
+    const options = document.createElement("optgroup"); options.label = group.dataset.group;
+    for (const b of group.querySelectorAll("button")) {
+      if (!b.hidden && getComputedStyle(b).display !== "none") options.append(new Option(b.textContent, b.dataset.tab));
+    }
+    if (options.children.length) section.append(options);
+  }
+  const active = tab || $("#settings .tabs button.on")?.dataset.tab;
+  const available = [...section.options].some(o => o.value === active);
+  if (tab || !available) switchTab(available ? active : "connection");
+  section.value = $("#settings .tabs button.on").dataset.tab;
   d.showModal();
 }
+$("#settingsSection").onchange = e => $("#settings .tabs [data-tab='" + e.target.value + "']")?.click();
 function switchTab(name) {
+  $("#settingsSection").value = name;
   if (name === "phone") window.phoneSettings && window.phoneSettings();
   if (name === "models") { paintPullSugg(); watchPulls(); watchDrops(); $("#modelGet").hidden = guestMode; $("#modelDropBox").hidden = guestMode; }
   $$("#settings .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
@@ -6148,10 +6214,14 @@ function renderHome() {
       ["chat", TYPE_ICON.chat, "New chat", "ask, write, code"],
       ["image", I.image, "New picture", "draw, image"],
       ["notes", I.notes, "Notes", "lists, to-dos", "owner"],
-      ["mail", I.mail, "Mail", "inbox, write", "owner"],
       ["jarvis", I.jarvis, "Jarvis", "voice, talk", "owner"],
       ["list", I.list, "List", "several requests in a row", "owner"],
       ["codeplayer", I.code, "Code player", "html, javascript"],
+    ]],
+    ["Communication", [
+      ["beam", I.beam, "Beam", "message people and send files", "owner"],
+      ["whatsapp", TYPE_ICON.chat, "WhatsApp", "chats and messages on your PC", "owner"],
+      ["mail", I.mail, "Mail", "inbox, write", "owner"],
     ]],
     ["This PC", [
       ["remote", I.remote, "Remote desktop", "screen, mouse, keyboard", "owner"],
@@ -6162,8 +6232,6 @@ function renderHome() {
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
       ["print", I.print, "Print", "printer", "owner"],
-      ["whatsapp", TYPE_ICON.chat, "WhatsApp", "chats from your linked PC tab", "owner"],
-      ["beam", I.beam, "Beam", "message people and send files", "owner"],
       ["pcstatus", I.pc, "Status", "load, graphics card", "owner"],
       ["power", I.power, "Power", "sleep, shut down", "owner"],
     ]],
@@ -6205,11 +6273,11 @@ function renderHome() {
       </form>
       ${guestMode ? `<p class="hm-note">Guest mode: private and PC tools are off. The PC's owner gets a summary of each chat and can see pictures you make here.</p>` : ""}
     </section>
-    <section class="hm-card hm-ext" aria-label="Extension apps" id="homeExt"></section>
     <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
       <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
       <div class="hm-side">
+        <section class="hm-card hm-ext" aria-label="Extension apps" id="homeExt"></section>
         ${gluOn ? '<section class="hm-card hm-glu" id="homeGlu"></section>' : ""}
         <section class="hm-card" aria-label="Recent chats"><h2>Recent <button class="hm-link" type="button" data-go="search">All</button></h2><div id="homeRecent"></div></section>
         <section class="hm-card" aria-label="Status"><h2>Status</h2><div id="homeStatus"></div>${desk ? `<div class="hm-desk"><button class="hm-link" type="button" data-desk="cc">Control center</button><button class="hm-link" type="button" data-desk="upd">Check for updates</button><small class="desk-ver" id="deskVer"></small></div>` : ""}</section>
@@ -6262,6 +6330,8 @@ function renderHome() {
     home.querySelectorAll(".hm-group").forEach((g) => (g.hidden = !g.querySelector(".hm-row:not([hidden])")));
     home.querySelector(".hm-none").hidden = !findMode || visible().length > 0;
     home.querySelector(".hm-quick").hidden = !!findMode;
+    home.querySelector(".hm-side").hidden = !!findMode;
+    home.querySelector(".hm-cols").classList.toggle("finding", !!findMode);
     pick = findMode && visible().length ? 0 : -1; mark();
     home.querySelector(".hm-enter").textContent = pick >= 0 ? "Enter · open" : q ? "Enter · ask" : "Enter";
   };
@@ -7960,8 +8030,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.4";
+const APP_VERSION = "2026-12-09.6";
 const WHATS_NEW = [
+  ["2026-12-09.6", ["A new scroll-through introduction covers chat, pictures, and Jarvis. Pictures show live previews and rendering steps. Home groups messaging tools together, and Settings has a section picker on phones."]],
   ["2026-12-09.4", ["Remote Desktop keeps windows in view when fitting the screen. In Options, use Bring a window here to recover an app from another screen."]],
   ["2026-12-09.3", ["WhatsApp for Windows loads conversations faster and displays message times separately."]],
   ["2026-12-09.2", ["WhatsApp for Windows now opens chats through contact-card updates, keeps your draft while you type, and supports reviewed group replies."]],

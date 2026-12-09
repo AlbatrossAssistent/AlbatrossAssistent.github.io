@@ -14,7 +14,7 @@
 #filesDlg.beam-chat-mode .beam-body { display: block; padding: 0; overflow: hidden; }
 #filesDlg [data-fp="chats"]:not([hidden]) { display: grid; grid-template-columns: clamp(264px,28vw,380px) minmax(0,1fr); height: 100%; gap: 0; }
 #filesDlg [hidden] { display: none !important; }
-#beamDirectory { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); padding: 20px max(14px,env(safe-area-inset-left)); }
+#beamDirectory { background: var(--bm-panel); display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); padding: 20px max(14px,env(safe-area-inset-left)); }
 .bm-directory-head, .bm-thread-head { display: flex; align-items: center; gap: 10px; }
 .bm-directory-head { justify-content: space-between; margin: 0 6px 16px; }
 .bm-directory-head h3, #beamWelcome h3 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
@@ -71,6 +71,8 @@
 #beamThread.drag #beamCompose { outline: 2px dashed var(--accent); }
 @media (max-width: 660px) {
   #filesDlg > .modal { grid-template-rows: auto auto minmax(0,1fr); }
+  #filesDlg .bm-thread-head { flex-wrap: wrap; gap: 6px; }
+  #filesDlg .bm-thread-head h3 { overflow-wrap: anywhere; min-width: 0; }
   #filesDlg .beam-head { padding: max(8px,env(safe-area-inset-top)) 14px 8px; }
   #filesDlg .beam-tabs { grid-area: 2 / 1; justify-self: stretch; padding: 5px 12px 8px; border-bottom: 1px solid var(--line); }
   #filesDlg .beam-body { grid-area: 3 / 1; }

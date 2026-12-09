@@ -63,6 +63,13 @@ const CSS = `
 #extPage .btn { border: 1px solid var(--line); background: none; color: var(--fg); font: inherit; font-size: 14px; font-weight: 500; padding: 8px 14px; border-radius: 99px; white-space: nowrap; cursor: pointer; text-decoration: none; }
 #extPage .btn.solid { background: var(--fg); color: var(--bg); border-color: transparent; }
 #extPage .btn.danger { color: var(--red); }
+#extPage section { margin-top: 14px; border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 3px; }
+#extPage section h2 { color: var(--fg); font-size: 15px; font-weight: 600; }
+#extPage section > .row:last-child { border: 0; }
+#extPage .row { flex-wrap: wrap; }
+#extPage .row:not(.col) > div:first-child { flex-basis: min(42%, 170px); }
+#extPage .hero { padding-block: 24px 12px; }
+@media (prefers-reduced-motion: no-preference) { #extPage .btn { transition: background-color .15s, border-color .15s; } #extPage .btn:active { background-color: var(--soft); } }
 #extPage .qr { width: 220px; padding: 12px; border-radius: 16px; background: #fff; margin-top: 4px; } #extPage .qr svg { display: block; width: 100%; height: auto; }`;
 
 const P = { kind: "", online: null, name: "", desk: false, up: {}, armed: 0, timers: [], gl: null, glAt: 0, devs: null, qr: false };

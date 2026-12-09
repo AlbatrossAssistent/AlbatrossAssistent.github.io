@@ -108,6 +108,22 @@ window.albatrossSelfTest = async function (w) {
     const bad = cases.filter(([, got, want]) => got !== want);
     return !bad.length || JSON.stringify(bad);
   });
+  await tryIt("picture progress uses reported steps and waits for a valid preview", async () => {
+    const view = w.generationCard(768, 512), card = view.card;
+    d.body.append(card);
+    try {
+      const track = card.querySelector('[role="progressbar"]');
+      view.update("Loading model", "Waiting for the PC");
+      if (track.hasAttribute("aria-valuenow")) return false;
+      view.update("Drawing image", "Step 2 of 8", 25);
+      if (track.getAttribute("aria-valuenow") !== "25" || card.querySelector(".gen-value").textContent !== "25%") return false;
+      const canvas = d.createElement("canvas");
+      view.preview(canvas.toDataURL("image/png").split(",")[1], "image/png");
+      for (let i = 0; i < 10 && !card.querySelector(".gprev"); i++) await sleep(20);
+      return card.querySelector(".gen-stage").style.aspectRatio === "768 / 512" &&
+        card.classList.contains("has-preview") && card.querySelector(".gprev").naturalWidth === canvas.width;
+    } finally { view.stop(); card.remove(); }
+  });
   await tryIt("settings open", async () => { ev("openSettings()"); await sleep(100); const open = d.querySelector("#settings").open; d.querySelector("#settings").close(); return open; });
   await tryIt("markdown renders code blocks", () => { const f = "\x60".repeat(3); return /class="code"/.test(w.md("**index.html**\n" + f + "html\n<p>hi</p>\n" + f)); });
   await tryIt("maths and arrows render", () => { const h = ev('md("go $\\\\rightarrow$ now -> then :white_check_mark:")'); return /→/.test(h) && /✅/.test(h) || h; });

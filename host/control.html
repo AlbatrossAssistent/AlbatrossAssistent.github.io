@@ -135,6 +135,16 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 .recap-file .nm b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recap-file .nm small { color: var(--muted); font-size: 12px; }
 .recap-acts { display: flex; gap: 6px; flex: none; }
+.section-links { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-bottom: 1px solid var(--line); }
+.section-links a { color: var(--fg); padding: 7px 12px; border-radius: 9px; font-size: 14px; text-decoration: none; }
+.section-links a:hover, .section-links a:focus-visible { background: var(--soft); }
+@media (max-width: 550px) {
+  .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grid4 .card { padding: 14px 12px; border-radius: 16px; }
+  .grid4 .big { flex-wrap: wrap; font-size: 17px; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } .section-links a { transition: background-color .15s; } }
+@media (prefers-reduced-motion: reduce) { .warn .dot, .dot.warn { animation: none; } }
 </style>
 </head>
 <body>
@@ -147,6 +157,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
     <span class="spacer"></span>
     <span class="sub" id="uptime"></span>
   </header>
+  <nav class="section-links" aria-label="Control center sections"><a href="#hero">Overview</a><a href="#access">Access</a><a href="#transfers">Transfers</a><a href="#activity">Activity</a></nav>
 
   <div class="banner" id="lost" hidden>Lost contact with the Albatross host. Is it still running? Double-click burrow-host.bat to start it.</div>
 
@@ -185,7 +196,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 
   <section class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <div class="card">
-      <h2>Admin code <span class="spacer"></span><button class="small" id="showAdminCode" type="button">Show</button></h2>
+      <h2 id="access">Admin code <span class="spacer"></span><button class="small" id="showAdminCode" type="button">Show</button></h2>
       <div class="guest-code" id="code" style="user-select:none">••••-••••-••••-••••</div>
       <div class="small" id="adminLink" style="margin-bottom:6px;word-break:break-all" hidden></div>
       <div class="qrbox" id="adminQr" hidden><div class="qr"></div><small>Full access to this PC: only scan it on your own phone.</small></div>
@@ -205,7 +216,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 
   <section class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <div class="card">
-      <h2>Send to your devices</h2>
+      <h2 id="transfers">Send to your devices</h2>
       <div class="drop" id="drop"><b>Drop files here or click to choose</b>Devices with your code can download them in Albatross → Files.</div>
       <input type="file" id="pick" multiple hidden>
       <div class="flist" id="outbox"></div>
@@ -223,7 +234,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
       <div class="models" id="models"></div>
     </div>
     <div class="card">
-      <h2>Live activity</h2>
+      <h2 id="activity">Live activity</h2>
       <div class="feed" id="feed"></div>
     </div>
   </section>
