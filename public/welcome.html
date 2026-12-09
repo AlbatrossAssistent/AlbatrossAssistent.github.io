@@ -23,115 +23,511 @@
 <link rel="apple-touch-icon" href="https://albatrossassistent.github.io/public/icon-180.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://albatrossassistent.github.io/#org","name":"Albatross","url":"https://albatrossassistent.github.io/","logo":"https://albatrossassistent.github.io/public/icon-512.png","sameAs":["https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io"],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/issues","availableLanguage":["English","German"]}},{"@type":"WebSite","@id":"https://albatrossassistent.github.io/#site","name":"Albatross","url":"https://albatrossassistent.github.io/","publisher":{"@id":"https://albatrossassistent.github.io/#org"},"inLanguage":"en"},{"@type":"SoftwareApplication","name":"Albatross","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows, Android, iOS, Web","url":"https://albatrossassistent.github.io/","downloadUrl":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest","image":"https://albatrossassistent.github.io/og.png","description":"A private AI chat that runs on your own PC with Ollama. Use it from your phone, end-to-end encrypted.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://albatrossassistent.github.io/#org"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What models can I use?","acceptedAnswer":{"@type":"Answer","text":"Choose models for writing, coding, vision, or making pictures. The options depend on your PC and installed engines."}},{"@type":"Question","name":"What else can I do with my PC?","acceptedAnswer":{"@type":"Answer","text":"Transfer files with Beam, use Remote Desktop, or check which model is using your GPU. You can also configure a smart plug to power on your PC."}},{"@type":"Question","name":"How is my connection protected?","acceptedAnswer":{"@type":"Answer","text":"Your paired devices encrypt their connection with a key derived from your code. Local models process your prompts on your PC."}},{"@type":"Question","name":"Is the app free?","acceptedAnswer":{"@type":"Answer","text":"Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message."}},{"@type":"Question","name":"What kind of PC do I need?","acceptedAnswer":{"@type":"Answer","text":"A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower."}},{"@type":"Question","name":"Does it work on my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen."}},{"@type":"Question","name":"What happens when my PC is off?","acceptedAnswer":{"@type":"Answer","text":"Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, the app can turn the PC on for you."}},{"@type":"Question","name":"Can other people use my AI?","acceptedAnswer":{"@type":"Answer","text":"Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake."}},{"@type":"Question","name":"Can the server read my chats?","acceptedAnswer":{"@type":"Answer","text":"No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change."}}]}]}</script>
 <!-- /SEO -->
-<meta name="theme-color" content="#060a14">
+<meta name="theme-color" content="#04060c">
 <link rel="icon" href="./icon.svg">
 <script>
   // Old links like …/#code=XXXX go straight to the app (the code stays after the #, never sent anywhere).
   if (/code=/.test(location.hash) || /code=/.test(location.search)) location.replace("./" + location.search + location.hash);
 </script>
-<link rel="stylesheet" href="./intro.css?v=2026-12-09.10">
+<style>
+/* ============================================================================================================
+   Albatross landing page. One file, no build. Smooth scrolling by Lenis (from jsDelivr; without it the page
+   scrolls normally and every effect still works, because all of them read the scroll position each frame).
+   ============================================================================================================ */
+:root {
+  --bg: #04060c; --bg2: #0a0f1c; --fg: #eef2fb; --muted: rgba(220,228,245,.66); --faint: rgba(220,228,245,.38);
+  --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.035); --card-hi: rgba(255,255,255,.07);
+  --a1: #7cc4ff; --a2: #a78bfa; --a3: #5eead4; --btn-bg: #eef2fb; --btn-fg: #05070d; --glow: rgba(124,196,255,.22);
+  --nav: rgba(6,9,18,.62); color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root {
+  --bg: #f5f7fc; --bg2: #e9eef8; --fg: #0a1020; --muted: rgba(20,28,48,.68); --faint: rgba(20,28,48,.42);
+  --line: rgba(10,16,32,.10); --card: rgba(255,255,255,.62); --card-hi: rgba(255,255,255,.9);
+  --a1: #2563eb; --a2: #7c3aed; --a3: #0d9488; --btn-bg: #0a1020; --btn-fg: #fff; --glow: rgba(37,99,235,.16);
+  --nav: rgba(245,247,252,.72); color-scheme: light;
+} }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif; }
+/* nothing may be wider than the screen: phones would zoom the whole page out */
+html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+a { color: inherit; }
+::selection { background: var(--a1); color: var(--bg); }
+.grad { background: linear-gradient(100deg, var(--a1), var(--a2) 55%, var(--a3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- the sky behind everything (canvas: stars at night, drifting light by day) ---------- */
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
+.grain { position: fixed; inset: -50%; z-index: 1; pointer-events: none; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+main, footer { position: relative; z-index: 2; }
+
+/* ---------- top bar ---------- */
+.nav { position: fixed; z-index: 30; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  width: min(1080px, calc(100vw - 24px)); display: flex; align-items: center; gap: 22px; padding: 9px 9px 9px 18px; border-radius: 999px;
+  background: var(--nav); border: 1px solid var(--line); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .5s; }
+.nav.away { transform: translate(-50%, -140%); opacity: 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.2px; text-decoration: none; font-size: 16px; }
+.brand svg { width: 26px; height: 26px; fill: currentColor; }
+.nav .links { display: flex; gap: 22px; margin-left: auto; }
+.nav .links a { color: var(--muted); text-decoration: none; font-size: 14px; transition: color .2s; }
+.nav .links a:hover { color: var(--fg); }
+@media (max-width: 760px) { .nav .links { display: none; } .nav .btn { margin-left: auto; } }
+
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none;
+  background: var(--btn-bg); color: var(--btn-fg); border: 1px solid transparent; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 10px 30px var(--glow); }
+.btn.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+.btn.ghost:hover { background: var(--card-hi); }
+.btn.small { padding: 8px 16px; font-size: 14px; }
+
+/* ---------- 1. hero ---------- */
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; display: grid; place-items: center; text-align: center; padding: 0 20px; }
+.hero-in { position: relative; will-change: transform, opacity; }
+.kicker { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+  color: var(--muted); font-size: 13.5px; letter-spacing: .2px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.kicker i { width: 7px; height: 7px; border-radius: 50%; background: var(--a3); box-shadow: 0 0 0 4px color-mix(in srgb, var(--a3) 22%, transparent); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px transparent; } }
+.wordmark { margin: 26px 0 0; font-size: clamp(64px, 15.5vw, 230px); line-height: .9; font-weight: 700; letter-spacing: -.055em; }
+.wordmark span { display: inline-block; opacity: 0; transform: translateY(.35em) rotate(4deg); filter: blur(12px);
+  animation: rise 1.1s cubic-bezier(.16,1,.3,1) forwards; background: linear-gradient(180deg, var(--fg) 30%, color-mix(in srgb, var(--fg) 55%, transparent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes rise { to { opacity: 1; transform: none; filter: none; } }
+.lede { max-width: 640px; margin: 24px auto 0; font-size: clamp(18px, 2.2vw, 23px); line-height: 1.45; color: var(--muted); opacity: 0; animation: fade 1s 1.1s forwards; }
+.cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 34px; opacity: 0; animation: fade 1s 1.3s forwards; }
+@keyframes fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.cue { position: absolute; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: var(--faint); font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0; animation: fade 1s 1.8s forwards; }
+.cue b { width: 1px; height: 46px; background: linear-gradient(var(--faint), transparent); position: relative; overflow: hidden; }
+.cue b::after { content: ""; position: absolute; left: 0; top: -40%; width: 1px; height: 40%; background: var(--fg); animation: drip 2.2s cubic-bezier(.6,0,.4,1) infinite; }
+@keyframes drip { to { top: 110%; } }
+/* the albatross gliding through the hero */
+.bird { position: absolute; z-index: 3; left: 0; top: 0; width: clamp(120px, 16vw, 230px); pointer-events: none; will-change: transform; color: var(--fg); opacity: .9; }
+.bird svg { display: block; width: 100%; overflow: visible; }
+.bird .wing { transform-origin: 50% 60%; animation: flap 3.6s ease-in-out infinite; }
+@keyframes flap { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.82) translateY(2px); } }
+
+/* ---------- shared section bits ---------- */
+.wrap { width: min(1120px, calc(100vw - 40px)); margin: 0 auto; }
+.eyebrow { font-size: 13px; letter-spacing: 2.6px; text-transform: uppercase; color: var(--a1); font-weight: 600; }
+.h2 { font-size: clamp(36px, 6vw, 76px); line-height: 1.02; letter-spacing: -.035em; font-weight: 680; margin: 14px 0 0; }
+.sub { font-size: clamp(16px, 1.6vw, 19px); line-height: 1.55; color: var(--muted); max-width: 620px; margin: 18px 0 0; }
+[data-reveal] { opacity: 0; transform: translateY(36px); filter: blur(8px); transition: opacity 1.1s cubic-bezier(.16,1,.3,1), transform 1.1s cubic-bezier(.16,1,.3,1), filter 1.1s; transition-delay: var(--d, 0s); }
+[data-reveal].in { opacity: 1; transform: none; filter: none; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 26px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+
+/* ---------- 2. manifesto: words light up as you scroll ---------- */
+.manifesto { position: relative; height: 260vh; }
+.manifesto .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; place-items: center; }
+.manifesto p { width: min(1000px, calc(100vw - 40px)); margin: 0; font-size: clamp(30px, 5.2vw, 66px); line-height: 1.12; letter-spacing: -.03em; font-weight: 650; }
+.manifesto .w { color: var(--fg); opacity: .14; transition: opacity .35s, color .35s; }
+.manifesto .w.on { opacity: 1; }
+.manifesto .w.hl.on { background: linear-gradient(100deg, var(--a1), var(--a2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- 3. how it connects: the line draws itself as you scroll ---------- */
+.flow { position: relative; height: 300vh; }
+.flow .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: 5vh; }
+.diagram { position: relative; width: min(1000px, calc(100vw - 40px)); margin: 0 auto; aspect-ratio: 10 / 3; }
+.diagram svg.path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.diagram .track { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 2 8; stroke-linecap: round; }
+.diagram .draw { fill: none; stroke: url(#flowGrad); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 8px var(--glow)); }
+.node { position: absolute; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.node .ic { width: clamp(54px, 7.5vw, 86px); aspect-ratio: 1; border-radius: 26%; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: border-color .5s, box-shadow .5s, transform .6s cubic-bezier(.16,1,.3,1); }
+.node .ic svg { width: 46%; height: 46%; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .5s; }
+.node .lbl { font-size: clamp(12px, 1.4vw, 15px); color: var(--faint); font-weight: 600; transition: color .5s; white-space: nowrap; }
+.node.on .ic { border-color: color-mix(in srgb, var(--a1) 60%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--a1) 10%, transparent), 0 14px 40px var(--glow); transform: translate(0, -4px); }
+.node.on .ic svg { stroke: var(--a1); }
+.node.on .lbl { color: var(--fg); }
+.lock { position: absolute; top: -6px; left: 50%; transform: translate(-50%, -100%); font-size: 12px; color: var(--a3); letter-spacing: 1.4px; text-transform: uppercase; font-weight: 700;
+  opacity: 0; transition: opacity .5s; white-space: nowrap; }
+.lock.on { opacity: 1; }
+.steps { position: relative; width: min(720px, calc(100vw - 40px)); margin: 0 auto; min-height: 170px; text-align: center; }
+.step { position: absolute; inset: 0; opacity: 0; transform: translateY(20px); transition: opacity .6s, transform .6s cubic-bezier(.16,1,.3,1); pointer-events: none; }
+.step.on { opacity: 1; transform: none; pointer-events: auto; }
+.step .n { font-size: 13px; color: var(--a1); letter-spacing: 2px; font-weight: 700; }
+.step h3 { font-size: clamp(24px, 3.2vw, 36px); letter-spacing: -.02em; margin: 10px 0 10px; }
+.step p { color: var(--muted); font-size: 16.5px; line-height: 1.55; margin: 0; }
+.step code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; padding: 2px 7px; border-radius: 6px; background: var(--card-hi); border: 1px solid var(--line); }
+.flow .head { text-align: center; }
+.flow .head .h2 { font-size: clamp(30px, 4.6vw, 56px); }
+
+/* ---------- 4. features: the row slides sideways while the page holds still ---------- */
+.rail { position: relative; }
+.rail .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: 6vh; overflow: hidden; }
+.rail .track { display: flex; gap: 22px; width: max-content; padding: 0 max(20px, calc(50vw - 560px)); will-change: transform; }
+.feat { position: relative; flex: 0 0 clamp(280px, 30vw, 380px); min-height: 360px; padding: 30px; display: flex; flex-direction: column; overflow: hidden; }
+.feat::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: linear-gradient(140deg, var(--a1), transparent 40%, transparent 60%, var(--a2)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.feat:hover::before { opacity: 1; }
+.feat .glyph { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(140deg, color-mix(in srgb, var(--a1) 22%, transparent), color-mix(in srgb, var(--a2) 18%, transparent)); }
+.feat .glyph svg { width: 26px; height: 26px; fill: none; stroke: var(--fg); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.feat h3 { font-size: 24px; letter-spacing: -.02em; margin: auto 0 10px; padding-top: 40px; }
+.feat p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+.feat .num { position: absolute; top: 24px; right: 28px; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.rail .bar { width: min(1120px, calc(100vw - 40px)); margin: 0 auto; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.rail .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a1), var(--a2)); }
+
+/* ---------- 5. numbers ---------- */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 56px; }
+.stat { padding: 28px 26px; }
+.stat b { display: block; font-size: clamp(40px, 5vw, 62px); letter-spacing: -.04em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 15px; line-height: 1.45; display: block; margin-top: 6px; }
+@media (max-width: 860px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+section.block { padding: 18vh 0; }
+
+/* ---------- 6. privacy ---------- */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 56px; }
+.split .card { padding: 34px; }
+.split h3 { margin: 0 0 18px; font-size: 22px; letter-spacing: -.01em; }
+.split ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.split li { position: relative; padding-left: 32px; color: var(--muted); font-size: 16px; line-height: 1.45; }
+.split li::before { content: ""; position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: color-mix(in srgb, var(--a3) 20%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.5L14 7.5' fill='none' stroke='%235eead4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
+.split .no li::before { background: color-mix(in srgb, #f87171 18%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' fill='none' stroke='%23f87171' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+
+/* ---------- 7. models drifting past ---------- */
+.marquee { margin-top: 56px; display: grid; gap: 14px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.mrow { display: flex; gap: 12px; width: max-content; animation: mq 70s linear infinite; }
+.mrow:nth-child(2) { animation-direction: reverse; animation-duration: 84s; }
+.mrow:nth-child(3) { animation-duration: 60s; }
+@keyframes mq { to { transform: translateX(calc(-50% - 6px)); } }
+.chip { display: inline-flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); white-space: nowrap; font-weight: 600; font-size: 15px; }
+.chip small { color: var(--faint); font-weight: 500; font-size: 12.5px; }
+
+/* ---------- 8. questions ---------- */
+.faq { margin-top: 48px; border-top: 1px solid var(--line); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { list-style: none; cursor: pointer; padding: 26px 48px 26px 0; position: relative; font-size: clamp(18px, 2vw, 22px); font-weight: 600; letter-spacing: -.01em; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 14px; height: 14px; margin-top: -7px;
+  background: linear-gradient(currentColor, currentColor) center/14px 2px no-repeat, linear-gradient(currentColor, currentColor) center/2px 14px no-repeat; transition: transform .4s cubic-bezier(.16,1,.3,1); opacity: .6; }
+.faq details[open] summary::after { transform: rotate(135deg); }
+.faq details p { margin: 0 0 26px; color: var(--muted); font-size: 16.5px; line-height: 1.6; max-width: 760px; }
+
+/* ---------- 9. the end ---------- */
+.finale { position: relative; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 14vh 20px; overflow: hidden; }
+.finale .h2 { font-size: clamp(48px, 10vw, 140px); }
+.finale .orb { position: absolute; left: 50%; top: 50%; width: min(900px, 130vw); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%) scale(var(--s, .6)); pointer-events: none; z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--a1) 30%, transparent), color-mix(in srgb, var(--a2) 14%, transparent) 55%, transparent); filter: blur(30px); opacity: var(--o, 0); }
+footer { border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; padding: 34px 0 calc(34px + env(safe-area-inset-bottom, 0px)); font-size: 14px; color: var(--muted); }
+footer a { text-decoration: none; } footer a:hover { color: var(--fg); }
+footer .sp { flex: 1; }
+
+/* small screens: the pinned rows are shorter, the diagram stacks its labels tighter */
+@media (max-width: 640px) {
+  .diagram { aspect-ratio: 10 / 5; }
+  .feat { min-height: 320px; padding: 26px; }
+  section.block { padding: 13vh 0; }
+}
+/* reduced motion: everything is simply there, no pinning tricks */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+  [data-reveal] { opacity: 1; transform: none; filter: none; }
+  .manifesto, .flow { height: auto; } .manifesto .pin, .flow .pin { position: relative; height: auto; padding: 16vh 0; }
+  .manifesto .w { opacity: 1; } .step { position: relative; opacity: 1; transform: none; margin-bottom: 28px; } .steps { min-height: 0; }
+  .rail .pin { position: relative; height: auto; padding: 14vh 0; } .rail .track { flex-wrap: wrap; width: auto; justify-content: center; }
+  .mrow { animation: none; flex-wrap: wrap; width: auto; justify-content: center; }
+}
+</style>
 </head>
-<body id="top">
-<a class="skip" href="#how">Skip to setup</a>
-<header class="topbar"><nav class="wrap" aria-label="Main navigation">
-  <a class="brand" href="#top" aria-label="Albatross home"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></a>
-  <details class="chapter-menu"><summary>Chapters</summary><div class="chapter-links" data-lenis-prevent>
-    <a href="#top">Opening sky</a><a href="#features">By the window</a><a href="#home-pc">Back home</a>
-    <a href="#chat">The question</a><a href="#signal-flight">Through the signal</a><a href="#model-room">Inside the PC</a>
-    <a href="#reply-flight">The way back</a><a href="#pictures">The first exposure</a><a href="#long-exposure">Star trails</a><a href="#how">Setup</a>
-  </div></details>
-  <a class="nav-app" href="./" data-continue>Open app <span aria-hidden="true">↗</span></a>
-</nav><div class="film-progress" aria-hidden="true"></div></header>
-<main>
-<div class="overture"><section class="hero" aria-labelledby="name">
-  <img class="hero-sky" src="./intro-night-sky.webp" fetchpriority="high" alt="">
-  <div class="wrap hero-inner"><h1 id="name"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><span>Albatross</span></h1>
-    <p>A private AI that runs on your PC.<br>Take it with you on any screen.</p>
-    <a class="hero-tour" href="#features"><span aria-hidden="true">↓</span> Explore the story</a>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<nav class="nav" id="nav">
+  <a class="brand" href="#top"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross</a>
+  <div class="links">
+    <a href="#how">How it works</a>
+    <a href="#features">Features</a>
+    <a href="#privacy">Privacy</a>
+    <a href="https://albatrossassistent.github.io/guides/">Guides</a>
+    <a href="https://albatrossassistent.github.io/contact.html">Contact</a>
   </div>
-</section></div>
-<section class="locations" aria-label="Two ends of the connection">
-  <article class="location" id="features"><div class="location-shot">
-    <img class="location-image" src="./intro-window.webp" alt="A phone held beside a rain-streaked window after dark." loading="lazy">
-    <div class="location-caption wrap"><h2>By the window.</h2><p>You’re away from your desk. A point of light flickers outside, and a question comes to mind. You open Albatross on your phone.</p></div>
-  </div></article>
-  <article class="location home-location" id="home-pc"><div class="location-shot">
-    <img class="location-image" src="./intro-hardware.webp" alt="Copper heat pipes and cooling fins inside a desktop PC." loading="lazy">
-    <div class="location-caption wrap"><h2>Back home.</h2><p>Your PC holds the model. The pairing code connects these two screens, so you can talk to it from here.</p></div>
-  </div></article>
-</section>
-<section class="sequence exchange" id="chat" aria-labelledby="exchange-title">
-  <div class="pin chat-pin"><div class="exchange-inner wrap">
-    <div class="chapter-heading"><p class="eyebrow">Chat example</p><h2 id="exchange-title">Follow a question.</h2></div>
-    <div class="exchange-board">
-      <div class="terminal client"><div class="terminal-head"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg> <span>Albatross Chat</span></div>
-        <div class="conversation">
-          <div class="question"><span class="sender">You</span><p class="asked">Why do stars twinkle?</p></div>
-          <div class="answer"><span class="sender">Albatross</span><p>Moving air bends starlight on its way to your eyes. That makes stars appear to flicker.</p></div>
-        </div><span class="port client-port" aria-hidden="true"></span>
-      </div>
-      <canvas class="signal" aria-hidden="true"></canvas>
-      <div class="terminal pc"><div class="terminal-head"><span class="pc-icon" aria-hidden="true"></span><span>Your PC</span></div>
-        <div class="pc-screen"><span class="sender">Local model</span><strong class="pc-status">Response generated</strong><p class="pc-draft" aria-hidden="true"></p><span class="compute" aria-hidden="true"></span></div>
-        <span class="port pc-port" aria-hidden="true"></span>
+  <a class="btn small" href="./" data-continue>Open app</a>
+</nav>
+
+<main id="top">
+  <!-- 1. hero -->
+  <section class="hero" id="hero">
+    <div class="bird" id="bird" aria-hidden="true"><svg viewBox="0 0 240 90">
+      <g class="wing"><path fill="currentColor" d="M120 46C98 30 66 18 4 22c30 4 56 12 76 24c-18-2-34 0-46 6c22-4 46-2 70 8z"/><path fill="currentColor" d="M120 46c22-16 54-28 116-24c-30 4-56 12-76 24c18-2 34 0 46 6c-22-4-46-2-70 8z"/></g>
+      <path fill="currentColor" d="M104 50c8-6 24-7 34-3c6 2 10 6 16 6c-5 2-10 2-15 1c-9 4-25 4-35-4z"/>
+    </svg></div>
+    <div class="hero-in" id="heroIn">
+      <div class="kicker"><i></i>Free · open source · runs on your PC</div>
+      <h1 class="wordmark" id="wordmark" aria-label="Albatross">Albatross</h1>
+      <p class="lede">Your own AI, on your own PC. Chat, write, code and make pictures with models on your own graphics card, from any device, end-to-end encrypted.</p>
+      <div class="cta-row">
+        <a class="btn" href="./" data-continue>Start now →</a>
+        <a class="btn ghost web-only" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows</a>
       </div>
     </div>
-  </div>
-    <div class="flight-shot"><canvas class="flight-canvas" aria-hidden="true"></canvas>
-      <div class="film-caption wrap outbound-caption" id="signal-flight" data-time=".33"><h3>In transit.</h3><p>Your paired devices encrypt the message as it leaves the phone.</p></div>
-    </div>
-    <div class="engine-shot" id="model-room" data-time=".56">
-      <img src="./intro-hardware.webp" loading="lazy" alt="">
-      <div class="film-caption wrap"><h3>Inside your PC.</h3><p>The local model builds the answer one token at a time.</p><blockquote class="engine-quote" aria-hidden="true"></blockquote></div>
-    </div>
-      <div class="film-caption inbound-caption" id="reply-flight" data-time=".735"><h3>The way back.</h3><p>The reply travels back through the same connection. Your chat puts the words back on screen.</p></div>
-    <nav class="beats wrap" aria-label="Chat animation controls" hidden><button type="button" data-beat=".08">Question</button><button type="button" data-beat=".33">Signal</button><button type="button" data-beat=".56">Model</button><button type="button" data-beat=".96">Reply</button></nav>
-  </div>
-</section>
-<section class="sequence picture" id="pictures" aria-labelledby="picture-title">
-  <div class="pin picture-pin">
-    <div class="image-workbench wrap">
-      <div class="image-script"><p class="eyebrow">Picture example</p><h2 id="picture-title">Imagine a sky.</h2>
-        <div class="image-prompt"><span class="sender">You</span><p>Make me a picture of the Milky Way above a still mountain lake.</p></div>
-        <div class="render-readout" hidden><span class="render-label">Rendering preview</span><span class="percent">0%</span><div class="render-track"><i></i></div></div>
+    <div class="cue"><b></b>Scroll</div>
+  </section>
+
+  <!-- 2. manifesto -->
+  <section class="manifesto" id="manifesto">
+    <div class="pin"><p id="manifestoText">Most AI lives on someone else's computer. *Albatross* lives on *yours.* Your PC does the thinking. Your phone is the remote. And *nobody* in between can read a word.</p></div>
+  </section>
+
+  <!-- 3. how it connects -->
+  <section class="flow" id="how">
+    <div class="pin">
+      <div class="head wrap"><div class="eyebrow">How it works</div><h2 class="h2">From your pocket to your PC.</h2></div>
+      <div class="diagram" id="diagram">
+        <svg class="path" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="flowGrad" x1="0" x2="1"><stop offset="0" style="stop-color:var(--a1)"/><stop offset=".6" style="stop-color:var(--a2)"/><stop offset="1" style="stop-color:var(--a3)"/></linearGradient></defs>
+          <path class="track" d="M120 150C250 40 330 40 380 150S520 260 620 150S760 40 880 150"/>
+          <path class="draw" id="flowPath" d="M120 150C250 40 330 40 380 150S520 260 620 150S760 40 880 150"/>
+        </svg>
+        <div class="node" style="left:12%" data-at=".02"><div class="ic"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg></div><div class="lbl">Your phone</div></div>
+        <div class="node" style="left:38%" data-at=".36"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9"/></svg></div><div class="lbl">Relay</div></div>
+        <div class="node" style="left:62%" data-at=".66"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><div class="lbl">Your PC</div></div>
+        <div class="node" style="left:88%" data-at=".97"><div class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></svg></div><div class="lbl">The model</div></div>
+        <div class="lock" id="lock">Encrypted end to end</div>
       </div>
-      <div class="preview-slot" aria-hidden="true"></div>
+      <div class="steps" id="steps">
+        <div class="step on"><div class="n">01</div><h3>Install on your PC</h3><p>Install <a href="https://ollama.com/download">Ollama</a>, download a model like <code>qwen3:14b</code>, and start the Albatross host. It runs quietly in the background, even at boot.</p></div>
+        <div class="step"><div class="n">02</div><h3>Get your code</h3><p>The control center shows a 16-character code. The first half finds your PC, the second half is your encryption key and never leaves your devices.</p></div>
+        <div class="step"><div class="n">03</div><h3>Chat from anywhere</h3><p>Open Albatross on your phone, tablet or laptop, enter the code, and you're talking to your own AI. Install it as an app for full screen.</p></div>
+      </div>
     </div>
-    <figure class="exposure"><img src="./intro-night-sky.webp" alt="The Milky Way above a still lake framed by dark mountain ridges."><canvas aria-hidden="true"></canvas></figure>
-    <div class="revision wrap" id="long-exposure" data-time=".72"><div class="revision-bubble"><span class="sender">You</span><p>Keep the lake still. Turn the stars into trails.</p></div></div>
-    <figure class="long-exposure"><img src="./intro-trails.webp" loading="lazy" alt="Arcs of starlight circle above the same still lake and mountains."></figure>
-    <div class="final-copy wrap"><h2>That sky started<br>with a sentence.</h2><a class="button" href="./" data-continue>Open Albatross <span aria-hidden="true">↗</span></a><a class="replay" href="#top">Replay the film ↺</a></div>
-  </div>
-</section>
-  <section class="setup" id="how"><div class="wrap"><div class="section-head"><h2>Connect your PC.</h2><a class="tour-link" href="https://albatrossassistent.github.io/guides/set-up-your-own-ai.html">Setup guide <span aria-hidden="true">↗</span></a></div>
-    <ol class="steps"><li><h3>Install the app</h3><p>Open the Windows app on your PC and choose an Ollama model that fits your hardware.</p><a class="inline-link" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows ↗</a></li>
-    <li><h3>Find your code</h3><p>Your Control Center shows a 16-character pairing code. Keep it private.</p></li>
-    <li><h3>Pair a device</h3><p>Open the workspace on your phone, tablet, or laptop. Enter the code to use the model running on your PC.</p></li></ol>
-  </div></section>
-  <section class="reference wrap" aria-labelledby="reference-title"><h2 id="reference-title">Questions &amp; guides.</h2><div class="reference-list">
-    <details><summary>What models can I use?</summary><p>Choose models for writing, coding, vision, or making pictures. The options depend on your PC and installed engines.</p><ul class="model-list"><li>Qwen3 <small>0.6B – 14B</small></li><li>gpt-oss <small>20B</small></li><li>Llama 3.2 <small>1B · 3B</small></li><li>Qwen2.5-Coder <small>7B · 14B · code</small></li><li>Phi-4 <small>14B</small></li><li>Mistral NeMo <small>12B</small></li><li>Granite Vision <small>2B</small></li><li>Aya Expanse <small>8B · multilingual</small></li><li>TinyLlama <small>1.1B</small></li><li>Codestral Mamba <small>7B · code</small></li><li>LLaVA <small>7B · 13B · vision</small></li><li>Moondream <small>1.8B · vision</small></li><li>Dolphin 3 <small>8B</small></li><li>Magistral <small>thinking</small></li><li>Z-Image Turbo <small>images · ComfyUI</small></li><li>SDXL <small>images · ComfyUI</small></li><li>Gemma 3 <small>1B – 12B · vision</small></li><li>DeepSeek-R1 <small>7B · 8B · 14B · thinking</small></li><li>Llama 3.2 Vision <small>11B</small></li><li>Qwen2.5-VL <small>3B · 7B · vision</small></li><li>Phi-4 mini <small>3.8B</small></li><li>Ministral <small>8B</small></li><li>Cogito <small>8B · 14B</small></li><li>OLMo 2 <small>7B · 13B</small></li><li>CodeGemma <small>7B · code</small></li><li>Yi Coder <small>9B · code</small></li><li>LLaVA-Llama3 <small>8B · vision</small></li><li>BakLLaVA <small>7B · vision</small></li><li>OpenThinker <small>7B · thinking</small></li><li>Nomic Embed <small>embeddings</small></li><li>OmniGen2 <small>edits pictures · ComfyUI</small></li><li>Stable Diffusion 3.5 <small>images · ComfyUI</small></li><li>Gemma 4 <small>12B</small></li><li>Llama 3.1 <small>8B</small></li><li>Qwen2.5 <small>7B · 14B</small></li><li>Qwen3 30B-A3B <small>MoE</small></li><li>Mistral <small>7B</small></li><li>Granite 3.3 <small>2B · 8B</small></li><li>Command R7B <small>7B</small></li><li>SmolLM2 <small>135M – 1.7B</small></li><li>StarCoder2 <small>3B · 7B · code</small></li><li>DeepCoder <small>14B</small></li><li>MiniCPM-V <small>8B · vision</small></li><li>Hermes 3 <small>8B</small></li><li>Exaone Deep <small>7.8B · thinking</small></li><li>mxbai-embed <small>embeddings</small></li><li>FLUX.1 schnell <small>images · ComfyUI</small></li><li>Qwen-Image <small>images · ComfyUI</small></li></ul></details>
-    <details><summary>What else can I do with my PC?</summary><p>Transfer files with Beam, use Remote Desktop, or check which model is using your GPU. You can also configure a smart plug to power on your PC.</p></details>
-    <details><summary>How is my connection protected?</summary><p>Your paired devices encrypt their connection with a key derived from your code. Local models process your prompts on your PC.</p><a class="inline-link" href="https://albatrossassistent.github.io/guides/how-the-encryption-works.html">Read about encryption ↗</a></details>
-    <details><summary>Is the app free?</summary><p>Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message.</p></details>
-<details><summary>What kind of PC do I need?</summary><p>A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower.</p></details>
-<details><summary>Does it work on my phone?</summary><p>Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen.</p></details>
-<details><summary>What happens when my PC is off?</summary><p>Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, the app can turn the PC on for you.</p></details>
-<details><summary>Can other people use my AI?</summary><p>Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake.</p></details>
-<details><summary>Can the server read my chats?</summary><p>No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change.</p></details>
-  </div></section>
+  </section>
+
+  <!-- 4. features -->
+  <section class="rail" id="features">
+    <div class="pin">
+      <div class="wrap"><div class="eyebrow">Features</div><h2 class="h2">Everything, on your terms.</h2></div>
+      <div class="track" id="track">
+        <article class="card feat"><span class="num">01</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Chat that thinks</h3><p>Watch reasoning models think live, let them search the web if you want, and attach files and pictures.</p></article>
+        <article class="card feat"><span class="num">02</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><h3>Jarvis</h3><p>An assistant on your PC. Say "Hey Jarvis" or type: it reads your screen, opens apps, types and clicks, and asks first.</p></article>
+        <article class="card feat"><span class="num">03</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></div><h3>Pictures</h3><p>Describe a picture and your PC draws it with image models through ComfyUI. Edit them with a sentence.</p></article>
+        <article class="card feat"><span class="num">04</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 10l2 2 4-4"/></svg></div><h3>Remote desktop</h3><p>See and use your PC's screen from your phone, share the clipboard, and send files both ways.</p></article>
+        <article class="card feat"><span class="num">05</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></div><h3>Turn your PC on</h3><p>PC switched off? Wake-on-LAN or your smart plug link starts it from wherever you are, and it connects by itself.</p></article>
+        <article class="card feat"><span class="num">06</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></div><h3>Smart with your GPU</h3><p>One model in memory at a time, loaded when you need it and unloaded when you don't. You see the progress.</p></article>
+        <article class="card feat"><span class="num">07</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></div><h3>Open source</h3><p>The whole app is public on GitHub. Read exactly what it does, change it, or run your own server.</p></article>
+      </div>
+      <div class="bar"><i id="railBar"></i></div>
+    </div>
+  </section>
+
+  <!-- 5. numbers -->
+  <section class="block">
+    <div class="wrap">
+      <div class="eyebrow" data-reveal>In numbers</div>
+      <h2 class="h2" data-reveal style="--d:.08s">Small print, big difference.</h2>
+      <div class="stats">
+        <div class="card stat" data-reveal style="--d:.05s"><b data-count="0" data-pre="€">€0</b><span>per message. The AI runs on hardware you already own.</span></div>
+        <div class="card stat" data-reveal style="--d:.12s"><b data-count="16">16</b><span>characters in your code. Half finds your PC, half is your key.</span></div>
+        <div class="card stat" data-reveal style="--d:.19s"><b data-count="48" data-post="+">48+</b><span>models people run with it, from tiny to 30 billion parameters.</span></div>
+        <div class="card stat" data-reveal style="--d:.26s"><b data-count="0">0</b><span>trackers, ads or accounts you have to make.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. privacy -->
+  <section class="block" id="privacy">
+    <div class="wrap">
+      <div class="eyebrow" data-reveal>Privacy</div>
+      <h2 class="h2" data-reveal style="--d:.08s">Where your data goes.<br><span class="grad">Nowhere.</span></h2>
+      <div class="split">
+        <div class="card" data-reveal><h3>Stays with you</h3><ul><li>Every chat and picture, saved on your devices</li><li>All AI processing, on your own graphics card</li><li>Your encryption key, the second half of your code</li><li>Files you send, straight to your PC</li></ul></div>
+        <div class="card no" data-reveal style="--d:.1s"><h3>Never happens</h3><ul class="no"><li>An account you have to make (sign-in is optional)</li><li>Tracking, analytics or ads</li><li>Cloud AI models: they're blocked</li><li>Training on your chats</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. models -->
+  <section class="block">
+    <div class="wrap">
+      <div class="eyebrow" data-reveal>Models</div>
+      <h2 class="h2" data-reveal style="--d:.08s">Bring your favourite AI.</h2>
+      <p class="sub" data-reveal style="--d:.14s">Anything that runs in Ollama works, plus image models through ComfyUI.</p>
+    </div>
+    <div class="marquee" id="marquee" data-reveal style="--d:.2s"></div>
+  </section>
+
+  <!-- 8. questions -->
+  <section class="block">
+    <div class="wrap">
+      <div class="eyebrow" data-reveal>FAQ</div>
+      <h2 class="h2" data-reveal style="--d:.08s">Questions.</h2>
+      <div class="faq" data-reveal style="--d:.14s">
+        <details><summary>Is Albatross free?</summary><p>Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message.</p></details>
+        <details><summary>What kind of PC do I need?</summary><p>A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower.</p></details>
+        <details><summary>Does it work on my phone?</summary><p>Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen.</p></details>
+        <details><summary>What happens when my PC is off?</summary><p>Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, Albatross can turn the PC on for you.</p></details>
+        <details><summary>Can other people use my AI?</summary><p>Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake.</p></details>
+        <details><summary>Can the server read my chats?</summary><p>No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. the end -->
+  <section class="finale" id="finale">
+    <div class="orb" id="orb"></div>
+    <div>
+      <h2 class="h2" data-reveal>Ready for<br><span class="grad">take-off?</span></h2>
+      <p class="sub" data-reveal style="--d:.1s; margin: 22px auto 0">Free. Open source. Yours. Connect your PC in a minute.</p>
+      <div class="cta-row" style="opacity:1; animation:none" data-reveal>
+        <a class="btn" href="./" data-continue>Start now →</a>
+        <a class="btn ghost web-only" href="https://albatrossassistent.github.io/guides/">Read the guides</a>
+      </div>
+    </div>
+  </section>
 </main>
-<footer><div class="wrap"><a class="back" href="#top">Back to top ↑</a><div class="footer-links"><a href="https://albatrossassistent.github.io/guides/">Guides</a><a href="https://albatrossassistent.github.io/contact.html">Contact</a><a href="https://albatrossassistent.github.io/privacy.html">Privacy</a><a href="https://albatrossassistent.github.io/terms.html">Terms</a><a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a></div><a class="nav-app" href="./" data-continue>Open app ↗</a></div></footer>
-<script defer src="./vendor/lenis-1.1.13.min.js"></script>
-<script defer src="./intro.js?v=2026-12-09.10"></script>
-<!-- Generated by tools/welcome.js. -->
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Albatross</span>
+    <span class="sp"></span>
+    <a href="https://albatrossassistent.github.io/guides/">Guides</a>
+    <a href="https://albatrossassistent.github.io/contact.html">Contact</a>
+    <a href="https://albatrossassistent.github.io/terms.html">Terms of Use</a>
+    <a href="https://albatrossassistent.github.io/privacy.html">Privacy Policy</a>
+    <a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a>
+    <a href="./" data-continue>Open app</a>
+  </div>
+</footer>
+
+<script src="./vendor/lenis-1.1.13.min.js"></script>
 <script>
-document.querySelectorAll("[data-continue]").forEach(link => {
-  link.textContent = "Continue →";
-  link.addEventListener("click", event => {
-    event.preventDefault();
-    try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {}
-    location.replace("./");
-  });
+(() => {
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  let vw = innerWidth, vh = innerHeight;
+
+  // ---------- the wordmark rises letter by letter ----------
+  const wm = $("#wordmark");
+  wm.innerHTML = [...wm.textContent].map((c, i) => `<span style="animation-delay:${0.15 + i * 0.06}s">${c}</span>`).join("");
+
+  // ---------- the manifesto: one span per word, *starred* words get the colour ----------
+  const mt = $("#manifestoText");
+  mt.innerHTML = mt.textContent.split(/\s+/).map((w) => { const hl = /^\*.*\*[.,]?$/.test(w); return `<span class="w${hl ? " hl" : ""}">${w.replace(/\*/g, "")}</span>`; }).join(" ");
+  const words = $$("#manifestoText .w");
+
+  // ---------- models: three rows, each written twice so the loop is seamless ----------
+  const MODELS = [["Qwen3", "0.6B – 14B"], ["gpt-oss", "20B"], ["Llama 3.2", "1B · 3B"], ["Qwen2.5-Coder", "7B · 14B · code"], ["Phi-4", "14B"], ["Mistral NeMo", "12B"],
+    ["Gemma 3", "1B – 12B · vision"], ["DeepSeek-R1", "7B – 14B · thinking"], ["Llama 3.2 Vision", "11B"], ["Qwen2.5-VL", "3B · 7B · vision"], ["Phi-4 mini", "3.8B"], ["Ministral", "8B"],
+    ["Cogito", "8B · 14B"], ["OLMo 2", "7B · 13B"], ["CodeGemma", "7B · code"], ["Yi Coder", "9B · code"], ["LLaVA", "7B · 13B · vision"], ["Moondream", "1.8B · vision"],
+    ["Dolphin 3", "8B"], ["Magistral", "thinking"], ["Z-Image Turbo", "images · ComfyUI"], ["SDXL", "images · ComfyUI"], ["Stable Diffusion 3.5", "images · ComfyUI"], ["OmniGen2", "edits pictures"],
+    ["Granite 3.3", "2B · 8B"], ["Command R7B", "7B"], ["SmolLM2", "135M – 1.7B"], ["StarCoder2", "3B · 7B · code"], ["DeepCoder", "14B"], ["MiniCPM-V", "8B · vision"],
+    ["Qwen3 30B-A3B", "MoE"], ["Llama 3.1", "8B"], ["Aya Expanse", "8B · multilingual"], ["Granite Vision", "2B"], ["OpenThinker", "7B · thinking"], ["Mistral", "7B"]];
+  const chip = ([n, s]) => `<span class="chip">${n}<small>${s}</small></span>`;
+  $("#marquee").innerHTML = [0, 1, 2].map((r) => { const row = MODELS.filter((_, i) => i % 3 === r).map(chip).join(""); return `<div class="mrow">${row}${row}</div>`; }).join("");
+
+  // ---------- smooth scrolling ----------
+  let lenis = null;
+  if (!reduce && window.Lenis) lenis = new Lenis({ duration: 1.25, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true, wheelMultiplier: .9, touchMultiplier: 1.2 });
+  $$('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
+    const id = a.getAttribute("href"); const el = id === "#top" ? null : $(id); if (id !== "#top" && !el) return;
+    e.preventDefault();
+    if (lenis) lenis.scrollTo(el || 0, { offset: 0, duration: 1.8 }); else (el ? el.scrollIntoView({ behavior: "smooth" }) : scrollTo({ top: 0, behavior: "smooth" }));
+  }));
+
+  // ---------- reveal on view, numbers count up ----------
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add("in"); io.unobserve(e.target);
+    e.target.querySelectorAll("[data-count]").forEach(countUp);
+  }), { rootMargin: "0px 0px -12% 0px" });
+  $$("[data-reveal]").forEach((el) => io.observe(el));
+  function countUp(b) {
+    const to = +b.dataset.count, pre = b.dataset.pre || "", post = b.dataset.post || "";
+    if (reduce || !to) { b.textContent = pre + to + post; return; }
+    const t0 = performance.now(), dur = 1600;
+    const step = (t) => { const p = clamp((t - t0) / dur); b.textContent = pre + Math.round(ease(p) * to) + post; if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
+  // ---------- the sky: stars at night, soft drifting light by day; it moves a little with the scroll ----------
+  const sky = $("#sky"), g = sky.getContext("2d"), dpr = Math.min(2, devicePixelRatio || 1);
+  const dark = () => !matchMedia("(prefers-color-scheme: light)").matches;
+  let stars = [];
+  function size() {
+    vw = innerWidth; vh = innerHeight; sky.width = vw * dpr; sky.height = vh * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(420, vw * vh / 4200));
+    stars = Array.from({ length: n }, () => ({ x: Math.random() * vw, y: Math.random() * vh * 3, r: Math.random() * 1.3 + .2, z: Math.random() * .8 + .2, tw: Math.random() * 6.28 }));
+  }
+  size(); addEventListener("resize", size);
+  function paintSky(t, y) {
+    g.clearRect(0, 0, vw, vh);
+    const d = dark(), p = clamp(y / (document.documentElement.scrollHeight - vh || 1));
+    // two slow glows that wander as you go down the page
+    // a soft falloff (several stops), so the glow has no visible edge
+    const glow = (cx, cy, rad, rgb, a) => { const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      for (const [o, k] of [[0, 1], [.25, .7], [.5, .38], [.75, .12], [1, 0]]) gr.addColorStop(o, `rgba(${rgb},${a * k})`);
+      g.fillStyle = gr; g.fillRect(0, 0, vw, vh); };
+    glow(vw * (.2 + .25 * Math.sin(p * 3.1)), vh * (.25 + .3 * p), Math.max(vw, vh) * .7, d ? "70,110,220" : "37,99,235", d ? .16 : .10);
+    glow(vw * (.85 - .3 * p), vh * (.75 - .2 * Math.cos(p * 2.4)), Math.max(vw, vh) * .6, d ? "140,90,240" : "124,58,237", d ? .12 : .08);
+    if (!d) return;
+    for (const s of stars) {
+      const sy = ((s.y - y * s.z * .25) % (vh * 3) + vh * 3) % (vh * 3);
+      if (sy > vh) continue;
+      const a = .35 + .65 * (0.5 + 0.5 * Math.sin(t / 900 * s.z + s.tw));
+      g.globalAlpha = a * s.z; g.fillStyle = "#fff"; g.beginPath(); g.arc(s.x, sy, s.r, 0, 6.283); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // ---------- everything that follows the scroll, once per frame ----------
+  const heroIn = $("#heroIn"), bird = $("#bird"), nav = $("#nav");
+  const manifesto = $("#manifesto"), flow = $("#how"), path = $("#flowPath"), nodes = $$("#diagram .node"), steps = $$("#steps .step"), lock = $("#lock");
+  const rail = $("#features"), track = $("#track"), railBar = $("#railBar"), finale = $("#finale"), orb = $("#orb");
+  const len = path.getTotalLength(); path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+  // the features section is as tall as its row is wide, so scrolling down moves the row sideways
+  function railHeight() { if (reduce) { rail.style.height = ""; return; } rail.style.height = (track.scrollWidth - vw + vh * 1.1) + "px"; }
+  railHeight(); addEventListener("resize", railHeight);
+  const progress = (el) => { const r = el.getBoundingClientRect(); return clamp(-r.top / (r.height - vh || 1)); };
+  let lastY = 0;
+  function frame(t) {
+    const y = lenis ? lenis.scroll : scrollY;
+    paintSky(t, y);
+    // nav hides while going down past the hero, shows again going up
+    nav.classList.toggle("away", y > vh * .6 && y > lastY + 1); if (y < lastY - 1 || y < vh * .6) nav.classList.remove("away");
+    lastY = y;
+    if (!reduce) {
+      // hero: the text drifts up and fades, the albatross glides across and climbs
+      const h = clamp(y / vh);
+      heroIn.style.transform = `translateY(${-h * 120}px) scale(${1 - h * .08})`; heroIn.style.opacity = 1 - h * 1.3;
+      const bt = t / 1000, bx = vw * (.08 + .62 * ease(clamp(y / (vh * 1.2)))) + Math.sin(bt * .5) * 18, by = vh * (.2 - .5 * h) + Math.sin(bt * .8) * 10;
+      bird.style.transform = `translate(${bx}px, ${by}px) rotate(${-6 + Math.sin(bt * .6) * 3 - h * 10}deg)`; bird.style.opacity = .9 - h * .7;
+      // manifesto: words light up one after another
+      const m = progress(manifesto), lit = Math.floor(m * 1.15 * words.length);
+      words.forEach((w, i) => w.classList.toggle("on", i < lit));
+      // how it works: the line draws, the stations light up, the steps change
+      const f = progress(flow);
+      path.style.strokeDashoffset = len * (1 - clamp(f * 1.08));
+      nodes.forEach((n) => n.classList.toggle("on", f >= +n.dataset.at * .93));
+      lock.classList.toggle("on", f > .3);
+      const si = f < .36 ? 0 : f < .66 ? 1 : 2; steps.forEach((s, i) => s.classList.toggle("on", i === si));
+      // features: the row slides sideways
+      const r = progress(rail), dist = track.scrollWidth - vw;
+      track.style.transform = `translateX(${-r * Math.max(0, dist)}px)`; railBar.style.width = (r * 100) + "%";
+      // the end: a glow grows behind the last words
+      const fr = finale.getBoundingClientRect(), fp = clamp(1 - fr.top / vh);
+      orb.style.setProperty("--s", .5 + fp * .6); orb.style.setProperty("--o", fp);
+    }
+    if (lenis) lenis.raf(t);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<!-- welcome.html: made by tools/welcome.js from index.html; change the landing page, not this file -->
+<style>.nav .links, .nav .btn, .web-only { display: none !important; }</style>
+<script>
+document.querySelectorAll("[data-continue]").forEach((a) => {
+  if (/Start now/.test(a.textContent)) a.textContent = "Continue →";
+  a.addEventListener("click", (e) => { e.preventDefault(); try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {} location.replace("./"); });
 });
 </script>
 </body>
