@@ -23,58 +23,66 @@
 <link rel="apple-touch-icon" href="https://albatrossassistent.github.io/public/icon-180.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://albatrossassistent.github.io/#org","name":"Albatross","url":"https://albatrossassistent.github.io/","logo":"https://albatrossassistent.github.io/public/icon-512.png","sameAs":["https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io"],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/issues","availableLanguage":["English","German"]}},{"@type":"WebSite","@id":"https://albatrossassistent.github.io/#site","name":"Albatross","url":"https://albatrossassistent.github.io/","publisher":{"@id":"https://albatrossassistent.github.io/#org"},"inLanguage":"en"},{"@type":"SoftwareApplication","name":"Albatross","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows, Android, iOS, Web","url":"https://albatrossassistent.github.io/","downloadUrl":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest","image":"https://albatrossassistent.github.io/og.png","description":"A private AI chat that runs on your own PC with Ollama. Use it from your phone, end-to-end encrypted.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://albatrossassistent.github.io/#org"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What models can I use?","acceptedAnswer":{"@type":"Answer","text":"Choose models for writing, coding, vision, or making pictures. The options depend on your PC and installed engines."}},{"@type":"Question","name":"What else can I do with my PC?","acceptedAnswer":{"@type":"Answer","text":"Transfer files with Beam, use Remote Desktop, or check which model is using your GPU. You can also configure a smart plug to power on your PC."}},{"@type":"Question","name":"How is my connection protected?","acceptedAnswer":{"@type":"Answer","text":"Your paired devices encrypt their connection with a key derived from your code. Local models process your prompts on your PC."}},{"@type":"Question","name":"Is the app free?","acceptedAnswer":{"@type":"Answer","text":"Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message."}},{"@type":"Question","name":"What kind of PC do I need?","acceptedAnswer":{"@type":"Answer","text":"A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower."}},{"@type":"Question","name":"Does it work on my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen."}},{"@type":"Question","name":"What happens when my PC is off?","acceptedAnswer":{"@type":"Answer","text":"Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, the app can turn the PC on for you."}},{"@type":"Question","name":"Can other people use my AI?","acceptedAnswer":{"@type":"Answer","text":"Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake."}},{"@type":"Question","name":"Can the server read my chats?","acceptedAnswer":{"@type":"Answer","text":"No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change."}}]}]}</script>
 <!-- /SEO -->
-<meta name="theme-color" content="#12111c">
+<meta name="theme-color" content="#060a14">
 <link rel="icon" href="./icon.svg">
 <script>
   // Old links like …/#code=XXXX go straight to the app (the code stays after the #, never sent anywhere).
   if (/code=/.test(location.hash) || /code=/.test(location.search)) location.replace("./" + location.search + location.hash);
 </script>
-<link rel="stylesheet" href="./intro.css?v=2026-12-09.7">
+<link rel="stylesheet" href="./intro.css?v=2026-12-09.8">
 </head>
 <body id="top">
-<a class="skip" href="#features">Skip to the tour</a>
+<a class="skip" href="#how">Skip to setup</a>
 <header class="topbar"><nav class="wrap" aria-label="Main navigation">
-  <a class="brand" href="#top"><span class="studio-mark" aria-hidden="true"></span>Workspace</a>
-  <div class="top-links"><a href="#features">Tour</a><a href="#how">Setup</a><a href="https://albatrossassistent.github.io/guides/">Guides</a></div>
+  <a class="brand" href="#top" aria-label="Albatross home"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></a>
+  <div class="top-links"><a href="#chat">Chat</a><a href="#pictures">Pictures</a><a href="#how">Setup</a></div>
   <a class="nav-app" href="./" data-continue>Open app <span aria-hidden="true">↗</span></a>
 </nav></header>
 <main>
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <h1 id="hero-title">Your own<br><em>AI studio.</em></h1>
-      <p>Write, make pictures, and talk to local models on your PC. Connect from your phone or tablet.</p>
-      <div class="actions"><a class="button" href="./" data-continue>Open workspace <span aria-hidden="true">↗</span></a><a class="tour-link" href="#features">Take the tour <span aria-hidden="true">↓</span></a></div>
+<section class="hero" aria-labelledby="name">
+  <img class="hero-sky" src="./intro-night-sky.webp" fetchpriority="high" alt="">
+  <div class="wrap hero-inner"><h1 id="name"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><span>Albatross</span></h1>
+    <p>A private AI that runs on your PC.<br>Take it with you on any screen.</p>
+    <a class="hero-tour" href="#features"><span aria-hidden="true">↓</span> Explore the story</a>
+  </div>
+</section>
+<section class="prologue wrap" id="features" aria-label="How Albatross works">
+  <div class="thread" aria-hidden="true"></div>
+  <article><h2>Start on your device.</h2><p>Open a chat on your phone, tablet, or laptop. Ask a question, share a file, or describe a picture.</p></article>
+  <article><h2>Answer on your PC.</h2><p>Your paired PC runs the model. The question travels to it through an encrypted connection, and the answer comes back to the screen in your hand.</p></article>
+</section>
+<section class="sequence exchange" id="chat" aria-labelledby="exchange-title">
+  <div class="pin chat-pin"><div class="exchange-inner wrap">
+    <div class="chapter-heading"><p class="eyebrow">Chat example</p><h2 id="exchange-title">Follow a question.</h2></div>
+    <div class="exchange-board">
+      <div class="terminal client"><div class="terminal-head"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg> <span>Albatross Chat</span></div>
+        <div class="conversation">
+          <div class="question"><span class="sender">You</span><p class="asked">Why do stars twinkle?</p></div>
+          <div class="answer"><span class="sender">Albatross</span><p>Moving air bends starlight on its way to your eyes. That makes stars appear to flicker.</p></div>
+        </div><span class="port client-port" aria-hidden="true"></span>
+      </div>
+      <canvas class="signal" aria-hidden="true"></canvas>
+      <div class="terminal pc"><div class="terminal-head"><span class="pc-icon" aria-hidden="true"></span><span>Your PC</span></div>
+        <div class="pc-screen"><span class="sender">Local model</span><strong class="pc-status">Response generated</strong><p class="pc-draft" aria-hidden="true"></p><span class="compute" aria-hidden="true"></span></div>
+        <span class="port pc-port" aria-hidden="true"></span>
+      </div>
     </div>
-    <figure class="print">
-      <div class="print-art"><canvas id="landscape" role="img" aria-label="A luminous sun above layers of violet mountain ridges"></canvas></div>
-      <figcaption class="print-caption"><div><span class="micro">Picture study</span><strong>Violet ridge</strong></div>
-        <div class="light-control" hidden><label for="light">Light angle</label>
-        <div class="light-line"><input id="light" type="range" min="0" max="90" value="28"><output for="light">28°</output></div></div>
-      </figcaption>
-    </figure>
-  </section>
-  <section class="tour wrap" id="features" aria-labelledby="tour-title">
-    <div class="tour-intro"><h2 id="tour-title">Inside the<br> workspace.</h2>
-      <nav class="chapter-nav" aria-label="Tour chapters"><a href="#chat">Chat <span aria-hidden="true">↘</span></a><a href="#pictures">Pictures <span aria-hidden="true">↘</span></a><a href="#jarvis">Voice <span aria-hidden="true">↘</span></a></nav>
+    <nav class="beats" aria-label="Chat animation controls" hidden><button type="button" data-beat=".08">Question</button><button type="button" data-beat=".55">On your PC</button><button type="button" data-beat=".96">Reply</button></nav>
+  </div></div>
+</section>
+<section class="sequence picture" id="pictures" aria-labelledby="picture-title">
+  <div class="pin picture-pin">
+    <div class="image-workbench wrap">
+      <div class="image-script"><p class="eyebrow">Picture example</p><h2 id="picture-title">Imagine a sky.</h2>
+        <div class="image-prompt"><span class="sender">You</span><p>Make me a picture of the Milky Way above a still mountain lake.</p></div>
+        <div class="render-readout" hidden><span class="render-label">Rendering preview</span><span class="percent">0%</span><div class="render-track"><i></i></div></div>
+      </div>
+      <div class="preview-slot" aria-hidden="true"></div>
     </div>
-    <div class="chapters">
-      <article class="chapter" id="chat">
-        <h3>Chat</h3><p>Bring a question, a draft, or a file. Follow the answer as it arrives and expand the activity bar when you want the details.</p>
-        <div class="sample chat-sample"><span class="micro">Example conversation</span>
-          <div class="chat-question">Give my mountain print a short title.</div>
-          <div class="chat-answer"><i class="answer-mark" aria-hidden="true"></i><div><strong>Violet Ridge</strong><p>Two words for the ink and the silhouette.</p></div></div>
-        </div>
-      </article>
-      <article class="chapter" id="pictures">
-        <h3>Pictures</h3><p>Describe a scene and watch the first preview develop. Ask for warmer light or a different composition in the same conversation.</p>
-        <figure class="sample poster-sample"><div class="poster" role="img" aria-label="An orange sun reflected in a violet sea"><i></i></div><figcaption><span class="micro">Image prompt</span><p>“A sunset reflected in the sea, printed in two inks.”</p></figcaption></figure>
-      </article>
-      <article class="chapter" id="jarvis">
-        <h3>Voice with Jarvis</h3><p>Speak a question or ask about something on your screen. Review the actions Jarvis proposes and stop whenever you need to.</p>
-        <div class="sample voice-sample"><span class="micro">Example voice request</span><div class="wave" aria-hidden="true"></div><blockquote>“What’s on my screen?”</blockquote></div>
-      </article>
-    </div>
-  </section>
+    <figure class="exposure"><img src="./intro-night-sky.webp" alt="The Milky Way above a still lake framed by dark mountain ridges."><canvas aria-hidden="true"></canvas></figure>
+    <div class="final-copy wrap"><h2>That sky started<br>with a sentence.</h2><a class="button" href="./" data-continue>Open Albatross <span aria-hidden="true">↗</span></a></div>
+  </div>
+</section>
   <section class="setup" id="how"><div class="wrap"><div class="section-head"><h2>Connect your PC.</h2><a class="tour-link" href="https://albatrossassistent.github.io/guides/set-up-your-own-ai.html">Setup guide <span aria-hidden="true">↗</span></a></div>
     <ol class="steps"><li><h3>Install the app</h3><p>Open the Windows app on your PC and choose an Ollama model that fits your hardware.</p><a class="inline-link" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows ↗</a></li>
     <li><h3>Find your code</h3><p>Your Control Center shows a 16-character pairing code. Keep it private.</p></li>
@@ -94,7 +102,7 @@
 </main>
 <footer><div class="wrap"><a class="back" href="#top">Back to top ↑</a><div class="footer-links"><a href="https://albatrossassistent.github.io/guides/">Guides</a><a href="https://albatrossassistent.github.io/contact.html">Contact</a><a href="https://albatrossassistent.github.io/privacy.html">Privacy</a><a href="https://albatrossassistent.github.io/terms.html">Terms</a><a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a></div><a class="nav-app" href="./" data-continue>Open app ↗</a></div></footer>
 <script defer src="./vendor/lenis-1.1.13.min.js"></script>
-<script defer src="./intro.js?v=2026-12-09.7"></script>
+<script defer src="./intro.js?v=2026-12-09.8"></script>
 <!-- Generated by tools/welcome.js. -->
 <script>
 document.querySelectorAll("[data-continue]").forEach(link => {

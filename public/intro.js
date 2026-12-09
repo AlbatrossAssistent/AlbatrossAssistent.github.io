@@ -1,142 +1,208 @@
 (() => {
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const bar = document.querySelector(".topbar");
-  const chapters = [...document.querySelectorAll(".chapter")].map(article => ({
-    article,
-    sample: article.querySelector(".sample"),
-    link: document.querySelector('.chapter-nav a[href="#' + article.id + '"]')
-  }));
-  const canvas = document.querySelector("#landscape");
-  const context = canvas.getContext("2d");
-  const light = document.querySelector("#light");
-  const reading = document.querySelector(".light-line output");
-  const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
-  let lenis, frame = 0, lastScroll = -1, lastLight = "";
+  const $ = selector => document.querySelector(selector);
+  const clamp = n => Math.max(0, Math.min(1, n));
+  const between = (n, from, to) => clamp((n - from) / (to - from));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const smooth = t => t * t * (3 - 2 * t);
+  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  const room = matchMedia("(min-height: 570px)");
+  const bar = $(".topbar"), hero = $(".hero"), exchange = $("#chat"), picture = $("#pictures");
+  const descriptions = [...document.querySelectorAll(".prologue article")];
+  const board = $(".exchange-board"), client = $(".client"), question = $(".asked");
+  const clientPort = $(".client-port"), pcPort = $(".pc-port"), pcStatus = $(".pc-status");
+  const draft = $(".pc-draft"), reply = $(".answer p"), answerText = reply.textContent;
+  const canvas = $(".signal"), ink = canvas.getContext("2d");
+  const buttons = [...document.querySelectorAll(".beats button")];
+  const picturePin = $(".picture-pin"), slot = $(".preview-slot"), exposure = $(".exposure");
+  const photo = exposure.querySelector("img"), pixels = exposure.querySelector("canvas");
+  const pixelContext = pixels.getContext("2d");
+  const finalCopy = $(".final-copy"), scale = $(".render-readout"), percent = $(".percent"), label = $(".render-label");
+  let lenis, frame = 0, lastY = -1, animated = false;
+  const accessibleReply = document.createElement("span");
+  accessibleReply.className = "sr-only";
+  accessibleReply.textContent = answerText;
+  reply.before(accessibleReply);
+  reply.setAttribute("aria-hidden", "true");
 
-  // A fixed seed keeps each ridge in the same place when the light or viewport changes.
-  function noise(x, seed) {
-    const i = Math.floor(x), fraction = x - i;
-    const blend = fraction * fraction * (3 - 2 * fraction);
-    const hash = n => {
-      const value = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453;
-      return value - Math.floor(value);
-    };
-    return hash(i) * (1 - blend) + hash(i + 1) * blend;
+  function scrollProgress(section, pinHeight) {
+    const rect = section.getBoundingClientRect();
+    return clamp((bar.offsetHeight - rect.top) / (rect.height - pinHeight));
+  }
+  function showText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+  function center(element, boardRect) {
+    const r = element.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - boardRect.left, y: r.top + r.height / 2 - boardRect.top };
   }
 
-  function drawPrint() {
-    if (!context) return;
-    const width = canvas.clientWidth, height = canvas.clientHeight;
+  // Scroll is the clock for both the path and the cipher, so scrubbing backwards
+  // reconstructs exactly the same glyphs and wave positions.
+  function drawSignal(p) {
+    const rect = board.getBoundingClientRect(), w = rect.width, h = rect.height;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const width = Math.round(w * dpr), height = Math.round(h * dpr);
     if (!width || !height) return;
-    const scale = Math.min(devicePixelRatio || 1, 2);
-    const pixelWidth = Math.round(width * scale), pixelHeight = Math.round(height * scale);
-    const angle = Number(light.value);
-    const key = [pixelWidth, pixelHeight, angle].join("/");
-    if (key === lastLight) return;
-    lastLight = key;
-    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-      canvas.width = pixelWidth; canvas.height = pixelHeight;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width; canvas.height = height;
     }
-    const w = 860, h = 550, t = angle / 90;
-    context.setTransform(pixelWidth / w, 0, 0, pixelHeight / h, 0, 0);
-    const sunX = w * (.78 - .48 * t), sunY = h * (.48 - .30 * t);
-    const sky = context.createLinearGradient(0, 0, 0, h * .85);
-    sky.addColorStop(0, "hsl(" + (254 - 20 * t) + " 32% " + (30 + t * 9) + "%)");
-    sky.addColorStop(.54, "hsl(" + (336 - 65 * t) + " 35% 64%)");
-    sky.addColorStop(1, "#ffc48e");
-    context.fillStyle = sky;
-    context.fillRect(0, 0, w, h);
-    const glow = context.createRadialGradient(sunX, sunY, 20, sunX, sunY, 250);
-    glow.addColorStop(0, "#ffcc916e"); glow.addColorStop(1, "#ffc49800");
-    context.fillStyle = glow; context.fillRect(0, 0, w, h);
-    context.fillStyle = "#ffdeb1";
-    context.beginPath(); context.arc(sunX, sunY, 58, 0, 2 * Math.PI); context.fill();
-
-    // Far ridges use close, pale contours. Darker foreground ridges spread them apart.
-    const ridges = [
-      { base: 335, peak: 100, center: .22, width: .30, seed: 3, fill: "#aa7895", ink: "#ffd1b4", rows: 35 },
-      { base: 370, peak: 136, center: .83, width: .24, seed: 6, fill: "#826186", ink: "#f6b9b1", rows: 33 },
-      { base: 411, peak: 156, center: .34, width: .25, seed: 9, fill: "#614970", ink: "#e1a3b4", rows: 29 },
-      { base: 453, peak: 163, center: .94, width: .26, seed: 12, fill: "#453759", ink: "#bd8fb4", rows: 25 },
-      { base: 528, peak: 111, center: .02, width: .30, seed: 15, fill: "#2b253e", ink: "#9b78a5", rows: 18 }
-    ];
-    for (const ridge of ridges) {
-      const depths = [], detail = [];
-      for (let x = 0; x <= w; x += 2) {
-        const u = x / w;
-        const peak = Math.exp(-Math.pow((u - ridge.center) / ridge.width, 2));
-        const texture = (noise(u * 7, ridge.seed) - .5) * 62 +
-          (noise(u * 20, ridge.seed) - .5) * 31 + (noise(u * 64, ridge.seed) - .5) * 9;
-        depths.push(ridge.base - ridge.peak * peak - texture);
-        detail.push(noise(u * 11, ridge.seed + 4) * 20 + 10 * Math.sin(u * 9 + ridge.seed));
-      }
-      context.beginPath(); context.moveTo(0, h);
-      depths.forEach((y, i) => context.lineTo(i * 2, y));
-      context.lineTo(w, h); context.closePath();
-      context.fillStyle = ridge.fill; context.fill();
-      context.strokeStyle = ridge.ink; context.lineWidth = 1.05;
-      for (let row = 0; row <= ridge.rows; row++) {
-        const f = row / ridge.rows;
-        context.globalAlpha = row === 0 ? .9 : .65 - .23 * f;
-        context.beginPath();
-        depths.forEach((top, i) => {
-          const y = top + (h + 72 - top) * f + detail[i] * Math.sin(Math.PI * 2 * f) * .52;
-          if (!i) context.moveTo(0, y); else context.lineTo(i * 2, y);
-        });
-        context.stroke();
-      }
-      context.globalAlpha = 1;
+    ink.setTransform(width / w, 0, 0, height / h, 0, 0);
+    ink.clearRect(0, 0, w, h);
+    const returning = p >= .65;
+    const t = returning ? between(p, .65, .86) : between(p, .15, .49);
+    if (!t || t === 1) return;
+    const a = center(returning ? pcPort : clientPort, rect);
+    const b = center(returning ? clientPort : pcPort, rect);
+    const dx = b.x - a.x, dy = b.y - a.y, distance = Math.max(1, Math.hypot(dx, dy));
+    const waveHeight = Math.min(innerWidth <= 640 ? 16 : 36, distance * .20);
+    const source = question.getBoundingClientRect();
+    const chars = returning ? answerText : question.textContent;
+    const alphabet = "ACEFHJKLMNPRSTUVWXYZ2346789";
+    const ticks = Math.floor(t * 36);
+    function point(u, lane) {
+      const envelope = Math.sin(Math.PI * u);
+      const bend = envelope * (Math.sin(u * 9 - t * 9 + lane * .55) * .55 + lane * .42) * waveHeight;
+      return { x: a.x + dx * u - dy / distance * bend, y: a.y + dy * u + dx / distance * bend };
     }
+    ink.strokeStyle = returning ? "#ffc591" : "#91c5ff";
+    ink.fillStyle = returning ? "#ffddbb" : "#cee7ff";
+    const start = clamp(t * 1.65 - .65), end = clamp(t * 1.65);
+    const alpha = smooth(between(t, 0, .09)) * (1 - smooth(between(t, .90, 1)));
+    for (let lane = -2; lane <= 2; lane++) {
+      ink.globalAlpha = alpha * (lane === 0 ? .9 : .5);
+      ink.lineWidth = lane === 0 ? 1.6 : 1;
+      ink.beginPath();
+      for (let i = 0; i <= 56; i++) {
+        const pos = point(mix(start, end, i / 56), lane);
+        if (!i) ink.moveTo(pos.x, pos.y); else ink.lineTo(pos.x, pos.y);
+      }
+      ink.stroke();
+    }
+    ink.globalAlpha = alpha;
+    ink.font = "600 13px ui-monospace, Consolas, monospace";
+    ink.textAlign = "center"; ink.textBaseline = "middle";
+    const count = returning ? 22 : chars.length;
+    for (let i = 0; i < count; i++) {
+      const fraction = (i + .5) / count, lane = i % 5 - 2;
+      const pos = point(mix(start, end, fraction), lane);
+      const collapse = returning ? 1 : smooth(between(t, 0, .36));
+      const x = mix(source.left - rect.left + source.width * fraction, pos.x, collapse);
+      const y = mix(source.top - rect.top + source.height / 2, pos.y - 5, collapse);
+      const glyph = t < .09 && !returning ? chars[i] : alphabet[(i * 13 + ticks * 7 + Math.floor(i * ticks / 5)) % alphabet.length];
+      ink.fillText(glyph, x, y);
+    }
+    ink.globalAlpha = 1;
   }
 
-  function updateScroll() {
-    const selected = chapters.filter(chapter =>
-      chapter.article.getBoundingClientRect().top <= bar.offsetHeight + Math.min(innerHeight * .25, 180)
-    ).pop() || chapters[0];
-    for (const chapter of chapters) {
-      if (chapter === selected) chapter.link.setAttribute("aria-current", "location");
-      else chapter.link.removeAttribute("aria-current");
-      const progress = (chapter.article.getBoundingClientRect().top - innerHeight * .28) / innerHeight;
-      chapter.sample.style.setProperty("--drift", reducedMotion.matches ? "0px" : clamp(progress * 16, -12, 16).toFixed(1) + "px");
-    }
-    if (canvas.getBoundingClientRect().bottom >= 0) {
-      const shift = reducedMotion.matches ? 0 : clamp(scrollY * .035, 0, canvas.clientHeight * .02);
-      canvas.style.setProperty("--shift", shift.toFixed(1) + "px");
-      drawPrint();
+  function paintChat(p) {
+    const enter = smooth(between(p, .08, .27));
+    const narrow = board.clientWidth < 590 && innerWidth <= 640;
+    const centerShift = narrow ? 0 : (board.clientWidth - client.offsetWidth) * .43;
+    board.style.setProperty("--dock", (centerShift * (1 - enter)).toFixed(1) + "px");
+    board.style.setProperty("--zoom", (1 + .28 * Math.sin(Math.PI * between(p, .03, .27))).toFixed(3));
+    board.style.setProperty("--pc-alpha", between(p, .12, .28).toFixed(3));
+    const entry = between(innerHeight - exchange.getBoundingClientRect().top, innerHeight * .42, innerHeight - bar.offsetHeight);
+    const typed = Math.ceil(question.textContent.length * entry);
+    board.style.setProperty("--untyped", (100 * (1 - typed / question.textContent.length)) + "%");
+    const dissolve = smooth(between(p, .15, .22)) * (1 - smooth(between(p, .47, .54)));
+    board.style.setProperty("--question-ink", (1 - dissolve).toFixed(3));
+    const transit = smooth(between(p, .22, .29)) * (1 - smooth(between(p, .46, .52)));
+    board.style.setProperty("--in-transit", transit);
+    const generated = between(p, .48, .65), delivered = between(p, .79, .95);
+    board.style.setProperty("--answer-alpha", between(p, .78, .81).toFixed(3));
+    board.style.setProperty("--answer-room", (delivered * 220) + "px");
+    board.style.setProperty("--answer-gap", (delivered * 14) + "px");
+    board.style.setProperty("--compute", (generated * 100).toFixed(1) + "%");
+    showText(pcStatus, p < .18 ? "Ready" : p < .48 ? "Receiving question" : p < .65 ? "Generating a reply" : p < .86 ? "Sending reply" : "Response sent");
+    showText(draft, answerText.slice(0, Math.ceil(answerText.length * generated)));
+    showText(reply, answerText.slice(0, Math.ceil(answerText.length * delivered)));
+    const current = p < .43 ? 0 : p < .79 ? 1 : 2;
+    buttons.forEach((button, i) => {
+      if (i === current) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current");
+    });
+    drawSignal(p);
+  }
+
+  function paintPicture(p) {
+    const pin = picturePin.getBoundingClientRect(), preview = slot.getBoundingClientRect();
+    const zoom = smooth(between(p, .56, .90)), reveal = between(p, .04, .51);
+    // Expand the actual preview bounds into the viewport. The same image remains
+    // under the moving frame throughout the transition, including on rotation.
+    exposure.style.left = mix(preview.left - pin.left, 0, zoom) + "px";
+    exposure.style.top = mix(preview.top - pin.top, 0, zoom) + "px";
+    exposure.style.width = mix(preview.width, pin.width, zoom) + "px";
+    exposure.style.height = mix(preview.height, pin.height, zoom) + "px";
+    exposure.style.borderRadius = mix(14, 0, zoom) + "px";
+    exposure.style.setProperty("--shade", zoom);
+    pixels.style.opacity = 1 - smooth(between(reveal, .35, 1));
+    photo.style.opacity = between(reveal, .2, .95);
+    exposure.style.opacity = .12 + .88 * between(p, .035, .24);
+    picturePin.style.setProperty("--ui-alpha", 1 - smooth(between(p, .55, .72)));
+    picturePin.style.setProperty("--final-alpha", smooth(between(p, .82, .93)));
+    finalCopy.inert = p < .86;
+    percent.textContent = Math.round(reveal * 100) + "%";
+    scale.style.setProperty("--render", percent.textContent);
+    showText(label, reveal === 1 ? "Image ready" : "Rendering preview");
+  }
+  function makePreview() {
+    if (!pixelContext || !photo.naturalWidth) return;
+    pixels.width = 38; pixels.height = Math.round(38 * photo.naturalHeight / photo.naturalWidth);
+    pixelContext.drawImage(photo, 0, 0, pixels.width, pixels.height);
+    refresh();
+  }
+  function paint() {
+    if (!animated) return;
+    const y = scrollY;
+    if (y < hero.offsetHeight) hero.style.setProperty("--sky-shift", Math.min(y * .08, hero.offsetHeight * .025) + "px");
+    descriptions.forEach((description, i) => {
+      const entry = smooth(clamp((innerHeight - description.getBoundingClientRect().top) / (innerHeight * .45)));
+      description.style.setProperty("--arrival", ((1 - entry) * (i ? 20 : -20)) + "px");
+    });
+    for (const section of [exchange, picture]) {
+      const pin = section.firstElementChild, rect = section.getBoundingClientRect();
+      if (rect.top > innerHeight || rect.bottom < 0) continue;
+      const p = scrollProgress(section, pin.offsetHeight);
+      if (section === exchange) paintChat(p); else paintPicture(p);
     }
   }
   function tick(time) {
-    frame = 0;
-    lenis?.raf(time);
-    if (lastScroll !== scrollY) { lastScroll = scrollY; updateScroll(); }
+    frame = 0; lenis?.raf(time);
+    if (scrollY !== lastY) { lastY = scrollY; paint(); }
     if (lenis) schedule();
   }
-  function schedule() {
-    if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
-  }
-  function refresh() { lastScroll = -1; schedule(); }
+  function schedule() { if (!frame && !document.hidden) frame = requestAnimationFrame(tick); }
+  function refresh() { lastY = -1; schedule(); }
   function configure() {
     lenis?.destroy();
-    lenis = !reducedMotion.matches && window.Lenis ? new Lenis({ duration: 1.05, smoothWheel: true }) : null;
+    lenis = !preference.matches && window.Lenis ? new Lenis({ duration: 1.05, smoothWheel: true }) : null;
+    animated = !preference.matches && room.matches && !!ink && !!pixelContext;
+    document.documentElement.classList.toggle("journey", animated);
+    $(".beats").hidden = !animated; scale.hidden = !animated;
+    if (!animated) {
+      for (const el of [board, hero, picturePin, exposure, pixels, photo]) el.removeAttribute("style");
+      showText(pcStatus, "Response generated"); showText(reply, answerText); showText(draft, ""); finalCopy.inert = false;
+    } else {
+      // Also initialize off-screen controls before tabbing or following deep links.
+      finalCopy.inert = true;
+      paintChat(scrollProgress(exchange, exchange.firstElementChild.offsetHeight));
+      paintPicture(scrollProgress(picture, picturePin.offsetHeight));
+    }
     refresh();
   }
-  if (context) {
-    document.querySelector(".light-control").hidden = false;
-    light.addEventListener("input", () => {
-      reading.value = light.value + "°";
-      light.setAttribute("aria-valuetext", light.value + " degrees");
-      lastScroll = -1; schedule();
-    });
-    light.setAttribute("aria-valuetext", light.value + " degrees");
-  }
+
+  buttons.forEach(button => button.addEventListener("click", () => {
+    const distance = exchange.offsetHeight - exchange.firstElementChild.offsetHeight;
+    const y = scrollY + exchange.getBoundingClientRect().top - bar.offsetHeight + distance * Number(button.dataset.beat);
+    if (lenis) lenis.scrollTo(y); else window.scrollTo(0, y);
+  }));
   document.addEventListener("click", event => {
     const link = event.target.closest('a[href^="#"]');
     if (!lenis || !link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
-    const position = target.id === "top" ? 0 : scrollY + target.getBoundingClientRect().top - bar.offsetHeight - 18;
-    lenis.scrollTo(position, { onComplete() {
+    const y = target.id === "top" ? 0 : scrollY + target.getBoundingClientRect().top - bar.offsetHeight;
+    lenis.scrollTo(y, { onComplete() {
       if (location.hash !== link.hash) history.pushState(null, "", link.hash);
       if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
@@ -147,6 +213,8 @@
   });
   addEventListener("resize", refresh);
   addEventListener("scroll", schedule, { passive: true });
-  reducedMotion.addEventListener("change", configure);
+  preference.addEventListener("change", configure); room.addEventListener("change", configure);
+  photo.addEventListener("load", makePreview);
+  if (photo.complete) makePreview();
   configure();
 })();
