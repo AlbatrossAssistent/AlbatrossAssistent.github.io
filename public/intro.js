@@ -298,6 +298,9 @@
       paintChat(scrollProgress(exchange, exchange.firstElementChild.offsetHeight));
       paintPicture(scrollProgress(picture, picturePin.offsetHeight));
     }
+    // The pinned scenes change the document height before Lenis receives its
+    // debounced resize event. Chapter links can be followed immediately on load.
+    lenis?.resize();
     refresh();
   }
 
@@ -316,7 +319,7 @@
   function alignFragment() {
     const target = document.getElementById(location.hash.slice(1));
     if (!animated || !target?.hasAttribute("data-time")) return;
-    if (lenis) lenis.scrollTo(positionFor(target), { immediate: true });
+    if (lenis) { lenis.resize(); lenis.scrollTo(positionFor(target), { immediate: true }); }
     else scrollTo(0, positionFor(target));
   }
   addEventListener("hashchange", alignFragment);
