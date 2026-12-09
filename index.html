@@ -94,89 +94,102 @@ main, footer { position: relative; z-index: 2; }
 .btn.ghost:hover { background: var(--card-hi); }
 .btn.small { padding: 8px 16px; font-size: 14px; }
 
-/* ---------- 1. the film: one tall section, a pinned stage, everything on it driven by the scroll ---------- */
-.story { position: relative; height: 1100vh; }
-@media (pointer: coarse) { .story { height: 780vh; } }
+/* ---------- 1. the film: one tall section, a pinned stage, every scene driven by the scroll ----------
+   logo + name → the logo swells and vanishes → the letters scramble and spread into a circle → a twirl of lines, the letters riding it
+   → PROTECTED under a shield → the twirl collapses into Jarvis → Jarvis splits into Albatross, Remote desktop and the Chrome extension
+   → each one in turn → they merge again: United by one AI → the play button */
+.story { position: relative; height: 1300vh; }
+@media (pointer: coarse) { .story { height: 950vh; } }
 .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
-.layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; }
-#ocean, #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#ocean { z-index: 2; } #fx { z-index: 5; }
-/* the camera: dark corners, and the black bars of a wide film that close in once it starts */
-.vignette { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.55)); }
+.layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; transform: translate(-50%, -50%); }
+#ocean, #fx, #swirl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#swirl { z-index: 2; } #ocean { z-index: 3; } #fx { z-index: 6; }
+.vignette { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.55)); }
 @media (prefers-color-scheme: light) { .vignette { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(10,16,32,.10)); } }
+.flash { position: absolute; inset: 0; z-index: 7; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #fff, rgba(200,225,255,.6) 30%, transparent 70%); mix-blend-mode: screen; }
+@media (prefers-color-scheme: light) { .flash { mix-blend-mode: normal; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.95), rgba(255,255,255,.5) 35%, transparent 70%); } }
+/* the black bars of a wide film, with the chapter and a running timecode */
 .bar-top, .bar-bot { position: absolute; left: 0; right: 0; z-index: 9; height: 0; background: #000; display: flex; align-items: center; padding: 0 clamp(16px, 4vw, 44px);
   font: 600 11px/1 ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing: 2.4px; text-transform: uppercase; color: rgba(255,255,255,.55); overflow: hidden; }
 .bar-top { top: 0; } .bar-bot { bottom: 0; justify-content: space-between; }
 .bar-bot b { color: #fff; font-weight: 700; } .bar-bot .rec { display: inline-flex; align-items: center; gap: 8px; }
 .bar-bot .rec i { width: 7px; height: 7px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 10px #ff3b30; animation: rec 1.2s steps(2) infinite; }
 @keyframes rec { 50% { opacity: .2; } }
-/* the opening title */
-.title { width: min(1100px, 94vw); text-align: center; z-index: 6; transform: translate(-50%, -50%); }
-.title .eyebrow { color: var(--muted); letter-spacing: 7px; font-size: 13px; opacity: 0; animation: fade 1.2s .2s forwards; }
-.title h1 { margin: 16px 0 12px; font-weight: 300; font-size: clamp(40px, 7.4vw, 108px); letter-spacing: -.02em; line-height: 1; }
-.title h1 .pre { display: block; opacity: 0; animation: fade 1.2s .35s forwards; }
-.title h1 .name { display: block; font-weight: 800; letter-spacing: .08em; margin-top: .08em; font-size: 1.32em; white-space: nowrap; }
-.title h1 .name span { display: inline-block; opacity: 0; transform: scale(2.6) translateZ(0); filter: blur(18px); animation: slam 1.3s cubic-bezier(.16,1,.3,1) forwards;
-  background: linear-gradient(100deg, var(--fg) 0%, var(--fg) 40%, color-mix(in srgb, var(--a1) 80%, #fff) 50%, var(--fg) 60%, var(--fg) 100%) 0 0 / 300% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent; }
-.title.shine h1 .name span { animation: slam 1.3s cubic-bezier(.16,1,.3,1) forwards, shine 5s 2.4s ease-in-out infinite; }
-@keyframes slam { 60% { filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes shine { 0% { background-position: 100% 0; } 45%, 100% { background-position: 0 0; } }
-@media (max-width: 520px) { .title .eyebrow { letter-spacing: 3.5px; font-size: 11.5px; } .title h1 .name { letter-spacing: .04em; } }
-.title p { margin: 0; color: var(--muted); font-size: clamp(16px, 1.7vw, 20px); opacity: 0; animation: fade 1.2s 1.5s forwards; }
-.title .cta-row { animation-delay: 1.8s; }
-/* an anamorphic light streak across the screen */
-.flare { position: absolute; left: 50%; top: 50%; z-index: 7; width: 160vw; height: 2px; pointer-events: none; transform: translate(-50%, -50%); opacity: 0;
-  background: linear-gradient(90deg, transparent, rgba(124,196,255,.0) 20%, rgba(150,205,255,.9) 48%, #fff 50%, rgba(150,205,255,.9) 52%, rgba(124,196,255,0) 80%, transparent);
-  box-shadow: 0 0 18px 3px rgba(124,196,255,.45); }
-.flare.go { animation: flare 1.6s 1.05s cubic-bezier(.3,0,.2,1) both; }
-@keyframes flare { 0% { opacity: 0; transform: translate(-90%, -50%) scaleX(.4); } 35% { opacity: 1; } 100% { opacity: 0; transform: translate(-10%, -50%) scaleX(1.2); } }
-@media (prefers-color-scheme: light) { .flare { mix-blend-mode: multiply; background: linear-gradient(90deg, transparent, rgba(37,99,235,.7) 50%, transparent); box-shadow: none; } }
+/* scene 1: the logo and the name */
+.logo { z-index: 5; width: clamp(96px, 13vw, 190px); aspect-ratio: 1; color: var(--fg); opacity: 0; animation: logoIn 1.4s .2s cubic-bezier(.16,1,.3,1) forwards; }
+.logo svg { width: 100%; height: 100%; fill: currentColor; filter: drop-shadow(0 0 40px color-mix(in srgb, var(--a1) 45%, transparent)); }
+@keyframes logoIn { from { opacity: 0; filter: blur(20px); } to { opacity: 1; filter: none; } }
+.lt { position: absolute; left: 50%; top: 50%; z-index: 5; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; letter-spacing: 0; line-height: 1; color: var(--fg);
+  will-change: transform, opacity; white-space: pre; font-variant-numeric: tabular-nums; opacity: 0; }
+.lt.safe { color: var(--a3); text-shadow: 0 0 24px color-mix(in srgb, var(--a3) 60%, transparent); }
+.lt.spin { text-shadow: 0 0 18px color-mix(in srgb, var(--a1) 55%, transparent); }
+.tagline { z-index: 5; width: min(900px, 92vw); text-align: center; color: var(--muted); font-size: clamp(15px, 1.7vw, 20px); letter-spacing: .2px; opacity: 0; }
 .scroll-hint { position: absolute; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px;
-  color: var(--faint); font-size: 11.5px; letter-spacing: 3px; text-transform: uppercase; opacity: 0; animation: fade 1s 2.2s forwards; }
+  color: var(--faint); font-size: 11.5px; letter-spacing: 3px; text-transform: uppercase; opacity: 0; animation: fade 1s 1.6s forwards; }
 .scroll-hint i { width: 22px; height: 36px; border: 1.5px solid currentColor; border-radius: 12px; position: relative; }
 .scroll-hint i::after { content: ""; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; border-radius: 2px; background: var(--fg); transform: translateX(-50%); animation: wheel 1.6s ease-in-out infinite; }
 @keyframes wheel { 0% { opacity: 0; transform: translate(-50%, 0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 12px); } }
-/* Jarvis: drawn in 3D by public/orb.js on #ocean; .planet only gives its size. Behind it a coloured glow that changes with each scene */
-.planet { width: min(50vmin, 500px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 2; }
+@keyframes fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* scene 5: protected */
+.shield { z-index: 5; width: clamp(110px, 13vw, 180px); }
+.shield svg { width: 100%; display: block; overflow: visible; filter: drop-shadow(0 0 30px color-mix(in srgb, var(--a3) 55%, transparent)); }
+.shield .s1 { fill: color-mix(in srgb, var(--a3) 12%, transparent); stroke: var(--a3); stroke-width: 5; stroke-linejoin: round; }
+.shield .s2 { fill: none; stroke: var(--fg); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; }
+.note { z-index: 5; width: min(620px, 90vw); text-align: center; color: var(--muted); font-size: clamp(15px, 1.6vw, 19px); line-height: 1.5; }
+/* Jarvis, and the three parts it splits into */
+.planet { width: min(42vmin, 420px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 3; }
 .planet.fallback { background: radial-gradient(circle at 35% 30%, #fff, #d9dbe0 60%, #9a9ca3 100%); box-shadow: 0 0 140px 24px rgba(255,255,255,.18); }
 @media (prefers-color-scheme: light) { .planet.fallback { background: radial-gradient(circle at 35% 30%, #555, #151515 60%, #000 100%); box-shadow: none; } }
 .halo { width: 10px; height: 10px; border-radius: 50%; z-index: 1; pointer-events: none; mix-blend-mode: screen;
-  background: radial-gradient(closest-side, hsla(var(--h, 220), 95%, 66%, .62), hsla(var(--h, 220), 95%, 60%, .2) 46%, transparent 72%); }
-@media (prefers-color-scheme: light) { .halo { mix-blend-mode: normal; background: radial-gradient(closest-side, hsla(var(--h, 220), 90%, 58%, .34), hsla(var(--h, 220), 90%, 60%, .1) 46%, transparent 72%); } }
-.ring { width: 10px; height: 10px; border-radius: 50%; z-index: 4; pointer-events: none; border: 2px solid hsla(var(--h, 220), 95%, 70%, .9); opacity: 0;
+  background: radial-gradient(closest-side, hsla(var(--h, 220), 95%, 66%, .6), hsla(var(--h, 220), 95%, 60%, .2) 46%, transparent 72%); }
+@media (prefers-color-scheme: light) { .halo { mix-blend-mode: normal; background: radial-gradient(closest-side, hsla(var(--h, 220), 90%, 58%, .32), hsla(var(--h, 220), 90%, 60%, .1) 46%, transparent 72%); } }
+.ring { width: 10px; height: 10px; border-radius: 50%; z-index: 6; pointer-events: none; border: 2px solid hsla(var(--h, 220), 95%, 70%, .9); opacity: 0; transform: translate(-50%, -50%);
   box-shadow: 0 0 24px hsla(var(--h, 220), 95%, 65%, .6), inset 0 0 24px hsla(var(--h, 220), 95%, 65%, .4); }
 .ring.go { animation: ring 1s cubic-bezier(.1,.7,.3,1) forwards; }
 @keyframes ring { 0% { opacity: .95; scale: .55; } 100% { opacity: 0; scale: 2.3; } }
-/* the symbols that take the eyes' place on the orb, one after another */
-.icon { width: 260px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; z-index: 4; backface-visibility: hidden; }
-.icon svg { width: 100%; height: 100%; overflow: visible; }
-.icon .mk { fill: #0b0d12; } .icon .mk2 { fill: #f2f3f5; } .icon .ln { fill: none; stroke: #0b0d12; }
-@media (prefers-color-scheme: light) { .icon .mk { fill: #f2f3f5; } .icon .mk2 { fill: #0b0d12; } .icon .ln { stroke: #f2f3f5; } }
-.caption { width: min(780px, 92vw); text-align: center; z-index: 5; }
-.caption .kick { display: inline-block; font-size: 12px; letter-spacing: 4px; text-transform: uppercase; font-weight: 700; color: hsl(var(--h, 220), 90%, 70%); margin-bottom: 10px; }
-@media (prefers-color-scheme: light) { .caption .kick { color: hsl(var(--h, 220), 80%, 42%); } }
-.caption h2 { margin: 0 0 10px; font-size: clamp(34px, 6vw, 80px); font-weight: 700; letter-spacing: -.035em; line-height: 1.02; }
-.caption h2 .w { display: inline-block; will-change: transform, opacity, filter; }
-.caption p { margin: 0 auto; color: var(--muted); font-size: clamp(15px, 1.6vw, 19px); line-height: 1.55; max-width: 580px; }
-.stage.wide .caption { width: min(580px, 38vw); text-align: left; }
-.stage.wide .caption p { margin: 0; }
-.stage.wide .caption h2 { font-size: clamp(40px, 5vw, 84px); }
-/* the finale: the albatross takes off, the title and the button pop in */
-.bird { width: clamp(130px, 18vw, 260px); z-index: 8; color: var(--fg); pointer-events: none; }
-.bird svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--a1) 55%, transparent)); }
-.bird .wing { transform-origin: 50% 60%; animation: flap 1.4s ease-in-out infinite; }
-@keyframes flap { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.7) translateY(3px); } }
-.final { width: min(900px, 94vw); text-align: center; z-index: 7; }
-.final h2 { margin: 0; font-size: clamp(40px, 7.4vw, 104px); font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-.final p { margin: 12px 0 0; color: var(--muted); font-size: clamp(16px, 1.7vw, 20px); }
-.start { z-index: 8; font-size: clamp(16px, 1.7vw, 19px); padding: 15px 32px; box-shadow: 0 0 0 0 transparent; }
-.start::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid color-mix(in srgb, var(--a1) 70%, transparent); opacity: 0; animation: halo 2.4s 1s ease-out infinite; }
-@keyframes halo { 0% { opacity: .8; scale: 1; } 100% { opacity: 0; scale: 1.35; } }
+.pod { z-index: 5; width: clamp(92px, 10vw, 132px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--fg);
+  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--fg) 22%, transparent), color-mix(in srgb, var(--fg) 4%, transparent) 62%), var(--bg2);
+  border: 1px solid color-mix(in srgb, hsl(var(--ph), 90%, 65%) 55%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, hsl(var(--ph), 90%, 60%) 10%, transparent), 0 0 60px color-mix(in srgb, hsl(var(--ph), 90%, 60%) 45%, transparent); }
+.pod svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pod svg.mark { fill: currentColor; stroke: none; width: 54%; height: 54%; }
+.pod b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 14px; white-space: nowrap; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.desc { z-index: 6; width: min(780px, 92vw); text-align: center; }
+.desc .kick { display: inline-block; font-size: 12px; letter-spacing: 4px; text-transform: uppercase; font-weight: 700; color: hsl(var(--ph, 220), 90%, 70%); margin-bottom: 10px; }
+@media (prefers-color-scheme: light) { .desc .kick { color: hsl(var(--ph, 220), 80%, 42%); } }
+.desc h2 { margin: 0 0 10px; font-size: clamp(36px, 6vw, 84px); font-weight: 750; letter-spacing: -.035em; line-height: 1.02; }
+.desc h2 .w { display: inline-block; will-change: transform, opacity, filter; }
+.desc p { margin: 0 auto; color: var(--muted); font-size: clamp(15px, 1.6vw, 19px); line-height: 1.55; max-width: 580px; }
+.stage.wide .desc.side { width: min(560px, 38vw); text-align: left; }
+.stage.wide .desc.side p { margin: 0; }
+/* the end: united, and the play button */
+.united { z-index: 6; width: min(1000px, 94vw); text-align: center; }
+.united h2 { margin: 0; font-size: clamp(42px, 7.6vw, 112px); font-weight: 800; letter-spacing: -.045em; line-height: 1; }
+.united h2 .w { display: inline-block; }
+.united p { margin: 14px 0 0; color: var(--muted); font-size: clamp(15px, 1.7vw, 20px); }
+.play { z-index: 8; width: clamp(96px, 11vw, 136px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: var(--btn-fg);
+  background: var(--btn-bg); box-shadow: 0 0 0 10px color-mix(in srgb, var(--a1) 14%, transparent), 0 20px 80px color-mix(in srgb, var(--a1) 55%, transparent); }
+.play svg { width: 34%; height: 34%; margin-left: 8%; fill: currentColor; }
+.play::before, .play::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--a1) 70%, transparent); opacity: 0; animation: halo 2.4s ease-out infinite; }
+.play::after { animation-delay: 1.2s; }
+.play:hover { box-shadow: 0 0 0 14px color-mix(in srgb, var(--a1) 18%, transparent), 0 24px 100px color-mix(in srgb, var(--a1) 70%, transparent); }
+@keyframes halo { 0% { opacity: .8; scale: 1; } 100% { opacity: 0; scale: 1.6; } }
+.press { z-index: 6; color: var(--faint); font-size: 12px; letter-spacing: 3.5px; text-transform: uppercase; white-space: nowrap; }
 
+/* the name: a real heading for search engines and screen readers; the script hides it and moves one letter span per letter instead */
+.word { z-index: 5; margin: 0; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; letter-spacing: .06em; white-space: nowrap; transform: translate(-50%, -50%); }
+.word.split { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.intro { z-index: 6; width: min(900px, 94vw); text-align: center; }
+.intro p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.7vw, 20px); opacity: 0; animation: fade 1.2s 1.2s forwards; }
+.intro .cta-row { margin-top: 24px; animation-delay: 1.5s; }
 .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; opacity: 0; animation: fade 1s 1.3s forwards; }
-@keyframes fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.ring { transform: translate(-50%, -50%); }
+/* an anamorphic light streak across the screen */
+.flare { position: absolute; left: 50%; top: 50%; z-index: 7; width: 160vw; height: 2px; pointer-events: none; transform: translate(-50%, -50%); opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(124,196,255,0) 20%, rgba(150,205,255,.9) 48%, #fff 50%, rgba(150,205,255,.9) 52%, rgba(124,196,255,0) 80%, transparent);
+  box-shadow: 0 0 18px 3px rgba(124,196,255,.45); }
+.flare.go { animation: flare 1.6s .9s cubic-bezier(.3,0,.2,1) both; }
+@keyframes flare { 0% { opacity: 0; transform: translate(-90%, -50%) scaleX(.4); } 35% { opacity: 1; } 100% { opacity: 0; transform: translate(-10%, -50%) scaleX(1.2); } }
+@media (prefers-color-scheme: light) { .flare { mix-blend-mode: multiply; background: linear-gradient(90deg, transparent, rgba(37,99,235,.7) 50%, transparent); box-shadow: none; } }
 
 /* ---------- shared section bits ---------- */
 .wrap { width: min(1120px, calc(100vw - 40px)); margin: 0 auto; }
@@ -289,8 +302,8 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
   [data-reveal] { opacity: 1; transform: none; filter: none; }
-  .story { height: auto; } .stage { position: relative; } .icon, .caption, .bird, .final, .start, .ring, .halo, .flare, .bar-top, .bar-bot, #fx, .scroll-hint { display: none; }
-  .title h1 .name span, .title .eyebrow, .title h1 .pre, .title p, .cta-row { opacity: 1; transform: none; filter: none; animation: none; }
+  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, #swirl, .ring, .halo, .flash, .flare, .bar-top, .bar-bot, #fx, .scroll-hint { display: none; }
+  .logo { opacity: 1; animation: none; } .intro p, .cta-row { opacity: 1; transform: none; filter: none; animation: none; }
   .flow { height: auto; } .flow .pin { position: relative; height: auto; padding: 16vh 0; }
   .step { position: relative; opacity: 1; transform: none; margin-bottom: 28px; } .steps { min-height: 0; }
   .rail .pin { position: relative; height: auto; padding: 14vh 0; } .rail .track { flex-wrap: wrap; width: auto; justify-content: center; }
@@ -320,15 +333,17 @@ footer .sp { flex: 1; }
   <section class="story" id="story">
     <div class="stage" id="stage">
       <div class="layer halo" id="halo"></div>
+      <canvas id="swirl" aria-hidden="true"></canvas>
       <div class="layer planet" id="planet"></div>
       <canvas id="ocean" aria-hidden="true"></canvas>
       <div class="vignette" aria-hidden="true"></div>
       <div class="layer ring" id="ring"></div>
 
-      <div class="layer title" id="title">
-        <div class="eyebrow">Your own AI · on your own PC</div>
-        <h1><span class="pre">Welcome to</span><span class="name" id="name">ALBATROSS</span></h1>
-        <p>Private, fast, and entirely yours. Scroll to take off.</p>
+      <div class="layer logo" id="logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></div>
+      <h1 class="layer word" id="word">Albatross</h1>
+      <div id="letters" aria-hidden="true"></div>
+      <div class="layer intro" id="intro">
+        <p>Your own AI, on your own PC. Private, fast, and entirely yours.</p>
         <div class="cta-row">
           <a class="btn" href="public/">Start now →</a>
           <a class="btn ghost web-only" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows</a>
@@ -337,23 +352,26 @@ footer .sp { flex: 1; }
       <div class="flare" id="flare" aria-hidden="true"></div>
       <div class="scroll-hint" id="hint"><i></i>Scroll</div>
 
-      <div class="layer icon" id="sparkle" aria-hidden="true"><svg viewBox="-50 -50 100 100"><path class="mk" d="M0-46C3-18 18-3 46 0C18 3 3 18 0 46C-3 18-18 3-46 0C-18-3-3-18 0-46z"/></svg></div>
-      <div class="layer icon" id="ghost" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="mk" d="M50 6C27 6 14 23 14 45v52c0 4 4 6 7 3l8-7 8 7c3 2 6 2 8 0l5-5 5 5c2 2 5 2 8 0l8-7 8 7c3 3 7 1 7-3V45C86 23 73 6 50 6z"/><ellipse class="mk2" cx="38" cy="46" rx="6" ry="8"/><ellipse class="mk2" cx="62" cy="46" rx="6" ry="8"/><ellipse class="mk2" cx="50" cy="64" rx="5" ry="3.5" opacity=".8"/></svg></div>
-      <div class="layer icon" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="ln" stroke-width="7" stroke-linejoin="round" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><path class="ln" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M33 55l12 12 23-25"/></svg></div>
-      <div class="layer caption" id="cap1"><div class="kick">Chapter I</div><h2>Albatross AI</h2><p>Chat, write, code and create images with AI models that run on your own computer. Use it from your phone, anywhere.</p></div>
-      <div class="layer caption" id="cap2"><div class="kick">Chapter II</div><h2>Private by design</h2><p>No account needed, no tracking, no ads. Your chats live on your devices and your PC, not on someone else's server.</p></div>
-      <div class="layer caption" id="cap3"><div class="kick">Chapter III</div><h2>100% Protected</h2><p>Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</p></div>
-      <div class="layer caption" id="cap4"><div class="kick">Chapter IV</div><h2>Meet Jarvis</h2><p>Your assistant, living on your PC. Talk to it or type: it answers, reads your screen, opens apps, types and clicks, always asking first.</p></div>
+      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="s1" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><path class="s2" d="M33 55l12 12 23-25"/></svg></div>
+      <div class="layer note" id="note">Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</div>
 
-      <div class="layer bird" id="bird" aria-hidden="true"><svg viewBox="0 0 240 90">
-        <g class="wing"><path fill="currentColor" d="M120 46C98 30 66 18 4 22c30 4 56 12 76 24c-18-2-34 0-46 6c22-4 46-2 70 8z"/><path fill="currentColor" d="M120 46c22-16 54-28 116-24c-30 4-56 12-76 24c18-2 34 0 46 6c-22-4-46-2-70 8z"/></g>
-        <path fill="currentColor" d="M104 50c8-6 24-7 34-3c6 2 10 6 16 6c-5 2-10 2-15 1c-9 4-25 4-35-4z"/></svg></div>
-      <div class="layer final" id="final"><h2>Ready when <span class="grad">you are.</span></h2><p>Free. Open source. Yours.</p></div>
-      <a class="layer btn start" id="start" href="public/">Start now →</a>
+      <div class="layer desc" id="capJ" style="--ph:215"><div class="kick">The heart of it</div><h2>Meet Jarvis</h2><p>One AI, living on your PC. Talk to it or type: it answers, reads your screen, opens apps, types and clicks, always asking first.</p></div>
 
+      <div class="layer pod" id="pod0" style="--ph:215" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><b>Albatross</b></div>
+      <div class="layer pod" id="pod1" style="--ph:150" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.6"/><path d="M2.5 8.5h19M14.5 8.5V20"/><path d="M18 11.2l.55 1.25 1.25.55-1.25.55L18 14.8l-.55-1.25-1.25-.55 1.25-.55z"/><path d="M5.5 11.5h6M5.5 14h4.5M5.5 16.5h5.2"/></svg><b>Chrome extension</b></div>
+      <div class="layer pod" id="pod2" style="--ph:265" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3.5" width="15.5" height="11.5" rx="2"/><path d="M6.5 19h6M9.75 15v4"/><rect x="14.5" y="8.5" width="7.5" height="12.5" rx="1.8" style="fill:var(--bg2)"/><path d="M17.4 18.6h1.7"/></svg><b>Remote desktop</b></div>
+      <div class="layer desc" id="cap0" style="--ph:215"><div class="kick">The app</div><h2>Albatross</h2><p>Chat, write, code and make pictures with AI that runs on your own PC. Use it from your phone, anywhere.</p></div>
+      <div class="layer desc" id="cap1" style="--ph:150"><div class="kick">In your browser</div><h2>Chrome extension</h2><p>Albatross in a Chrome sidebar: chat about the page you're on, and let it read, click and type there for you.</p></div>
+      <div class="layer desc" id="cap2" style="--ph:265"><div class="kick">Your PC, in your pocket</div><h2>Remote desktop</h2><p>See and use your PC's screen from your phone, share the clipboard, and send files both ways.</p></div>
+
+      <div class="layer united" id="united"><h2><span class="w">United</span> <span class="w">by</span> <span class="w grad">one</span> <span class="w grad">AI.</span></h2><p>Your own AI on your own PC, behind all three. Private, free, and yours.</p></div>
+      <a class="layer play" id="play" href="public/" aria-label="Start Albatross"><svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></a>
+      <div class="layer press" id="press">Press play to start</div>
+
+      <div class="flash" id="flash" aria-hidden="true"></div>
       <canvas id="fx" aria-hidden="true"></canvas>
-      <div class="bar-top" id="barTop"><span>Albatross · a film in four chapters</span></div>
-      <div class="bar-bot" id="barBot"><span class="rec"><i></i><b id="chapter">Welcome</b></span><span id="tc">00:00:00:00</span></div>
+      <div class="bar-top" id="barTop"><span>Albatross · one AI, three ways in</span></div>
+      <div class="bar-bot" id="barBot"><span class="rec"><i></i><b id="chapter">Albatross</b></span><span id="tc">00:00:00:00</span></div>
     </div>
   </section>
 
@@ -478,8 +496,8 @@ footer .sp { flex: 1; }
 </footer>
 
 <script src="public/vendor/lenis-1.1.13.min.js"></script>
-<script src="public/starfield.js?v=2026-12-09.12"></script>
-<script src="public/orb.js?v=2026-12-09.12"></script>
+<script src="public/starfield.js?v=2026-12-09.13"></script>
+<script src="public/orb.js?v=2026-12-09.13"></script>
 <script>
 (() => {
   "use strict";
@@ -495,14 +513,6 @@ footer .sp { flex: 1; }
   const MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
   const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
   const dpr = Math.min(2, devicePixelRatio || 1);
-
-  // ---------- the title slams in letter by letter, with a light streak; captions get one span per word ----------
-  const nameEl = $("#name");
-  nameEl.innerHTML = [...nameEl.textContent].map((c, i) => `<span style="animation-delay:${.55 + i * .07}s">${c}</span>`).join("");
-  const flare = $("#flare");
-  if (!reduce) { $("#title").classList.add("shine"); flare.classList.add("go"); flare.addEventListener("animationend", () => flare.classList.remove("go")); }
-  const hintEl = $("#hint"); hintEl.addEventListener("animationend", () => { hintEl.style.animation = "none"; });
-  for (const h of $$(".caption h2")) h.innerHTML = h.textContent.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
 
   // ---------- models: three rows, each written twice so the loop is seamless ----------
   const MODELS = [["Qwen3", "0.6B – 14B"], ["gpt-oss", "20B"], ["Llama 3.2", "1B · 3B"], ["Qwen2.5-Coder", "7B · 14B · code"], ["Phi-4", "14B"], ["Mistral NeMo", "12B"],
@@ -550,36 +560,86 @@ footer .sp { flex: 1; }
   document.documentElement.addEventListener("pointerleave", () => { mouse.on = false; field && field.pointer(null); });
 
   // ---------- the film ----------
-  const story = $("#story"), stage = $("#stage"), fx = $("#fx"), g = fx.getContext("2d");
-  const L = Object.fromEntries(["title", "hint", "planet", "halo", "ring", "sparkle", "ghost", "shield", "cap1", "cap2", "cap3", "cap4", "bird", "final", "start", "barTop", "barBot", "chapter", "tc"].map((id) => [id, document.getElementById(id)]));
-  let SW = innerWidth, SH = innerHeight, capH = {};
+  // Scenes, by how far the film section is scrolled (0..1):
+  //  .00 logo and name · .01 the logo swells, .05 shrinks away · .075 the letters scramble, .095 spread into a circle
+  //  .15 a twirl of lines, the letters riding it · .30 they settle on PROTECTED under a shield · .40 pulled in, the twirl folds into Jarvis
+  //  .565 Jarvis splits into three · .62 each one comes to the middle in turn · .84 back together · .905 united, the play button
+  const story = $("#story"), stage = $("#stage"), fx = $("#fx"), g = fx.getContext("2d"), sw = $("#swirl"), sg = sw.getContext("2d");
+  const L = Object.fromEntries(["logo", "intro", "hint", "flare", "planet", "halo", "ring", "flash", "shield", "note", "capJ", "pod0", "pod1", "pod2", "cap0", "cap1", "cap2",
+    "united", "play", "press", "barTop", "barBot", "chapter", "tc"].map((id) => [id, document.getElementById(id)]));
+  const check = L.shield.querySelector(".s2");
+  if (!reduce) { L.flare.classList.add("go"); L.flare.addEventListener("animationend", () => L.flare.classList.remove("go")); }
+  // CSS fade-ins hold their end state over the inline styles the scroll sets, so they let go once they have played
+  for (const el of [L.hint, L.logo]) el.addEventListener("animationend", () => { el.style.animation = "none"; });
+  for (const h of $$(".desc h2")) h.innerHTML = h.textContent.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
+
+  // the name: one span per letter, moved on its own; the h1 stays for search engines and screen readers
+  const WORD = "ALBATROSS", PROT = "PROTECTED", SCR = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>/?$@";
+  $("#word").classList.add("split");
+  const box = $("#letters");
+  const LT = [...WORD].map((c) => { const s = document.createElement("span"); s.className = "lt"; s.textContent = c; box.appendChild(s); return s; });
+  const meas = document.createElement("span"); meas.className = "lt"; meas.style.visibility = "hidden"; box.appendChild(meas);
+  const widths = (str) => [...str].map((c) => { meas.textContent = c; return meas.offsetWidth; });
+  const rowXs = (ws, gap) => { const tot = ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1); let x = -tot / 2; return { tot, xs: ws.map((w) => { const c = x + w / 2; x += w + gap; return c; }) }; };
+  const hash = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return (n ^ (n >>> 15)) >>> 0; };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // a value that eases from one stop to the next as the film plays: [[p, value], ...]
+  const keys = (p, S) => { if (p <= S[0][0]) return S[0][1]; for (let i = 1; i < S.length; i++) if (p <= S[i][0]) { const [a, va] = S[i - 1], [b, vb] = S[i]; return va + (vb - va) * smooth(seg(p, a, b)); } return S[S.length - 1][1]; };
+  // the letters' places on the circle (the middle one on top), and the twirl's lines through them
+  const TH = (i) => -Math.PI / 2 + (i - 4) * 2 * Math.PI / 9;
+  const spiral = (i, r, rot, tw, Rc) => { const a = TH(i) + rot + tw * (1 - r / Rc); return { x: Math.cos(a) * r, y: Math.sin(a) * r, a }; };
+  const tang = (a) => { let d = a * 180 / Math.PI + 90; d = ((d + 180) % 360 + 360) % 360 - 180; return d; };
+
+  let SW = innerWidth, SH = innerHeight; const H = {}, LAY = {};
   function measure() {
     SW = stage.clientWidth || innerWidth; SH = stage.clientHeight || innerHeight;
-    fx.width = SW * dpr; fx.height = SH * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const k of ["cap1", "cap2", "cap3", "cap4"]) capH[k] = L[k].offsetHeight;
+    for (const [c, x] of [[fx, g], [sw, sg]]) { c.width = SW * dpr; c.height = SH * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    for (const k of ["capJ", "cap0", "cap1", "cap2", "united", "note", "intro"]) H[k] = L[k].offsetHeight;
+    const FS = parseFloat(getComputedStyle(meas).fontSize) || 100, gap = FS * .06, logoD = L.logo.offsetWidth;
+    const rowA = rowXs(widths(WORD), gap), rowP = rowXs(widths(PROT), gap);
+    LAY.FS = FS; LAY.rowA = rowA.xs; LAY.rowP = rowP.xs; LAY.logoD = logoD;
+    // scene 1: logo and name side by side (stacked on narrow screens), the line and buttons under them
+    if (SW >= 700) {
+      const sp = FS * .32, tot = logoD + sp + rowA.tot, s1 = Math.min(1, SW * .9 / tot), rowH = Math.max(logoD, FS) * s1, all = rowH + 40 + H.intro, top = -all / 2 - SH * .02;
+      Object.assign(LAY, { s1, logoX: (-tot / 2 + logoD / 2) * s1, wordX0: (tot / 2 - rowA.tot / 2) * s1, logoY: top + rowH / 2, wordY0: top + rowH / 2, wordY1: top + rowH / 2, introY: top + rowH + 40 + H.intro / 2 });
+    } else {
+      const s1 = Math.min(1, SW * .9 / rowA.tot), all = logoD + 20 + FS * s1 + 34 + H.intro, top = -all / 2 - SH * .02, logoY = top + logoD / 2, wordY0 = top + logoD + 20 + FS * s1 / 2;
+      Object.assign(LAY, { s1, logoX: 0, wordX0: 0, logoY, wordY0, wordY1: (logoY + wordY0) / 2, introY: wordY0 + FS * s1 / 2 + 34 + H.intro / 2 });
+    }
+    // the circle and the twirl
+    LAY.Rc = Math.min(SW * .36, SH * .3);
+    LAY.sc = Math.min(.75, .5 * (2 * Math.PI * LAY.Rc / 9) / (.7 * FS));
+    // PROTECTED under the shield, the line under it
+    const shieldH = L.shield.offsetHeight, pf = Math.min(86, SW * .86 / rowP.tot * FS);
+    LAY.sp = pf / FS;
+    { const tot = shieldH + 26 + pf + 22 + H.note, top = -tot / 2; LAY.shieldY = top + shieldH / 2; LAY.protY = top + shieldH + 26 + pf / 2; LAY.noteY = LAY.protY + pf / 2 + 22 + H.note / 2; LAY.shieldH = shieldH; }
+    // Jarvis, with its words under it
+    LAY.R0 = (L.planet.offsetWidth / 2) || 120;
+    { const tot = LAY.R0 * 2 + 28 + H.capJ, top = -tot / 2; LAY.orbY = top + LAY.R0; LAY.capJY = top + LAY.R0 * 2 + 28 + H.capJ / 2; }
+    // the three: a triangle, then a carousel whose front one is big in the middle with its words under it
+    const podB = L.pod0.offsetWidth; LAY.podB = podB;
+    LAY.triY = -SH * .03; LAY.rT = Math.min(SW * .27, SH * .24, 300);
+    LAY.sF = Math.min(SH * .25, 230, SW * .44) / podB; LAY.sB = .5;
+    { const dh = Math.max(H.cap0, H.cap1, H.cap2), fD = podB * LAY.sF, tot = fD + 30 + dh, top = -tot / 2 + SH * .01; LAY.yF = top + fD / 2; LAY.descY = top + fD + 30 + dh / 2; }
+    LAY.Rx = Math.min(SW * .36, 520, SW / 2 - podB * LAY.sB / 2 - 18) / .866; LAY.Ry = Math.min(70, SH * .08);
+    // the end: united, the play button, the hint under it
+    { const playD = L.play.offsetWidth, tot = H.united + 54 + playD + 44 + 14, top = -tot / 2; LAY.playD = playD; LAY.uniY = top + H.united / 2; LAY.playY = top + H.united + 54 + playD / 2; LAY.pressY = LAY.playY + playD / 2 + 44 + 7; }
   }
   measure(); addEventListener("resize", measure);
   // put a layer at x, y pixels from the middle of the screen, scaled, turned, faded and blurred
-  function place(n, { x = 0, y = 0, s = 1, r = 0, ry = 0, o = 1, b = 0 }) {
-    n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${ry ? ` perspective(900px) rotateY(${ry.toFixed(2)}deg)` : ""} scale(${s.toFixed(4)}) rotate(${r.toFixed(2)}deg)`;
+  function place(n, { x = 0, y = 0, s = 1, r = 0, o = 1, b = 0 }) {
+    n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${Math.max(.001, s).toFixed(4)}) rotate(${r.toFixed(2)}deg)`;
     n.style.opacity = o.toFixed(3); n.style.visibility = o <= .003 ? "hidden" : "visible"; n.style.pointerEvents = o > .5 ? "auto" : "none";
     n.style.filter = b > .1 ? `blur(${b.toFixed(1)}px)` : "";
   }
   const orb = window.createOrb ? createOrb($("#ocean"), { budget: MOBILE ? 1.2e6 : 5e6 }) : null;
   if (!orb) L.planet.classList.add("fallback");
 
-  // Everything shown on the orb moves along one conveyor, right to left: it comes in small from the right, grows past its size and
-  // settles in the middle (the pop), then shrinks away to the left as the next arrives. Order: the eyes, the three symbols, the eyes.
-  const SLOT = .12, SLOTS = [.2, .32, .44, .56, .68];
-  function slotU(k, p) { let u = (p - SLOTS[k]) / SLOT; if (k === 0) u = Math.max(0, u); if (k === 4) u = Math.min(0, u); return u; }
-  function conveyor(u) { const a = Math.min(1, Math.abs(u)); return { u, a, s: .28 + .72 * back(1 - a), o: 1 - smooth(seg(a, .4, .8)) }; }
-  // each scene has its own colour; the glow, the rings, the sparks and the chapter label follow it
-  const HUES = [[0, 222], [.2, 222], [.32, 262], [.44, 172], [.56, 145], [.68, 212], [.86, 228], [1, 228]];
-  function hueAt(p) { for (let i = 1; i < HUES.length; i++) if (p <= HUES[i][0]) { const [a, ha] = HUES[i - 1], [b, hb] = HUES[i]; return ha + (hb - ha) * smooth(seg(p, a, b)); } return 228; }
-  const CHAPTERS = [[0, "Welcome"], [.1, "Lift-off"], [.26, "I · Albatross AI"], [.38, "II · Private by design"], [.5, "III · 100% Protected"], [.62, "IV · Meet Jarvis"], [.8, "Take-off"]];
+  const CHAPTERS = [[0, "Albatross"], [.075, "Scramble"], [.15, "The twirl"], [.3, "Protected"], [.42, "Jarvis"], [.565, "Three in one"], [.63, "I · Albatross"], [.715, "II · Chrome extension"], [.785, "III · Remote desktop"], [.86, "United"]];
+  const HUES = [[0, 222], [.15, 222], [.22, 255], [.30, 255], [.33, 168], [.40, 168], [.46, 212], [.6, 212], [.65, 215], [.70, 215], [.735, 150], [.77, 150], [.805, 265], [.85, 265], [.9, 228]];
 
-  // sparks and shock rings, fired when something lands on the orb
-  const sparks = []; let pulse = 0, hue = 222;
+  // sparks and shock rings, fired when something lands
+  const sparks = []; let pulse = 0, hue = 222, flashAt = -1e9;
   function burst(cx, cy, R, n = 70) {
     pulse = 1;
     L.ring.style.width = L.ring.style.height = (R * 2) + "px";
@@ -598,94 +658,163 @@ footer .sp { flex: 1; }
     g.globalCompositeOperation = dark() ? "lighter" : "source-over"; g.lineCap = "round";
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
-      s.x += s.vx * fr; s.y += s.vy * fr; const k = Math.pow(s.warp ? 1.085 : .955, fr); s.vx *= k; s.vy *= k; s.life -= s.dec * fr;
-      if (s.life <= 0 || (s.warp && (s.x < -60 || s.y < -60 || s.x > SW + 60 || s.y > SH + 60))) { sparks.splice(i, 1); continue; }
+      s.x += s.vx * fr; s.y += s.vy * fr; const k = Math.pow(.955, fr); s.vx *= k; s.vy *= k; s.life -= s.dec * fr;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
       g.strokeStyle = `hsla(${s.h},95%,${dark() ? 70 : 50}%,${s.life})`; g.lineWidth = s.w;
-      const tail = s.warp ? 5 : 3.2; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * tail, s.y - s.vy * tail); g.stroke();
+      g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * 3.2, s.y - s.vy * 3.2); g.stroke();
     }
     g.globalCompositeOperation = "source-over";
   }
 
-  let landed = -1, arrived = false, popped = false, filmT = 0;
+  // the twirl: nine lines through the letters, nine turning the other way between them, light running along them
+  let swDirty = false;
+  function drawSwirl(o) {
+    if (swDirty) { sg.clearRect(0, 0, SW, SH); swDirty = false; }
+    if (!o || o.a <= .003) return;
+    swDirty = true;
+    const dk = dark(), cols = dk ? ["124,196,255", "167,139,250", "94,234,212"] : ["37,99,235", "124,58,237", "13,148,136"];
+    const Rm = o.Rc * 1.8, N = 60;
+    const grads = cols.map((c) => { const gr = sg.createRadialGradient(o.cx, o.cy, 0, o.cx, o.cy, Rm); gr.addColorStop(0, `rgba(${c},0)`); gr.addColorStop(.18, `rgba(${c},.9)`); gr.addColorStop(.6, `rgba(${c},1)`); gr.addColorStop(1, `rgba(${c},0)`); return gr; });
+    sg.globalCompositeOperation = dk ? "lighter" : "source-over"; sg.lineCap = "round"; sg.lineJoin = "round";
+    const pt = (k, u) => { const main = k < 9, i = k % 9, r = Rm * u, a = main ? TH(i) + o.rot + o.tw * (1 - r / o.Rc) : TH(i) + Math.PI / 9 - o.rot * .6 - o.tw * .8 * (1 - r / o.Rc); return [o.cx + Math.cos(a) * r, o.cy + Math.sin(a) * r]; };
+    for (const pass of [0, 1]) for (let k = 0; k < 18; k++) {
+      const main = k < 9;
+      sg.strokeStyle = grads[k % 3]; sg.globalAlpha = o.a * (pass ? (main ? .9 : .4) : (main ? .14 : .07)); sg.lineWidth = pass ? (main ? 1.6 : 1) : (main ? 8 : 5);
+      sg.beginPath();
+      for (let j = 0; j <= N; j++) { const [x, y] = pt(k, j / N * o.draw); j ? sg.lineTo(x, y) : sg.moveTo(x, y); }
+      sg.stroke();
+    }
+    for (let k = 0; k < 9; k++) for (let n = 0; n < 3; n++) {
+      const u = ((o.t / 2600 + n / 3 + k * .11) % 1) * o.draw, [x, y] = pt(k, u);
+      sg.globalAlpha = o.a * Math.sin(Math.PI * u) * .95; sg.fillStyle = `rgb(${cols[k % 3]})`;
+      sg.beginPath(); sg.arc(x, y, dk ? 2.2 : 1.8, 0, Math.PI * 2); sg.fill();
+    }
+    sg.globalAlpha = 1; sg.globalCompositeOperation = "source-over";
+  }
+
   function words(cap, k) { cap.querySelectorAll(".w").forEach((w, i, all) => {
     const v = clamp(k * 1.7 - i / Math.max(1, all.length) * .7);
     w.style.opacity = v.toFixed(3); w.style.transform = `translateY(${((1 - v) * 55).toFixed(1)}%) rotate(${((1 - v) * 7).toFixed(2)}deg)`; w.style.filter = v < .98 ? `blur(${((1 - v) * 10).toFixed(1)}px)` : "";
   }); }
-  let WIDE = false;
-  // a chapter's words: beside the orb on wide screens, under it on narrow ones
-  function caption(cap, k, oy, R) {
-    if (WIDE) place(cap, { x: SW * .2 + 50 * (1 - k), y: oy, o: clamp(k * 1.4) });
-    else place(cap, { y: oy + R + 30 + capH[cap.id] / 2 + 26 * (1 - k), o: clamp(k * 1.4) });
-    words(cap, k);
-  }
+  // fire fn once each time a range is entered (not on the first frame, so a reload halfway down stays quiet)
+  const was = {}; let primed = false;
+  function edge(key, on, fn) { if (on && !was[key] && primed) fn(); was[key] = on; }
+  const T0 = performance.now(); let filmT = 0, orbOn = false, shown = ["", "", "", "", "", "", "", "", ""];
+  const ANG = [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6];
   function film(p, t) {
-    hue = hueAt(p); stage.style.setProperty("--h", hue.toFixed(0));
-    // the opening title: the camera pushes through it
-    const h = ease(seg(p, .004, .07));
-    place(L.title, { y: -SH * .05 * h, s: 1 + .55 * h, o: 1 - h, b: 16 * h });
-    L.hint.style.opacity = 1 - seg(p, 0, .02);
-    // warp: the stars stream past, the light streak flashes
-    const warp = seg(p, .035, .1) * (1 - seg(p, .12, .19));
     const fdt = filmT ? clamp((t - filmT) / 16.7, .25, 4) : 1; filmT = t;
-    if (warp > .02) for (let i = 0; i < warp * (MOBILE ? 7 : 16) * fdt; i++) {
-      const a = Math.random() * 6.283, r0 = 20 + Math.random() * Math.min(SW, SH) * .25;
-      sparks.push({ warp: 1, x: SW / 2 + Math.cos(a) * r0, y: SH / 2 + Math.sin(a) * r0, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 2.2, life: 1, dec: .01, h: 205 + Math.random() * 45, w: .7 + Math.random() * 1.5 });
-    }
-    if (!flare.classList.contains("go")) { flare.style.opacity = (warp * .9).toFixed(3); flare.style.transform = `translate(-50%, -50%) scaleX(${(.5 + warp).toFixed(3)})`; }
-    // the black bars close in while the film runs, and open again at the end
-    const lb = ease(seg(p, .03, .09)) * (1 - ease(seg(p, .93, .995))), bh = Math.round(lb * Math.min(SH * .095, 84, SW * .12));
+    hue = keys(p, HUES); stage.style.setProperty("--h", hue.toFixed(0));
+    // the black bars close in while the film runs and open again at the end; the chapter and a running timecode in them
+    const lb = ease(seg(p, .02, .075)) * (1 - ease(seg(p, .965, .998))), bh = Math.round(lb * Math.min(SH * .095, 84, SW * .12));
     L.barTop.style.height = L.barBot.style.height = bh + "px";
     let ch = CHAPTERS[0][1]; for (const [at, name] of CHAPTERS) if (p >= at) ch = name;
     if (L.chapter.textContent !== ch) L.chapter.textContent = ch;
-    const secs = p * 154, f24 = Math.floor((secs % 1) * 24), pad = (n) => String(n).padStart(2, "0");
-    L.tc.textContent = `00:${pad(Math.floor(secs / 60))}:${pad(Math.floor(secs % 60))}:${pad(f24)}`;
-    // Jarvis rises like a planet over the horizon, holds while the symbols land on it, then sinks for the finale
-    const rise = easeOut(seg(p, .07, .19)), sink = ease(seg(p, .78, .9));
-    const wide = SW >= 980 && SW / SH > 1.2; if (wide !== stage.classList.contains("wide")) { stage.classList.toggle("wide", wide); measure(); }
-    const side = smooth(seg(p, .16, .23)) * (1 - smooth(seg(p, .79, .86)));
-    const ox = wide ? -SW * .19 * side : 0;
-    const baseS = (.5 + .5 * rise) * (1 + .65 * sink) * (wide ? 1 : 1 - .2 * side), planetY = SH * (.8 * (1 - rise) + .52 * sink) - (wide ? 0 : SH * .1 * side), planetO = Math.min(1, rise * 1.5), orbFade = 1 - seg(p, .92, .995);
-    const R = (L.planet.offsetWidth / 2 || 120) * baseS, cx = SW / 2 + ox, cy = SH / 2 + planetY;
-    WIDE = wide;
-    place(L.planet, { x: ox, y: planetY, s: baseS, o: orb ? 0 : planetO * orbFade });
-    if (rise > .97 && !arrived) { arrived = true; burst(cx, cy, R, 90); } else if (rise < .5) arrived = false;
+    const secs = p * 180, pad = (n) => String(n).padStart(2, "0");
+    L.tc.textContent = `00:${pad(Math.floor(secs / 60))}:${pad(Math.floor(secs % 60))}:${pad(Math.floor((secs % 1) * 24))}`;
+    L.hint.style.opacity = 1 - seg(p, 0, .015);
+
+    // 1. the logo swells for a moment, then shrinks away; the name slides into its place
+    const swell = easeOut(seg(p, .012, .05)), van = ease(seg(p, .05, .095));
+    place(L.logo, { x: LAY.logoX * (1 - .35 * van), y: LAY.logoY, s: LAY.s1 * (1 + .35 * swell) * (1 - van), r: -30 * van, o: 1 - smooth(seg(van, .55, 1)), b: 6 * seg(van, .5, 1) });
+    edge("logo", p > .088 && p < .2, () => burst(SW / 2 + LAY.logoX * .65, SH / 2 + LAY.logoY, LAY.logoD * .3, 60));
+    const io = seg(p, .006, .04); place(L.intro, { y: LAY.introY + 40 * io, o: 1 - io, b: 8 * io });
+    if (!L.flare.classList.contains("go")) { const fl = seg(p, .06, .085) * (1 - seg(p, .09, .12)); L.flare.style.opacity = (fl * .9).toFixed(3); L.flare.style.transform = `translate(-50%, ${(LAY.wordY1 - 1).toFixed(0)}px) scaleX(${(.5 + fl).toFixed(3)})`; }
+
+    // 2-5. the letters: scramble, circle, twirl, PROTECTED, pulled into Jarvis
+    const Rc = LAY.Rc, cy0 = lerp(0, LAY.orbY, smooth(seg(p, .40, .46)));
+    const w = smooth(seg(p, .15, .21)), fold = ease(seg(p, .40, .47));
+    const rot = (18 * Math.max(0, p - .15) + t * .00015) * w + 7 * fold, tw = 1.7 * w + 4 * fold;
+    const tick = Math.floor(t / 55);
+    for (let i = 0; i < 9; i++) {
+      const el = LT[i], ii = clamp((t - T0 - 150 - i * 70) / 520), ie = easeOut(ii);
+      let x = lerp(LAY.wordX0, 0, van) + LAY.rowA[i] * LAY.s1, y = lerp(LAY.wordY0, LAY.wordY1, van), s = LAY.s1, r = 0, o = ie, b = 12 * (1 - ie);
+      y += 34 * (1 - ie);
+      const kb = ease(seg(p, .095 + i * .003, .125 + i * .003));
+      if (kb > 0) { const a = TH(i), bulge = Math.sin(kb * Math.PI) * Rc * .22; x = lerp(x, Math.cos(a) * Rc, kb) + Math.cos(a) * bulge; y = lerp(y, Math.sin(a) * Rc, kb) + Math.sin(a) * bulge; s = lerp(s, LAY.sc, kb); r = tang(a) * kb; b += 5 * Math.sin(kb * Math.PI); }
+      if (w > 0) { const q = spiral(i, Rc * (1 + .3 * Math.sin((p - .15) * 46 + i * 1.7) * w), rot, tw, Rc); x = q.x; y = q.y; r = tang(q.a); }
+      const kd = ease(seg(p, .30 + i * .0025, .33 + i * .0025));
+      if (kd > 0) { x = lerp(x, LAY.rowP[i] * LAY.sp, kd); y = lerp(y, LAY.protY, kd); s = lerp(s, LAY.sp, kd); r = lerp(r, 0, kd); b += 6 * Math.sin(kd * Math.PI); }
+      const ke = seg(p, .405 + i * .002, .455 + i * .002);
+      if (ke > 0) { const m = smooth(seg(ke, 0, .35)), q = spiral(i, Rc * .9 * Math.pow(1 - ke, 1.4), rot, tw, Rc); x = lerp(x, q.x, m); y = lerp(y, cy0 + q.y, m); s *= 1 - .8 * ke; r = lerp(r, tang(q.a), m); o *= 1 - smooth(seg(ke, .6, 1)); }
+      place(el, { x, y, s, r, o, b });
+      // which character it shows: decoding on load, scrambling between the scenes, PROTECTED while it holds
+      const scr = ii < 1 || (p > .075 + i * .0025 && p < .322 + i * .0025) || p > .405 + i * .002;
+      const lock = !scr && p >= .322 + i * .0025;
+      const c = scr ? SCR[hash(tick * 31 + i * 977) % SCR.length] : lock ? PROT[i] : WORD[i], cls = "lt" + (scr && ii >= 1 ? " spin" : lock ? " safe" : "");
+      if (shown[i] !== c) { el.textContent = c; shown[i] = c; }
+      if (el.className !== cls) el.className = cls;
+      if (w > .6 && p < .3 && Math.random() < .12 * fdt) { const a = Math.atan2(y, x) + Math.PI / 2; sparks.push({ x: SW / 2 + x, y: SH / 2 + y, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, life: .9, dec: .025, h: hue + (Math.random() - .5) * 50, w: 1.2 }); }
+    }
+    // the twirl, dimmed while PROTECTED holds, folding into Jarvis; an echo of it when the three come back together
+    const M = ease(seg(p, .87, .905)), echo = smooth(seg(p, .855, .885)) * (1 - smooth(seg(p, .9, .915)));
+    if (echo > 0) drawSwirl({ cx: SW / 2, cy: SH / 2 + lerp(LAY.triY, LAY.playY, M), Rc: LAY.rT * (1.05 - .8 * M), rot: 14 * (p - .855) + t * .0004, tw: 2 + 4 * M, a: echo * .85, draw: 1, t });
+    else {
+      const sa = seg(p, .15, .22) * (1 - .6 * seg(p, .30, .335) + .6 * seg(p, .395, .42)) * (1 - seg(p, .462, .49));
+      drawSwirl({ cx: SW / 2, cy: SH / 2 + cy0, Rc: Rc * (1 - fold * (1 - Math.min(1, LAY.R0 * 1.1 / Rc))), rot, tw, a: sa, draw: ease(seg(p, .15, .23)), t });
+    }
+    // 5. the shield draws itself above PROTECTED
+    const sh = seg(p, .30, .335), shOut = seg(p, .40, .44);
+    place(L.shield, { y: LAY.shieldY, s: (.3 + .7 * back(sh)) * (1 - .6 * shOut), o: clamp(sh * 3) * (1 - shOut), b: 10 * shOut });
+    check.style.strokeDashoffset = (60 * (1 - ease(seg(p, .325, .35)))).toFixed(1);
+    const nt = seg(p, .34, .36) * (1 - seg(p, .395, .41)); place(L.note, { y: LAY.noteY + 20 * (1 - nt), o: nt });
+    edge("prot", p > .343 && p < .40, () => burst(SW / 2, SH / 2 + LAY.shieldY, LAY.shieldH * .55, 80));
+
+    // 6. Jarvis is born where the twirl folds, says hello, then splits
+    const born = seg(p, .462, .5), split = ease(seg(p, .565, .61));
+    const orbS = (.15 + .85 * back(born)) * (1 - .7 * split), orbA = clamp(born * 4) * (1 - seg(p, .585, .615)), R = LAY.R0 * orbS;
+    place(L.planet, { y: LAY.orbY, s: orbS, o: orb ? 0 : orbA });
+    edge("born", p > .475 && p < .6, () => { burst(SW / 2, SH / 2 + LAY.orbY, LAY.R0, 100); flashAt = t; });
+    const cj = easeOut(seg(p, .49, .515)) * (1 - ease(seg(p, .55, .57)));
+    place(L.capJ, { y: LAY.capJY + 26 * (1 - cj), o: clamp(cj * 1.4) }); words(L.capJ, cj);
     pulse *= Math.pow(.94, fdt);
-    // the coloured glow behind it breathes and flares with every landing
-    const haloS = R * (4.2 + .8 * pulse + .2 * Math.sin(t / 700));
-    L.halo.style.width = L.halo.style.height = haloS + "px";
-    place(L.halo, { x: ox, y: planetY, o: planetO * orbFade * (.55 + .45 * pulse) });
-    // the conveyor: eyes, sparkle, ghost, shield, eyes
-    const e0 = conveyor(slotU(0, p)), e4 = conveyor(slotU(4, p)), eye = e0.o >= e4.o ? e0 : e4;
-    const icons = [L.sparkle, L.ghost, L.shield], caps = [L.cap1, L.cap2, L.cap3];
-    let on = -1;
-    icons.forEach((icon, i) => {
-      const c = conveyor(slotU(i + 1, p));
-      place(icon, { x: ox - c.u * R * 1.05, y: planetY, s: c.s * R * 1.02 / 260, ry: -c.u * 38, r: i === 0 ? Math.sin(t / 900) * 8 : 0, o: c.o * orbFade });
-      if (c.a < .1) on = i;
-      caption(caps[i], 1 - smooth(seg(c.a, .18, .5)), planetY, R);
-    });
-    const mj = easeOut(seg(p, .655, .7)) * (1 - ease(seg(p, .77, .8)));
-    caption(L.cap4, mj, planetY, R);
-    if (mj > .5) on = 3;
-    if (on !== landed) { if (on >= 0) burst(cx, cy, R); landed = on; }
-    if (orb) {
-      const r = story.getBoundingClientRect();
-      if (r.bottom > 0) orb({ W: SW, H: SH, cx, cy, R, t, eyes: eye.o, eyeX: -eye.u * 1.05, eyeScale: eye.s, pulse: pulse * .8,
-        look: !TOUCH ? (mouse.on ? mouse : null) : null, dark: dark(), alpha: planetO * orbFade, mood: p > .655 && p < .82 ? 1 : 0 });
+    if (orb && (orbA > 0 || orbOn) && story.getBoundingClientRect().bottom > 0) {
+      orb({ W: SW, H: SH, cx: SW / 2, cy: SH / 2 + LAY.orbY, R: Math.max(1, R), t, eyes: 1, pulse: pulse * .8, look: !TOUCH ? (mouse.on ? mouse : null) : null, dark: dark(), alpha: orbA, mood: p > .49 && p < .57 ? 1 : 0 });
+      orbOn = orbA > 0;
     }
-    // the finale: the albatross takes off across the screen, the title and the button pop in
-    const bp = seg(p, .79, .985), arc = Math.sin(bp * Math.PI);
-    place(L.bird, { x: SW * (-.62 + 1.24 * bp), y: SH * (.32 - .66 * bp) - arc * SH * .06 + Math.sin(t / 380) * 4, s: .65 + .55 * arc, r: -14 + 10 * bp, o: Math.min(1, arc * 2.2) });
-    if (bp > .02 && bp < .98 && Math.random() < .5) {
-      const bb = L.bird.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-      sparks.push({ x: bb.left - sr.left + bb.width * .45, y: bb.top - sr.top + bb.height * .6, vx: -2 - Math.random() * 2, vy: 1 + Math.random() * 1.5, life: .8, dec: .02, h: hue + 20, w: 1.2 });
+
+    // 7-8. the three parts: out of Jarvis into a triangle, then a carousel brings each to the middle, then they merge again
+    const D = smooth(seg(p, .62, .655)) * (1 - smooth(seg(p, .84, .87)));
+    const D2 = seg(p, .635, .66) * (1 - seg(p, .83, .845));
+    const turn = smooth(seg(p, .70, .735)) + smooth(seg(p, .77, .805));
+    const cyM = lerp(LAY.triY, LAY.playY, M);
+    let front = 0;
+    for (let k = 0; k < 3; k++) {
+      const el = L["pod" + k], em = seg(p, .568 + k * .007, .605 + k * .007);
+      const a = ANG[k] + 2.6 * M, rr = LAY.rT * (1 - M), e = easeOut(em);
+      let x = Math.cos(a) * rr * e, y = lerp(LAY.orbY, cyM + Math.sin(a) * rr, e), s = (.2 + .8 * back(em)) * (1 - .55 * M), o = clamp(em * 3) * (1 - seg(p, .897, .907));
+      const ph = (k - turn) * 2 * Math.PI / 3, f = (1 + Math.cos(ph)) / 2;
+      if (D > 0) {
+        x = lerp(x, Math.sin(ph) * LAY.Rx, D); y = lerp(y, LAY.yF - LAY.Ry * (1 - f), D);
+        s = lerp(s, LAY.sB + (LAY.sF - LAY.sB) * Math.pow(f, 1.6), D); o *= lerp(1, .35 + .65 * f, D);
+      }
+      place(el, { x, y, s, o }); el.style.zIndex = 5 + Math.round(f * D * 3);
+      el.querySelector("b").style.opacity = (1 - D).toFixed(3);
+      const dv = D2 * smooth(clamp((f - .9) / .1));
+      place(L["cap" + k], { y: LAY.descY + 24 * (1 - dv), o: clamp(dv * 1.3) }); words(L["cap" + k], dv);
+      if (D > .9 && f > .985) front = k + 1;
+      if (em > .02 && em < .9 && Math.random() < .5 * fdt) sparks.push({ x: SW / 2 + x, y: SH / 2 + y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, life: .8, dec: .03, h: hue + (Math.random() - .5) * 60, w: 1.4 });
     }
-    const fi = easeOut(seg(p, .83, .9)), st = seg(p, .87, .93);
-    place(L.final, { y: -SH * (WIDE ? .2 : .13) + 34 * (1 - fi), s: .9 + .1 * back(fi), o: fi, b: 12 * (1 - fi) });
-    place(L.start, { y: SH * .015, s: .35 + .65 * back(st), o: clamp(st * 2.2) });
-    if (st > .5 && !popped) { popped = true; const b = L.start.getBoundingClientRect(), sr = stage.getBoundingClientRect(); burst(b.left - sr.left + b.width / 2, b.top - sr.top + b.height / 2, b.width * .5, 50); }
-    else if (st < .2) popped = false;
+    edge("split", p > .58 && p < .7, () => burst(SW / 2, SH / 2 + LAY.orbY, LAY.R0 * .5, 70));
+    for (let k = 1; k <= 3; k++) edge("front" + k, front === k, () => burst(SW / 2, SH / 2 + LAY.yF, LAY.podB * LAY.sF * .5, 55));
+
+    // 9-10. united, and the play button where they merged
+    edge("merge", p > .903 && p < .99, () => { burst(SW / 2, SH / 2 + LAY.playY, LAY.playD * .7, 110); flashAt = t; });
+    const un = easeOut(seg(p, .905, .935)); place(L.united, { y: LAY.uniY + 30 * (1 - un), o: un, b: 10 * (1 - un) }); words(L.united, un);
+    const pl = seg(p, .91, .945); place(L.play, { y: LAY.playY, s: .3 + .7 * back(pl), o: clamp(pl * 2.5) });
+    const pr = seg(p, .945, .965); place(L.press, { y: LAY.pressY + 10 * (1 - pr), o: pr });
+
+    // the coloured glow behind whatever is in the middle, and the white flash when something is born
+    const hy = keys(p, [[.4, cy0], [.47, LAY.orbY], [.6, LAY.orbY], [.65, LAY.yF], [.84, LAY.yF], [.87, LAY.triY], [.905, LAY.playY]]);
+    const hs = keys(p, [[.4, Rc * 3.2], [.47, LAY.R0 * 4.4], [.6, LAY.R0 * 4.4], [.65, LAY.podB * LAY.sF * 2.8], [.84, LAY.podB * LAY.sF * 2.8], [.87, LAY.rT * 3.2], [.905, LAY.playD * 4]]);
+    const ho = Math.max(seg(p, .15, .22) * .5 * (1 - seg(p, .3, .34)), clamp(born * 3) * (1 - .4 * seg(p, .6, .64)), seg(p, .9, .92) * .9);
+    L.halo.style.width = L.halo.style.height = (hs * (1 + .18 * pulse + .04 * Math.sin(t / 700))).toFixed(0) + "px";
+    place(L.halo, { y: hy, o: ho * (.6 + .4 * pulse) });
+    L.flash.style.opacity = Math.max(0, .85 * (1 - (t - flashAt) / 600)).toFixed(3);
+    primed = true;
   }
+
+  // reduced motion: only the first scene, standing still
+  if (reduce) { const still = () => { measure(); film(0, T0 + 1e7); }; still(); addEventListener("resize", still); }
 
   // ---------- everything else that follows the scroll ----------
   const nav = $("#nav"), flow = $("#how"), path = $("#flowPath"), nodes = $$("#diagram .node"), steps = $$("#steps .step"), lock = $("#lock");
@@ -699,7 +828,7 @@ footer .sp { flex: 1; }
   function frame(t) {
     if (lenis) lenis.raf(t);
     const y = lenis ? lenis.scroll : scrollY, P = progress(story);
-    if (field && dark()) field.draw(t, { scroll: P * .55 + clamp(y / (document.documentElement.scrollHeight - innerHeight || 1)) * .45, palette: "night", flow: reduce ? 0 : .015 + seg(P, .035, .1) * (1 - seg(P, .12, .19)) * 1.8 });
+    if (field && dark()) field.draw(t, { scroll: P * .55 + clamp(y / (document.documentElement.scrollHeight - innerHeight || 1)) * .45, palette: "night", flow: reduce ? 0 : .015 + seg(P, .05, .1) * (1 - seg(P, .12, .18)) * 1.6 + seg(P, .40, .45) * (1 - seg(P, .46, .5)) * 1.2 });
     // the top bar goes away while going down, comes back going up
     if (y > lastY + 2 && y > 60) nav.classList.add("away"); else if (y < lastY - 2 || y < 60) nav.classList.remove("away");
     lastY = y;
