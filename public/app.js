@@ -8030,8 +8030,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.11";
+const APP_VERSION = "2026-12-09.12";
 const WHATS_NEW = [
+  ["2026-12-09.12", ["The intro is a film now: Welcome to ALBATROSS, Jarvis rising like a planet, the symbols popping onto it chapter by chapter, and the albatross taking off at the end."]],
   ["2026-12-09.11", ["A new intro, made from scratch: smooth scrolling, an albatross gliding through the stars, and the way from your phone to your PC drawn as you scroll. The opening screen got the same look."]],
   ["2026-12-09.10", ["Explore the longer night-sky film, or open a chapter to follow the signal, watch the model reply, or see the star trails."]],
   ["2026-12-09.9", ["The night-sky intro is now a longer scroll film, from a window at night through the local model to a second exposure filled with star trails."]],
