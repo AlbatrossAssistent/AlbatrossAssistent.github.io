@@ -12,6 +12,7 @@ uniform float uDark;    // 1 = dark page (white orb), 0 = light page (black orb)
 uniform float uAlpha;
 uniform float uMood;    // unused by the shader now: the JS turns it into uExpr
 uniform float uPulse;   // 0..1 glow while busy
+uniform float uHalo;    // 1 = the soft halo around the orb, 0 = none (createOrb's halo option; the landing page's film has none)
 uniform float uEyes;    // 1 = eyes shown, 0 = hidden (something else is shown on the orb)
 uniform vec4 uExpr;     // Jarvis expression: openness, curve, squint, width
 uniform vec2 uExpr2;    // spacing, brow
@@ -43,7 +44,7 @@ void main(){
   float r = length(d);
   vec3 glowCol = mix(vec3(.05, .06, .09), vec3(.86, .9, 1.), uDark);
   if (r > 1.) {                                       // soft halo around the orb
-    float g = exp(-(r - 1.) * 6.5) * smoothstep(1.6, 1., r) * mix(.16, .3 + .25 * uPulse, uDark);
+    float g = exp(-(r - 1.) * 6.5) * smoothstep(1.6, 1., r) * mix(.16, .3 + .25 * uPulse, uDark) * uHalo;
     gl_FragColor = vec4(glowCol * g, g) * uAlpha;
     return;
   }
@@ -98,7 +99,7 @@ void main(){
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = (n) => gl.getUniformLocation(prog, n);
-    const u = { res: U("uRes"), c: U("uC"), look: U("uLook"), open: U("uOpen"), dark: U("uDark"), alpha: U("uAlpha"), mood: U("uMood"), pulse: U("uPulse"), eyes: U("uEyes"), expr: U("uExpr"), expr2: U("uExpr2"), move: U("uEyeMove") };
+    const u = { res: U("uRes"), c: U("uC"), look: U("uLook"), open: U("uOpen"), dark: U("uDark"), alpha: U("uAlpha"), mood: U("uMood"), pulse: U("uPulse"), eyes: U("uEyes"), halo: U("uHalo"), expr: U("uExpr"), expr2: U("uExpr2"), move: U("uEyeMove") };
     // the app's expression presets (jarvis/core/expression.py): openness, curve, squint, width, spacing, brow
     const PRESETS = { 0: [1, .16, 0, 1, 1, 0], 1: [.5, 1, .3, 1.04, 1, 0], 2: [.7, .05, .5, .97, 1, .3], 3: [1.2, .2, 0, 1.03, 1.02, 0], 4: [.86, .5, .18, 1, 1, 0] };
     const ex = PRESETS[0].slice();
@@ -133,7 +134,7 @@ void main(){
       st.yaw += (ty - st.yaw) * .09; st.pitch += (tp - st.pitch) * .09;
       gl.uniform2f(u.res, w, h); gl.uniform3f(u.c, cx * px, cy * px, Math.max(1, R * px));
       gl.uniform2f(u.look, st.yaw, st.pitch); gl.uniform1f(u.open, openness(t));
-      gl.uniform1f(u.dark, dark ? 1 : 0); gl.uniform1f(u.alpha, alpha); gl.uniform1f(u.mood, mood); gl.uniform1f(u.pulse, pulse); gl.uniform1f(u.eyes, eyes);
+      gl.uniform1f(u.dark, dark ? 1 : 0); gl.uniform1f(u.alpha, alpha); gl.uniform1f(u.mood, mood); gl.uniform1f(u.pulse, pulse); gl.uniform1f(u.eyes, eyes); gl.uniform1f(u.halo, opts.halo === undefined ? 1 : opts.halo);
       const target = PRESETS[mood] || PRESETS[0];
       for (let i = 0; i < 6; i++) ex[i] += (target[i] - ex[i]) * .12;   // melt from one expression into the next
       gl.uniform4f(u.expr, ex[0], ex[1], ex[2], ex[3]); gl.uniform2f(u.expr2, ex[4], ex[5]);

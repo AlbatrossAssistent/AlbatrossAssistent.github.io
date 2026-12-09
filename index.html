@@ -95,77 +95,62 @@ main, footer { position: relative; z-index: 2; }
 .btn.small { padding: 8px 16px; font-size: 14px; }
 
 /* ---------- 1. the film: one tall section, a pinned stage, every scene driven by the scroll ----------
-   logo and name → the logo swells and goes → the name turns to data and curls into a ring → the ring rides streams of data
-   → it unrolls into PROTECTED under a shield → curls up again and pours into Jarvis with the streams → Jarvis splits into
-   Albatross, the Chrome extension and remote desktop → each opens up in turn → back together: United by one AI → play */
+   logo and name → the logo swells and goes → the letters shuffle and curl into a ring → lines of text (things people ask
+   Albatross) stream in and the ring rides them → it unrolls into PROTECTED, the lines turn to ciphertext, a shield of words
+   writes itself → the word curls up and pours into Jarvis with the streams → Jarvis splits into Albatross, the Chrome
+   extension and remote desktop → each opens up in turn → back together, one AI behind all three → play.
+   Flat and typographic on purpose: no stars, glows or letterbox in here, the words are the picture. */
 .story { position: relative; height: 1300vh; }
 @media (pointer: coarse) { .story { height: 950vh; } }
-.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--bg); }
 .stage::after { content: ""; position: absolute; inset: 0; z-index: 20; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .42s cubic-bezier(.4,0,.2,1); }
 .stage.leaving::after { opacity: 1; }
 .layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; transform: translate(-50%, -50%); }
 #ocean, #swirl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #swirl { z-index: 2; } #ocean { z-index: 3; }
-.vignette { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.5)); }
-@media (prefers-color-scheme: light) { .vignette { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(10,16,32,.08)); } }
-/* the letterbox: a way out at the top; the scene and how far along the film is at the bottom */
-.bar-top, .bar-bot { position: absolute; left: 0; right: 0; z-index: 9; height: 0; background: #000; display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(16px, 4vw, 44px); overflow: hidden;
-  font: 500 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; letter-spacing: .06em; color: rgba(255,255,255,.42); }
-.bar-top { top: 0; justify-content: flex-end; } .bar-bot { bottom: 0; }
-.bar-top .skip { color: rgba(255,255,255,.6); text-decoration: none; padding: 8px 0; transition: color .2s; }
-.bar-top .skip:hover, .bar-top .skip:focus-visible { color: #fff; }
-.bar-bot b { color: rgba(255,255,255,.9); font-weight: 500; margin-left: 12px; }
-.bar-bot .prog { width: min(160px, 30vw); height: 1px; background: rgba(255,255,255,.16); position: relative; }
-.bar-bot .prog i { position: absolute; inset: 0; background: rgba(255,255,255,.85); transform-origin: 0 50%; transform: scaleX(0); }
+/* the stage is flat; the stars of the page below fade in under the top of the next section instead of starting at a line */
+.story + .flow::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 36vh; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+.skip { position: absolute; right: clamp(18px, 4vw, 44px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 9; padding: 6px 0; font-size: 14px; color: var(--muted);
+  text-decoration: none; opacity: 0; visibility: hidden; transition: color .2s; }
+.skip:hover, .skip:focus-visible { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
 /* scene 1: the logo and the name */
 .logo { z-index: 5; width: clamp(96px, 13vw, 190px); aspect-ratio: 1; color: var(--fg); opacity: 0; animation: logoIn 1s .1s cubic-bezier(.2,.7,.2,1) forwards; }
 .logo svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 @keyframes logoIn { from { opacity: 0; } to { opacity: 1; } }
 .lt { position: absolute; left: 50%; top: 50%; z-index: 5; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; color: var(--fg); will-change: transform, opacity; white-space: pre; opacity: 0; }
-.lt.data { font-family: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; font-weight: 500; }
-.scroll-hint { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px;
-  color: var(--faint); font: 500 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; opacity: 0; animation: fade 1s 1.4s forwards; }
-.scroll-hint i { width: 1px; height: 34px; background: linear-gradient(var(--fg), transparent); transform-origin: 50% 0; animation: drip 1.8s cubic-bezier(.6,0,.3,1) infinite; }
-@keyframes drip { 0% { transform: scaleY(0); opacity: 1; } 65% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
-@keyframes fade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-/* PROTECTED: the shield draws itself */
-.shield { z-index: 5; width: clamp(80px, 8.5vw, 112px); }
-.shield svg { width: 100%; display: block; overflow: visible; }
-.shield .s1 { fill: none; stroke: var(--fg); stroke-width: 2.4; stroke-linejoin: round; }
-.shield .s2 { fill: none; stroke: var(--a1); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.note { z-index: 5; width: min(500px, 88vw); text-align: center; color: var(--muted); font-size: clamp(14px, 1.4vw, 17px); line-height: 1.55; }
+.scroll-hint { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); color: var(--faint); font-size: 13px; opacity: 0; animation: fade 1s 1.4s forwards; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+/* PROTECTED: the shield is written along this outline (on #swirl), the element itself only gives the size */
+.shield { z-index: 1; width: clamp(118px, 12vw, 168px); visibility: hidden; }
+.shield svg { width: 100%; display: block; }
+.shield path { fill: none; stroke: none; }
+.note { z-index: 5; width: min(480px, 88vw); text-align: center; color: var(--muted); font-size: clamp(14px, 1.3vw, 16px); line-height: 1.55; }
 /* Jarvis is drawn on #ocean by public/orb.js; .planet only gives its size */
 .planet { width: min(40vmin, 400px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 3; }
 .planet.fallback { background: radial-gradient(circle at 35% 30%, #fff, #d9dbe0 60%, #9a9ca3 100%); }
 @media (prefers-color-scheme: light) { .planet.fallback { background: radial-gradient(circle at 35% 30%, #555, #151515 60%, #000 100%); } }
-/* the three parts: a circle with an icon, which opens up into a working picture of itself when it comes to the front */
-.pod { z-index: 5; width: clamp(84px, 9vw, 120px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--fg);
-  background: var(--bg2); border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); transition: border-color .4s; }
-.pod.on { border-color: color-mix(in srgb, var(--fg) 34%, transparent); }
-.pod > svg { width: 42%; height: 42%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.pod > svg.mark { fill: currentColor; stroke: none; width: 50%; height: 50%; }
-.pod > b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 12px; white-space: nowrap; color: var(--muted);
-  font: 500 12px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; letter-spacing: .03em; }
-.pv { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0; pointer-events: none; }
+/* the three parts: small copies of Jarvis's face; at the front one opens into a card with a working picture of itself */
+.pod { z-index: 5; width: clamp(54px, 5.4vw, 74px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
+.pod > .mark { width: 100%; height: 100%; fill: currentColor; display: block; }
+.pod > b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 12px; white-space: nowrap; color: var(--muted); font-size: 13px; font-weight: 500; }
+.pv { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0; pointer-events: none; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); }
 .pv-in { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; text-align: left; color: var(--fg); transform-origin: 50% 50%;
   font: 400 12.5px/1.45 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
 .pv-top { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-  font: 500 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; color: var(--muted); white-space: nowrap; }
-.pv-top em { margin-left: auto; font-style: normal; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+.pv-top em { margin-left: auto; font: 400 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; font-style: normal; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
 .pv-top svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
 .pv-d { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 22%, transparent); flex: none; }
-.pv-url { flex: 1; margin-left: 8px; padding: 5px 10px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; }
+.pv-url { flex: 1; margin-left: 8px; padding: 5px 10px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 6%, transparent); font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .pv-body { flex: 1; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .pv-me, .pv-ai { margin: 0; max-width: 84%; padding: 8px 11px; border-radius: 12px; }
 .pv-me { align-self: flex-end; background: var(--fg); color: var(--bg); border-bottom-right-radius: 4px; }
 .pv-ai { align-self: flex-start; background: color-mix(in srgb, var(--fg) 7%, transparent); border-bottom-left-radius: 4px; }
-.pv-chip { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
-  font: 500 10.5px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; color: var(--muted); }
+.pv-chip { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); font-size: 11.5px; color: var(--muted); }
+.pv-chip::before { content: ""; width: 8px; height: 10px; border-radius: 1.5px; border: 1px solid currentColor; }
 .pv-input { margin-top: auto; flex: none; display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 5px 0 12px; border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); color: var(--faint); font-size: 12px; }
 .pv-input svg { width: 24px; height: 24px; border-radius: 50%; background: var(--fg); fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; padding: 6px; box-sizing: border-box; }
-.pv-f span.pv-ta { height: 40px; }
-.pv-chip::before { content: ""; width: 8px; height: 10px; border-radius: 1.5px; border: 1px solid currentColor; }
 .pv-typing::after { content: ""; display: inline-block; width: 1px; height: 1.05em; margin-left: 2px; vertical-align: -2px; background: currentColor; animation: pvBlink 1s steps(2) infinite; }
 @keyframes pvBlink { 50% { opacity: 0; } }
 .pv-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 40%; }
@@ -173,15 +158,16 @@ main, footer { position: relative; z-index: 2; }
 .pv-h { flex: none; height: 9px; width: 55%; border-radius: 3px; background: color-mix(in srgb, var(--fg) 18%, transparent); margin-bottom: 4px; }
 .pv-f { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: var(--faint); }
 .pv-f span { height: 24px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); padding: 0 8px; display: flex; align-items: center; font-size: 11.5px; color: var(--fg); white-space: nowrap; overflow: hidden; transition: border-color .25s; }
-.pv-f span.pv-act { border-color: var(--a1); }
+.pv-f span.pv-ta { height: 40px; }
+.pv-f span.pv-act { border-color: var(--fg); }
 .pv-send { align-self: flex-start; margin-top: 2px; padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; background: color-mix(in srgb, var(--fg) 10%, transparent); font-size: 11px; color: var(--muted); transition: border-color .25s, color .25s; }
-.pv-send.pv-act { border-color: var(--a1); color: var(--fg); }
+.pv-send.pv-act { border-color: var(--fg); color: var(--fg); }
 .pv-side { min-width: 0; border-left: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); padding: 12px; display: flex; flex-direction: column; gap: 9px; font-size: 11.5px; }
 .pv-side .pv-me { max-width: 100%; }
-.pv-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font: 500 10.5px/1.35 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; color: var(--muted); }
-.pv-log li { opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
-.pv-log li.pv-on { opacity: 1; transform: none; }
-.pv-log li::before { content: "› "; color: var(--a1); }
+.pv-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.pv-log li { opacity: 0; transition: opacity .3s; }
+.pv-log li.pv-on { opacity: 1; }
+.pv-log li::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 7px 2px 1px; border-radius: 50%; background: currentColor; }
 .pv-log li:last-child { color: var(--fg); }
 .pv-rd { flex: 1; min-height: 0; position: relative; }
 .pv-mon { position: absolute; left: 5%; top: 8%; width: 64%; aspect-ratio: 16 / 10; border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 8px; padding: 5px; }
@@ -195,23 +181,23 @@ main, footer { position: relative; z-index: 2; }
 .pv-phone .pv-scr { height: auto; aspect-ratio: 16 / 10; border-radius: 4px; }
 .pv-cur { position: absolute; width: 11px; height: 14px; margin: -1px 0 0 -1px; color: var(--fg); }
 .pv-cur svg { width: 100%; height: 100%; display: block; fill: currentColor; stroke: var(--bg2); stroke-width: 1.2; }
-.pv-tap { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1px solid var(--a1); background: color-mix(in srgb, var(--a1) 22%, transparent); }
-.pv-file { position: absolute; left: 0; top: 0; padding: 5px 8px; border-radius: 6px; font: 500 10px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; background: var(--fg); color: var(--bg); white-space: nowrap; transform: translate(-50%, -50%); opacity: 0; }
-.desc { z-index: 6; width: min(640px, 90vw); text-align: center; }
-.desc .kick { display: block; margin-bottom: 14px; color: var(--faint); font: 500 12px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; letter-spacing: .08em; }
-.desc h2 { margin: 0 0 12px; font-size: clamp(32px, 5vw, 66px); font-weight: 600; letter-spacing: -.035em; line-height: 1.04; }
-.desc h2 .w, .united h2 .w { display: inline-block; }
-.desc p { margin: 0 auto; color: var(--muted); font-size: clamp(15px, 1.5vw, 18px); line-height: 1.55; max-width: 500px; }
-/* the end: united, and the play button */
-.united { z-index: 6; width: min(960px, 92vw); text-align: center; }
-.united h2 { margin: 0; font-size: clamp(40px, 7vw, 100px); font-weight: 600; letter-spacing: -.045em; line-height: 1; }
-.united p { margin: 18px auto 0; color: var(--muted); font-size: clamp(15px, 1.5vw, 18px); max-width: 520px; }
-.play { z-index: 8; width: clamp(76px, 8vw, 100px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: var(--bg); background: var(--fg); }
+.pv-tap { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1px solid var(--fg); background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.pv-file { position: absolute; left: 0; top: 0; padding: 5px 8px; border-radius: 6px; font-size: 11px; background: var(--fg); color: var(--bg); white-space: nowrap; transform: translate(-50%, -50%); opacity: 0; }
+/* the words under a card start where the card starts; Jarvis's are centred under the circle */
+.desc { z-index: 6; text-align: left; }
+.desc h2 { margin: 0 0 8px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 600; letter-spacing: -.025em; line-height: 1.1; }
+.desc p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.2vw, 17px); line-height: 1.5; }
+.desc.c { width: min(520px, 90vw); text-align: center; }
+.desc.c h2 { font-size: clamp(30px, 3.4vw, 46px); margin-bottom: 10px; }
+/* the end: one AI behind all three, and the play button */
+.united { z-index: 6; width: min(900px, 92vw); text-align: center; }
+.united h2 { margin: 0; font-size: clamp(34px, 5.4vw, 74px); font-weight: 600; letter-spacing: -.04em; line-height: 1.04; }
+.united p { margin: 16px auto 0; color: var(--muted); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.5; max-width: 520px; }
+.play { z-index: 8; width: clamp(68px, 7vw, 88px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: var(--bg); background: var(--fg); }
 .play svg { width: 30%; height: 30%; margin-left: 7%; fill: currentColor; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
-.play::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); transition: inset .25s cubic-bezier(.2,.8,.2,1); }
-.play:hover svg { transform: scale(1.12); } .play:hover::after { inset: -14px; }
-.play:focus-visible { outline: 2px solid var(--a1); outline-offset: 16px; }
-.press { z-index: 6; color: var(--faint); font: 500 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.play:hover svg { transform: scale(1.12); }
+.play:focus-visible { outline: 2px solid var(--fg); outline-offset: 6px; }
+.press { z-index: 6; color: var(--muted); font-size: 14px; white-space: nowrap; }
 /* the name: a real heading for search engines and screen readers; the script hides it and moves one span per letter instead */
 .word { z-index: 5; margin: 0; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; letter-spacing: .06em; white-space: nowrap; }
 .word.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); }
@@ -331,7 +317,7 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
   [data-reveal] { opacity: 1; transform: none; filter: none; }
-  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, #swirl, .bar-top, .bar-bot, .scroll-hint { display: none; }
+  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, #swirl, .skip, .scroll-hint { display: none; }
   .logo { opacity: 1; animation: none; } .intro p, .cta-row { opacity: 1; transform: none; filter: none; animation: none; }
   .flow { height: auto; } .flow .pin { position: relative; height: auto; padding: 16vh 0; }
   .step { position: relative; opacity: 1; transform: none; margin-bottom: 28px; } .steps { min-height: 0; }
@@ -364,7 +350,6 @@ footer .sp { flex: 1; }
       <canvas id="swirl" aria-hidden="true"></canvas>
       <div class="layer planet" id="planet"></div>
       <canvas id="ocean" aria-hidden="true"></canvas>
-      <div class="vignette" aria-hidden="true"></div>
 
       <div class="layer logo" id="logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></div>
       <h1 class="layer word" id="word">Albatross</h1>
@@ -376,12 +361,12 @@ footer .sp { flex: 1; }
           <a class="btn ghost web-only" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows</a>
         </div>
       </div>
-      <div class="scroll-hint" id="hint">Scroll<i></i></div>
+      <div class="scroll-hint" id="hint">Scroll</div>
 
-      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="s1" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><path class="s2" d="M33 55l12 12 23-25"/></svg></div>
-      <div class="layer note" id="note">End-to-end encrypted with a key only your devices have. The relay in between passes along data it can't read.</div>
+      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/></svg></div>
+      <div class="layer note" id="note">Only your devices hold the key. The relay in between passes along data it can't read.</div>
 
-      <div class="layer desc" id="capJ"><h2>Meet Jarvis</h2><p>The assistant on your PC. It answers by voice or text, reads the screen, opens apps, types and clicks, and asks before it acts.</p></div>
+      <div class="layer desc c" id="capJ"><h2>Jarvis</h2><p>The assistant on your PC. It answers by voice or text, reads the screen, opens apps, types and clicks, and asks before it acts.</p></div>
 
       <div class="layer pod" id="pod0" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><b>Albatross</b>
         <div class="pv"><div class="pv-in">
@@ -389,7 +374,7 @@ footer .sp { flex: 1; }
           <div class="pv-body"><span class="pv-chip">lease.pdf</span><p class="pv-me" data-t="Can you summarise this for me?"></p><p class="pv-ai" data-t="It's a 12-month lease from March: €950 a month, two months' deposit, and pets only with the landlord's OK."></p><div class="pv-input">Ask anything<svg viewBox="0 0 12 12"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></div></div>
         </div></div>
       </div>
-      <div class="layer pod" id="pod1" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.6"/><path d="M2.5 8.5h19M14.5 8.5V20"/><path d="M5.5 11.5h6M5.5 14h4.5M5.5 16.5h5.2M16.8 11.5h2.2M16.8 14h2.2"/></svg><b>Chrome extension</b>
+      <div class="layer pod" id="pod1" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><b>Chrome extension</b>
         <div class="pv"><div class="pv-in">
           <div class="pv-top"><i class="pv-d"></i><i class="pv-d"></i><i class="pv-d"></i><span class="pv-url">example.com/contact</span></div>
           <div class="pv-cols">
@@ -398,9 +383,9 @@ footer .sp { flex: 1; }
           </div>
         </div></div>
       </div>
-      <div class="layer pod" id="pod2" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3.5" width="15.5" height="11.5" rx="2"/><path d="M6.5 19h6M9.75 15v4"/><rect x="14.5" y="8.5" width="7.5" height="12.5" rx="1.8" style="fill:var(--bg2)"/><path d="M17.4 18.6h1.7"/></svg><b>Remote desktop</b>
+      <div class="layer pod" id="pod2" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><b>Remote desktop</b>
         <div class="pv"><div class="pv-in">
-          <div class="pv-top"><i class="pv-d" style="background:var(--a1)"></i>Connected to your PC<em>1920 × 1080</em></div>
+          <div class="pv-top"><i class="pv-d" style="background:var(--fg)"></i>Connected to your PC<em>1920 × 1080</em></div>
           <div class="pv-rd">
             <div class="pv-mon"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-cur"><svg viewBox="0 0 11 14"><path d="M1 1v11.2l2.9-2.7 2.2 4.4 1.9-.9-2.1-4.3H10z"/></svg></span></div></div>
             <div class="pv-phone"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-tap"></span></div></div>
@@ -408,16 +393,15 @@ footer .sp { flex: 1; }
           </div>
         </div></div>
       </div>
-      <div class="layer desc" id="cap0"><span class="kick">01 / 03</span><h2>Albatross</h2><p>Chat, write, code and make pictures with models running on your PC, from your phone or any browser.</p></div>
-      <div class="layer desc" id="cap1"><span class="kick">02 / 03</span><h2>Chrome extension</h2><p>A sidebar in Chrome that reads the page you're on, and clicks and types there when you ask it to.</p></div>
-      <div class="layer desc" id="cap2"><span class="kick">03 / 03</span><h2>Remote desktop</h2><p>Your PC's screen on your phone, with a shared clipboard and files going both ways.</p></div>
+      <div class="layer desc" id="cap0"><h2>Albatross</h2><p>Chat, write, code and make pictures with models running on your PC, from your phone or any browser.</p></div>
+      <div class="layer desc" id="cap1"><h2>Chrome extension</h2><p>A sidebar in Chrome that reads the page you're on, and clicks and types there when you ask it to.</p></div>
+      <div class="layer desc" id="cap2"><h2>Remote desktop</h2><p>Your PC's screen on your phone, with a shared clipboard and files going both ways.</p></div>
 
-      <div class="layer united" id="united"><h2><span class="w">United</span> <span class="w">by</span> <span class="w">one</span> <span class="w">AI.</span></h2><p>The same assistant on the same PC, whichever way you open it.</p></div>
+      <div class="layer united" id="united"><h2>One AI behind all three.</h2><p>The app, the extension and remote desktop all talk to the same assistant, running on your PC.</p></div>
       <a class="layer play" id="play" href="public/" aria-label="Start Albatross"><svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></a>
       <div class="layer press" id="press">Start</div>
 
-      <div class="bar-top" id="barTop"><a class="skip" href="#how">Skip intro</a></div>
-      <div class="bar-bot" id="barBot"><span><span id="chNum">01</span><b id="chapter">Albatross</b></span><span class="prog"><i id="prog"></i></span></div>
+      <a class="skip" id="skip" href="#how">Skip intro</a>
     </div>
   </section>
 
@@ -542,8 +526,8 @@ footer .sp { flex: 1; }
 </footer>
 
 <script src="public/vendor/lenis-1.1.13.min.js"></script>
-<script src="public/starfield.js?v=2026-12-09.16"></script>
-<script src="public/orb.js?v=2026-12-09.16"></script>
+<script src="public/starfield.js?v=2026-12-09.17"></script>
+<script src="public/orb.js?v=2026-12-09.17"></script>
 <script>
 (() => {
   "use strict";
@@ -607,29 +591,31 @@ footer .sp { flex: 1; }
 
   // ---------- the film ----------
   // Scenes, by how far the film section is scrolled (0..1):
-  //  .00 logo and name · .012 the logo swells, .045 shrinks away · .065 the name turns to data, .085 and curls into a ring
-  //  .135 streams of data come in from the edges, the ring rides them · .255 it unrolls into PROTECTED under a shield
-  //  .355 the word curls up again and spirals into the middle with the streams, where Jarvis forms · .52 Jarvis splits in three
-  //  .565 a carousel brings each part to the front, where it opens into a working picture of itself · .845 back together
-  //  .905 United by one AI, the play button
+  //  .00 logo and name · .012 the logo swells, .045 shrinks away · .065 the letters start to shuffle, .085 the name curls into a ring
+  //  .135 lines of text stream in from the edges (things people ask Albatross), the ring rides them · .255 it unrolls into
+  //  PROTECTED, the lines turn to ciphertext and a shield of words writes itself · .355 the word curls up and pours into the
+  //  middle with the streams, where Jarvis forms · .52 Jarvis splits in three · .565 each comes to the front and opens into a
+  //  working picture of itself · .845 back together · .905 one AI behind all three, and the play button
   const story = $("#story"), stage = $("#stage"), sw = $("#swirl"), sg = sw.getContext("2d");
   const L = Object.fromEntries(["logo", "intro", "hint", "planet", "shield", "note", "capJ", "pod0", "pod1", "pod2", "cap0", "cap1", "cap2",
-    "united", "play", "press", "barTop", "barBot", "chNum", "chapter", "prog"].map((id) => [id, document.getElementById(id)]));
-  const outline = L.shield.querySelector(".s1"), check = L.shield.querySelector(".s2");
-  const outLen = outline.getTotalLength ? outline.getTotalLength() || 300 : 300;
-  outline.style.strokeDasharray = outLen; check.style.strokeDasharray = 60;
+    "united", "play", "press", "skip"].map((id) => [id, document.getElementById(id)]));
   // CSS fade-ins hold their end state over the inline styles the scroll sets, so they let go once they have played
   for (const el of [L.hint, L.logo]) el.addEventListener("animationend", () => { el.style.animation = "none"; });
-  for (const h of $$(".desc h2")) h.innerHTML = h.textContent.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ");
+  // the shield's outline (in its 100 x 110 box), sampled once: its words are written along it
+  const SHP = (() => {
+    const pth = L.shield.querySelector("path"), n = 120, len = pth.getTotalLength ? pth.getTotalLength() : 0, out = [];
+    for (let i = 0; i <= n; i++) { const a = 2 * Math.PI * i / n, pt = len ? pth.getPointAtLength(len * i / n) : { x: 50 + 38 * Math.sin(a), y: 55 - 50 * Math.cos(a) }; out.push([pt.x, pt.y]); }
+    return out;
+  })();
 
   // the three parts, and the moving bits of their previews
   const PODS = [0, 1, 2].map((k) => { const el = L["pod" + k], pv = el.querySelector(".pv"), q = (s) => pv.querySelector(s), qa = (s) => [...pv.querySelectorAll(s)];
-    return { el, icon: el.querySelector("svg"), label: el.querySelector("b"), pv, pin: q(".pv-in"), morph: false,
+    return { el, mark: el.querySelector(".mark"), label: el.querySelector("b"), pv, pin: q(".pv-in"), morph: false,
       chip: q(".pv-chip"), me: q(".pv-me"), ai: q(".pv-ai"), fields: qa(".pv-f span"), send: q(".pv-send"), log: qa(".pv-log li"),
       wins: qa(".pv-win"), cur: q(".pv-cur"), tap: q(".pv-tap"), file: q(".pv-file") }; });
 
   // the name: one span per letter, moved on its own; the h1 stays for search engines and screen readers
-  const WORD = "ALBATROSS", PROT = "PROTECTED", HEX = "0123456789ABCDEF";
+  const WORD = "ALBATROSS", PROT = "PROTECTED", AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   $("#word").classList.add("sr");
   const box = $("#letters");
   const LT = [...WORD].map((c) => { const s = document.createElement("span"); s.className = "lt"; s.textContent = c; box.appendChild(s); return s; });
@@ -652,14 +638,19 @@ footer .sp { flex: 1; }
   }
 
   let SW = innerWidth, SH = innerHeight; const H = {}, LAY = {};
+  const FONT = '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   function measure() {
     SW = stage.clientWidth || innerWidth; SH = stage.clientHeight || innerHeight;
-    sw.width = SW * dpr; sw.height = SH * dpr;
-    for (const P of PODS) { P.el.style.width = P.el.style.height = P.el.style.borderRadius = ""; P.morph = false; }
+    sw.width = SW * dpr; sw.height = SH * dpr; swDirty = false;
+    for (const P of PODS) { P.el.style.width = P.el.style.height = P.el.style.borderRadius = ""; P.mark.style.width = P.mark.style.height = P.mark.style.opacity = ""; P.pv.style.opacity = "0"; P.morph = false; }
+    // the card the front part opens into; the words under it are as wide as the card
+    LAY.CH = Math.round(Math.min(SH * .36, 320)); LAY.CW = Math.round(Math.min(SW * .88, LAY.CH * 1.6, 520));
+    for (const k of [0, 1, 2]) L["cap" + k].style.width = LAY.CW + "px";
     for (const k of ["capJ", "cap0", "cap1", "cap2", "united", "note", "intro"]) H[k] = L[k].offsetHeight;
     const FS = parseFloat(getComputedStyle(meas).fontSize) || 100, gap = FS * .06, logoD = L.logo.offsetWidth;
     const rowA = rowXs(widths(WORD), gap), rowP = rowXs(widths(PROT), gap);
-    LAY.FS = FS; LAY.rowA = rowA.xs; LAY.rowP = rowP.xs; LAY.rowPtot = rowP.tot; LAY.logoD = logoD; LAY.glyph = SW < 700 ? 10 : 12;
+    LAY.FS = FS; LAY.rowA = rowA.xs; LAY.rowP = rowP.xs; LAY.rowPtot = rowP.tot; LAY.logoD = logoD;
+    LAY.SF = `400 ${SW < 700 ? 10.5 : 12}px ${FONT}`; LAY.SEALF = `600 ${SW < 700 ? 9 : 10.5}px ${FONT}`;
     // scene 1: logo and name side by side (stacked on narrow screens), the line and buttons under them
     if (SW >= 700) {
       const sp = FS * .32, tot = logoD + sp + rowA.tot, s1 = Math.min(1, SW * .9 / tot), rowH = Math.max(logoD, FS) * s1, all = rowH + 40 + H.intro, top = -all / 2 - SH * .02;
@@ -673,85 +664,98 @@ footer .sp { flex: 1; }
     LAY.sc = Math.min(.5, .42 * (2 * Math.PI * LAY.Rc / 9) / (.7 * FS));
     // PROTECTED under the shield, the line under it
     const shieldH = L.shield.offsetHeight, pf = Math.min(80, SW * .86 / rowP.tot * FS);
-    LAY.sp = pf / FS;
+    LAY.sp = pf / FS; LAY.shieldW = L.shield.offsetWidth;
     { const tot = shieldH + 30 + pf + 24 + H.note, top = -tot / 2; LAY.shieldY = top + shieldH / 2; LAY.protY = top + shieldH + 30 + pf / 2; LAY.noteY = LAY.protY + pf / 2 + 24 + H.note / 2; }
     // Jarvis, with its words under it
     LAY.R0 = (L.planet.offsetWidth / 2) || 120;
     { const tot = LAY.R0 * 2 + 36 + H.capJ, top = -tot / 2; LAY.orbY = top + LAY.R0; LAY.capJY = top + LAY.R0 * 2 + 36 + H.capJ / 2; }
-    // the three: a triangle, then a carousel; the front one opens into a card (CW x CH) with its words under it
+    // the three: a triangle, then a carousel; the front one opens into the card with its words under it
     const podB = L.pod0.offsetWidth; LAY.podB = podB;
     LAY.triY = -SH * .03; LAY.rT = Math.min(SW * .27, SH * .24, 300);
-    LAY.CH = Math.round(Math.min(SH * .32, 280)); LAY.CW = Math.round(Math.min(SW * .88, LAY.CH * 1.6, 460));
     const psc = Math.min(1, LAY.CH / 230, LAY.CW / 320);       // short screens: the preview is drawn smaller rather than cut off
     for (const P of PODS) { P.pin.style.width = (LAY.CW / psc) + "px"; P.pin.style.height = (LAY.CH / psc) + "px"; P.pin.style.transform = `translate(-50%, -50%) scale(${psc})`; }
-    LAY.sF = Math.min(LAY.CH * .78, 200) / podB; LAY.sB = .5;
-    { const dh = Math.max(H.cap0, H.cap1, H.cap2), tot = LAY.CH + 36 + dh, top = -tot / 2 + SH * .01; LAY.yF = top + LAY.CH / 2; LAY.descY = top + LAY.CH + 36 + dh / 2; }
+    LAY.sF = Math.min(LAY.CH * .62, 170) / podB; LAY.sB = .55;
+    { const dh = Math.max(H.cap0, H.cap1, H.cap2), tot = LAY.CH + 26 + dh, top = -tot / 2 + SH * .01; LAY.yF = top + LAY.CH / 2; LAY.descY = top + LAY.CH + 26 + dh / 2; }
     if (SW >= 700) { LAY.Rx = Math.min(SW * .38, 560, SW / 2 - podB * LAY.sB / 2 - 24) / .866; LAY.Ry = Math.min(60, SH * .07); }
     else { LAY.Rx = SW * .3 / .866; LAY.Ry = (LAY.CH / 2 + 34) / .75; }      // narrow: the two at the back wait above the card
-    // the end: united, the play button, a word under it
-    { const playD = L.play.offsetWidth, tot = H.united + 60 + playD + 40 + 11, top = -tot / 2; LAY.playD = playD; LAY.uniY = top + H.united / 2; LAY.playY = top + H.united + 60 + playD / 2; LAY.pressY = LAY.playY + playD / 2 + 40 + 5; }
+    // the end: the line, the play button, a word under it
+    { const playD = L.play.offsetWidth, pH = L.press.offsetHeight || 18, tot = H.united + 52 + playD + 18 + pH, top = -tot / 2;
+      LAY.uniY = top + H.united / 2; LAY.playY = top + H.united + 52 + playD / 2; LAY.pressY = LAY.playY + playD / 2 + 18 + pH / 2; }
   }
-  measure(); addEventListener("resize", measure);
   // put a layer at x, y pixels from the middle of the screen, scaled, turned and faded
   function place(n, { x = 0, y = 0, s = 1, r = 0, o = 1 }) {
     n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${Math.max(.001, s).toFixed(4)}) rotate(${r.toFixed(2)}deg)`;
     n.style.opacity = o.toFixed(3); n.style.visibility = o <= .003 ? "hidden" : "visible"; n.style.pointerEvents = o > .5 ? "auto" : "none";
   }
-  const orb = window.createOrb ? createOrb($("#ocean"), { budget: MOBILE ? 1.2e6 : 5e6 }) : null;
+  const orb = window.createOrb ? createOrb($("#ocean"), { budget: MOBILE ? 1.2e6 : 5e6, halo: 0 }) : null;
   if (!orb) L.planet.classList.add("fallback");
 
-  const CHAPTERS = [[0, "Albatross"], [.065, "Data"], [.255, "Protected"], [.36, "Jarvis"], [.575, "Albatross app"], [.67, "Chrome extension"], [.765, "Remote desktop"], [.85, "One AI"]];
-
-  // ---------- data streams: characters (mostly bits, some hex) travelling along a path in packets, the front of each packet lit ----------
-  let atlas = null, atlasKey = "";
-  function glyphs() {
-    const size = LAY.glyph, key = size + "|" + dark() + "|" + dpr;
-    if (key === atlasKey) return atlas;
-    const css = getComputedStyle(document.documentElement), fg = css.getPropertyValue("--fg").trim() || "#eef2fb", hot = css.getPropertyValue("--a1").trim() || "#7cc4ff";
-    const cw = Math.ceil(size * .72 * dpr) + 2, ch = Math.ceil(size * 1.3 * dpr), c = document.createElement("canvas");
-    c.width = cw * 16; c.height = ch * 2;
-    const x = c.getContext("2d");
-    x.font = `500 ${size * dpr}px ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace`; x.textAlign = "center"; x.textBaseline = "middle";
-    [...HEX].forEach((gl, i) => { x.fillStyle = fg; x.fillText(gl, i * cw + cw / 2, ch / 2); x.fillStyle = hot; x.fillText(gl, i * cw + cw / 2, ch * 1.5); });
-    atlas = { c, cw, ch, w: cw / dpr, h: ch / dpr, fg }; atlasKey = key;
-    return atlas;
+  // ---------- the streams are lines of text: things people ask Albatross, and the same lines once they are encrypted ----------
+  const ASKS = ["summarise lease.pdf in three lines", "what's on my calendar tomorrow?", "turn the living room lights off",
+    "draft a reply: Thursday works for me", "find the photos from Lisbon", "why does this test fail?",
+    "make a picture of an albatross over the sea", "open report.pdf on my PC", "remind me to water the plants at six"];
+  const LINKS = ["summarise lease.pdf", "fill in this form for me", "send report.pdf to my phone"];
+  const SEP = "   ", SEAL = "END-TO-END ENCRYPTED · ";
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let FG = "#eef2fb", FGk = "";
+  const fg = () => { const k = dark() ? "d" : "l"; if (k !== FGk) { FGk = k; FG = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || (dark() ? "#eef2fb" : "#0a1020"); } };
+  // a line's letters and their widths, and for each letter the base64 letters about as wide (ciphertext keeps the line's rhythm)
+  const TL = new Map(), B64W = new Map();
+  function layout(str, font) {
+    const key = font + "|" + str; let T = TL.get(key); if (T) return T;
+    sg.font = font;
+    let list = B64W.get(font);
+    if (!list) { list = [...B64].map((c) => [c, sg.measureText(c).width]).sort((a, b) => a[1] - b[1]); B64W.set(font, list); }
+    const ch = [...str], w = ch.map((c) => sg.measureText(c).width), x = [], cr = []; let s = 0;
+    for (let j = 0; j < ch.length; j++) {
+      x.push(s + w[j] / 2); s += w[j];
+      let lo = 0; while (lo < list.length - 1 && list[lo][1] < w[j] * .75) lo++;
+      let hi = lo; while (hi < list.length - 1 && list[hi + 1][1] <= w[j] * 1.25) hi++;
+      if (hi === lo && lo > 0) lo--;
+      cr.push([lo, hi]);
+    }
+    T = { ch, w, x, W: s, cr, list }; TL.set(key, T); return T;
   }
-  const SAMP = 44, cum = new Float32Array(SAMP + 1), qx = new Float32Array(SAMP + 1), qy = new Float32Array(SAMP + 1);
-  // one stream along path(u), u 0..1 in screen pixels; phase = how many characters it has moved toward u = 1
-  function stream(path, seed, phase, a, t, A) {
+  const SAMP = 56, cum = new Float32Array(SAMP + 1), qx = new Float32Array(SAMP + 1), qy = new Float32Array(SAMP + 1);
+  // a line of text along path(u) (u 0..1, screen pixels), reading toward u = 1 and moved off pixels along it: as off falls it
+  // flows toward u = 0, so a sentence arrives head first. enc (0..1) turns its letters into ciphertext one by one; o.closed
+  // fits the text around a loop a whole number of times (o.track spaces the letters out); o.draw shows only the first part
+  function textPath(path, str, off, a, enc, o = {}) {
+    if (a <= .01) return;
     for (let j = 0; j <= SAMP; j++) { const [x, y] = path(j / SAMP); qx[j] = x; qy[j] = y; cum[j] = j ? cum[j - 1] + Math.hypot(x - qx[j - 1], y - qy[j - 1]) : 0; }
-    const len = cum[SAMP], pitch = A.w * 1.1; if (len < pitch * 3 || a <= .01) return;
-    sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.globalAlpha = a * .1; sg.strokeStyle = A.fg; sg.lineWidth = .7;
-    sg.beginPath(); sg.moveTo(qx[0], qy[0]); for (let j = 1; j <= SAMP; j++) sg.lineTo(qx[j], qy[j]); sg.stroke();
-    const base = Math.floor(phase), fr = phase - base, flick = Math.floor(t / 80);
-    for (let i = 0, k = 0; ; i++) {
-      const d = (i + fr) * pitch; if (d > len) break;
-      const id = i - base, m = ((id % 6) + 6) % 6, hg = hash(seed * 7919 + Math.floor(id / 6) * 31 + 17);
-      if (hg % 4 === 0) continue;                                   // the gaps between packets
-      while (k < SAMP - 1 && cum[k + 1] < d) k++;
-      const sl = cum[k + 1] - cum[k] || 1, f = (d - cum[k]) / sl;
-      const x = qx[k] + (qx[k + 1] - qx[k]) * f, y = qy[k] + (qy[k + 1] - qy[k]) * f, ang = Math.atan2(qy[k + 1] - qy[k], qx[k + 1] - qx[k]);
-      const u = d / len, edge = Math.min(1, u / .14, (1 - u) / .1);
-      const hot = hg % 3 === 0, lead = hot && m === 5;
-      const al = a * edge * (lead ? 1 : hot ? .75 : .24); if (al < .02) continue;
-      const hc = hash(id * 131 + seed * 977 + (lead ? flick : 0)), gi = hc % 10 < 7 ? (hc >>> 5) & 1 : (hc >>> 5) % 16;
-      const cs = Math.cos(ang) * dpr, sn = Math.sin(ang) * dpr;
-      sg.setTransform(cs, sn, -sn, cs, x * dpr, y * dpr); sg.globalAlpha = al;
-      sg.drawImage(A.c, gi * A.cw, lead ? A.ch : 0, A.cw, A.ch, -A.w / 2, -A.h / 2, A.w, A.h);
+    const len = cum[SAMP]; if (len < 24) return;
+    const font = o.font || LAY.SF, T = layout(str, font), n = T.ch.length;
+    let track = o.track || 0;
+    if (o.closed) { const reps = Math.max(1, Math.round(len / (T.W + track * n))); track = (len / reps - T.W) / n; }
+    const per = T.W + track * n, lim = len * (o.draw === undefined ? 1 : o.draw), seed = o.seed || 0;
+    sg.font = font; sg.fillStyle = FG; sg.textAlign = "center"; sg.textBaseline = "middle";
+    let si = 0;
+    for (let k = Math.floor(-off / per) - 1; ; k++) {
+      const base = k * per + off; if (base > lim) break;
+      for (let j = 0; j < n; j++) {
+        const d = base + T.x[j] + track * (j + .5);
+        if (d > lim) break;
+        if (d < 0) continue;
+        const c0 = T.ch[j]; if (c0 === " ") continue;
+        const h = hash((k * n + j) * 131 + seed * 7919 + 17), cip = enc > 0 && (h % 997) / 997 < enc;
+        if (c0 === " " && !cip) continue;
+        while (si < SAMP - 1 && cum[si + 1] < d) si++;
+        const sl = cum[si + 1] - cum[si] || 1, f = (d - cum[si]) / sl;
+        const x = qx[si] + (qx[si + 1] - qx[si]) * f, y = qy[si] + (qy[si + 1] - qy[si]) * f, ang = Math.atan2(qy[si + 1] - qy[si], qx[si + 1] - qx[si]);
+        const u = d / len, edge = o.closed ? 1 : Math.min(1, u / .1, (1 - u) / .14), al = a * edge * (cip ? .72 : 1);
+        if (al < .02) continue;
+        const rg = T.cr[j], c = cip ? T.list[rg[0] + (h >>> 8) % (rg[1] - rg[0] + 1)][0] : c0;
+        const cs = Math.cos(ang) * dpr, sn = Math.sin(ang) * dpr;
+        sg.setTransform(cs, sn, -sn, cs, x * dpr, y * dpr); sg.globalAlpha = al; sg.fillText(c, 0, 0);
+      }
     }
-    sg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.globalAlpha = 1;
   }
-  // nine streams spiralling in from the edges (through the letters' places), nine finer dashed ones turning the other way
-  function spiralStreams(o, t, A) {
-    const Rm = o.Rc * 1.85, r0 = o.Rc * .06;
-    sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.strokeStyle = A.fg; sg.lineWidth = .7; sg.setLineDash([1.5, 7]); sg.lineDashOffset = -t * .02; sg.globalAlpha = o.a * .22;
-    for (let k = 0; k < 9; k++) {
-      sg.beginPath();
-      for (let j = 0; j <= 40; j++) { const r = Rm - (Rm - r0) * (j / 40) * o.draw, a = TH(k) + Math.PI / 9 - o.rot * .6 - o.tw * .8 * (1 - r / o.Rc); const x = o.cx + Math.cos(a) * r, y = o.cy + Math.sin(a) * r; j ? sg.lineTo(x, y) : sg.moveTo(x, y); }
-      sg.stroke();
-    }
-    sg.setLineDash([]);
-    for (let k = 0; k < 9; k++) stream((u) => { const r = Rm - (Rm - r0) * u * o.draw, a = TH(k) + o.rot + o.tw * (1 - r / o.Rc); return [o.cx + Math.cos(a) * r, o.cy + Math.sin(a) * r]; }, k + 1, o.phase + k * 2.3, o.a, t, A);
+  // nine lines spiralling in from the edges to the middle, each through one letter's place on the ring
+  function spiralStreams(o) {
+    const Rm = o.Rc * 1.85, ri = Math.max(Rm - (Rm - o.Rc * .06) * o.draw, o.clear || 0);
+    for (let k = 0; k < 9; k++) textPath((u) => { const r = ri + (Rm - ri) * u, a = TH(k) + o.rot + o.tw * (1 - r / o.Rc); return [o.cx + Math.cos(a) * r, o.cy + Math.sin(a) * r]; },
+      ASKS[k] + SEP, o.off + k * 61, o.a, o.enc, { seed: k + 1 });
   }
 
   // ---------- the previews, played by the scroll while their part is at the front ----------
@@ -787,34 +791,22 @@ footer .sp { flex: 1; }
     }];
   const PV_AT = [[.6, .652], [.693, .747], [.788, .84]];
 
-  function words(cap, k) { cap.querySelectorAll(".w").forEach((w, i, all) => {
-    const v = clamp(k * 1.6 - i / Math.max(1, all.length) * .6);
-    w.style.opacity = v.toFixed(3); w.style.transform = `translateY(${((1 - easeOut(v)) * .3).toFixed(3)}em)`;
-  }); }
-  const T0 = performance.now(); let orbOn = false, swDirty = false, lastT = 0; const shown = Array(9).fill("");
-  const ANG = [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], par = { x: 0, y: 0 };
+  const T0 = performance.now(); let orbOn = false, swDirty = false; const shown = Array(9).fill("");
+  const ANG = [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6];
+  measure(); addEventListener("resize", measure);
   function film(p, t) {
-    const fdt = lastT ? clamp((t - lastT) / 16.7, .25, 4) : 1; lastT = t;
-    // a little depth: things nearer the camera follow the mouse a bit more (not on touch screens)
-    const mx = !TOUCH && mouse.on ? (mouse.x / SW - .5) * 2 : 0, my = !TOUCH && mouse.on ? (mouse.y / SH - .5) * 2 : 0;
-    par.x += (mx - par.x) * Math.min(1, .05 * fdt); par.y += (my - par.y) * Math.min(1, .05 * fdt);
-    const dx = (d) => par.x * d, dy = (d) => par.y * d;
-    // the letterbox closes in while the film runs and opens at the end; the scene's number and name, a progress line
-    const lb = ease(seg(p, .02, .07)) * (1 - ease(seg(p, .965, .998))), bh = Math.round(lb * Math.min(SH * .09, 76, SW * .12));
-    L.barTop.style.height = L.barBot.style.height = bh + "px";
-    let ci = 0; CHAPTERS.forEach(([at], i) => { if (p >= at) ci = i; });
-    if (L.chapter.textContent !== CHAPTERS[ci][1]) { L.chapter.textContent = CHAPTERS[ci][1]; L.chNum.textContent = String(ci + 1).padStart(2, "0"); }
-    L.prog.style.transform = `scaleX(${p.toFixed(4)})`;
     L.hint.style.opacity = 1 - seg(p, 0, .015);
+    const sk = seg(p, .015, .03) * (1 - seg(p, .88, .9));
+    L.skip.style.opacity = sk.toFixed(3); L.skip.style.visibility = sk > .01 ? "visible" : "hidden";
     if (swDirty) { sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, sw.width, sw.height); swDirty = false; }
-    const A = glyphs();
+    fg();
 
-    // 1. the logo swells for a moment, then shrinks away; the name slides into its place
+    // 1. the logo swells for a moment, then shrinks away where it stands; the name slides into the middle
     const swell = easeOut(seg(p, .012, .045)), van = ease(seg(p, .045, .085));
-    place(L.logo, { x: LAY.logoX + dx(16), y: LAY.logoY + dy(16), s: LAY.s1 * (1 + .3 * swell) * (1 - van), r: -20 * van, o: 1 - smooth(seg(van, .55, 1)) });
-    const io = seg(p, .006, .035); place(L.intro, { x: dx(6), y: LAY.introY + 30 * io + dy(6), o: 1 - io });
+    place(L.logo, { x: LAY.logoX, y: LAY.logoY, s: LAY.s1 * (1 + .3 * swell) * (1 - van), o: 1 - smooth(seg(van, .55, 1)) });
+    place(L.intro, { y: LAY.introY, o: 1 - seg(p, .006, .035) });
 
-    // 2-5. the letters: data, a ring, the streams, PROTECTED, back into the middle
+    // 2-5. the letters: shuffling, a ring, riding the streams, PROTECTED, back into the middle
     const Rc = LAY.Rc, ring = 2 * Math.PI * Rc / 9;
     const kc = ease(seg(p, .085, .135));                                         // the name curls into the ring
     const w = smooth(seg(p, .135, .19)), still = 1 - smooth(seg(p, .235, .255));  // riding the streams; settling back onto the ring
@@ -824,9 +816,9 @@ footer .sp { flex: 1; }
     const kd1 = ease(seg(p, .255, .273)), kd = ease(seg(p, .273, .297)), ke = seg(p, .355, .412);
     const Lp = LAY.rowPtot * LAY.sp, rr = Lp / (2 * Math.PI) * 1.45;              // a ring a bit longer than PROTECTED
     for (let i = 0; i < 9; i++) {
-      const el = LT[i], ii = clamp((t - T0 - 150 - i * 70) / 520), ie = easeOut(ii);
+      const el = LT[i], ie = easeOut(clamp((t - T0 - 150 - i * 50) / 600));
       // the row, bending into the ring
-      let q = arc(lerp(LAY.rowA[i] * LAY.s1, (i - 4) * ring, kc), lerp(LAY.wordX0, 0, van) * (1 - kc), lerp(lerp(LAY.wordY0, LAY.wordY1, van) + 24 * (1 - ie), -Rc, kc), 0, kc / Rc);
+      let q = arc(lerp(LAY.rowA[i] * LAY.s1, (i - 4) * ring, kc), lerp(LAY.wordX0, 0, van) * (1 - kc), lerp(lerp(LAY.wordY0, LAY.wordY1, van), -Rc, kc), 0, kc / Rc);
       let x = q.x, y = q.y, r = q.r, s = lerp(LAY.s1, LAY.sc, kc), o = ie;
       // riding the streams, in and out along them
       if (w > 0) { const sp = spiral(i, Rc * (1 + .3 * w * still * Math.sin((p - .135) * 46 + i * 1.7)), rot, tw, Rc); x = sp.x; y = sp.y; r = tang(sp.a); }
@@ -844,42 +836,45 @@ footer .sp { flex: 1; }
         const spin = 4 * shr, ccy = top + 1 / kr, ox = q.x, oy = q.y - ccy, cr = Math.cos(spin), sr = Math.sin(spin);
         x = ox * cr - oy * sr; y = ccy + ox * sr + oy * cr; r = q.r + spin * 180 / Math.PI; s = LAY.sp * scl; o *= 1 - smooth(seg(ke, .72, 1));
       }
-      place(el, { x: x + dx(22), y: y + dy(22), s, r, o });
-      // which character it shows: hex while it is data (decoding on load, between the scenes), PROTECTED while that holds
-      const scr = ii < 1 || (p > .065 + i * .002 && p < .28 + i * .002) || p > .355 + i * .002;
-      const lock = !scr && p >= .28 + i * .002, per = 150 + (i % 3) * 70;
-      const c = scr ? HEX[hash(Math.floor((t + hash(i + 9) % per) / per) * 31 + i * 977) % 16] : lock ? PROT[i] : WORD[i], cls = scr ? "lt data" : "lt";
+      place(el, { x, y, s, r, o });
+      // which letter it shows: the alphabet shuffling while it travels, PROTECTED once that holds
+      const scr = (p > .065 + i * .002 && p < .28 + i * .002) || p > .355 + i * .002, per = 150 + (i % 3) * 70;
+      const c = scr ? AZ[hash(Math.floor((t + hash(i + 9) % per) / per) * 31 + i * 977) % 26] : p >= .28 + i * .002 ? PROT[i] : WORD[i];
       if (shown[i] !== c) { el.textContent = c; shown[i] = c; }
-      if (el.className !== cls) el.className = cls;
     }
-    // the streams: in from the edges, quiet while PROTECTED holds, pouring into the middle as Jarvis forms; again when the three merge
+    // the streams: in from the edges, quieter and encrypted while PROTECTED holds, pouring into the middle as Jarvis forms; again when the three merge
     const M = ease(seg(p, .87, .905)), echo = smooth(seg(p, .855, .885)) * (1 - smooth(seg(p, .9, .915)));
-    const flow = t * .006 + p * 140 + fold * 40;
-    if (echo > 0) { spiralStreams({ cx: SW / 2 + dx(10), cy: SH / 2 + lerp(LAY.triY, LAY.playY, M) + dy(10), Rc: LAY.rT * (1.05 - .8 * M), rot: 14 * (p - .855) + t * .0003, tw: 2 + 4 * M, a: echo * .9, draw: 1, phase: flow + M * 30 }, t, A); swDirty = true; }
+    const off = -(t * .024 + p * 900 + fold * 300), enc = smooth(seg(p, .262, .3));
+    if (echo > 0) { spiralStreams({ cx: SW / 2, cy: SH / 2 + lerp(LAY.triY, LAY.playY, M), Rc: LAY.rT * (1.05 - .8 * M), rot: 14 * (p - .855) + t * .0003, tw: 2 + 4 * M, a: echo * .62, draw: 1, off: off - M * 200, enc: 0 }); swDirty = true; }
     else {
-      const sa = seg(p, .135, .19) * (1 - .7 * seg(p, .262, .29) + .7 * seg(p, .345, .365)) * (1 - seg(p, .412, .44));
-      if (sa > .003) { spiralStreams({ cx: SW / 2 + dx(10), cy: SH / 2 + cy0 + dy(10), Rc: Rc * (1 - fold * (1 - Math.min(1, LAY.R0 * 1.1 / Rc))), rot, tw, a: sa, draw: ease(seg(p, .135, .21)), phase: flow }, t, A); swDirty = true; }
+      const sa = seg(p, .135, .19) * (1 - .35 * seg(p, .262, .29) + .35 * seg(p, .345, .365)) * (1 - seg(p, .412, .44));
+      // while PROTECTED holds, the ciphertext is pushed back into a ring around it and the middle stays clear
+      const clear = smooth(seg(p, .262, .292)) * (1 - smooth(seg(p, .345, .375))) * Math.min(Rc * 1.85 * .86, Math.max(Rc * 1.12, LAY.rowPtot * LAY.sp / 2 + 24));
+      if (sa > .003) { spiralStreams({ cx: SW / 2, cy: SH / 2 + cy0, Rc: Rc * (1 - fold * (1 - Math.min(1, LAY.R0 * 1.1 / Rc))), rot, tw, a: sa * .62, draw: ease(seg(p, .135, .21)), off, enc, clear }); swDirty = true; }
     }
-    // the shield draws itself above PROTECTED once the ring has opened out of its way
+    // the shield writes itself in words above PROTECTED, once the ring has opened out of its way
     const sh = seg(p, .282, .312), shOut = seg(p, .355, .385);
-    place(L.shield, { x: dx(14), y: LAY.shieldY + dy(14), s: 1 - .3 * shOut, o: clamp(sh * 4) * (1 - shOut) });
-    outline.style.strokeDashoffset = (outLen * (1 - ease(sh))).toFixed(1);
-    check.style.strokeDashoffset = (60 * (1 - ease(seg(p, .302, .318)))).toFixed(1);
-    const nt = seg(p, .306, .324) * (1 - seg(p, .35, .362)); place(L.note, { x: dx(4), y: LAY.noteY + 12 * (1 - nt) + dy(4), o: nt });
+    if (sh > 0 && shOut < 1) {
+      const k = LAY.shieldW / 100 * (1 - .3 * shOut), cx = SW / 2, cy = SH / 2 + LAY.shieldY, n = SHP.length - 1;
+      textPath((u) => { const f = u * n, i0 = Math.min(n - 1, f | 0), fr = f - i0, A0 = SHP[i0], B0 = SHP[i0 + 1]; return [cx + (A0[0] + (B0[0] - A0[0]) * fr - 50) * k, cy + (A0[1] + (B0[1] - A0[1]) * fr - 55) * k]; },
+        SEAL, -t * .01, 1 - shOut, 0, { font: LAY.SEALF, closed: true, track: 2, draw: ease(sh), seed: 40 });
+      swDirty = true;
+    }
+    const nt = seg(p, .306, .324) * (1 - seg(p, .35, .362)); place(L.note, { y: LAY.noteY, o: nt });
 
     // 6. Jarvis forms where the streams meet, says hello, then splits
     const born = seg(p, .412, .45), split = ease(seg(p, .52, .555));
     const orbS = (.2 + .8 * easeOut(born)) * (1 - .85 * split), orbA = clamp(born * 3) * (1 - seg(p, .525, .55)), R = LAY.R0 * orbS;
-    const ocx = SW / 2 + dx(8), ocy = SH / 2 + LAY.orbY + dy(8);
-    place(L.planet, { x: dx(8), y: LAY.orbY + dy(8), s: orbS, o: orb ? 0 : orbA });
+    const ocx = SW / 2, ocy = SH / 2 + LAY.orbY;
+    place(L.planet, { y: LAY.orbY, s: orbS, o: orb ? 0 : orbA });
     const cj = easeOut(seg(p, .445, .47)) * (1 - ease(seg(p, .51, .525)));
-    place(L.capJ, { x: dx(4), y: LAY.capJY + 16 * (1 - cj) + dy(4), o: clamp(cj * 1.4) }); words(L.capJ, cj);
+    place(L.capJ, { y: LAY.capJY, o: clamp(cj * 1.4) });
     if (orb && (orbA > 0 || orbOn) && story.getBoundingClientRect().bottom > 0) {
       orb({ W: SW, H: SH, cx: ocx, cy: ocy, R: Math.max(1, R), t, eyes: 1, pulse: 0, look: !TOUCH ? (mouse.on ? mouse : null) : null, dark: dark(), alpha: orbA, mood: p > .445 && p < .525 ? 1 : 0 });
       orbOn = orbA > 0;
     }
 
-    // 7-8. the three parts: out of Jarvis along three streams, a carousel brings each to the front where it opens up, then they merge
+    // 7-8. the three: out of Jarvis along three lines of text, a carousel brings each to the front where it opens up, then they merge
     const D = smooth(seg(p, .565, .595)) * (1 - smooth(seg(p, .845, .875)));
     const D2 = seg(p, .585, .605) * (1 - seg(p, .835, .848));
     const turn = smooth(seg(p, .655, .69)) + smooth(seg(p, .75, .785));
@@ -891,38 +886,37 @@ footer .sp { flex: 1; }
       const ph = (k - turn) * 2 * Math.PI / 3, f = (1 + Math.cos(ph)) / 2;
       if (D > 0) {
         x = lerp(x, Math.sin(ph) * LAY.Rx, D); y = lerp(y, LAY.yF - LAY.Ry * (1 - f), D);
-        s = lerp(s, LAY.sB + (LAY.sF - LAY.sB) * Math.pow(f, 1.6), D); o *= lerp(1, .35 + .65 * f, D);
+        s = lerp(s, LAY.sB + (LAY.sF - LAY.sB) * Math.pow(f, 1.6), D); o *= lerp(1, .4 + .6 * f, D);
       }
-      x += dx(14); y += dy(14);
-      // at the front it opens from a circle into a card with the preview in it
+      // at the front the face gives way to a card with the preview in it
       const m = D * smooth(clamp((f - .9) / .1));
       if (m > .001) {
         const d = LAY.podB * s, ww = lerp(d, LAY.CW, m), hh = lerp(d, LAY.CH, m);
-        el.style.width = ww.toFixed(1) + "px"; el.style.height = hh.toFixed(1) + "px"; el.style.borderRadius = lerp(d / 2, 16, m).toFixed(1) + "px";
+        el.style.width = ww.toFixed(1) + "px"; el.style.height = hh.toFixed(1) + "px"; el.style.borderRadius = lerp(d / 2, 14, m).toFixed(1) + "px";
+        P.mark.style.width = P.mark.style.height = d.toFixed(1) + "px"; P.mark.style.opacity = (1 - smooth(seg(m, 0, .3))).toFixed(3);
         place(el, { x, y, s: 1, o }); P.morph = true;
-        P.icon.style.opacity = (1 - smooth(seg(m, 0, .35))).toFixed(3); P.pv.style.opacity = smooth(seg(m, .45, 1)).toFixed(3);
+        P.pv.style.opacity = smooth(seg(m, .15, .45)).toFixed(3); P.pin.style.opacity = smooth(seg(m, .25, .6)).toFixed(3);
         if (m > .4) PREVIEW[k](P, seg(p, PV_AT[k][0], PV_AT[k][1]));
       } else {
-        if (P.morph) { el.style.width = el.style.height = el.style.borderRadius = ""; P.icon.style.opacity = ""; P.pv.style.opacity = "0"; P.morph = false; }
+        if (P.morph) { el.style.width = el.style.height = el.style.borderRadius = ""; P.mark.style.width = P.mark.style.height = P.mark.style.opacity = ""; P.pv.style.opacity = "0"; P.morph = false; }
         place(el, { x, y, s, o });
       }
       el.style.zIndex = 5 + Math.round(f * D * 3);
-      el.classList.toggle("on", D > .5 && f > .9);
       P.label.style.opacity = ((1 - smooth(seg(D, 0, .4))) * smooth(seg(em, .7, 1))).toFixed(3);
       const dv = D2 * smooth(clamp((f - .9) / .1));
-      place(L["cap" + k], { x: dx(4), y: LAY.descY + 14 * (1 - dv) + dy(4), o: clamp(dv * 1.3) }); words(L["cap" + k], dv);
-      // the stream that carries it out of Jarvis
+      place(L["cap" + k], { y: LAY.descY, o: clamp(dv * 1.3) });
+      // the line of text that carries it out of Jarvis (read from the part back toward Jarvis, arriving at the part)
       if (links > .01 && em > 0) {
-        const ox = ocx, oy = ocy, tx = SW / 2 + x, ty = SH / 2 + y, nx = -(ty - oy), ny = tx - ox, nl = Math.hypot(nx, ny) || 1, bend = .18;
-        stream((u) => [ox + (tx - ox) * u + nx / nl * Math.sin(Math.PI * u) * nl * bend, oy + (ty - oy) * u + ny / nl * Math.sin(Math.PI * u) * nl * bend], 20 + k, flow * .8, links * .9, t, A);
+        const tx = SW / 2 + x, ty = SH / 2 + y, nx = -(ty - ocy), ny = tx - ocx, nl = Math.hypot(nx, ny) || 1, bend = .18;
+        textPath((u) => { const v = 1 - u, b = Math.sin(Math.PI * v) * bend; return [ocx + (tx - ocx) * v + nx * b, ocy + (ty - ocy) * v + ny * b]; }, LINKS[k] + SEP, off * .8, links * .62, 0, { seed: 20 + k });
         swDirty = true;
       }
     }
 
-    // 9-10. united, and the play button where they merged
-    const un = easeOut(seg(p, .905, .935)); place(L.united, { x: dx(4), y: LAY.uniY + 18 * (1 - un) + dy(4), o: un }); words(L.united, un);
-    const pl = seg(p, .91, .94); place(L.play, { x: dx(6), y: LAY.playY + dy(6), s: .6 + .4 * easeOut(pl), o: clamp(pl * 2.5) });
-    const pr = seg(p, .94, .96); place(L.press, { x: dx(6), y: LAY.pressY + 8 * (1 - pr) + dy(6), o: pr });
+    // 9-10. one AI behind all three, and the play button where they merged
+    const un = easeOut(seg(p, .905, .935)); place(L.united, { y: LAY.uniY, o: un });
+    const pl = seg(p, .91, .94); place(L.play, { y: LAY.playY, s: .6 + .4 * easeOut(pl), o: clamp(pl * 2.5) });
+    const pr = seg(p, .94, .96); place(L.press, { y: LAY.pressY, o: pr });
   }
   // pressing play: the picture fades out, then the app (or, in the apps' welcome page, signing in) opens
   L.play.addEventListener("click", (e) => {
@@ -948,7 +942,7 @@ footer .sp { flex: 1; }
   function frame(t) {
     if (lenis) lenis.raf(t);
     const y = lenis ? lenis.scroll : scrollY, P = progress(story);
-    if (field && dark()) field.draw(t, { scroll: P * .55 + clamp(y / (document.documentElement.scrollHeight - innerHeight || 1)) * .45, palette: "night", flow: reduce ? 0 : .015 + seg(P, .05, .1) * (1 - seg(P, .12, .18)) * 1.6 + seg(P, .40, .45) * (1 - seg(P, .46, .5)) * 1.2 });
+    if (field && dark() && (P > .999 || reduce)) field.draw(t, { scroll: P * .55 + clamp(y / (document.documentElement.scrollHeight - innerHeight || 1)) * .45, palette: "night", flow: reduce ? 0 : .015 });
     // the top bar goes away while going down, comes back going up
     if (y > lastY + 2 && y > 60) nav.classList.add("away"); else if (y < lastY - 2 || y < 60) nav.classList.remove("away");
     lastY = y;
