@@ -21,7 +21,7 @@ const DEFAULTS = {
   model: "", imageModel: "", mode: "chat",
   img: { size: "1024x1024", steps: "", seed: "", style: "", history: true, ctxModel: "", keep: 10 },
   files: { name: "" },
-  tools: {}, stars: true, glass: true,
+  tools: {}, stars: true, glass: false,
 };
 
 const store = {
@@ -71,6 +71,8 @@ if (window.EMBED_CHROME) {
 // Older versions saved whatever address the page was opened from as the server.
 // Switch every saved setup to the Render server once; changes made after that are kept.
 if (store.get("settings", {}).serverVersion !== 2) { S.conn.relay = DEFAULT_SERVER; S.serverVersion = 2; store.set("settings", S); }
+// the flat interface (2026-12-09): liquid glass starts off once for everyone; it can be switched back on in Appearance
+if (!S.flatUi) { S.glass = false; S.flatUi = 1; store.set("settings", S); }
 if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER;
 // Chats belong to an account: signed in, this device keeps that account's chats under their own key (and the PC keeps them in
 // the account's own folder, host/chats.js); signed out, the shared ones. acctUid is the account that was signed in last time, so
@@ -5625,6 +5627,7 @@ function applyAppearance() {
   startSky();
   // an accent colour of your own (else the theme's)
   const root = document.documentElement.style;
+  document.documentElement.toggleAttribute("data-custom-accent", !!S.accent);
   if (S.accent) { root.setProperty("--accent", S.accent); root.setProperty("--accent-fg", "#fff"); } else { root.removeProperty("--accent"); root.removeProperty("--accent-fg"); }
   document.documentElement.style.setProperty("--font-size", S.fontSize + "px");
   document.body.classList.toggle("compact", S.compact);
@@ -5966,7 +5969,7 @@ addEventListener("pointermove", (e) => { appSky && appSky.pointer(e.clientX, e.c
 document.documentElement.addEventListener("pointerleave", () => { appSky && appSky.pointer(null); });
 document.addEventListener("visibilitychange", startSky);
 $("#starsOn").onchange = (e) => { S.stars = e.target.checked; saveSettings(); startSky(); };
-$("#glassOn").onchange = (e) => { S.glass = e.target.checked; saveSettings(); window.LiquidGlass && LiquidGlass.setEnabled(S.glass); };
+$("#glassOn").onchange = (e) => { S.glass = e.target.checked; saveSettings(); window.LiquidGlass && LiquidGlass.setEnabled(S.glass); if (S.glass) toast("Liquid glass is on after the app reloads"); };
 
 // Settings → Tools
 // the look of new presentations: each choice is "the AI chooses" or a fixed one
@@ -6026,7 +6029,7 @@ async function paintDocs() {
   clearTimeout(docsPoll);
   if (j.running && $("#settings").open) docsPoll = setTimeout(paintDocs, 1500);
 }
-function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass !== false; $("#starsOn").checked = S.stars !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
+function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass === true; $("#starsOn").checked = S.stars !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
 for (const el of $$("[data-tool]")) el.onchange = () => { S.tools = { ...(S.tools || {}), [el.dataset.tool]: el.checked }; saveSettings(); };
 const _openSettings = openSettings;
 openSettings = function (tab) { fillToolSwitches(); return _openSettings(tab); };
@@ -8030,8 +8033,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.18";
+const APP_VERSION = "2026-12-09.19";
 const WHATS_NEW = [
+  ["2026-12-09.19", ["Albatross has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],
   ["2026-12-09.18", ["In the intro, Jarvis now splits into a column at the side. Each part comes to the middle in turn and opens up while its name stays lit in the column."]],
   ["2026-12-09.17", ["The intro is now flat and typographic: the streams are lines of real requests that turn into ciphertext at PROTECTED, the shield is written in words, and the three parts are small copies of Jarvis's face."]],
   ["2026-12-09.16", ["Intro: the name bends into a ring and unrolls into PROTECTED, each part opens into a little working preview of itself, there is a Skip intro link, and pressing play fades into the app."]],
@@ -8377,8 +8381,8 @@ addEventListener("load", hashView); addEventListener("hashchange", hashView);
 if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
 if (window.LiquidGlass) {
-  LiquidGlass.setEnabled(S.glass !== false);
-  LiquidGlass.auto([
+  LiquidGlass.setEnabled(S.glass === true);
+  if (S.glass === true) LiquidGlass.auto([
     // thin bars bend less (bezel, refraction), or what passes behind them smears into streaks
     ["aside", { bezel: 30, frost: .3 }], [".topbar", { bezel: 14, refraction: 70, frost: .3 }], [".box", { bezel: 16, refraction: 90, frost: .3 }],
     [".home-card", { bezel: 24, frost: .35 }], [".jv-card", { bezel: 26, frost: .35 }], ["#jvPop", { bezel: 28, frost: .4 }], [".deck-side", { bezel: 30, frost: .4 }],
