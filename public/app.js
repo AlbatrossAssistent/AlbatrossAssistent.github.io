@@ -8159,8 +8159,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.13";
+const APP_VERSION = "2026-12-10.14";
 const WHATS_NEW = [
+  ["2026-12-10.14", ["Web search without credits has two more free engines to fall back on (Bing, then Wikipedia) when DuckDuckGo turns the server away."]],
   ["2026-12-10.13", ["Every page now looks like an Apple app. Pages sit on a frosted window, so the waves only shine through softly and text is easy to read. Large titles at the top, plain rounded cards, and lists with chevrons. Mail looks like Apple Mail, with blue dots for unread mail and a blue selection. The Hub has Control Center tiles. Liquid Glass is kept for what floats above the content: the sidebar, the toolbar, the message box and menus."]],
   ["2026-12-10.12", ["Flowing waves are now the background everywhere, in light and dark; the old falling shapes and night sky are gone (Settings → Appearance → Background still offers your model's wallpaper or plain). New icons: one family of solid glyphs across Home, the sidebar and Settings. Home puts your widgets in a row on top and all your tools in one glass panel underneath."]],
   ["2026-12-10.11", ["The wallpaper is alive: layers of glassy waves flow slowly behind the app (still when your system asks for less motion). The layout is a Mac app window, with the sidebar on every page, Home included, listing all your tools, and Home is a dashboard of widgets.", "Liquid Glass is sharp now: the lens is drawn at your screen's full resolution and smoothed, instead of looking pixelated."]],
