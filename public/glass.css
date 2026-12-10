@@ -365,3 +365,85 @@ html.no-lg .hm-tools { box-shadow: var(--glass-rim), var(--shadow); }
   .hm-tools, [data-theme="dark"] .hm-tools { padding: 4px 10px; border-radius: 26px; }
   .hm-side, .hm .hm-cols .hm-side:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
+
+/* ======================================================================
+   Every page in Apple's look (2026-12-10.13). Apple keeps Liquid Glass for the controls and navigation that float above
+   the content (sidebar, toolbar, message box, menus); the content itself sits on the window's own surface, in plain
+   rounded cards, with large titles and grouped lists. So: Home stays on the wallpaper, every other page gets a
+   frosted window surface with the waves only softly showing through, and its cards are solid.
+   ====================================================================== */
+:root {
+  --window: rgba(246,246,250,.74); --window-rim: rgba(255,255,255,.8);
+  --card: rgba(255,255,255,.82); --card-hover: rgba(255,255,255,.95);
+  --card-shadow: 0 0 0 .5px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(30,40,80,.18);
+}
+[data-theme="dark"] {
+  --window: rgba(20,20,23,.76); --window-rim: rgba(255,255,255,.1);
+  --card: rgba(44,44,48,.72); --card-hover: rgba(58,58,62,.8);
+  --card-shadow: 0 0 0 .5px rgba(255,255,255,.07), 0 1px 2px rgba(0,0,0,.3), 0 10px 28px -12px rgba(0,0,0,.6);
+}
+
+/* ---------- the window: every page but Home sits on a frosted surface (the waves show through, softly) ---------- */
+body:not(.home-view) main::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 26px;
+  background: var(--window); -webkit-backdrop-filter: blur(50px) saturate(170%); backdrop-filter: blur(50px) saturate(170%);
+  box-shadow: inset 0 0 0 .5px var(--window-rim), 0 24px 60px -30px rgba(20,30,60,.35);
+}
+html[data-bg="plain"] body:not(.home-view) main::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 820px) { body:not(.home-view) main::before { position: fixed; inset: 0; border-radius: 0; box-shadow: none; } }   /* phones: the whole screen */
+
+/* ---------- large titles, left-aligned, as at the top of Apple's apps ---------- */
+:is(.sc-head, .ag-head, .hub-head, .mon-head) h1, .home-inner > .home-hero h1 {
+  font-family: var(--display-font); font-size: clamp(28px, 3vw, 34px); font-weight: 700; letter-spacing: -.025em; line-height: 1.1;
+  background: none; color: var(--fg); -webkit-text-fill-color: currentColor;
+}
+.home-inner > .home-hero { align-items: flex-start; text-align: left; padding: clamp(12px, 3vh, 30px) 2px 2px; gap: 4px; animation: none; }
+.home-inner > .home-hero > svg { display: none; }
+.home-inner > .home-hero p { font-size: 15px; color: var(--muted); max-width: 640px; width: auto; }
+.home-inner { padding-top: 4px; }
+
+/* ---------- cards: plain rounded platters (no glass in the content layer) ---------- */
+.home-card, [data-theme="dark"] .home-card, .jv-card, [data-theme="dark"] .jv-card, .sc-card, [data-theme="dark"] .sc-card,
+.mail-list, .mail-read, [data-theme="dark"] .mail-list, [data-theme="dark"] .mail-read {
+  background: var(--card); background-image: none; border: 0; box-shadow: var(--card-shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.home-card, .sc-card { border-radius: 20px; }
+.jv-card { border-radius: 24px; }
+.home-card h3, .jv-card h3 { font-size: 13px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.sc-card.off { opacity: .55; }
+
+/* ---------- grouped lists with chevrons (Shortcuts' sections) ---------- */
+.sc-sec, [data-theme="dark"] .sc-sec { border: 0; border-radius: 16px; padding: 0 16px; background: var(--card); box-shadow: var(--card-shadow); }
+.sc-sec > summary { list-style: none; display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 0; font-size: 15px; font-weight: 600; }
+.sc-sec > summary::-webkit-details-marker { display: none; }
+.sc-sec > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .2s; flex: none; }
+.sc-sec[open] > summary::after { transform: rotate(45deg); }
+.sc-sec[open] > summary { box-shadow: inset 0 -.5px 0 var(--line); margin-bottom: 10px; }
+.sc-sec[open] { padding-bottom: 12px; }
+
+/* ---------- Mail as Apple Mail: a message list with blue dots and a blue selection, the message on a card ---------- */
+.mail-panes { gap: 14px; }
+.mail-list { border-radius: 18px; padding: 6px; gap: 0; }
+.mail-read { border-radius: 18px; padding: 22px 26px; }
+.ml-item, [data-theme="dark"] .ml-item { border: 0; border-radius: 11px; padding: 10px 12px 10px 24px; position: relative; }
+.ml-item + .ml-item::before { content: ""; position: absolute; top: 0; left: 24px; right: 12px; border-top: .5px solid var(--line); }
+.ml-item:hover { background-color: var(--fill); }
+.ml-item.on, .ml-item.on:hover { background-color: var(--accent); color: var(--accent-fg); }
+.ml-item.on::before, .ml-item.on + .ml-item::before, .ml-item:hover::before, .ml-item:hover + .ml-item::before { border-top-color: transparent; }
+.ml-item.on .subj, .ml-item.on .when { color: color-mix(in srgb, var(--accent-fg) 80%, transparent); }
+.ml-item.unread .who::before { position: absolute; left: 9px; top: 15px; margin: 0; }
+.ml-item.on.unread .who::before { background: var(--accent-fg); }
+.ml-item .who { font-weight: 600; }
+
+/* ---------- Notes: the cards as paper on the window ---------- */
+.notes-bar { margin-top: 0; }
+.notes-grid article.note { border-radius: 16px; box-shadow: var(--card-shadow); }
+.empty-note { color: var(--muted); }
+
+/* ---------- Jarvis, AI games, Hub, Monitor: content on cards, video on black with rounded corners ---------- */
+.ag-wrap, .sc-wrap { gap: 14px; }
+:is(.mon-wrap, .hub-wrap, .sc-wrap, .ag-wrap) { padding-top: 4px; }
+/* Hub as Control Center: solid round modules, the colour only in the icon (states like ok/clash/dragging keep their own rings) */
+.hub-tile { background-color: var(--card); background-image: none; box-shadow: var(--card-shadow); border-radius: 26px; }
+.hub-tile:hover { background-color: var(--card-hover); }

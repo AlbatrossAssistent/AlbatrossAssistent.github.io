@@ -8159,8 +8159,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.12";
+const APP_VERSION = "2026-12-10.13";
 const WHATS_NEW = [
+  ["2026-12-10.13", ["Every page now looks like an Apple app. Pages sit on a frosted window, so the waves only shine through softly and text is easy to read. Large titles at the top, plain rounded cards, and lists with chevrons. Mail looks like Apple Mail, with blue dots for unread mail and a blue selection. The Hub has Control Center tiles. Liquid Glass is kept for what floats above the content: the sidebar, the toolbar, the message box and menus."]],
   ["2026-12-10.12", ["Flowing waves are now the background everywhere, in light and dark; the old falling shapes and night sky are gone (Settings → Appearance → Background still offers your model's wallpaper or plain). New icons: one family of solid glyphs across Home, the sidebar and Settings. Home puts your widgets in a row on top and all your tools in one glass panel underneath."]],
   ["2026-12-10.11", ["The wallpaper is alive: layers of glassy waves flow slowly behind the app (still when your system asks for less motion). The layout is a Mac app window, with the sidebar on every page, Home included, listing all your tools, and Home is a dashboard of widgets.", "Liquid Glass is sharp now: the lens is drawn at your screen's full resolution and smoothed, instead of looking pixelated."]],
   ["2026-12-10.10", ["Clearer Liquid Glass that bends what is behind it, over a new wallpaper. The layout follows Apple's apps: the toolbar floats as separate glass buttons and the conversation scrolls on beneath it and the message box. Home has a large title and the tools as app icons, and Settings looks like System Settings."]],
@@ -8523,10 +8524,11 @@ applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
 if (window.LiquidGlass) {
   LiquidGlass.setEnabled(S.glass !== false);
   LiquidGlass.auto([
+    // Liquid Glass only for what floats above the content (Apple keeps it out of the content layer: page cards are solid, glass.css)
     // clear Liquid Glass: almost no frost or tint, a strong lens at the rim (glass.css keeps the text readable on it).
     // Thin bars bend less (smaller bezel), or what passes behind them smears into streaks.
     ["aside", { bezel: 34, refraction: 120, frost: .1 }], [".tb-group", { bezel: 16, refraction: 100, frost: .05, dispersion: .08 }], [".box", { bezel: 22, refraction: 110, frost: .06, dispersion: .06 }],
-    [".home-card", { bezel: 24, refraction: 110, frost: .08 }], [".jv-card", { bezel: 26, refraction: 110, frost: .08 }], ["#jvPop", { bezel: 28, frost: .2 }], [".deck-side", { bezel: 30, frost: .2 }],
+    ["#jvPop", { bezel: 28, frost: .2 }], [".deck-side", { bezel: 30, frost: .2 }],
     // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
     // menus keep some frost: their rows of text sit right on the glass
     [".attach-menu, .effort-menu", { bezel: 16, refraction: 90, frost: .35 }],
