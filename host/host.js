@@ -341,6 +341,8 @@ function unseal(key, b64, aad) {
 const seen = new Map(); // request id -> time
 setInterval(() => { for (const [id, t] of seen) if (Date.now() - t > 11 * 60e3) seen.delete(id); }, 60e3).unref();
 function openRequest(msg, isGuestSocket = false) {
+  // "either": a request over a direct connection (desktop/direct.js), which carries no hint of which code made it
+  if (isGuestSocket === "either") { try { return openRequest(msg, false); } catch (e) { if (state.guestEnabled === false) throw e; try { return openRequest(msg, true); } catch { throw e; } } }
   if (msg.method !== "POST" || msg.path !== "/e2e") throw new Error("This PC only accepts encrypted connections. Reload the page (Ctrl+F5) and enter the full 16-character code.");
   const rawBody = String(msg.body || "").trim();
   let r = null, guest = false, usedKey = aesKey;
@@ -661,6 +663,14 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
     return send({ type: "end", id });
   }
 
+  // a direct connection to this PC (see remotedesk.js directOffer): owners and guests alike, each request is checked on its own
+  if (p === "/direct/offer") {
+    let status = 500, out;
+    try { [status, out] = await remoteDesk.directOffer(body); } catch (e) { out = { error: e.message }; }
+    if (status === 200) note((guest ? "A guest's device" : "A device") + " connected directly (not through the server)");
+    reply({ k: "m", s: status, c: "application/json" }); reply({ k: "d", d: JSON.stringify(out) }); reply({ k: "e" });
+    return send({ type: "end", id });
+  }
   // remote desktop's pictures: a stream, so it comes before the /pc/ answers below (they would say "unknown": "too old")
   if (p === "/pc/deskstream") {      // guests never get here: /pc/ is closed to them above
     const ctrl = new AbortController(); running.set(id, ctrl);
@@ -1160,6 +1170,27 @@ function openWindow(url) {
 console.log(`Burrow host — sharing Ollama at ${OLLAMA} via ${SERVER}`);
 panel = startPanel({
   port: PANEL_PORT,
+  // requests that came straight from a device over a direct connection, handed over by the Windows app (desktop/direct.js):
+  // the same encrypted envelopes as through the server, answered the same way, written back as the same encrypted lines
+  direct: (req, res) => {
+    let body = "", size = 0;
+    req.on("data", (c) => { size += c.length; if (size > 80 * 1024 * 1024) { req.destroy(); return; } body += c; });
+    req.on("end", () => {
+      const id = "direct-" + crypto.randomUUID();
+      let ended = false;
+      const send = (m) => {
+        if (ended || res.destroyed) return;
+        if (m.type === "head") { if (!res.headersSent) res.writeHead(m.status || 200, { "Content-Type": m.contentType || "text/plain; charset=utf-8", "Cache-Control": "no-store" }); }
+        else if (m.type === "chunk") { if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }); res.write(m.data); }
+        else if (m.type === "end") { ended = true; res.end(); }
+        else if (m.type === "fail") { ended = true; if (!res.headersSent) res.writeHead(502, { "Content-Type": "application/json" }); res.end(res.headersSent ? undefined : JSON.stringify({ error: m.error || "Device error" })); }
+      };
+      // the device stopped waiting (or the direct connection broke): stop the work, as when it hangs up on the server
+      res.on("close", () => { if (!ended) { running.get(id)?.abort(); running.delete(id); } });
+      handleRelayRequest(send, { get bufferedAmount() { return res.writableLength; } }, { id, method: "POST", path: "/e2e", body }, "either")
+        .catch((e) => send({ type: "fail", error: e.message }));
+    });
+  },
   monitor,
   getState: () => ({ ...stats, files: files.state(), guestRecaps: guestTool.listForOwner(), now: Date.now() }),
   glucose: () => ({ ...shortcuts.glucose(), link: stats.connection }),     // + whether this PC is online, for the Windows app's hello

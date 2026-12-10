@@ -13,7 +13,7 @@ const APP_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript
 // Websites allowed to use the local doorway to Ollama (/ollama/...): the Albatross pages and this PC.
 const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-function startPanel({ port, getState, glucose, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
+function startPanel({ port, direct, getState, glucose, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
   const clients = new Set();
   const signins = new Map();          // one-time code → { at, cred }   (see /signin below)
   function signin(req, res, host) {
@@ -55,6 +55,8 @@ function startPanel({ port, getState, glucose, actions, files, guestFile, load, 
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (host !== "127.0.0.1" && host !== "localhost") { res.writeHead(403); return res.end(); }
 
+    // a direct connection's requests, from the Windows app (desktop/direct.js); web pages always send an Origin, programs don't
+    if (direct && req.method === "POST" && req.url === "/direct/e2e" && !req.headers.origin) return direct(req, res);
     if (req.method === "GET" && req.url === "/") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       return fs.createReadStream(HTML).pipe(res);

@@ -209,4 +209,17 @@ async function cover(body) {
   if (!r || !r.ok) return [503, { error: r && r.status === 404 ? "Update the Albatross app on the PC for this." : "The Albatross app on the PC doesn't answer." }];
   return [200, await r.json()];
 }
-module.exports = { handle, stream, rtc, cover, vkOf, scanOf };
+// POST /direct/offer { sdp }: a device asks for a direct connection to this PC (a WebRTC data channel, desktop/direct.js), so its
+// requests stop going through the Albatross server. The offer reaches here end-to-end encrypted; the Windows app makes the answer.
+async function directOffer(body) {
+  let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
+  if (typeof j.sdp !== "string" || !j.sdp || j.sdp.length > 100000) return [400, { error: "Missing offer" }];
+  let info; try { info = JSON.parse(fs.readFileSync(RTC_INFO, "utf8")); } catch { return [503, { error: "The Albatross app isn't open on the PC (direct connections need it)." }]; }
+  const r = await fetch("http://127.0.0.1:" + info.port + "/direct", { method: "POST", headers: { "Content-Type": "application/json", "x-token": info.token },
+    body: JSON.stringify({ sdp: j.sdp, turn: turnTicket() }), signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!r) return [503, { error: "The Albatross app on the PC doesn't answer." }];
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.sdp) return [r.status === 404 ? 501 : 502, { error: out.error || (r.status === 404 ? "Update the Albatross app on the PC for direct connections." : "HTTP " + r.status) }];
+  return [200, { sdp: out.sdp, turn: turnTicket() }];
+}
+module.exports = { handle, stream, rtc, cover, directOffer, vkOf, scanOf };

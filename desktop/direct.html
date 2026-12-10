@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'">
+<title>Albatross direct connections</title>
+<script>
+// The PC's end of direct connections (see direct.js): one RTCPeerConnection per device, a data channel in each.
+// What comes over a channel is handed to the host as it is (sealed with your code); the host's answer goes back the same way.
+const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const CHUNK = 16000, HIGH = 4 * 1024 * 1024, MAX_PEERS = 12;
+const peers = new Set();
+const owner = new Map();          // request id -> { dc, queue }
+let backed = false;
+
+function pressure() {
+  const high = [...peers].some((p) => p.dc && p.dc.bufferedAmount > HIGH);
+  if (high !== backed) { backed = high; directApp.pressure(high); }
+}
+function send(dc, m) {
+  if (dc.readyState !== "open") return false;
+  try { dc.send(JSON.stringify(m)); } catch { return false; }
+  if (dc.bufferedAmount > HIGH) pressure();
+  return true;
+}
+// the host's answer, piece by piece, to the device that asked
+directApp.onOut((t, id, a, b) => {
+  const o = owner.get(id); if (!o) return;
+  const their = o.theirs;
+  if (t === "d") { for (let i = 0; i < a.length; i += CHUNK) send(o.dc, { t: "d", id: their, d: a.slice(i, i + CHUNK) }); return; }
+  if (t === "h") return void send(o.dc, { t: "h", id: their, s: a });
+  owner.delete(id); o.ids.delete(id);
+  if (t === "e") send(o.dc, { t: "e", id: their });
+  else send(o.dc, { t: "f", id: their, s: a, error: b });
+});
+
+function wire(pc, dc) {
+  const mineIds = new Set(), parts = new Map();
+  pc.dc = dc;
+  dc.bufferedAmountLowThreshold = 1024 * 1024;
+  dc.onbufferedamountlow = pressure;
+  dc.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (typeof m.id !== "string" || m.id.length > 80) return;
+    if (m.t === "q") {
+      const sofar = (parts.get(m.id) || "") + String(m.d || "");
+      if (sofar.length > 80 * 1024 * 1024) { parts.delete(m.id); return void send(dc, { t: "f", id: m.id, s: 413, error: "Request too large" }); }
+      if (!m.end) return void parts.set(m.id, sofar);
+      parts.delete(m.id);
+      const id = Math.random().toString(36).slice(2) + Date.now().toString(36);   // this PC's own id, so devices can't clash
+      owner.set(id, { dc, theirs: m.id, ids: mineIds });   // answers go back under the device's own id
+      mineIds.add(id);
+      return directApp.request(id, sofar);
+    }
+    if (m.t === "x") { for (const id of mineIds) { const o = owner.get(id); if (o && o.theirs === m.id) { owner.delete(id); mineIds.delete(id); directApp.abort(id); } } }
+  };
+  const end = () => {
+    if (!peers.has(pc)) return;
+    peers.delete(pc);
+    for (const id of mineIds) if (owner.has(id)) { owner.delete(id); directApp.abort(id); }
+    try { pc.close(); } catch {}
+    pressure();
+  };
+  dc.onclose = end;
+  pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) end(); };
+}
+
+// a device's offer -> the answer, once this PC's addresses are gathered (at most 3 seconds)
+async function answerOffer(sdp, turn) {
+  while (peers.size >= MAX_PEERS) { const old = peers.values().next().value; try { old.close(); } catch {} peers.delete(old); }
+  const pc = new RTCPeerConnection({ iceServers: turn ? [...ICE, turn] : ICE });
+  peers.add(pc);
+  pc.ondatachannel = (e) => wire(pc, e.channel);
+  setTimeout(() => { if (!pc.dc && peers.has(pc)) { peers.delete(pc); try { pc.close(); } catch {} } }, 30000);   // never opened
+  await pc.setRemoteDescription({ type: "offer", sdp });
+  await pc.setLocalDescription(await pc.createAnswer());
+  await new Promise((res) => {
+    if (pc.iceGatheringState === "complete") return res();
+    const t = setTimeout(res, 3000);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+  });
+  return pc.localDescription.sdp;
+}
+</script>

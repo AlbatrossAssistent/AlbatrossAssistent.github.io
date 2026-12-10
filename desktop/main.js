@@ -348,7 +348,7 @@ ipcMain.handle("update-install", () => { installUpdate(); return { ok: !!(update
 // ---------- help with my screen, and the slowdown warning ----------
 // Both are windows in front of every other app, so they live here. Screen help also reads the desktop, which only this app (in
 // your signed-in session) can do: the host may run in the background session at boot, where it would see nothing.
-let rtc = null;
+let rtc = null, direct = null;
 function setUpHelpers() {
   const log = (t) => console.log("[albatross] " + t);
   screenHelp = require("./screenhelp").create({ BrowserWindow, screen, scriptDir: path.join(FILES, "host"), assetsDir: __dirname, log });
@@ -366,7 +366,9 @@ function setUpHelpers() {
   // the glucose dot: a too-low or too-high reading from the phone, for a few seconds in the corner (desktop/glucose.js)
   try { require("./glucose").create({ BrowserWindow, screen, assetsDir: __dirname, panel: PANEL, quiet, log }).start(); } catch (e) { log("glucose dot: " + e.message); }
   // remote desktop as live video over WebRTC, straight to the other device (desktop/rtc.js); the old pictures stay as the fallback
-  try { rtc = require("./rtc").create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), log }); } catch (e) { log("remote desktop video: " + e.message); }
+  // direct connections: devices talk to this PC over WebRTC instead of through the server (desktop/direct.js)
+  try { direct = require("./direct").create({ BrowserWindow, ipcMain, assetsDir: __dirname, log }); } catch (e) { log("direct connections: " + e.message); }
+  try { rtc = require("./rtc").create({ directConn: direct, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), log }); } catch (e) { log("remote desktop video: " + e.message); }
   makeTray.refresh && makeTray.refresh();
 }
 app.whenReady().then(async () => {
@@ -425,5 +427,5 @@ app.whenReady().then(async () => {
   }
 });
 app.on("window-all-closed", (e) => { /* keep running in the tray */ });
-app.on("before-quit", () => { quitting = true; if (rtc) rtc.close(); if (sidePanel) { sidePanel.stop(); sidePanel.release(); } });
+app.on("before-quit", () => { quitting = true; if (rtc) rtc.close(); if (direct) direct.close(); if (sidePanel) { sidePanel.stop(); sidePanel.release(); } });
 app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch {} });

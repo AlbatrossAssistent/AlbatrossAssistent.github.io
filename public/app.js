@@ -548,7 +548,13 @@ async function e2eFetch(path, opts = {}) {
   const key = await e2eKey();
   const id = crypto.randomUUID();
   const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: opts.method || "GET", path, body: opts.body, dev: store.get("testNoSignIn", false) ? null : deviceInfo() }), "req");
-  const res = await fetch((opts.base || baseUrl()) + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal: opts.signal });
+  let res = null;
+  if (!opts.relay && directReady()) {
+    try { res = await directFetch(envelope, opts.signal, (opts.method || "GET") === "GET"); }
+    catch (e) { if (e.name === "AbortError" || !e.retry) throw e; }    // the channel failed before the PC got it: through the server instead
+    if (!res) return e2eFetch(path, { ...opts, relay: true });          // sealed again (a new id), the PC won't take one twice
+  }
+  if (!res) res = await fetch((opts.base || baseUrl()) + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal: opts.signal });
   if (!res.ok) return res; // the server or PC refused before anything was encrypted (offline, wrong code…)
   // The answer is encrypted lines: meta, data…, end. They're numbered, so nothing can be dropped, swapped or added.
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -583,7 +589,124 @@ async function e2eFetch(path, opts = {}) {
   });
   return new Response(body, { status: meta.s, headers: { "Content-Type": meta.c || "application/json" } });
 }
-function setStatus(kind, text) { $("#dot").className = "dot " + kind; $("#statusText").textContent = text; }
+// ---------- direct connection (peer to peer) ----------
+// With a remote code, this device and the PC talk straight to each other over WebRTC (a data channel) when they can, so the
+// Albatross server carries almost nothing: it only passes the one encrypted message that sets the channel up, and everything
+// still goes through it when there's no direct way (the PC's Windows app isn't open, a strict network) or the channel drops.
+// The channel carries exactly what would go through the server: envelopes sealed with the code, and the PC's sealed answer
+// lines, so nothing changes about what can be read along the way (and WebRTC encrypts the channel on top of that).
+// The PC's end is the Windows app (desktop/direct.js), which hands everything to the host as it is.
+const DIRECT_ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const p2p = { pc: null, dc: null, code: "", starting: null, wait: 0, nextTry: 0, calls: new Map() };
+const directReady = () => !!(p2p.dc && p2p.dc.readyState === "open" && p2p.code === S.conn.code && S.conn.mode === "remote");
+function directMark() {
+  const el = $("#statusText"); if (!el) return;
+  const t = el.textContent.replace(/ · direct$/, "");
+  el.textContent = directReady() && /connected/i.test(t) ? t + " · direct" : t;
+  el.title = directReady() ? "Connected straight to the PC (peer to peer), not through the Albatross server" : "";
+}
+function directDrop(why, retryLater) {
+  const { pc, calls } = p2p;
+  p2p.pc = p2p.dc = null; p2p.code = "";
+  for (const c of calls.values()) c.fail(why || "closed");
+  calls.clear();
+  if (pc) { try { pc.close(); } catch {} }
+  if (retryLater) { p2p.wait = Math.min(300000, Math.max(20000, p2p.wait * 2)); p2p.nextTry = Date.now() + p2p.wait; }
+  directMark();
+}
+function directStart() {
+  if (S.conn.mode !== "remote" || !window.RTCPeerConnection || !CODE_RE.test(S.conn.code || "")) return;
+  if (directReady() || p2p.starting || Date.now() < p2p.nextTry) return;
+  if (p2p.code && p2p.code !== S.conn.code) directDrop("code changed");
+  p2p.starting = (async () => {
+    const code = S.conn.code;
+    const pc = new RTCPeerConnection({ iceServers: DIRECT_ICE });
+    const dc = pc.createDataChannel("albatross", { ordered: true });
+    p2p.pc = pc;
+    try {
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((res) => {      // this device's addresses into the offer (at most 3 seconds)
+        if (pc.iceGatheringState === "complete") return res();
+        const t = setTimeout(res, 3000);
+        pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+      });
+      const r = await e2eFetch("/direct/offer", { method: "POST", body: JSON.stringify({ sdp: pc.localDescription.sdp }), relay: true });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.sdp) throw new Error(j.error || "HTTP " + r.status);
+      if (p2p.pc !== pc || S.conn.code !== code) throw new Error("changed");
+      await pc.setRemoteDescription({ type: "answer", sdp: j.sdp });
+      await new Promise((res, rej) => {
+        if (dc.readyState === "open") return res();
+        const t = setTimeout(() => rej(new Error("no direct way to the PC")), 12000);
+        dc.onopen = () => { clearTimeout(t); res(); };
+        dc.onclose = () => { clearTimeout(t); rej(new Error("closed")); };
+      });
+      if (p2p.pc !== pc) throw new Error("changed");
+      p2p.dc = dc; p2p.code = code; p2p.wait = 0;
+      dc.bufferedAmountLowThreshold = 256 * 1024;
+      dc.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } const c = p2p.calls.get(m.id); if (c) c.on(m); };
+      dc.onclose = () => { if (p2p.dc === dc) directDrop("The direct connection closed", true); };
+      pc.onconnectionstatechange = () => { if (p2p.pc === pc && ["failed", "disconnected", "closed"].includes(pc.connectionState)) directDrop("The direct connection was lost", true); };
+      directMark();
+    } catch (e) {
+      if (p2p.pc === pc) directDrop(e.message, true); else { try { pc.close(); } catch {} }
+    } finally { p2p.starting = null; }
+  })();
+}
+// one request over the channel; resolves like fetch() with the PC's answer (the same sealed lines as through the server).
+// Throws with e.retry = true when the PC can't have acted on it, so it can safely go through the server instead.
+function directFetch(envelope, signal, safeToRepeat) {
+  return new Promise((resolve, reject) => {
+    const dc = p2p.dc, id = crypto.randomUUID();
+    let ctl = null, sent = false, headed = false;
+    const fail = (msg, retry) => { const e = new Error(msg); e.retry = retry; return e; };
+    const finish = () => { p2p.calls.delete(id); signal && signal.removeEventListener("abort", onAbort); };
+    const onAbort = () => {
+      finish();
+      try { dc.send(JSON.stringify({ t: "x", id })); } catch {}
+      const e = new DOMException("Aborted", "AbortError");
+      headed ? ctl && ctl.error(e) : reject(e);
+    };
+    if (signal) { if (signal.aborted) return reject(new DOMException("Aborted", "AbortError")); signal.addEventListener("abort", onAbort); }
+    p2p.calls.set(id, {
+      on(m) {
+        if (m.t === "h") {
+          headed = true;
+          resolve(new Response(new ReadableStream({ start(c) { ctl = c; }, cancel() { finish(); try { dc.send(JSON.stringify({ t: "x", id })); } catch {} } }),
+            { status: m.s || 200, headers: { "Content-Type": "text/plain" } }));
+        } else if (m.t === "d") { if (ctl) ctl.enqueue(te.encode(String(m.d || ""))); }
+        else if (m.t === "e") { finish(); if (ctl) ctl.close(); }
+        else if (m.t === "f") {
+          finish();
+          // 502/503: the Windows app couldn't reach the host, so nothing was done there
+          if (!headed && (m.s === 502 || m.s === 503)) { directDrop("The PC's host didn't answer", true); return reject(fail(m.error, true)); }
+          if (headed) return ctl && ctl.error(new Error(m.error || "Device error"));
+          resolve(new Response(JSON.stringify({ error: m.error || "HTTP " + m.s }), { status: m.s || 500, headers: { "Content-Type": "application/json" } }));
+        }
+      },
+      fail(why) {
+        finish();
+        if (headed) ctl && ctl.error(new Error("The connection to the device was cut off"));
+        else reject(fail(why, !sent || safeToRepeat));   // a change that may already be done on the PC isn't sent twice
+      },
+    });
+    (async () => {     // the envelope in pieces, without flooding the channel
+      try {
+        for (let i = 0; i < envelope.length || i === 0; i += 16000) {
+          if (!p2p.calls.has(id)) return;
+          while (dc.bufferedAmount > 1024 * 1024) await new Promise((r) => { dc.onbufferedamountlow = r; setTimeout(r, 500); });
+          const end = i + 16000 >= envelope.length;
+          dc.send(JSON.stringify({ t: "q", id, d: envelope.slice(i, i + 16000), end }));
+          if (end) break;
+        }
+        sent = true;
+      } catch { const c = p2p.calls.get(id); if (c) c.fail("The direct connection closed"); }
+    })();
+  });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && connected && S.conn.mode === "remote") directStart(); });
+
+function setStatus(kind, text) { $("#dot").className = "dot " + kind; $("#statusText").textContent = text; directMark(); }
 
 let launcher = "Ollama";
 async function connect(quiet) {
@@ -628,6 +751,7 @@ async function connect(quiet) {
       chatSyncSoon(400); pollLock(); syncLoadTimes(); window.listRefresh && window.listRefresh();
       loadOwnerGuestInfo();
     }
+    if (S.conn.mode === "remote") directStart(); else directDrop("local");
     setTimeout(pickupJobs, 2000);      // a picture the PC finished while this device was away
     if (hasHostSwitch && S.hostSelf && !guestMode) setTimeout(hostSelfOnline, 300);
     loadSpeechVoices().catch(() => {});
@@ -8048,8 +8172,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.6";
+const APP_VERSION = "2026-12-10.7";
 const WHATS_NEW = [
+  ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Albatross server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Albatross Windows app open on the PC."]],
   ["2026-12-10.6", ["The opening tour has a moving orbit, shorter chapters and a reduced-motion layout. Remote Desktop now shows sign-in options when Windows locks and reconnects after unlock."]],
   ["2026-12-10.5", ["The app looks as it did before the redesign: the earlier Home, chat, sign-in and Liquid Glass are back."]],
   ["2026-12-10.4", ["The intro is back to the original one with Jarvis, as it was before the redesigns."]],

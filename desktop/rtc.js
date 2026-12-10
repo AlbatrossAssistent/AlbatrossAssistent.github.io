@@ -22,7 +22,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), crypto
 const { spawn } = require("child_process");
 const { session } = require("electron");
 
-function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut = null, assetsDir, scriptDir, host = "http://127.0.0.1:4747", infoFile = "", log = () => {} }) {
+function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut = null, assetsDir, scriptDir, host = "http://127.0.0.1:4747", infoFile = "", log = () => {} }) {
   const INFO = infoFile || path.join(process.env.LOCALAPPDATA || "", "Albatross", "rtc.json"), DIR = path.dirname(INFO);     // tests pass their own file
   const token = crypto.randomBytes(24).toString("hex");
   let win = null, cur = null;          // the capture window and the session in it: { screen, id }
@@ -334,6 +334,11 @@ function create({ BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcu
           catch (e) { stop("offer failed"); done(500, { error: e.message }); }
         });
         return;
+      }
+      // a device connecting straight to this PC (direct.js): its offer in, this PC's answer out
+      if (req.url === "/direct") {
+        if (!directConn) return done(404, { error: "unknown" });
+        try { return done(200, await directConn.offer(o)); } catch (e) { return done(500, { error: e.message || String(e) }); }
       }
       if (req.url === "/ice") {
         if (!cur || cur.id !== o.iceSession || !win || win.isDestroyed()) return done(409, { error: "Live session changed" });
