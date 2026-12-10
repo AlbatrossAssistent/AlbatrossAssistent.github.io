@@ -46,7 +46,7 @@ async function duck(query, max) {
 
 // Bing's results as RSS (title, link, description per item)
 async function bing(query, max) {
-  const r = await fetch("https://www.bing.com/search?format=rss&count=" + Math.min(max + 2, 20) + "&q=" + encodeURIComponent(query), {
+  const r = await fetch("https://www.bing.com/search?format=rss&mkt=de-DE&setlang=de&cc=DE&count=" + Math.min(max + 2, 20) + "&q=" + encodeURIComponent(query), {
     headers: { "User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9,en;q=0.8", Accept: "application/rss+xml, text/xml" },
     signal: AbortSignal.timeout(12000),
   });

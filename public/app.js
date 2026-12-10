@@ -3687,14 +3687,23 @@ async function webTool(name, args, signal) {
   const vis = name === "web_search" && connected && !guestMode && window.visibleSearchVia && window.visibleSearchVia();
   if (vis) { try { const j = await pcCall("/browser/search", { query: args.query, ...(vis === "ext" ? { via: "ext" } : {}) }); if (j.results && j.results.length) return j; } catch (e) { if (e.name === "AbortError") throw e; } }
   // SearXNG on your PC (Settings → Tools → Add-ons): many search engines at once, free, no captchas
-  if (name === "web_search" && window.searxOk && connected && !guestMode) { try { const j = await pcCall("/agent/search", { query: args.query, max: args.max_results }); if (j.results && j.results.length) return j; } catch (e) { if (e.name === "AbortError") throw e; } }
+  // then the PC itself (SearXNG there when it is installed, otherwise its own free search): from a home connection the search
+  // sites answer properly, and with a direct connection it doesn't go through the Albatross server at all. The server's search
+  // is for guests, for no PC, and for when the PC's fails.
+  const pcFirst = connected && !guestMode;
+  if (pcFirst && (name === "web_search" || name === "web_fetch")) {
+    try {
+      if (name === "web_search") { const j = await pcCall("/agent/search", { query: args.query, max: args.max_results }); if (j.results && j.results.length) return j; }
+      else { const p = await pcCall("/agent/browse", { url: args.url }); if (p && (p.text || p.title)) return { title: p.title, content: p.text, links: p.links }; }
+    } catch (e) { if (e.name === "AbortError") throw e; err = e.message; }
+  }
   try {
     const r = await fetch(toolsBase() + "/tools/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args), signal });
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
     err = j.error || "HTTP " + r.status;
   } catch (e) { if (e.name === "AbortError") throw e; err = e.message; }
-  if (connected && !guestMode) {
+  if (!pcFirst && connected && !guestMode) {
     if (name === "web_search") return pcCall("/agent/search", { query: args.query, max: args.max_results });
     if (name === "web_fetch") { const p = await pcCall("/agent/browse", { url: args.url }); return { title: p.title, content: p.text, links: p.links }; }
   }
@@ -8159,8 +8168,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.14";
+const APP_VERSION = "2026-12-10.15";
 const WHATS_NEW = [
+  ["2026-12-10.15", ["When you are connected to your PC, web searches and page reading go through the PC first (better results, and no load on the Albatross server). The server's search is the fallback."]],
   ["2026-12-10.14", ["Web search without credits has two more free engines to fall back on (Bing, then Wikipedia) when DuckDuckGo turns the server away."]],
   ["2026-12-10.13", ["Every page now looks like an Apple app. Pages sit on a frosted window, so the waves only shine through softly and text is easy to read. Large titles at the top, plain rounded cards, and lists with chevrons. Mail looks like Apple Mail, with blue dots for unread mail and a blue selection. The Hub has Control Center tiles. Liquid Glass is kept for what floats above the content: the sidebar, the toolbar, the message box and menus."]],
   ["2026-12-10.12", ["Flowing waves are now the background everywhere, in light and dark; the old falling shapes and night sky are gone (Settings → Appearance → Background still offers your model's wallpaper or plain). New icons: one family of solid glyphs across Home, the sidebar and Settings. Home puts your widgets in a row on top and all your tools in one glass panel underneath."]],

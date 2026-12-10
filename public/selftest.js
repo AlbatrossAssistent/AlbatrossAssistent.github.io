@@ -566,19 +566,23 @@ window.albatrossSelfTest = async function (w) {
     if (o.again) bad.push("still offers Sharper on a sharpened picture");
     return bad.length ? bad.join(" | ") : true;
   });
-  await tryIt("web searches go to SearXNG on the PC first when it is installed", async () => {
+  await tryIt("web searches go to the PC first (SearXNG there when installed), the server only when the PC's search fails", async () => {
     const o = JSON.parse(await w.eval(`(async () => {
       const orig = window.pcCall, keepConn = connected, keepFetch = window.fetch, calls = [];
-      window.pcCall = async (path, body) => { calls.push(path + ":" + body.query); return { results: [{ title: "t", url: "https://example.org/" }], via: "searxng" }; };
+      let pcDown = false;
+      window.pcCall = async (path, body) => { calls.push(path + ":" + body.query); if (pcDown) throw new Error("offline"); return { results: [{ title: "t", url: "https://example.org/" }], via: "searxng" }; };
       window.fetch = async () => { calls.push("server"); return new Response("{}", { status: 500 }); };
       connected = true; window.searxOk = true;
       const j = await webTool("web_search", { query: "rtx 5070" });
       window.searxOk = false; calls.push("--");
       await webTool("web_search", { query: "rtx 5070" }).catch(() => {});
+      pcDown = true; calls.push("--");
+      await webTool("web_search", { query: "rtx 5070" }).catch(() => {});
       connected = keepConn; window.pcCall = orig; window.fetch = keepFetch;
       return JSON.stringify({ via: j.via, calls });
     })()`));
-    return (o.via === "searxng" && o.calls[0] === "/agent/search:rtx 5070" && o.calls[1] === "--" && o.calls.slice(2).includes("server")) || "calls " + JSON.stringify(o);
+    const want = ["/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "server"];
+    return (o.via === "searxng" && JSON.stringify(o.calls) === JSON.stringify(want)) || "calls " + JSON.stringify(o);
   });
   await tryIt("Input & Output: the page, Jarvis's devices, and sound following the chosen speakers", async () => {
     const o = JSON.parse(await w.eval(`(async () => {
