@@ -8,6 +8,11 @@ const os = require("os"), fs = require("fs"), { execFile } = require("child_proc
 let OLLAMA = "http://127.0.0.1:11434";
 const sh = (file, args, ms = 4000) => new Promise((ok) => execFile(file, args, { timeout: ms, windowsHide: true, maxBuffer: 2e6 }, (err, out) => ok(err ? "" : String(out))));
 const gb = (n) => (n / 1073741824).toFixed(1) + " GB";
+const modelGB = (bytes) => (bytes / 1e9).toFixed(1) + " GB";
+const smallerContext = 8192;
+function spillsToRam(model) {
+  return Number.isFinite(model.size_vram) && model.size_vram >= 0 && model.size > 0 && model.size_vram < model.size * 0.9;
+}
 const NVSMI = [process.env.NVSMI, "nvidia-smi", "C:\\Windows\\System32\\nvidia-smi.exe", "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe"].filter(Boolean);
 async function nvidia(args) { for (const f of NVSMI) { const out = await sh(f, args); if (out.trim()) return out; } return ""; }
 
@@ -16,10 +21,13 @@ function ollamaIssues(ps) {
   if (!ps) return [{ id: "ollama-down", level: "error", title: "Ollama isn't answering", detail: "The AI can't run until Ollama is running again. Start it from the Start menu, or restart your PC." }];
   const out = [];
   for (const m of ps.models || []) {
-    const size = Number(m.size) || 0, vram = Number(m.size_vram) || 0;
-    if (size > 0 && vram < size * 0.9) {
-      const pct = Math.round(vram / size * 100);
-      out.push({ id: "cpu-spill", level: "warn", title: `${m.name} is partly running on the processor`, detail: `Only ${pct}% of the model fits on the graphics card, so every answer is much slower. Freeing graphics memory and reloading the model usually fixes it.`, fix: { id: "free-gpu", label: "Free graphics memory" } });
+    if (spillsToRam(m)) {
+      const context = m.context_length > 0 ? ` at ${m.context_length.toLocaleString("en-US")} tokens` : "";
+      const canShorten = m.size_vram > 0 && m.context_length > smallerContext;
+      out.push({ id: "cpu-spill", level: "warn", title: `${m.name} is using system RAM`,
+        detail: `Ollama allocated ${modelGB(m.size)}${context}. ${modelGB(m.size_vram)} is on the GPU and ${modelGB(m.size - m.size_vram)} is in system RAM. ` +
+          (canShorten ? "A shorter context uses less memory." : "This can slow down replies."),
+        fix: canShorten ? { id: "short-context:" + m.name, label: "Reload at 8,192 tokens" } : { id: "free-gpu", label: "Free graphics memory" } });
       break;
     }
   }
@@ -116,13 +124,34 @@ async function check() {
 }
 // the fixes: only things that are safe and undo themselves (a model that is unloaded just loads again on the next question)
 async function fix(id, deps = {}) {
-  if (id !== "free-gpu") throw new Error("Unknown fix");
+  if (id !== "free-gpu" && !id.startsWith("short-context:")) throw new Error("Unknown fix");
+  const readModels = async () => {
+    const res = await fetch(OLLAMA + "/api/ps", { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error("Could not check the loaded models.");
+    return (await res.json()).models || [];
+  };
+  const generate = async (payload) => {
+    const res = await fetch(OLLAMA + "/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(120000) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Ollama could not change the loaded model.");
+  };
+  lastAt = 0;
+  const models = await readModels();
+  if (id.startsWith("short-context:")) {
+    const name = id.slice("short-context:".length);
+    const m = models.find(x => x.name === name);
+    if (!m || !spillsToRam(m) || !m.size_vram || !(m.context_length > smallerContext)) return { done: "The long-context load is no longer active." };
+    await generate({ model: name, stream: false, options: { num_ctx: smallerContext, draft_num_predict: 0 } });
+    const after = (await readModels()).find(x => x.name === name);
+    if (!after || after.context_length !== smallerContext) throw new Error("Ollama did not confirm the shorter context.");
+    lastAt = 0;
+    const placement = Number.isFinite(after.size_vram) && after.size >= after.size_vram ? ` ${modelGB(after.size_vram)} on GPU, ${modelGB(after.size - after.size_vram)} in system RAM.` : "";
+    return { done: `${name} reloaded at 8,192 tokens.${placement}` };
+  }
   const done = [];
   if (deps.comfy && (await deps.comfy.release().catch(() => false))) done.push("moved the picture engine's models off the graphics card");
-  const ps = await fetch(OLLAMA + "/api/ps", { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
-  for (const m of ollamaIssues(ps)) if (m.id === "cpu-spill") for (const x of ps.models) if (x.size_vram < x.size * 0.9) {
-    await fetch(OLLAMA + "/api/generate", { method: "POST", body: JSON.stringify({ model: x.name, keep_alive: 0 }), signal: AbortSignal.timeout(8000) }).catch(() => {});
-    done.push(`unloaded ${x.name} so it reloads fully on the graphics card next time`);
+  for (const x of models.filter(spillsToRam)) {
+    await generate({ model: x.name, keep_alive: 0 });
+    done.push(`unloaded ${x.name}`);
   }
   lastAt = 0;
   return { done: done.length ? "Done: " + done.join(" and ") + "." : "Nothing needed freeing." };

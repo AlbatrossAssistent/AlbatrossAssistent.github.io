@@ -28,7 +28,18 @@
     card.appendChild(head);
     for (const i of issues) {
       const row = el("div", "issue"); row.append(el("b", "", i.title), el("p", "", i.detail));
-      if (i.fix) { const b = el("button", "fix", i.fix.label); b.onclick = () => { b.disabled = true; b.textContent = "Working…"; window.albatrossHealth.action("fix", i.fix.id); }; row.appendChild(b); }
+      if (i.fix) {
+        const b = el("button", "fix", i.fix.label);
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = "Working…";
+          const r = await window.albatrossHealth.action("fix", i.fix.id).catch(e => ({ error: e.message }));
+          row.querySelector("p").textContent = r.done || r.error;
+          if (r.done) b.remove();
+          else { b.disabled = false; b.textContent = i.fix.label; }
+          window.albatrossHealth.size(card.offsetHeight + 16);
+        };
+        row.appendChild(b);
+      }
       card.appendChild(row);
     }
     const foot = el("div", "foot");

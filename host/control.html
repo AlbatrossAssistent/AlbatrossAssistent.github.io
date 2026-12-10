@@ -433,13 +433,14 @@ function render() {
   $("#folder").textContent = F.folder ? "Saved in " + F.folder : "";
 
   const mEl = $("#models"); mEl.innerHTML = "";
-  if (!o.models.length) mEl.innerHTML = `<div class="empty">${o.up ? "Nothing loaded, GPU memory is free." : "Ollama isn't running."}</div>`;
+  if (!o.models.length) mEl.innerHTML = `<div class="empty">${o.up ? "Ollama has no models loaded." : "Ollama isn't running."}</div>`;
   for (const m of o.models) {
     const d = document.createElement("div"); d.className = "model";
     d.innerHTML = "<b></b><small></small>";
     d.querySelector("b").textContent = m.name;
     const left = m.expires ? new Date(m.expires).getTime() - now : 0;
-    d.querySelector("small").textContent = `${gb(m.vram)} in GPU${m.size > m.vram ? ` · ${gb(m.size - m.vram)} in RAM` : ""}` + (left > 0 && left < 864e5 ? ` · unloads in ${ago(left)}` : "");
+    const memory = Number.isFinite(m.vram) ? `${(m.vram / 1e9).toFixed(1)} GB on GPU${m.size > m.vram ? ` · ${gb(m.size - m.vram)} in RAM` : ""}` : gb(m.size) + " allocated";
+    d.querySelector("small").textContent = memory + (m.context > 0 ? ` · ${m.context.toLocaleString("en-US")} tokens` : "") + (left > 0 && left < 864e5 ? ` · unloads in ${ago(left)}` : "");
     mEl.appendChild(d);
   }
   $("#freeGpu").disabled = !o.models.length;

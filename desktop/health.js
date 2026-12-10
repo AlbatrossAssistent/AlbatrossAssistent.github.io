@@ -11,7 +11,7 @@ function create({ BrowserWindow, screen, ipcMain, assetsDir, panel, dataDir, sho
   let cfg = { enabled: true, snooze: {} };
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; } catch {}
   const save = () => { try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
-  let win = null, loaded = false, timer = 0, streak = {}, shown = [], busy = false;
+  let win = null, loaded = false, timer = 0, streak = {}, shown = [], busy = false, fixing = false;
   const enabled = () => cfg.enabled !== false;
 
   const visible = (issues) => issues.filter((i) => (streak[i.id] || 0) >= needStreak && !((cfg.snooze[i.id] || 0) > Date.now()));
@@ -35,7 +35,7 @@ function create({ BrowserWindow, screen, ipcMain, assetsDir, panel, dataDir, sho
     } else push();
   }
   async function poll() {
-    if (busy) return; busy = true;
+    if (busy || fixing) return; busy = true;
     try {
       if (!enabled() || quiet()) { hide(); streak = {}; return; }      // quiet mode: Albatross is being worked on (tools/quiet.js)
       let issues = [];
@@ -44,6 +44,7 @@ function create({ BrowserWindow, screen, ipcMain, assetsDir, panel, dataDir, sho
         // an answer that isn't a health report (an older host without /health says 404) means "no information", not "down"
         issues = r.ok ? ((await r.json().catch(() => ({}))).issues || []) : [];
       } catch { issues = [{ id: "host-down", level: "error", title: "Albatross's host isn't answering", detail: "The part of Albatross that runs on your PC has stopped. Closing and opening Albatross starts it again." }]; }
+      if (fixing) return;
       const ids = new Set(issues.map((i) => i.id));
       for (const id of Object.keys(streak)) if (!ids.has(id)) delete streak[id];
       for (const i of issues) streak[i.id] = (streak[i.id] || 0) + 1;
@@ -57,9 +58,16 @@ function create({ BrowserWindow, screen, ipcMain, assetsDir, panel, dataDir, sho
     if (type === "off") { cfg.enabled = false; save(); hide(); return true; }
     if (type === "open") { showMain(); return true; }
     if (type === "fix") {
-      try { const r = await (await fetch(panel + "/agent/health/fix", { method: "POST", body: JSON.stringify({ id }), signal: AbortSignal.timeout(30000) })).json(); log(r.done || r.error || "fixed"); } catch (e) { log("fix failed: " + e.message); }
-      for (const k of Object.keys(streak)) streak[k] = 0;     // asked again from scratch: the card only comes back if it is still wrong
-      hide(); return true;
+      if (fixing) return { error: "Another fix is in progress." };
+      fixing = true;
+      try {
+        const res = await fetch(panel + "/agent/health/fix", { method: "POST", body: JSON.stringify({ id }), signal: AbortSignal.timeout(135000) });
+        const r = await res.json();
+        if (!res.ok || !r.done) throw new Error(r.error || "The host could not complete the fix.");
+        log(r.done);
+        return { done: r.done };
+      } catch (e) { log("fix failed: " + e.message); return { error: e.message }; }
+      finally { fixing = false; }
     }
     return false;
   });

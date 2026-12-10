@@ -730,6 +730,8 @@ function renderModelTable() {
     tr.innerHTML = `<td><strong></strong><span class="pill"></span></td><td>${size}</td><td>${kind}</td><td>${m.running ? '● Loaded <button class="btn unload" style="min-height:28px;padding:0 10px;margin-left:6px">Unload</button>' : "—"}</td>`;
     tr.querySelector("strong").textContent = m.name;
     tr.querySelector(".pill").textContent = m.details?.parameter_size || "";
+    const active = loadedInfo.find(r => r.name === m.name);
+    if (active) tr.lastElementChild.append(document.createElement("br"), document.createTextNode(modelMemoryText(active)));
     const ub = tr.querySelector(".unload");
     if (ub) ub.onclick = () => freeGpu([m.name]);
     // Ollama's own models can be removed here (picture models of ComfyUI and cloud models can't)
@@ -894,7 +896,7 @@ async function freeGpu(names) {
   if (!names) {
     try { names = ((await (await api("/api/ps")).json()).models || []).map(m => m.name); }
     catch (e) { toast("Couldn't check loaded models: " + e.message); return; }
-    if (!names.length) { toast("No models loaded, GPU memory is already free"); return; }
+    if (!names.length) { toast("Ollama has no models loaded"); return; }
   }
   const results = await Promise.allSettled(names.map(model =>
     api("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, keep_alive: 0 }) })));
@@ -913,14 +915,25 @@ async function refreshLoaded() {
   if ([...$("#model").options].some(o => o.value === keep)) $("#model").value = keep;
   updateLoadedPill();
 }
+function modelMemoryText(m) {
+  const gb = n => (n / 1e9).toFixed(1) + " GB";
+  const parts = [];
+  if (Number.isFinite(m.size_vram)) {
+    parts.push(gb(m.size_vram) + " GPU");
+    if (m.size > m.size_vram) parts.push(gb(m.size - m.size_vram) + " RAM");
+  } else if (m.size > 0) parts.push(gb(m.size) + " allocated");
+  if (m.context_length > 0) parts.push(m.context_length.toLocaleString("en-US") + " tokens");
+  return parts.join(" · ");
+}
 function updateLoadedPill() {
   const pill = $("#loadedPill"), txt = $("#loadedText");
   const on = connected && loadedInfo.length;
   pill.classList.toggle("on", !!on);
   if (!on) { txt.textContent = connected ? "Nothing loaded" : "Not connected"; pill.title = "No model is in memory right now (click to manage)"; return; }
-  const gb = (m) => ((m.size_vram || m.size || 0) / 1e9).toFixed(1) + " GB";
-  txt.textContent = loadedInfo[0].name + " · " + gb(loadedInfo[0]) + (loadedInfo.length > 1 ? ` +${loadedInfo.length - 1}` : "");
-  pill.title = "In memory: " + loadedInfo.map(m => `${m.name} (${gb(m)})`).join(", ") + " (click to manage)";
+  const first = loadedInfo[0];
+  const memory = modelMemoryText(first);
+  txt.textContent = first.name + (memory ? " · " + memory.split(" · ")[0] : "") + (loadedInfo.length > 1 ? ` +${loadedInfo.length - 1}` : "");
+  pill.title = loadedInfo.map(m => [m.name, modelMemoryText(m)].filter(Boolean).join(" · ")).join("\n");
 }
 if (!window.AlbatrossRemote) setInterval(() => { if (connected && !document.hidden && !controller) refreshLoaded(); }, 10000);
 // the top bar can be folded away to give the chat more room
@@ -3100,7 +3113,9 @@ async function getCaps(model) {
     for (let i = 0; i < 2; i++) {
       try {
         const j = await (await api("/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }) })).json();
-        if (Array.isArray(j.capabilities)) { const c = /(?:^|\n)num_ctx\s+(\d+)/.exec(j.parameters || ""); if (c) modelCtx[model] = Number(c[1]); return (capsCache[key] = j.capabilities); }
+        const c = /^[ \t]*num_ctx[ \t]+([1-9]\d*)\b/im.exec(j.parameters || "");
+        modelCtx[key] = c ? Number(c[1]) : 16384;
+        if (Array.isArray(j.capabilities)) return (capsCache[key] = j.capabilities);
       } catch {}
       await new Promise((r) => setTimeout(r, 800));
     }
@@ -5162,8 +5177,9 @@ async function buildImagePrompt(text, onWriter) {
   if (writer) {
     onWriter(writer.name);
     try {
+      await getCaps(writer.name);
       const res = await api("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({
-        model: writer.name, stream: false, keep_alive: 0, think: false, options: { temperature: 0.4 },
+        model: writer.name, stream: false, keep_alive: 0, think: false, options: { num_ctx: buildOptions(writer.name).num_ctx, draft_num_predict: 0, temperature: 0.4 },
         messages: [
           { role: "system", content: "You write prompts for a text-to-image model. You get background about the picture series, the earlier image requests from the conversation, and a new request. Write ONE self-contained image prompt (at most 90 words) that fulfils the new request, applies the background, and keeps every detail from earlier requests that the user did not change. Reply with only the prompt, no quotes." },
           { role: "user", content: `${ctx ? `Background: ${ctx}\n\n` : ""}${earlier.length ? `Earlier requests:\n${earlier.map((e, i) => `${i + 1}. ${e}`).join("\n")}\n\n` : ""}New request: ${text}` },
@@ -5351,7 +5367,7 @@ function buildOptions(model) {
   for (const [k, v] of Object.entries(S.params)) if (v !== "" && v !== null && v !== undefined && !Number.isNaN(Number(v))) o[k] = Number(v);
   // Ollama's own default can be huge (its app was set to 128k): the memory for that pushes a 12B model partly
   // off the 12 GB graphics card and makes it ~7x slower. 16k is plenty for chats, slides and graphs.
-  if (o.num_ctx == null) o.num_ctx = Math.min(16384, modelCtx[model] || 16384);
+  if (o.num_ctx == null) o.num_ctx = Math.min(16384, modelCtx[baseUrl() + "|" + model] || 8192);
   // Ollama 0.40 also loads gemma4's small "draft" model for speculative decoding and crashes (HTTP 500) when the big model
   // has already filled the graphics card. Off, unless the user sets it.
   if (o.draft_num_predict == null) o.draft_num_predict = 0;
@@ -8126,8 +8142,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-09.21";
+const APP_VERSION = "2026-12-10.1";
 const WHATS_NEW = [
+  ["2026-12-10.1", ["PC Health shows how much model memory is on the GPU and in RAM. A long-context model can be reloaded at 8,192 tokens. The intro twirl is back and follows your scroll."]],
   ["2026-12-09.21", ["Rounded corners and Liquid Glass are back. Glass starts on after the flat redesign. You can switch it off instantly in Settings → Appearance.", "The intro shows Albatross, Chrome extension and Remote desktop side by side. Follow a message from your phone through the relay to the model on your PC."]],
   ["2026-12-09.20", ["Home now has a searchable tool directory and category filters. Chat has editable starting prompts and a larger writing area. Navigation, settings and tool layouts have been rebuilt for desktop and phone."]],
   ["2026-12-09.19", ["Albatross has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],

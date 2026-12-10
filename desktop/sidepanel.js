@@ -151,9 +151,16 @@ function create({ BrowserWindow, screen, ipcMain, desktopCapturer, globalShortcu
     const r = await fetch(panel + "/ollama/api/tags", { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error("The AI on this PC isn't answering.");
     const list = ((await r.json()).models || []).map((m) => m.name);
-    const caps = await Promise.all(list.map((name) => fetch(panel + "/ollama/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(8000) })
-      .then((x) => x.json()).then((j) => j.capabilities || []).catch(() => [])));
-    return list.map((name, i) => ({ name, caps: caps[i] })).filter((m) => m.caps.includes("completion") || !m.caps.length);
+    const models = await Promise.all(list.map(async name => {
+      try {
+        const res = await fetch(panel + "/ollama/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: name }), signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error("Model details unavailable");
+        const info = await res.json();
+        const context = /^[ \t]*num_ctx[ \t]+([1-9]\d*)\b/im.exec(info.parameters || "");
+        return { name, caps: info.capabilities || [], context: context ? Number(context[1]) : 16384 };
+      } catch { return { name, caps: [], context: 8192 }; }
+    }));
+    return models.filter((m) => m.caps.includes("completion") || !m.caps.length);
   }
   // streams an answer to the panel as it comes ("ai-chunk"), and resolves with all of it
   async function chat(id, body) {

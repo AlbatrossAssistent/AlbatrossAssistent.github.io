@@ -283,6 +283,8 @@ let chatSeq = 0;
 const listeners = new Map();
 P.onChunk((id, part) => { const fn = listeners.get(id); if (fn) fn(part); });
 async function ask(body, onPart) {
+  const model = MODELS.find(m => m.name === body.model);
+  body.options.num_ctx = Math.min(body.options.num_ctx, model?.context || 8192);
   const id = "c" + (++chatSeq) + "-" + Date.now();
   listeners.set(id, onPart || (() => {}));
   ask.current = id;

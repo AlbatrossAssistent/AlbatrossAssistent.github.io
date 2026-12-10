@@ -1077,7 +1077,7 @@ async function pollOllama() {
   try {
     const ps = await (await fetch(OLLAMA + "/api/ps", { signal: AbortSignal.timeout(2500) })).json();
     o.up = true;
-    o.models = (ps.models || []).map((m) => ({ name: m.name, size: m.size, vram: m.size_vram, expires: m.expires_at }));
+    o.models = (ps.models || []).map((m) => ({ name: m.name, size: m.size, vram: m.size_vram, context: m.context_length, expires: m.expires_at }));
     if (!o.version) o.version = (await (await fetch(OLLAMA + "/api/version", { signal: AbortSignal.timeout(2500) })).json()).version || "";
   } catch {
     o.up = false; o.models = []; o.version = "";

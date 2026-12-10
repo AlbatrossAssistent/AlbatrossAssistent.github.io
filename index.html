@@ -114,10 +114,18 @@ main, footer { position: relative; z-index: 2; }
 .lt { position: absolute; left: 50%; top: 50%; z-index: 5; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; color: var(--fg); will-change: transform, opacity; white-space: pre; opacity: 0; }
 .scroll-hint { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); color: var(--faint); font-size: 13px; opacity: 0; animation: fade 1s 1.4s forwards; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.prompt-sequence { z-index: 3; width: min(810px, 85vw); visibility: hidden; }
-.prompt-line { margin: 0; padding: clamp(12px, 2.4vmin, 24px) 0; border-top: 1px solid var(--line); font-size: clamp(22px, 3.4vw, 48px);
-  font-weight: 500; letter-spacing: -.035em; line-height: 1.18; text-wrap: pretty; }
-.prompt-line:last-child { border-bottom: 1px solid var(--line); }
+.prompt-sequence { z-index: 3; width: min(850px, 89vw); visibility: hidden; display: grid;
+  grid-template-columns: minmax(0, .42fr) minmax(0, 1fr); align-items: center; gap: clamp(12px, 3.5vw, 52px); }
+.prompt-coil { width: 100%; max-height: 56svh; overflow: visible; color: var(--fg); }
+.prompt-coil .far { fill: var(--muted); opacity: .46; }
+.prompt-coil .near, .prompt-coil circle { fill: currentColor; }
+.prompt-list { display: grid; }
+.prompt-line { margin: 0; padding: clamp(10px, 2.4vmin, 22px) 0; font-size: clamp(21px, 3.6vw, 48px);
+  font-weight: 530; letter-spacing: -.04em; line-height: 1.11; text-wrap: balance; }
+@media (max-width: 600px) {
+  .prompt-sequence { width: 91vw; grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); gap: 14px; }
+  .prompt-coil { height: min(280px, 49svh); }
+}
 .shield { z-index: 3; width: clamp(96px, 11vmin, 146px); color: var(--fg); visibility: hidden; }
 .shield svg { width: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .shield .outline { stroke-dasharray: 1; }
@@ -380,7 +388,10 @@ footer .sp { flex: 1; }
       </div>
       <div class="scroll-hint" id="hint">Scroll</div>
 
-      <div class="layer prompt-sequence" id="prompts"><p class="prompt-line"></p><p class="prompt-line"></p><p class="prompt-line"></p></div>
+      <div class="layer prompt-sequence" id="prompts">
+        <svg class="prompt-coil" viewBox="0 0 180 260" aria-hidden="true"><path class="far"/><path class="near"/><circle r="3.2"/><circle r="3.2"/><circle r="3.2"/></svg>
+        <div class="prompt-list"><p class="prompt-line"></p><p class="prompt-line"></p><p class="prompt-line"></p></div>
+      </div>
       <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="outline" pathLength="1" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><rect x="38" y="46" width="24" height="19" rx="4"/><path d="M42 46v-6a8 8 0 0 1 16 0v6"/></svg></div>
       <div class="layer note" id="note">End-to-end encrypted. Only your devices hold the key. The relay in between passes along data it can't read.</div>
 
@@ -631,6 +642,9 @@ footer .sp { flex: 1; }
   for (const el of [L.hint, L.logo]) el.addEventListener("animationend", () => { el.style.animation = "none"; });
   const shieldOutline = L.shield.querySelector(".outline");
   const promptLines = [...L.prompts.querySelectorAll(".prompt-line")];
+  const coil = L.prompts.querySelector(".prompt-coil");
+  const coilBands = [coil.querySelector(".far"), coil.querySelector(".near")];
+  const coilPoints = [...coil.querySelectorAll("circle")];
   const previewShelf = L.productScene.querySelector(".product-previews");
 
   const PODS = [0, 1, 2].map((k) => {
@@ -698,15 +712,48 @@ footer .sp { flex: 1; }
     node.style.opacity = opacity.toFixed(3);
     node.style.visibility = opacity > .003 ? "visible" : "hidden";
   }
-  let promptGroup = -1;
+  let promptGroup = -1, lastTurn = -1;
+  function drawTwirl(turn) {
+    // Project a tapered helix. The front and the back of the ribbon have different ink weights.
+    const point = t => {
+      const angle = 2 * Math.PI * (1.8 * t - turn);
+      const taper = Math.sin(Math.PI * t) ** .65;
+      return { x: 90 + 75 * taper * Math.cos(angle), y: 9 + 240 * t + 11 * taper * Math.sin(angle),
+        depth: Math.sin(angle), width: .45 + taper * (2.1 + 1.6 * Math.sin(angle)) };
+    };
+    const paths = ["", ""];
+    let points = [point(0)], front = points[0].depth >= 0;
+    for (let i = 1; i <= 96; i++) {
+      const pt = point(i / 96);
+      points.push(pt);
+      if ((pt.depth >= 0) !== front || i === 96) {
+        const edge = (p, side) => p.x.toFixed(2) + "," + (p.y + side * p.width).toFixed(2);
+        paths[Number(front)] += "M" + points.map(p => edge(p, -1)).join("L") + "L" + points.reverse().map(p => edge(p, 1)).join("L") + "Z";
+        points = [pt]; front = pt.depth >= 0;
+      }
+    }
+    coilBands.forEach((band, i) => band.setAttribute("d", paths[i]));
+    promptLines.forEach((line, i) => {
+      const pt = point((i + .5) / 3), depth = (1 + pt.depth) / 2;
+      coilPoints[i].setAttribute("cx", pt.x); coilPoints[i].setAttribute("cy", pt.y);
+      line.style.transform = "translateX(" + ((pt.x - 90) * .075).toFixed(1) + "px)";
+      line.style.opacity = (.6 + .4 * depth).toFixed(3);
+    });
+  }
   function showPrompts(p) {
-    const part = clamp((p - .104) / .163) * 3, group = Math.min(2, Math.floor(part)), beat = part - group;
-    const opacity = smooth(seg(beat, 0, .14)) * (1 - smooth(seg(beat, .85, 1)));
+    const progress = clamp((p - .104) / .163);
+    const turn = Math.round(progress * 720) / 720;
+    if (turn === lastTurn) return;
+    lastTurn = turn;
+    fade(L.prompts, smooth(seg(progress, 0, .045)) * (1 - smooth(seg(progress, .955, 1))));
+    if (progress === 0 || progress === 1) return;
+    const part = progress * 3, group = Math.min(2, Math.floor(part)), beat = part - group;
+    L.prompts.lastElementChild.style.opacity = (smooth(seg(beat, 0, .12)) * (1 - smooth(seg(beat, .88, 1)))).toFixed(3);
     if (promptGroup !== group) {
       promptLines.forEach((line, i) => { line.textContent = ASKS[group * 3 + i]; });
       promptGroup = group;
     }
-    fade(L.prompts, opacity);
+    drawTwirl(turn);
   }
 
   // ---------- the previews, played by the scroll while their part is at the front ----------
