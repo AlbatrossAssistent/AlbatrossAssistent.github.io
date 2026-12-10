@@ -70,12 +70,12 @@ html:not(.no-lg) .lg { box-shadow: var(--lq-shadow) !important; }
 
 /* CSS glass where the engine isn't attached (and everywhere when Liquid glass is off) */
 .hm-card, .hm-pill, .hm-ib, .tools-pop, .tour-card, .qr-dlg, .toast, .gate-box, .bv-dbox, .draft, .menu-btn,
-html.no-lg :is(.hm-cmd, .hm-q, .hm-tools .hm-group, .tb-group) {
+html.no-lg :is(.hm-cmd, .hm-q, .hm-tools, .tb-group) {
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 0; box-shadow: var(--glass-rim), var(--shadow);
 }
 /* without the engine, big panels need more frost to stay readable */
-html.no-lg :is(aside, .box, .hm-tools .hm-group) { background-color: color-mix(in srgb, var(--glass-strong) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+html.no-lg :is(aside, .box, .hm-tools) { background-color: color-mix(in srgb, var(--glass-strong) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
 /* menus and pop-ups hold rows of text: regular glass, not clear */
 .tools-pop, .tour-card, .qr-dlg, .toast, .bv-dbox { background: var(--glass-strong); -webkit-backdrop-filter: blur(30px) saturate(190%); backdrop-filter: blur(30px) saturate(190%); }
 
@@ -204,23 +204,11 @@ dialog::backdrop { background: rgba(0,0,0,.16); -webkit-backdrop-filter: blur(2p
 .tabs button { min-height: 32px; border-radius: 8px; padding: 0 8px; gap: 9px; font-size: 13.5px; color: var(--fg); }
 .tabs button:hover { background: var(--fill); }
 .tabs button.on, [data-theme="dark"] .tabs button.on { background: var(--accent); background-image: none; color: var(--accent-fg); font-weight: 600; box-shadow: none; }
-.tabs button[data-tab]::before {
-  content: ""; flex: none; width: 22px; height: 22px; border-radius: 6px;
-  background: var(--tab-ic, none) center / 14px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--c, #8E8E93) 80%, #fff), var(--c, #8E8E93));
-  box-shadow: inset 0 .5px 0 rgba(255,255,255,.35), 0 .5px 1px rgba(0,0,0,.15);
-}
-.tabs button[data-tab="connection"] { --c: #0A84FF; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="phone"] { --c: #FF9500; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='7' y='2.5' width='10' height='19' rx='2.5'/%3E%3Cpath d='M11 18h2'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="account"] { --c: #5856D6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="chat"] { --c: #34C759; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="image"] { --c: #FF2D55; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.5'/%3E%3Cpath d='M21 16l-5-5-8 8'/%3E%3Ccircle cx='9' cy='10' r='1.5'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="tools"] { --c: #8E8E93; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="model"] { --c: #AF52DE; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='7' y='7' width='10' height='10' rx='2'/%3E%3Cpath d='M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="models"] { --c: #5E5CE6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M12 3l9 5-9 5-9-5z'/%3E%3Cpath d='M3 13l9 5 9-5'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="appearance"] { --c: #3A3A3C; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 3.5a8.5 8.5 0 0 0 0 17z' fill='white'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="sound"] { --c: #FF3B30; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="data"] { --c: #30B0C7; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4'%3E%3Cellipse cx='12' cy='5.5' rx='7.5' ry='2.5'/%3E%3Cpath d='M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5'/%3E%3C/svg%3E"); }
-.tabs button[data-tab="help"] { --c: #32ADE6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 9a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9V14'/%3E%3Cpath d='M12 18h.01'/%3E%3C/svg%3E"); }
+.tabs .tab-ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c, #8E8E93) 80%, #fff), var(--c, #8E8E93));
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.35), 0 .5px 1px rgba(0,0,0,.15); }
+.tabs .tab-ic svg { width: 14px; height: 14px; }
+.tabs button.on .tab-ic { box-shadow: inset 0 .5px 0 rgba(255,255,255,.35), 0 0 0 1px rgba(255,255,255,.35); }
 /* rows with a switch: rounded groups on a lighter platter, hairlines between neighbours */
 .pane > .check { background: var(--group); border-bottom: 0; border-radius: 12px; padding: 8px 14px; }
 .pane > .check:not([hidden]) + .check { margin-top: -16px; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: inset 0 .5px 0 var(--line); }
@@ -311,7 +299,6 @@ html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3
   .hm-row { padding: 6px 0 4px; }
   .hm-ti { width: 58px; height: 58px; border-radius: 14px; }
   .hm-name { font-size: 11.5px; }
-  .hm-tools .hm-group { padding: 14px 8px 8px; border-radius: 26px; }
 }
 
 /* ---------- sign-in: a glass card on the wallpaper ---------- */
@@ -347,15 +334,34 @@ html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) .nav-label { d
 /* Home has its own title, so the sidebar's name isn't repeated in Home's top row (unless the sidebar is folded away) */
 @media (min-width: 821px) { body:not(.side-gone) .hm-brand { visibility: hidden; } }
 
-/* ---------- Home: the large title and ask box, quick actions, then a dashboard of widgets ---------- */
-.hm { width: min(1120px, 100%); container-type: inline-size; }
-.hm-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); grid-auto-flow: row dense; gap: 18px; align-items: stretch; margin-top: 22px; }
-.hm-tools, .hm-side { display: contents; }
-.hm-side > * { order: -1; }                                   /* devices, glucose, recent and status across the top */
-.hm-group + .hm-group { margin-top: 0; }
-.hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { margin: 0; }
-@container (min-width: 600px) {
-  .hm-tools .hm-group { grid-column: span 2; }               /* a tool group with four or more tools is a wide widget */
-  .hm-tools .hm-group:not(:has(.hm-row:nth-child(4))) { grid-column: span 1; }
+/* ---------- icons: one family of filled glyphs (icons.js) in the sidebar, Settings and on Home ---------- */
+svg.i.gi { fill: currentColor; stroke: none; }
+.hm-ti svg.gi { width: 30px; height: 30px; }
+.hm-qi svg.gi { width: 24px; height: 24px; }
+#sidebar .side-btn svg.gi, #sidebar .search svg.gi { width: 18px; height: 18px; }
+#sidebar .side-btn:not(.on) svg.gi { color: var(--accent); }
+#sidebar .search svg.gi { color: var(--muted); width: 15px; height: 15px; }
+
+/* ---------- Home: title and ask box, quick actions, a row of widgets, then every tool in one glass panel ---------- */
+.hm { width: min(1080px, 100%); container-type: inline-size; }
+.hm-cols, .hm-cols.finding { display: flex; flex-direction: column; align-items: stretch; gap: 18px; margin-top: 22px; }
+.hm-cols > * { width: auto; max-width: none; }
+.hm-side, .hm .hm-cols .hm-side:not([hidden]) { order: -1; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
+.hm-side > .hm-card { margin: 0; }
+.hm-tools, [data-theme="dark"] .hm-tools { display: block; border: 0; border-radius: 30px; padding: 6px 18px; }
+html.no-lg .hm-tools { box-shadow: var(--glass-rim), var(--shadow); }
+.hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 4px 12px;
+  margin: 0; padding: 12px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.hm-tools .hm-group + .hm-group { margin-top: 0; }
+.hm-tools .hm-group:not([hidden]) ~ .hm-group { box-shadow: inset 0 .5px 0 var(--line); }   /* a hairline above every group but the first one shown */
+.hm-tools .hm-group h2 { margin: 0; padding: 0 0 0 4px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.hm-tools .hm-none { padding: 14px 4px; }
+.hm-card h2 { font-size: 13px; font-weight: 700; color: var(--fg); }
+@container (max-width: 640px) {
+  .hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { grid-template-columns: minmax(0, 1fr); align-items: start; padding: 12px 0 8px; }
+  .hm-tools .hm-group h2 { padding: 0 0 2px 4px; }
 }
-.hm-card h2, .hm-tools .hm-group h2 { font-size: 13px; font-weight: 700; color: var(--fg); }
+@media (max-width: 600px) {
+  .hm-tools, [data-theme="dark"] .hm-tools { padding: 4px 10px; border-radius: 26px; }
+  .hm-side, .hm .hm-cols .hm-side:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}

@@ -1490,16 +1490,7 @@ function finishRun() {
   if (moved) { r.chat.updated = Date.now(); saveChats(); renderMessages(); renderSidebar(); }
   setTimeout(nextQueued, 0);
 }
-// Light mode: the shapes behind the page grow in number with what the open chat holds (messages, text, pictures); none extra elsewhere
-function shapesForChat() {
-  if (typeof polygonField === "undefined" || !polygonField || !polygonField.setAmount) return;
-  const inChat = !["home", "pc", "jarvis", "notes", "mail", "hub", "monitor", "remote", "browser", "list", "shortcuts", "aigames"].some((v) => document.body.classList.contains(v + "-view"));
-  const msgs = inChat && current ? current.messages.filter((m) => !m.isEvent) : [];
-  const chars = msgs.reduce((n, m) => n + String(m.content || "").length + (m.genImage ? 2500 : 0) + (m.images ? m.images.length * 1500 : 0), 0);
-  polygonField.setAmount(msgs.length * .8 + chars / 1200);
-}
 function renderMessages() {
-  setTimeout(shapesForChat, 0);
   const inner = $("#inner"), box = $("#messages"), top = box.scrollTop, was = stick;
   document.body.classList.toggle("run-elsewhere", !!run && current !== run.chat);
   inner.innerHTML = "";
@@ -5760,10 +5751,10 @@ function applyAppearance() {
   const theme = S.theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : S.theme === "aurora" ? "dark" : S.theme === "lagoon" ? "light" : S.theme;
   document.documentElement.dataset.theme = theme;
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
-  // the background: shapes, stars or plain (automatic: shapes in light, stars in dark; the old "night sky off" means plain)
-  const bg = S.bgStyle && S.bgStyle !== "auto" ? S.bgStyle : S.stars === false ? "plain" : theme === "light" ? "shapes" : "stars";
+  // the background: flowing glass waves (waves.js), the model's wallpaper, or plain. The old shapes and night sky became the waves;
+  // the old "night sky off" means plain
+  const bg = S.bgStyle === "wall" || S.bgStyle === "plain" ? S.bgStyle : S.stars === false && !S.bgStyle ? "plain" : "waves";
   document.documentElement.dataset.bg = bg;
-  polygonField && polygonField.setEnabled(!window.AlbatrossRemote && bg === "shapes" && !document.body.classList.contains("remote-view"));
   paintWall();
   startSky();
   // an accent colour of your own (else the theme's)
@@ -5817,7 +5808,7 @@ function openSettings(tab) {
   paintMemory();
   $("#chatsOnPC").checked = S.chatsOnPC !== false; $("#keepLocal").checked = S.keepLocal !== false; $("#chatsDeviceOnly").checked = !!S.chatsDeviceOnly; $("#bgJobs").checked = S.bgJobs !== false; $("#askMid").checked = S.askMid !== false; $("#deviceName").value = S.deviceName || "";
   $("#theme").value = S.theme; $("#fontSize").value = S.fontSize; $("#fontSize").nextElementSibling.textContent = S.fontSize + "px";
-  $("#bgStyle").value = S.bgStyle || (S.stars === false ? "plain" : "auto"); paintWallBox(); $("#sideIcons").checked = !!S.sideIcons; $("#lookSync").checked = !!S.lookSync; paintAccents();
+  $("#bgStyle").value = document.documentElement.dataset.bg; paintWallBox(); $("#sideIcons").checked = !!S.sideIcons; $("#lookSync").checked = !!S.lookSync; paintAccents();
   const section = $("#settingsSection");
   section.replaceChildren();
   for (const group of $$("#settings .settings-group")) {
@@ -6087,20 +6078,17 @@ $("#resetAll").onclick = () => armed2("reset", () => { S = structuredClone(DEFAU
 $$("dialog [data-close]").forEach(b => (b.onclick = () => b.closest("dialog").close()));
 $$("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d && d.id !== "termsDlg") d.close(); }));
 
-// the night sky behind the app (a canvas of stars, see starfield.js)
-// dark mode: a darker, quieter sky (fewer and dimmer stars, a faint blue glow low on the horizon: see #sky in app.css);
-// Max thinking: fine gold sparks rising, in light and dark
+// Max thinking: fine gold sparks rising behind everything, in light and dark (a canvas, see starfield.js)
 const appSky = window.createStarfield && $("#sky") ? createStarfield($("#sky"), { count: Math.round(Math.min(340, Math.max(140, innerWidth * innerHeight / 6200))), nebula: false, drift: .012 }) : null;
-const polygonField = window.createPolygonField && $("#orbs") ? createPolygonField($("#orbs")) : null;
 let skyOn = false;
 function skyFrame(t) {
-  const root = document.documentElement, dark = root.dataset.theme === "dark", max = root.classList.contains("effort-max"), stars = root.dataset.bg === "stars";
-  if (!appSky || window.AlbatrossRemote || document.hidden || document.body.classList.contains("remote-view") || !(stars || max)) {
+  const root = document.documentElement, dark = root.dataset.theme === "dark", max = root.classList.contains("effort-max");
+  if (!appSky || window.AlbatrossRemote || document.hidden || document.body.classList.contains("remote-view") || !max) {
     skyOn = false;
-    if (appSky && !(stars || max)) { const c = $("#sky"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+    if (appSky && !max) { const c = $("#sky"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
     return;
   }
-  appSky.draw(t, max || !dark ? { palette: "gold", dark, alpha: 1 } : { palette: "night", alpha: .6 });
+  appSky.draw(t, { palette: "gold", dark, alpha: 1 });
   requestAnimationFrame(skyFrame);
 }
 function startSky() { if (appSky && !skyOn) { skyOn = true; requestAnimationFrame(skyFrame); } }
@@ -6108,7 +6096,6 @@ addEventListener("resize", () => { appSky && appSky.resize(); });
 addEventListener("pointermove", (e) => { appSky && appSky.pointer(e.clientX, e.clientY); }, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => { appSky && appSky.pointer(null); });
 document.addEventListener("visibilitychange", startSky);
-$("#starsOn").onchange = (e) => { S.stars = e.target.checked; saveSettings(); startSky(); };
 $("#glassOn").onchange = (e) => { S.glass = e.target.checked; saveSettings(); window.LiquidGlass && LiquidGlass.setEnabled(S.glass); };
 
 // Settings → Tools
@@ -6169,7 +6156,7 @@ async function paintDocs() {
   clearTimeout(docsPoll);
   if (j.running && $("#settings").open) docsPoll = setTimeout(paintDocs, 1500);
 }
-function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass !== false; $("#starsOn").checked = S.stars !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
+function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
 for (const el of $$("[data-tool]")) el.onchange = () => { S.tools = { ...(S.tools || {}), [el.dataset.tool]: el.checked }; saveSettings(); };
 const _openSettings = openSettings;
 openSettings = function (tab) { fillToolSwitches(); return _openSettings(tab); };
@@ -6266,7 +6253,6 @@ function setView(v, opt) {
   document.body.classList.toggle("jarvis-view", v === "jarvis");
   document.body.classList.toggle("pc-view", v === "pc");
   document.body.classList.toggle("agent-view", v === "agent");
-  setTimeout(shapesForChat, 0);
   document.body.classList.toggle("browser-view", v === "browser");
   document.body.classList.toggle("notes-view", v === "notes");
   document.body.classList.toggle("mail-view", v === "mail");
@@ -6275,7 +6261,6 @@ function setView(v, opt) {
   const wasRemote = document.body.classList.contains("remote-view");
   document.body.classList.toggle("remote-view", v === "remote");
   if (wasRemote !== (v === "remote")) {
-    polygonField?.setEnabled(!window.AlbatrossRemote && v !== "remote" && document.documentElement.dataset.bg === "shapes");
     if (wasRemote) startSky();
   }
   document.body.classList.toggle("shortcuts-view", v === "shortcuts");
@@ -6391,7 +6376,8 @@ function renderHome() {
     ]],
   ];
   const show = ([k, , , , only]) => (only === "desk" ? !guestMode && (k === "sidepanel" ? panelOk : desk) : only === "owner" ? !guestMode : k === "install" ? !isAppWindow() : true);
-  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" title="${esc(hint)}" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
+  const glyph = (k, ic) => (window.AlbatrossIcons && AlbatrossIcons.svg(k)) || ic;
+  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" title="${esc(hint)}" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${glyph(k, ic)}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
   const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
   const today = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
@@ -6416,7 +6402,7 @@ function renderHome() {
       </form>
       ${guestMode ? `<p class="hm-note">Guest mode: private and PC tools are off. The PC's owner gets a summary of each chat and can see pictures you make here.</p>` : ""}
     </section>
-    <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
+    <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${glyph(k, ic)}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
       <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
       <div class="hm-side">
@@ -8173,8 +8159,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.11";
+const APP_VERSION = "2026-12-10.12";
 const WHATS_NEW = [
+  ["2026-12-10.12", ["Flowing waves are now the background everywhere, in light and dark; the old falling shapes and night sky are gone (Settings → Appearance → Background still offers your model's wallpaper or plain). New icons: one family of solid glyphs across Home, the sidebar and Settings. Home puts your widgets in a row on top and all your tools in one glass panel underneath."]],
   ["2026-12-10.11", ["The wallpaper is alive: layers of glassy waves flow slowly behind the app (still when your system asks for less motion). The layout is a Mac app window, with the sidebar on every page, Home included, listing all your tools, and Home is a dashboard of widgets.", "Liquid Glass is sharp now: the lens is drawn at your screen's full resolution and smoothed, instead of looking pixelated."]],
   ["2026-12-10.10", ["Clearer Liquid Glass that bends what is behind it, over a new wallpaper. The layout follows Apple's apps: the toolbar floats as separate glass buttons and the conversation scrolls on beneath it and the message box. Home has a large title and the tools as app icons, and Settings looks like System Settings."]],
   ["2026-12-10.9", ["The Albatross server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
@@ -8544,7 +8531,7 @@ if (window.LiquidGlass) {
     // menus keep some frost: their rows of text sit right on the glass
     [".attach-menu, .effort-menu", { bezel: 16, refraction: 90, frost: .35 }],
     // Home: the ask box, the four quick cards and the tool groups (the side cards repaint their own class and content, so they get CSS glass in glass.css)
-    [".hm-cmd", { bezel: 20, refraction: 110, frost: .06, dispersion: .06 }], [".hm-q", { bezel: 20, refraction: 110, frost: .06 }], [".hm-tools .hm-group", { bezel: 28, refraction: 120, frost: .08 }],
+    [".hm-cmd", { bezel: 20, refraction: 110, frost: .06, dispersion: .06 }], [".hm-q", { bezel: 20, refraction: 110, frost: .06 }], [".hm-tools", { bezel: 30, refraction: 110, frost: .1 }],
   ]);
 }
 // Liquid Glass layout: the conversation scrolls on under the floating top bar and message box, as in Apple's apps.

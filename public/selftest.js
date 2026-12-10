@@ -26,38 +26,27 @@ window.albatrossSelfTest = async function (w) {
       && shown.length === 1 && shown[0] === "remote" && picked && picked.dataset.go === "remote" && sentence
       && ta.getBoundingClientRect().top < w.innerHeight || JSON.stringify({ shown, sentence });
   });
-  await tryIt("background is a restrained night sky", () => {
-    w.dispatchEvent(new w.MouseEvent("pointermove", { clientX: 120, clientY: 240 }));
-    return w.getComputedStyle(d.body).backgroundColor === "rgb(0, 0, 0)"
-      && w.getComputedStyle(d.querySelector("#sky")).opacity === "0.62"
-      && w.getComputedStyle(d.querySelector("#orbs")).display === "none";
+  await tryIt("background is flowing waves on black (no old shapes or stars)", () => {
+    const waves = d.querySelector("#waves"), sky = w.getComputedStyle(d.querySelector("#sky")).display;
+    return d.documentElement.dataset.bg === "waves" && w.getComputedStyle(d.body).backgroundColor === "rgb(0, 0, 0)"
+      && (!waves || w.getComputedStyle(waves).display === "block") && !d.querySelector("#orbs") && sky === "none"
+      && d.querySelector("#bgStyle").value === "waves" || JSON.stringify({ bg: d.documentElement.dataset.bg, sky, waves: !!waves });
   });
   await tryIt("appearance names black and white themes", () => {
     const options = [...d.querySelectorAll("#theme option")].map((o) => o.textContent);
     return options.includes("White (light mode)") && options.includes("Black (dark mode)");
   });
-  await tryIt("light background shapes fall, collide and can be dragged", async () => {
-    Object.defineProperty(d, "hidden", { configurable: true, get: () => false });
-    w.setView("chat");      // Home keeps a plain background; the shapes are behind the chat and the other pages
+  await tryIt("light mode keeps the waves on white; Plain turns them off", () => {
+    w.setView("chat");
     ev('S.theme = "light"; applyAppearance()');
-    const tiles = [...d.querySelectorAll("#orbs i")], mid = (t) => { const r = t.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-    const starts = tiles.map((t) => mid(t)[1]);
-    ev("polygonField.advance(.6)");
-    const fallen = tiles.some((t, i) => mid(t)[1] > starts[i] + 10);
-    const tile = tiles[tiles.length - 1], [x, y] = mid(tile);
-    tile.dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 7 }));
-    const held = tile.classList.contains("dragging");
-    // shapes land at random places: drag towards the side with room, so a shape resting against a wall can still move
-    const dir = x > w.innerWidth / 2 ? -1 : 1;
-    w.dispatchEvent(new w.PointerEvent("pointermove", { bubbles: true, clientX: x + 160 * dir, clientY: y - 60, pointerId: 7 }));
-    ev("polygonField.advance(.6)");
-    const [x2] = mid(tile), dragged = held && (x2 - x) * dir > 40;
-    w.dispatchEvent(new w.PointerEvent("pointerup", { bubbles: true, pointerId: 7 }));
-    const ok = w.getComputedStyle(d.body).backgroundColor === "rgb(255, 255, 255)"
-      && w.getComputedStyle(d.querySelector("#orbs")).display === "block"
-      && tiles.length >= 8 && !!tile.querySelector("svg path") && fallen && dragged;
-    if (!ok) throw new Error(JSON.stringify({ n: tiles.length, fallen, held, dragged, x, x2, display: w.getComputedStyle(d.querySelector("#orbs")).display }));
-    return true;
+    const light = d.documentElement.dataset.bg === "waves" && w.getComputedStyle(d.body).backgroundColor === "rgb(255, 255, 255)";
+    ev('S.bgStyle = "plain"; applyAppearance()');
+    const waves = d.querySelector("#waves"), plain = d.documentElement.dataset.bg === "plain" && w.getComputedStyle(d.body).backgroundImage === "none"
+      && (!waves || w.getComputedStyle(waves).display === "none");
+    ev('S.bgStyle = "shapes"; applyAppearance()');      // an old choice from before the waves
+    const old = d.documentElement.dataset.bg === "waves";
+    ev('delete S.bgStyle; applyAppearance()');
+    return light && plain && old || JSON.stringify({ light, plain, old });
   });
   await tryIt("Beam: devices tab, private contacts, notifications from the top", async () => {
     ev('openFiles("people")');
@@ -94,7 +83,7 @@ window.albatrossSelfTest = async function (w) {
   ev('setView("chat")');
   await tryIt("the version shows in the sidebar", () => /^Version \d{4}-\d\d-\d\d\.\d+$/.test(d.querySelector("#appVer").textContent) || "shows: " + d.querySelector("#appVer").textContent);
   await tryIt("tilt gravity is right whichever angle the browser reports", () => {
-    const t = (beta, gamma, angle, land) => ev("polygonField").tilt(beta, gamma, angle, land).map((v) => Math.round(v * 100) / 100).join(",");
+    const t = (beta, gamma, angle, land) => w.createPolygonField(d.createElement("div")).tilt(beta, gamma, angle, land).map((v) => Math.round(v * 100) / 100).join(",");
     const cases = [
       ["portrait upright", t(90, 0, 0, false), "0,1"],
       ["portrait, leaning back a little", t(45, 0, 0, false), "0,0.71"],

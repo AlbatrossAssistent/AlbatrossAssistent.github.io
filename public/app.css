@@ -55,19 +55,8 @@ html[data-scene="lagoon"]:not(.effort-max) { --bg: #FFFFFF; --bg-deep: #FFFFFF; 
 /* Max thinking uses a warmer palette while keeping the night-sky background. */
 html.effort-max:not([data-theme="dark"]) { --bg: #FFFFFF; --bg-deep: #FFFFFF; }
 html.effort-max[data-theme="dark"] { --bg: #000000; --bg-deep: #000000; }
-#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; opacity: .62; }
-#orbs { position: fixed; inset: 0; z-index: -1; display: none; overflow: hidden; pointer-events: none; }
-[data-theme="light"] #sky { display: none; }
-[data-theme="light"] #orbs { display: block; }
-#orbs i { position: absolute; left: 0; top: 0; display: block; pointer-events: none; will-change: transform; }
-#orbs svg { display: block; overflow: visible; transition: filter .2s; }
-#orbs .rim { fill: none; stroke: rgba(15,23,42,.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
-#orbs i.hover svg { filter: drop-shadow(var(--sx, 0) var(--sy, 7px) 10px rgba(15,23,42,.10)); }
-#orbs i.dragging svg { filter: drop-shadow(var(--sx, 0) var(--sy, 16px) 18px rgba(15,23,42,.16)); }
-#orbs i.hover .rim, #orbs i.dragging .rim { stroke: rgba(0,122,255,.32); }
-html.pf-hover, html.pf-hover * { cursor: grab !important; }
-html.pf-grabbing, html.pf-grabbing * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-@media (prefers-reduced-motion: reduce) { #orbs svg { transition: none; } }
+/* #sky: the gold sparks of Max thinking only (the background itself is the waves, see #waves in glass.css) */
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: none; opacity: .62; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -2413,7 +2402,6 @@ body:has(.toast.show) .offers { transform: translateY(54px); }
 
 /* ---------- backgrounds ---------- */
 /* dark: a quieter sky with a faint blue glow low on the horizon */
-[data-theme="dark"] #sky { background: radial-gradient(140% 55% at 50% 122%, rgba(64, 120, 235, .34), rgba(36, 70, 160, .12) 45%, transparent 72%); }
 /* Max thinking: gold sparks (drawn on #sky) with a warm vignette, in light and dark */
 html.effort-max #sky { display: block; opacity: 1; }
 html.effort-max[data-theme="dark"] #sky { background: radial-gradient(120% 70% at 50% 115%, rgba(255, 166, 60, .16), transparent 62%), radial-gradient(ellipse at center, transparent 50%, rgba(40, 20, 0, .55)); }
@@ -2446,11 +2434,6 @@ html.embed-chrome .embed-empty .suggestions { grid-template-columns: 1fr; }
 .md .ans-file.bad { opacity: .6; text-decoration: line-through; cursor: default; }
 
 /* Settings → Appearance → Background: shapes, night sky or plain, whatever the theme */
-html[data-bg="shapes"] #orbs { display: block; }
-html[data-bg="shapes"] #sky { display: none; }
-html[data-bg="stars"] #sky { display: block; }
-html[data-bg="stars"] #orbs { display: none; }
-html[data-bg="plain"] #orbs, html[data-bg="plain"] #sky { display: none; }
 html.effort-max #sky { display: block; }
 .accent-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0; }
 .accent-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
@@ -2548,7 +2531,7 @@ html:not(.embed-chrome) #goJarvis, html:not(.embed-chrome) #goNotes, html:not(.e
 html[data-bg="wall"] #wall { display: flex; }
 #wallName { transition: opacity .35s ease; }
 body.home-view #wallName { opacity: 0; }     /* Home has its own big title: just the gradient there */
-html[data-bg="wall"] #orbs, html[data-bg="wall"] #sky, html.effort-max[data-bg="wall"] #sky { display: none; }
+html[data-bg="wall"] #sky, html.effort-max[data-bg="wall"] #sky { display: none; }
 html[data-wallpos="left"] #wall { align-items: flex-end; justify-content: flex-start; padding: 0 0 calc(150px + 6vh) 5vw; }
 html[data-wallpos="bottom"] #wall { align-items: flex-end; padding-bottom: calc(150px + 6vh); }
 #wallName { display: inline-block; white-space: nowrap; line-height: 1.04; padding-bottom: .06em; font-weight: 600; letter-spacing: -.045em; font-size: 120px;
