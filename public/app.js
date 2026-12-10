@@ -8172,8 +8172,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.7";
+const APP_VERSION = "2026-12-10.8";
 const WHATS_NEW = [
+  ["2026-12-10.8", ["A new look in the style of Apple's Liquid Glass: a soft wallpaper, floating glass panels, Apple's system font, iOS switches and segmented controls, and a coloured icon for every tool on Home. Switch Liquid glass off in Settings → Appearance for frosted glass instead."]],
   ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Albatross server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Albatross Windows app open on the PC."]],
   ["2026-12-10.6", ["The opening tour has a moving orbit, shorter chapters and a reduced-motion layout. Remote Desktop now shows sign-in options when Windows locks and reconnects after unlock."]],
   ["2026-12-10.5", ["The app looks as it did before the redesign: the earlier Home, chat, sign-in and Liquid Glass are back."]],
@@ -8536,6 +8537,8 @@ if (window.LiquidGlass) {
     [".home-card", { bezel: 24, frost: .35 }], [".jv-card", { bezel: 26, frost: .35 }], ["#jvPop", { bezel: 28, frost: .4 }], [".deck-side", { bezel: 30, frost: .4 }],
     // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
     [".attach-menu, .effort-menu", { bezel: 16, refraction: 80, frost: .7 }],
+    // Home: the ask box, the four quick cards and the tool groups (the side cards repaint their own class and content, so they get frosted glass in glass.css)
+    [".hm-cmd", { bezel: 18, refraction: 80, frost: .3 }], [".hm-q", { bezel: 16, refraction: 70, frost: .35 }], [".hm-tools .hm-group", { bezel: 22, refraction: 80, frost: .45 }],
   ]);
 }
 current = chats[0] && !chats[0].messages.length ? chats[0] : null;
