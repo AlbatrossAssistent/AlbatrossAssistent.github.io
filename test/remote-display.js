@@ -70,3 +70,30 @@ test("Windows brings an offscreen app back and preserves later user moves", { sk
     "-NoProfile", "-STA", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "remote-window.ps1")
   ], { windowsHide: true, timeout: 20000 });
 });
+test("lock detection is scoped to the host session and uses its configured RDP port", async () => {
+  const calls = [];
+  const responses = [
+    '"node.exe","123","Console","7","16,384 K"',
+    '"LogonUI.exe","456","Console","7","4,096 K"',
+    "fDenyTSConnections    REG_DWORD    0x0",
+    "PortNumber    REG_DWORD    0xd3e",
+    "No tasks are running which match the specified criteria."
+  ];
+  const host = { exports: {} };
+  const program = require("node:fs").readFileSync(require.resolve("../host/windows-session"), "utf8");
+  require("node:vm").runInNewContext(program, {
+    module: host, process: { pid: 123 },
+    require(id) {
+      if (id === "node:os") return { hostname: () => "fixture-pc" };
+      if (id === "node:util") return { promisify: () => async (exe, args) => {
+        calls.push([exe, ...args]); return { stdout: responses.shift() };
+      } };
+      return require(id);
+    }
+  });
+  assert.equal(await host.exports.isSessionLocked(), true);
+  assert.ok(calls[1].includes("SESSION eq 7"));
+  assert.equal(await host.exports.rdpAddress(), "fixture-pc:3390");
+  assert.equal(await host.exports.isSessionLocked(), false);
+  assert.equal(calls.length, 5);
+});

@@ -7,6 +7,8 @@ const ROOT = path.join(__dirname, ".."), SITE = "https://albatrossassistent.gith
 let h = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 h = h.replace(/(src|href)="public\/"/g, '$1="./" data-continue')
   .replace(/(src|href)="public\//g, '$1="./')
+  .replace(/url\("public\//g, 'url("./')
+  .replace('location.replace("public/"', 'location.replace("./"')
   .replace(/href="((?:contact|privacy|terms)\.html|guides\/)"/g, `href="${SITE}$1"`);
 const add = `
 <!-- welcome.html: made by tools/welcome.js from index.html; change the landing page, not this file -->

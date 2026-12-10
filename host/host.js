@@ -68,16 +68,15 @@ function gpuStats() {
 }
 // ---------- is the PC locked? (Jarvis, the mouse and keyboard need an unlocked desktop) ----------
 // While the lock screen or the sign-in screen is showing, Windows runs LogonUI.exe; it is not running on an unlocked desktop.
-let lockCache = { t: 0, v: false };
-function isLocked() {
-  return new Promise((res) => {
-    if (process.platform !== "win32") return res(false);
-    if (Date.now() - lockCache.t < 3000) return res(lockCache.v);
-    execFile("tasklist", ["/FI", "IMAGENAME eq LogonUI.exe", "/NH"], { windowsHide: true, timeout: 4000 }, (err, out) => {
-      const v = !err && /LogonUI\.exe/i.test(String(out));
-      lockCache = { t: Date.now(), v: err ? lockCache.v : v }; res(lockCache.v);
-    });
-  });
+const { isSessionLocked, rdpAddress } = require("./windows-session");
+let lockCache = { t: 0, v: false }, lockQuery;
+async function isLocked() {
+  if (process.platform !== "win32") return false;
+  if (Date.now() - lockCache.t < 3000) return lockCache.v;
+  if (!lockQuery) lockQuery = isSessionLocked().then(v => {
+    lockCache = { t: Date.now(), v }; return v;
+  }).finally(() => { lockQuery = null; });
+  return lockQuery;
 }
 // ---------- devices that talk to this PC with the code (kept on disk by drops.js, which also passes files between them) ----------
 const drops = require("./drops");
@@ -106,7 +105,7 @@ const pcPower = {
     if (method === "GET" && p === "/pc/stats") {
       let disk = null; try { const st = fs.statfsSync(process.platform === "win32" ? "C:\\" : "/"); disk = { freeGB: st.bavail * st.bsize / 1e9, totalGB: st.blocks * st.bsize / 1e9 }; } catch {}
       const cpus = os.cpus();
-      return [200, { name: NAME, cpu: cpuLast, coresPct: coreLast, net: await netRates(), cpuName: (cpus[0]?.model || "").trim(), cores: cpus.length, memUsedGB: (os.totalmem() - os.freemem()) / 1e9, memTotalGB: os.totalmem() / 1e9, uptimeH: os.uptime() / 3600, gpu: await gpuStats(), disk, locked: await isLocked() }];
+      return [200, { name: NAME, cpu: cpuLast, coresPct: coreLast, net: await netRates(), cpuName: (cpus[0]?.model || "").trim(), cores: cpus.length, memUsedGB: (os.totalmem() - os.freemem()) / 1e9, memTotalGB: os.totalmem() / 1e9, uptimeH: os.uptime() / 3600, gpu: await gpuStats(), disk, locked: await isLocked().catch(() => lockCache.v) }];
     }
     if (method === "GET" && p === "/pc/loadtimes") return [200, { times: loadTimes.all() }];
     if (method === "POST" && p === "/pc/loadtime") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: loadTimes.record(j.model, j.secs) }]; }
@@ -137,7 +136,10 @@ const pcPower = {
     if (p === "/pc/host") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" && j.action ? await hostAction(j) : hostStatus()]; }
     if (p === "/pc/modelpull" || p === "/pc/modeldelete") { const [st, out] = await require("./models").handle(method, p, body, OLLAMA, note); if (p === "/pc/modeldelete") pollOllama(); return [st, out]; }
     if (p === "/pc/relayban") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" ? setNoBan(j.noBan) : { noBan: !!state.noBan }]; }
-    if (method === "GET" && p === "/pc/lock") return [200, { locked: await isLocked() }];
+    if (method === "GET" && p === "/pc/lock") {
+      const locked = await isLocked();
+      return [200, { locked, rdp: locked ? await rdpAddress() : null }];
+    }
     if (method === "POST" && p === "/pc/shutdown") {
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
       const secs = Math.min(600, Math.max(15, Number(j.seconds) || 60));

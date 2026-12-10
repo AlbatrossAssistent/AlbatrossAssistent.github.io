@@ -8048,8 +8048,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.5";
+const APP_VERSION = "2026-12-10.6";
 const WHATS_NEW = [
+  ["2026-12-10.6", ["The opening tour has a moving orbit, shorter chapters and a reduced-motion layout. Remote Desktop now shows sign-in options when Windows locks and reconnects after unlock."]],
   ["2026-12-10.5", ["The app looks as it did before the redesign: the earlier Home, chat, sign-in and Liquid Glass are back."]],
   ["2026-12-10.4", ["The intro is back to the original one with Jarvis, as it was before the redesigns."]],
   ["2026-12-10.3", ["Open Console in the Browser to read tab errors, deployment logs or backend logs. In Chrome DevTools, the Albatross panel runs JavaScript you type."]],

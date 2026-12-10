@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="still-story">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -70,9 +70,9 @@ html.pf-grabbing, html.pf-grabbing * { cursor: grabbing !important; user-select:
 @media (max-width: 620px) { .nav a.lk { display: none; } }
 
 /* the scroll story: one tall section with a sticky stage */
-.story { position: relative; height: 1400vh; }
-@media (pointer: coarse) { .story { height: 760vh; } .hsec { height: 260vh; } .msec { height: 150vh; } }   /* just scroll distance: the stage below stays pinned for the whole page */
-.stage { position: fixed; inset: 0; overflow: hidden; z-index: 1; }   /* pinned for the whole page */
+.story { position: relative; height: 680svh; }
+@media (max-width: 700px), (pointer: coarse) { .story { height: 540svh; } }
+.stage { position: sticky; top: 0; height: 100svh; overflow: hidden; z-index: 1; }
 .layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; }
 
 .hero { width: min(900px, 92vw); text-align: center; transform: translate(-50%, -50%); z-index: 4; }
@@ -90,6 +90,8 @@ html.pf-grabbing, html.pf-grabbing * { cursor: grabbing !important; user-select:
 #ocean { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 .planet.fallback { background: radial-gradient(circle at 35% 30%, #fff, #d9dbe0 60%, #9a9ca3 100%); box-shadow: 0 0 140px 24px rgba(255,255,255,.18); }
 @media (prefers-color-scheme: light) { .planet.fallback { background: radial-gradient(circle at 35% 30%, #555, #151515 60%, #000 100%); box-shadow: none; } }
+
+.planet.fallback::after { content:""; position:absolute; inset:37% 29%; opacity:var(--eyes,1); background:linear-gradient(90deg,var(--mark) 36%,transparent 36% 64%,var(--mark) 64%); border-radius:24%; }
 
 /* features */
 .icon { width: 260px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; }
@@ -197,6 +199,36 @@ footer a:hover { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) { .mtrack { animation: none; } }
 
 @media (prefers-reduced-motion: reduce) { .planet .surface, .ghost-svg, .bird svg, .scroll-hint i::after { animation: none; } }
+#flightpath { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hero h1 b { font-family: "Inter Tight", "Segoe UI", sans-serif; letter-spacing: -.035em; font-weight: 850; }
+@font-face { font-family: "Inter Tight"; font-weight: 700 900; font-display: swap; src: url("public/vendor/fonts/InterTight-latin-700-900.woff2") format("woff2"); }
+.hero .eyebrow { letter-spacing: .19em; }
+.scene-nav { position: absolute; z-index: 8; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; width: min(460px, calc(100% - 32px)); gap: 5px; }
+.scene-nav button { flex: 1; min-width: 0; min-height: 44px; padding: 8px 0; border: 0; background: none; color: var(--muted); font: 500 12px/1.3 system-ui, sans-serif; cursor: pointer; }
+.scene-nav button::before { content: ""; display: block; height: 2px; margin-bottom: 7px; background: var(--edge); }
+.scene-nav button[aria-current] { color: var(--fg); font-weight: 700; }
+.scene-nav button[aria-current]::before { background: currentColor; }
+.scene-nav button:hover::before { background: var(--muted); }
+.nav.hide:focus-within { opacity: 1; transform: translateX(-50%); }
+.stage .scroll-hint { display: none; }
+.list li { color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero h1 b { animation: wordmark-rise .75s cubic-bezier(.16,.84,.27,1) both; }
+  @keyframes wordmark-rise { from { clip-path: inset(0 0 90% 0); translate: 0 .18em; } to { clip-path: inset(0); translate: 0 0; } }
+}
+.still-story .story, .still-story .hsec, .still-story .msec { height: auto; }
+.still-story .stage { position: relative; height: auto; padding: 100px max(20px,7vw) 44px; display: grid; gap: 36px; justify-items: center; }
+.still-story .stage .layer { position: static; transform: none !important; opacity: 1 !important; visibility: visible !important; will-change: auto; }
+.still-story .stage :is(.icon,.planet,canvas,.scene-nav) { display: none; }
+.still-story .stage .start { pointer-events: auto !important; }
+.still-story .hero { padding-block: 4vh; }
+.still-story .caption { max-width: 42rem; text-wrap: pretty; }
+.still-story .hsticky, .still-story .msticky { position: relative; height: auto; }
+.still-story .htrack { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 16px; width: min(1040px,100%); margin: auto; padding: 0; transform: none !important; }
+.still-story .hcard, .still-story .reveal { opacity: 1 !important; transform: none !important; }
+.still-story .mcols { mask-image: none; }
+.still-story .mtrack { width: auto; flex-wrap: wrap; justify-content: center; animation: none; }
+.still-story .mtrack .chip[aria-hidden="true"] { display: none; }
 </style>
 </head>
 <body>
@@ -208,7 +240,7 @@ footer a:hover { color: var(--fg); }
   <span class="sp"></span>
   <a class="lk" href="#how">How it works</a>
   <a class="lk" href="#jarvis">Jarvis</a>
-  <a class="lk" href="#features">Features</a>
+  <a class="lk" href="#hsec">Features</a>
   <a class="lk" href="guides/">Guides</a>
   <a class="lk" href="privacy.html">Privacy</a>
   <a class="lk" href="contact.html">Contact</a>
@@ -217,10 +249,11 @@ footer a:hover { color: var(--fg); }
 
 <main class="story" id="top">
   <div class="stage">
+    <canvas id="flightpath" aria-hidden="true"></canvas>
     <section class="layer hero" id="hero">
       <div class="eyebrow">Your own AI · on your own PC</div>
       <h1>Welcome to <b>ALBATROSS</b></h1>
-      <p>Private, fast, and entirely yours. Scroll to take off.</p>
+      <p>Chat, write and make pictures from any screen.</p>
     </section>
     <div class="scroll-hint" id="hint"><i></i>Scroll</div>
 
@@ -242,13 +275,21 @@ footer a:hover { color: var(--fg); }
     <!-- 3: shield -->
     <div class="layer icon" id="shield"><svg class="shield-svg" viewBox="0 0 100 110"><defs><linearGradient id="shg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9fb0ff"/></linearGradient></defs>
       <path fill="rgba(255,255,255,.07)" stroke="url(#shg)" stroke-width="3" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/>
-      <path fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M33 55l12 12 23-25"/></svg></div>
+      <path fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" d="M33 55l12 12 23-25"/></svg></div>
     <div class="layer caption" id="cap4"><h2><span>Meet Jarvis</span></h2><p>Your assistant, living on your PC. Talk to it or type, and it answers, reads your screen, opens apps, types and clicks, always asking first. Watch and stop it from anywhere.</p></div>
     <div class="layer caption" id="cap3"><h2><span>100% Protected</span></h2><p>Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</p></div>
 
     <!-- finale -->
     <div class="layer finale-title" id="final"><h2>Ready when you are.</h2><p>Free. Open source. Yours.</p></div>
     <a class="layer btn start" id="start" href="public/">Start now →</a>
+    <nav class="scene-nav" aria-label="Intro chapters">
+      <button type="button" data-position="0" aria-current="step">Intro</button>
+      <button type="button" data-position=".34">AI</button>
+      <button type="button" data-position=".48">Privacy</button>
+      <button type="button" data-position=".62">Security</button>
+      <button type="button" data-position=".76">Jarvis</button>
+      <button type="button" data-position="1">Start</button>
+    </nav>
   </div>
 </main>
 
@@ -289,7 +330,7 @@ footer a:hover { color: var(--fg); }
   <div class="msec">
    <div class="msticky">
     <div class="sec-head reveal"><div class="eyebrow">Models</div><h2><span>Bring your favourite AI</span></h2><p>Anything that runs in Ollama works, plus image models through ComfyUI. A few of the models people run with Albatross:</p></div>
-    <div class="mcols reveal"><div class="mcol"><div class="mtrack"><span class="chip">Qwen3<small>0.6B – 14B</small></span><span class="chip">gpt-oss<small>20B</small></span><span class="chip">Llama 3.2<small>1B · 3B</small></span><span class="chip">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip">Phi-4<small>14B</small></span><span class="chip">Mistral NeMo<small>12B</small></span><span class="chip">Granite Vision<small>2B</small></span><span class="chip">Aya Expanse<small>8B · multilingual</small></span><span class="chip">TinyLlama<small>1.1B</small></span><span class="chip">Codestral Mamba<small>7B · code</small></span><span class="chip">LLaVA<small>7B · 13B · vision</small></span><span class="chip">Moondream<small>1.8B · vision</small></span><span class="chip">Dolphin 3<small>8B</small></span><span class="chip">Magistral<small>thinking</small></span><span class="chip">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip">SDXL<small>images · ComfyUI</small></span><span class="chip">Qwen3<small>0.6B – 14B</small></span><span class="chip">gpt-oss<small>20B</small></span><span class="chip">Llama 3.2<small>1B · 3B</small></span><span class="chip">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip">Phi-4<small>14B</small></span><span class="chip">Mistral NeMo<small>12B</small></span><span class="chip">Granite Vision<small>2B</small></span><span class="chip">Aya Expanse<small>8B · multilingual</small></span><span class="chip">TinyLlama<small>1.1B</small></span><span class="chip">Codestral Mamba<small>7B · code</small></span><span class="chip">LLaVA<small>7B · 13B · vision</small></span><span class="chip">Moondream<small>1.8B · vision</small></span><span class="chip">Dolphin 3<small>8B</small></span><span class="chip">Magistral<small>thinking</small></span><span class="chip">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip">SDXL<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 3<small>1B – 12B · vision</small></span><span class="chip">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip">Llama 3.2 Vision<small>11B</small></span><span class="chip">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip">Phi-4 mini<small>3.8B</small></span><span class="chip">Ministral<small>8B</small></span><span class="chip">Cogito<small>8B · 14B</small></span><span class="chip">OLMo 2<small>7B · 13B</small></span><span class="chip">CodeGemma<small>7B · code</small></span><span class="chip">Yi Coder<small>9B · code</small></span><span class="chip">LLaVA-Llama3<small>8B · vision</small></span><span class="chip">BakLLaVA<small>7B · vision</small></span><span class="chip">OpenThinker<small>7B · thinking</small></span><span class="chip">Nomic Embed<small>embeddings</small></span><span class="chip">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip">Stable Diffusion 3.5<small>images · ComfyUI</small></span><span class="chip">Gemma 3<small>1B – 12B · vision</small></span><span class="chip">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip">Llama 3.2 Vision<small>11B</small></span><span class="chip">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip">Phi-4 mini<small>3.8B</small></span><span class="chip">Ministral<small>8B</small></span><span class="chip">Cogito<small>8B · 14B</small></span><span class="chip">OLMo 2<small>7B · 13B</small></span><span class="chip">CodeGemma<small>7B · code</small></span><span class="chip">Yi Coder<small>9B · code</small></span><span class="chip">LLaVA-Llama3<small>8B · vision</small></span><span class="chip">BakLLaVA<small>7B · vision</small></span><span class="chip">OpenThinker<small>7B · thinking</small></span><span class="chip">Nomic Embed<small>embeddings</small></span><span class="chip">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip">Stable Diffusion 3.5<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 4<small>12B</small></span><span class="chip">Llama 3.1<small>8B</small></span><span class="chip">Qwen2.5<small>7B · 14B</small></span><span class="chip">Qwen3 30B-A3B<small>MoE</small></span><span class="chip">Mistral<small>7B</small></span><span class="chip">Granite 3.3<small>2B · 8B</small></span><span class="chip">Command R7B<small>7B</small></span><span class="chip">SmolLM2<small>135M – 1.7B</small></span><span class="chip">StarCoder2<small>3B · 7B · code</small></span><span class="chip">DeepCoder<small>14B</small></span><span class="chip">MiniCPM-V<small>8B · vision</small></span><span class="chip">Hermes 3<small>8B</small></span><span class="chip">Exaone Deep<small>7.8B · thinking</small></span><span class="chip">mxbai-embed<small>embeddings</small></span><span class="chip">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip">Qwen-Image<small>images · ComfyUI</small></span><span class="chip">Gemma 4<small>12B</small></span><span class="chip">Llama 3.1<small>8B</small></span><span class="chip">Qwen2.5<small>7B · 14B</small></span><span class="chip">Qwen3 30B-A3B<small>MoE</small></span><span class="chip">Mistral<small>7B</small></span><span class="chip">Granite 3.3<small>2B · 8B</small></span><span class="chip">Command R7B<small>7B</small></span><span class="chip">SmolLM2<small>135M – 1.7B</small></span><span class="chip">StarCoder2<small>3B · 7B · code</small></span><span class="chip">DeepCoder<small>14B</small></span><span class="chip">MiniCPM-V<small>8B · vision</small></span><span class="chip">Hermes 3<small>8B</small></span><span class="chip">Exaone Deep<small>7.8B · thinking</small></span><span class="chip">mxbai-embed<small>embeddings</small></span><span class="chip">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip">Qwen-Image<small>images · ComfyUI</small></span></div></div></div>
+    <div class="mcols reveal"><div class="mcol"><div class="mtrack"><span class="chip">Qwen3<small>0.6B – 14B</small></span><span class="chip">gpt-oss<small>20B</small></span><span class="chip">Llama 3.2<small>1B · 3B</small></span><span class="chip">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip">Phi-4<small>14B</small></span><span class="chip">Mistral NeMo<small>12B</small></span><span class="chip">Granite Vision<small>2B</small></span><span class="chip">Aya Expanse<small>8B · multilingual</small></span><span class="chip">TinyLlama<small>1.1B</small></span><span class="chip">Codestral Mamba<small>7B · code</small></span><span class="chip">LLaVA<small>7B · 13B · vision</small></span><span class="chip">Moondream<small>1.8B · vision</small></span><span class="chip">Dolphin 3<small>8B</small></span><span class="chip">Magistral<small>thinking</small></span><span class="chip">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip">SDXL<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Qwen3<small>0.6B – 14B</small></span><span class="chip" aria-hidden="true">gpt-oss<small>20B</small></span><span class="chip" aria-hidden="true">Llama 3.2<small>1B · 3B</small></span><span class="chip" aria-hidden="true">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip" aria-hidden="true">Phi-4<small>14B</small></span><span class="chip" aria-hidden="true">Mistral NeMo<small>12B</small></span><span class="chip" aria-hidden="true">Granite Vision<small>2B</small></span><span class="chip" aria-hidden="true">Aya Expanse<small>8B · multilingual</small></span><span class="chip" aria-hidden="true">TinyLlama<small>1.1B</small></span><span class="chip" aria-hidden="true">Codestral Mamba<small>7B · code</small></span><span class="chip" aria-hidden="true">LLaVA<small>7B · 13B · vision</small></span><span class="chip" aria-hidden="true">Moondream<small>1.8B · vision</small></span><span class="chip" aria-hidden="true">Dolphin 3<small>8B</small></span><span class="chip" aria-hidden="true">Magistral<small>thinking</small></span><span class="chip" aria-hidden="true">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">SDXL<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 3<small>1B – 12B · vision</small></span><span class="chip">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip">Llama 3.2 Vision<small>11B</small></span><span class="chip">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip">Phi-4 mini<small>3.8B</small></span><span class="chip">Ministral<small>8B</small></span><span class="chip">Cogito<small>8B · 14B</small></span><span class="chip">OLMo 2<small>7B · 13B</small></span><span class="chip">CodeGemma<small>7B · code</small></span><span class="chip">Yi Coder<small>9B · code</small></span><span class="chip">LLaVA-Llama3<small>8B · vision</small></span><span class="chip">BakLLaVA<small>7B · vision</small></span><span class="chip">OpenThinker<small>7B · thinking</small></span><span class="chip">Nomic Embed<small>embeddings</small></span><span class="chip">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip">Stable Diffusion 3.5<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Gemma 3<small>1B – 12B · vision</small></span><span class="chip" aria-hidden="true">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip" aria-hidden="true">Llama 3.2 Vision<small>11B</small></span><span class="chip" aria-hidden="true">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip" aria-hidden="true">Phi-4 mini<small>3.8B</small></span><span class="chip" aria-hidden="true">Ministral<small>8B</small></span><span class="chip" aria-hidden="true">Cogito<small>8B · 14B</small></span><span class="chip" aria-hidden="true">OLMo 2<small>7B · 13B</small></span><span class="chip" aria-hidden="true">CodeGemma<small>7B · code</small></span><span class="chip" aria-hidden="true">Yi Coder<small>9B · code</small></span><span class="chip" aria-hidden="true">LLaVA-Llama3<small>8B · vision</small></span><span class="chip" aria-hidden="true">BakLLaVA<small>7B · vision</small></span><span class="chip" aria-hidden="true">OpenThinker<small>7B · thinking</small></span><span class="chip" aria-hidden="true">Nomic Embed<small>embeddings</small></span><span class="chip" aria-hidden="true">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip" aria-hidden="true">Stable Diffusion 3.5<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 4<small>12B</small></span><span class="chip">Llama 3.1<small>8B</small></span><span class="chip">Qwen2.5<small>7B · 14B</small></span><span class="chip">Qwen3 30B-A3B<small>MoE</small></span><span class="chip">Mistral<small>7B</small></span><span class="chip">Granite 3.3<small>2B · 8B</small></span><span class="chip">Command R7B<small>7B</small></span><span class="chip">SmolLM2<small>135M – 1.7B</small></span><span class="chip">StarCoder2<small>3B · 7B · code</small></span><span class="chip">DeepCoder<small>14B</small></span><span class="chip">MiniCPM-V<small>8B · vision</small></span><span class="chip">Hermes 3<small>8B</small></span><span class="chip">Exaone Deep<small>7.8B · thinking</small></span><span class="chip">mxbai-embed<small>embeddings</small></span><span class="chip">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip">Qwen-Image<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Gemma 4<small>12B</small></span><span class="chip" aria-hidden="true">Llama 3.1<small>8B</small></span><span class="chip" aria-hidden="true">Qwen2.5<small>7B · 14B</small></span><span class="chip" aria-hidden="true">Qwen3 30B-A3B<small>MoE</small></span><span class="chip" aria-hidden="true">Mistral<small>7B</small></span><span class="chip" aria-hidden="true">Granite 3.3<small>2B · 8B</small></span><span class="chip" aria-hidden="true">Command R7B<small>7B</small></span><span class="chip" aria-hidden="true">SmolLM2<small>135M – 1.7B</small></span><span class="chip" aria-hidden="true">StarCoder2<small>3B · 7B · code</small></span><span class="chip" aria-hidden="true">DeepCoder<small>14B</small></span><span class="chip" aria-hidden="true">MiniCPM-V<small>8B · vision</small></span><span class="chip" aria-hidden="true">Hermes 3<small>8B</small></span><span class="chip" aria-hidden="true">Exaone Deep<small>7.8B · thinking</small></span><span class="chip" aria-hidden="true">mxbai-embed<small>embeddings</small></span><span class="chip" aria-hidden="true">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Qwen-Image<small>images · ComfyUI</small></span></div></div></div>
    </div>
   </div>
 
@@ -328,13 +369,14 @@ footer a:hover { color: var(--fg); }
   </footer>
 </section>
 
-<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 <script src="public/orb.js"></script>
 <script src="public/starfield.js?v=2026-11-12"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const shortViewport = matchMedia("(max-height: 510px)");
+const staticStory = () => motionPreference.matches || shortViewport.matches;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));          // 0..1 while p goes from a to b
 const ease = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -345,8 +387,7 @@ const sky = $("#sky");
 const skyfield = createStarfield(sky, { count: Math.round(Math.min(720, Math.max(320, innerWidth * innerHeight / 3100))), nebula: false });
 const polygonField = createPolygonField($("#orbs"));
 const lightPreference = matchMedia("(prefers-color-scheme: light)");
-polygonField && polygonField.setEnabled(lightPreference.matches);
-lightPreference.addEventListener("change", (e) => polygonField && polygonField.setEnabled(e.matches));
+
 addEventListener("resize", () => skyfield.resize());
 addEventListener("pointermove", (e) => { skyfield.pointer(e.clientX, e.clientY); }, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => skyfield.pointer(null));
@@ -354,15 +395,11 @@ document.documentElement.addEventListener("pointerleave", () => skyfield.pointer
 // ---------- scroll story ----------
 const story = $(".story");
 let progress = 0;
-function readProgress() { const r = story.getBoundingClientRect(); return clamp(-r.top / (r.height - innerHeight)); }
+function readProgress() { const r = story.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - stageEl.offsetHeight)); }
 const el = (id) => document.getElementById(id);
 const L = { hero: el("hero"), hint: el("hint"), planet: el("planet"), ocean: el("ocean"), sparkle: el("sparkle"), cap1: el("cap1"), ghost: el("ghost"), cap2: el("cap2"), shield: el("shield"), cap3: el("cap3"), cap4: el("cap4"), final: el("final"), start: el("start") };
 // like place(), but x/y in pixels from the centre of the screen
-function placePx(node, { x = 0, y = 0, s = 1, r = 0, o = 1 }) {
-  node.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${s}) rotate(${r}deg)`;
-  node.style.opacity = o;
-  node.style.visibility = o <= .001 ? "hidden" : "visible";
-}
+
 // the stage's size in pixels; every position is worked out from it, so nothing shifts when a phone's address bar moves
 const stageEl = document.querySelector(".stage");
 let SW = innerWidth, SH = innerHeight;
@@ -375,16 +412,7 @@ function place(node, { x = 0, y = 0, s = 1, r = 0, o = 1 }) {
   node.style.pointerEvents = o > .5 ? "auto" : "none";
   node.style.visibility = o <= .001 ? "hidden" : "visible";
 }
-// an icon that pops in at the centre, then slides off to the left
-// The three icons sit on a ring around the globe that turns together with it: each one swings in from
-// behind the planet, turns to face you at the front, and swings away behind it again (3D, with perspective).
-const ORBIT_STEP = Math.PI * 2 / 3;
-function ringAngle(p) { return (p - .27) / .2 * ORBIT_STEP; }          // icon k faces front at p = .27 + .2k
-// Each symbol takes the eyes' place: it grows in at the centre of the ball, holds, and shrinks away again.
-// Returns how visible it is, so the eyes can fade out while it shows.
-// Everything shown on the ball moves along one conveyor, right to left: it comes in small from the right edge,
-// grows to full size in the middle, then shrinks away to the left as the next one arrives.
-// Order: the eyes, the three symbols, the eyes again. u = 0 is the middle, -1 the right edge, +1 the left.
+// Each symbol follows the same curved path across the face of the orb.
 const SLOT = .14, SLOTS = [.2, .34, .48, .62, .76];
 function slotU(k, p) {
   let u = (p - SLOTS[k]) / SLOT;
@@ -398,12 +426,12 @@ function conveyor(u, R) {
 }
 function centerIcon(icon, cap, k, p, cy, R) {
   const u = slotU(k + 1, p), c = conveyor(u, R);
-  icon.style.transform = `translate(-50%, -50%) translate(${-c.x}px, ${cy}px) scale(${c.scale * R * 1.05 / 260})`;
+  icon.style.transform = `translate(-50%, -50%) translate(${-c.x}px, ${cy - Math.min(1, u*u) * R * .25}px) scale(${c.scale * R * 1.05 / 260})`;
   icon.style.opacity = c.o;
   icon.style.visibility = c.o < .01 ? "hidden" : "visible";
   icon.style.zIndex = 4;
   const cv = 1 - smooth(seg(Math.abs(u), .25, .55));     // caption only while it is in the middle
-  place(cap, { y: (cy + R) / (SH / 100) + 9 + 4 * (1 - cv), o: cv });
+  placeCaption(cap, cy, R, cv);
   return c.o;
 }
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -414,59 +442,79 @@ const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;   // phone
 // the Jarvis orb (public/orb.js): a 3D sphere with eyes that blink and look toward the mouse
 const orb = window.createOrb ? window.createOrb(L.ocean, { budget: MOBILE ? 1.2e6 : 6e6 }) : null;
 if (!orb) L.planet.classList.add("fallback");
-const darkPage = () => !matchMedia("(prefers-color-scheme: light)").matches;
+const darkPage = () => !lightPreference.matches;
 
 // where the mouse (or finger) is, for the globe's tilt and ripples
 const mouse = { x: 0, y: 0, on: false };
 addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; }, { passive: true });
 document.addEventListener("pointerleave", () => (mouse.on = false));
-// the planet's own slow turning, which eases to a stop while it zooms in at the end
-let spinAcc = 0, spinLast = 0;
-function spinAt(t, grow) {
-  const dt = spinLast ? Math.min(100, t - spinLast) : 0; spinLast = t;
-  if (!reduce) spinAcc += dt * .000012 * (1 - grow) * (1 - grow);
-  return spinAcc;
+// Leave room for both the caption and the chapter controls on short phones.
+function placeCaption(node, cy, radius, opacity) {
+  if (opacity <= .001) { node.style.visibility = "hidden"; node.style.opacity = 0; return; }
+  const preferred = SH / 2 + cy + radius + 24 + node.offsetHeight / 2;
+  const bottom = SH - sceneNav.offsetHeight - 28 - node.offsetHeight / 2;
+  place(node, { y: (Math.min(preferred, bottom) / SH - .5) * 100 + 2 * (1 - opacity), o: opacity });
 }
-function render(t) {
-  const P = progress, p = Math.min(1, P / .84);       // p: the story as before, P: whole scroll
-  const grow = 0, gone = 1 - seg(P, .86, .92), orbFade = 1 - seg(P, .88, .97);
-  // hero
-  const h = ease(seg(p, .015, .09));
-  place(L.hero, { y: -14 * h, s: 1 - .08 * h, o: 1 - h });
-  L.hint.style.opacity = 1 - seg(p, 0, .03);
-  // Jarvis rises in, sits behind the features, then sinks to the bottom for the finale.
-  const rise = easeOut(seg(p, .04, .2)), sink = ease(seg(p, .8, .93));
-  // finally it grows from the bottom until it covers the whole screen
-  const baseS = (.55 + .45 * rise) * (1 + .5 * sink), r0 = L.planet.offsetWidth / 2 * baseS || 1;
-  const cover = 1;
-  const planetY = (75 * (1 - rise) + 52 * sink) * (1 - grow), planetS = baseS * (1 + (cover - 1) * grow), planetO = Math.min(1, rise * 1.4);
-  place(L.planet, { y: planetY, s: planetS, o: orb ? 0 : planetO * orbFade });
-  if (orb) orb({ W: SW, H: SH, cx: SW / 2, cy: SH / 2 + planetY * SH / 100, R: L.planet.offsetWidth / 2 * planetS, t, eyes: 1, eyeX: 0, eyeScale: 1,
-                 look: !TOUCH ? (mouse.on ? mouse : null) : (p > .84 ? { x: SW / 2, y: -SH * .6 } : null), dark: darkPage(), alpha: planetO * orbFade, mood: p > .8 && p < .95 ? 1 : 0 });
-  // features: the icons orbit the globe on a ring that turns with it
-  const showIcons = easeOut(seg(p, .14, .2)) * (1 - ease(seg(p, .76, .82)));
-  const pcx = SW / 2, pcy = SH / 2 + planetY * SH / 100, pR = L.planet.offsetWidth / 2 * planetS;
-  const iconShow = Math.max(centerIcon(L.sparkle, L.cap1, 0, p, pcy - SH / 2, pR),
-                            centerIcon(L.ghost, L.cap2, 1, p, pcy - SH / 2, pR),
-                            centerIcon(L.shield, L.cap3, 2, p, pcy - SH / 2, pR));
-  L.sparkle.querySelector("svg").style.transform = `rotate(${Math.sin(t / 900) * 8}deg)`;
-  // finale: title above, start button on the ball
-  const f = easeOut(seg(p, .86, .95)), b = easeOut(seg(p, .88, .97)), st = easeOut(seg(p, .9, .98));
-  // when the eyes are back in the middle, Jarvis introduces itself
-  const mj = easeOut(seg(p, .72, .76)) * (1 - ease(seg(p, .82, .85)));
-  place(L.cap4, { y: (pcy - SH / 2 + pR) / (SH / 100) + 9 + 4 * (1 - mj), o: mj });
-  place(L.final, { y: -26 + 4 * (1 - f), o: f * gone });
+const sceneNav = $(".scene-nav"), cues = [...sceneNav.querySelectorAll("button")];
+const orbitCanvas = $("#flightpath"), orbitInk = orbitCanvas.getContext("2d");
+function drawOrbit(t, p, cy, radius) {
+  if (!orbitInk) return;
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const w = Math.round(SW*dpr), h = Math.round(SH*dpr);
+  if (orbitCanvas.width !== w || orbitCanvas.height !== h) { orbitCanvas.width = w; orbitCanvas.height = h; }
+  const ctx = orbitInk;
+  ctx.setTransform(w/SW,0,0,h/SH,0,0); ctx.clearRect(0,0,SW,SH);
+  const settle = smooth(seg(p,.015,.25));
+  const rx = (1-settle)*Math.min(SW*.52,630) + settle*radius*1.72;
+  const ry = (1-settle)*Math.min(SH*.24,220) + settle*radius*.55;
+  ctx.translate(SW/2,SH/2 + cy*settle); ctx.rotate(-.27 + .34*p);
+  ctx.strokeStyle = ctx.fillStyle = darkPage() ? "#ccdcf4" : "#374858";
+  ctx.lineWidth = 1; ctx.globalAlpha = .25;
+  ctx.beginPath(); ctx.ellipse(0,0,rx,ry,0,0,2*Math.PI); ctx.stroke();
+  const angle = t*.00014 + p*Math.PI*2.7 + .25;
+  for (let i=0;i<2;i++) {
+    const a=angle+i*Math.PI, x=rx*Math.cos(a), y=ry*Math.sin(a);
+    ctx.globalAlpha = .7; ctx.beginPath(); ctx.ellipse(0,0,rx,ry,0,a-.32,a); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,y,i?2:3.3,0,2*Math.PI);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+function render(t, layoutChanged) {
+  const p = progress;
+  const rise = easeOut(seg(p,.035,.23)), sink = ease(seg(p,.8,.97));
+  const radius = L.planet.offsetWidth / 2, baseScale = .55 + .45 * rise + .20 * sink;
+  const cy = SH * (.56*(1-rise) - .105*rise + .52*sink);
+  const alpha = rise, r = radius * baseScale;
+  const eye = conveyor(p < .48 ? slotU(0,p) : slotU(4,p), 1);
+  if (orb && alpha > 0) orb({ W: SW, H: SH, cx: SW/2, cy: SH/2+cy, R:r, t, eyes:eye.o, eyeX:-eye.x, eyeScale:eye.scale,
+    look: !TOUCH && mouse.on ? mouse : null, dark:darkPage(), alpha, mood:p>.8?1:0 });
+  drawOrbit(t,p,cy,r);
+  if (!layoutChanged) return;
+  const heroExit = ease(seg(p, .035, .17));
+  place(L.hero, { y: -11 * heroExit, s: 1 - .06 * heroExit, o: 1 - heroExit });
+  place(L.planet, { y: cy / SH * 100, s: baseScale, o: orb ? 0 : alpha });
+  L.ocean.style.visibility = alpha > 0 ? "visible" : "hidden";
+  L.planet.style.setProperty("--eyes", eye.o);
+  centerIcon(L.sparkle,L.cap1,0,p,cy,r);
+  centerIcon(L.ghost,L.cap2,1,p,cy,r);
+  centerIcon(L.shield,L.cap3,2,p,cy,r);
+  L.sparkle.firstElementChild.style.transform = "rotate(" + (slotU(1,p)*28) + "deg)";
+  L.shield.querySelector("path:last-child").style.strokeDashoffset = 1 - smooth(seg(p,.548,.61));
+  const jarvis = easeOut(seg(p,.699,.75))*(1-ease(seg(p,.795,.85)));
+  placeCaption(L.cap4,cy,r,jarvis);
+  const finish = easeOut(seg(p,.84,.96));
+  place(L.final,{ y:-18+4*(1-finish), o:finish });
+  place(L.start,{ y:3+5*(1-finish), o:finish }); L.start.inert = finish < .5;
+  let active = cues[0];
+  for (const button of cues) if (Math.abs(p - Number(button.dataset.position)) < Math.abs(p - Number(active.dataset.position))) active = button;
+  for (const button of cues) if(button===active) button.setAttribute("aria-current","step"); else button.removeAttribute("aria-current");
+}
+for (const cue of cues) cue.onclick = () => {
+  const start = scrollY + story.getBoundingClientRect().top;
+  scrollTo({top:start + (story.offsetHeight - stageEl.offsetHeight)*Number(cue.dataset.position),behavior:"smooth"});
+};
 
-  place(L.start, { y: 2 + 6 * (1 - st), o: st * gone });   // between the title and the orb, not on it
-}
-function drawSky(t) { skyfield.draw(t, { scroll: progress, palette: "night" }); }
-
-// ---------- smooth scrolling ----------
-let lenis = null;
-if (!reduce && window.Lenis) {
-  lenis = new Lenis({ duration: 2.1, smoothWheel: true, wheelMultiplier: .55, touchMultiplier: 1 });
-  document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); lenis.scrollTo(a.getAttribute("href") === "#top" ? 0 : a.getAttribute("href")); }));
-}
+// The same native scroll position drives wheel, touch, keyboard and chapter navigation.
 const navEl = document.querySelector(".nav");
 // the features slide sideways while their section is pinned; each card is a little larger near the middle
 const hsec = document.getElementById("hsec"), htrack = document.getElementById("htrack");
@@ -481,9 +529,9 @@ function moveFeatures() {
     c.style.transform = `scale(${1 - Math.min(.12, off * .18)})`;
   }
 }
-const scrollItems = [...document.querySelectorAll(".reveal, .chip, .faq details")];
+const scrollItems = [...document.querySelectorAll(".reveal, .faq details")];
 function scaleScrollItems() {
-  if (reduce) return;
+  if (staticStory()) return;
   const mid = innerHeight / 2, reach = innerHeight * .62;
   const visible = scrollItems.map((n) => ({ n, r: n.getBoundingClientRect() })).filter(({ r }) => r.bottom >= 0 && r.top <= innerHeight);
   for (const { n, r } of visible) {
@@ -491,23 +539,44 @@ function scaleScrollItems() {
     n.style.setProperty("--scroll-scale", (1 - distance * .055).toFixed(3));
   }
 }
-let lastY = 0;
+let lastY = -1, handle = 0, lastPaint = -100, dirty = true;
+function schedule() { if (!handle && !document.hidden) handle = requestAnimationFrame(frame); }
+function refresh() { dirty = true; schedule(); }
 function frame(t) {
-  if (lenis) lenis.raf(t);
-  moveFeatures();
-  scaleScrollItems();
-  const y = scrollY;                                    // top bar: away when scrolling down, back when scrolling up
-  if (y > lastY + 3 && y > 60) navEl.classList.add("hide");
-  else if (y < lastY - 3 || y < 60) navEl.classList.remove("hide");
-  lastY = y;
-  progress = readProgress();
-  render(t); drawSky(t);
-  requestAnimationFrame(frame);
+  handle = 0;
+  const y = scrollY, moved = dirty || y !== lastY;
+  const inStory = y < story.offsetHeight;
+  const moving = inStory && !staticStory();
+  if (moved) {
+    if (!staticStory()) { moveFeatures(); scaleScrollItems(); }
+    if (y > lastY + 3 && y > 60) navEl.classList.add("hide");
+    else if (y < lastY - 3 || y < 60) navEl.classList.remove("hide");
+    lastY=y; dirty=false; progress=readProgress();
+  }
+  // Draw only the visible theme. While scrolling, follow the display refresh rate.
+  if ((moved || t-lastPaint>=32) && inStory) {
+    if (moving) render(t, moved);
+    if (!lightPreference.matches) skyfield.draw(staticStory()?0:t,{scroll:staticStory()?0:progress,palette:"night"});
+    lastPaint=t;
+  }
+  if(moving) schedule();
 }
-requestAnimationFrame(frame);
+function configureStory() {
+  const still = staticStory();
+  document.documentElement.classList.toggle("still-story",still);
+  if(still) L.start.inert=false;
+  polygonField?.setEnabled(!document.hidden && lightPreference.matches && !motionPreference.matches);
+  measure(); refresh();
+}
+motionPreference.addEventListener("change",configureStory);
+shortViewport.addEventListener("change",configureStory);
+lightPreference.addEventListener("change",configureStory);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden){cancelAnimationFrame(handle);handle=0;} configureStory(); });
+addEventListener("resize",refresh); addEventListener("scroll",schedule,{passive:true});
+configureStory();
 
 // sections below the story fade in as they scroll into view
-const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .35, rootMargin: "0px 0px -8% 0px" });
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0, rootMargin: "0px 0px -4% 0px" });
 document.querySelectorAll(".reveal").forEach((n) => io.observe(n));
 </script>
 </body>

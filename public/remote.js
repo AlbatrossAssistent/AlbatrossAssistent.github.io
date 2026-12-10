@@ -72,6 +72,7 @@ function confirmHover() {
   latestHover = null;
 }
 function send(o) {
+  if (R.locked) return Promise.resolve();
   if (R.video && live()) {
     if (R.handoff) {
       const dc = R.dc;
@@ -112,7 +113,7 @@ function send(o) {
   const peer = desktopPeer();
   R.queue = R.queue.then(() => {
     if (queuedInputs === events) queuedInputs = null;
-    if (desktopPeer() !== peer) return;
+    if (desktopPeer() !== peer || R.locked) return;
     const body = events.length === 1 ? msg : { t: "batch", events };
     return pcCall("/pc/desk", body).catch((e) => {
       if (e.message?.includes("Windows could not deliver keyboard input")) keyboardError();
@@ -134,6 +135,11 @@ body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
 .rd-windows select { max-width: 100%; min-width: 0; }
 .rd-windows small { color: var(--muted); }
 #remotePage .rd-stage { border-radius: 12px; }
+#rdLocked:not([hidden]) { position:absolute; inset:0; z-index:8; display:grid; place-items:center; background:var(--bg); padding:20px; overflow:auto; }
+#rdLocked article { max-width:32rem; margin:auto; }
+#rdLocked p { margin:.75rem 0; color:var(--muted); line-height:1.55; }
+#rdLocked .row { flex-wrap:wrap; gap:.6rem; }
+#rdLocked code { overflow-wrap:anywhere; }
 .rd-tab { position: absolute; left: 50%; top: var(--rd-options-top); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-top: 0;
   border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--fg); padding: 3px 18px; font: inherit; font-size: 12px; cursor: pointer;
   opacity: .5; transition: opacity .2s; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -170,6 +176,14 @@ body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
 function shell() {
   if (!document.getElementById("rdCss")) { const st = document.createElement("style"); st.id = "rdCss"; st.textContent = RD_CSS; document.head.appendChild(st); }
   page().innerHTML = `
+    <section id="rdLocked" hidden aria-labelledby="rdLockTitle"><article>
+      <h2 id="rdLockTitle" tabindex="-1">Windows is locked</h2>
+      <p>To unlock the desktop shown here, open Chrome Remote Desktop and sign in on your PC. Albatross resumes when this Windows session is unlocked.</p>
+      <div class="row"><a class="btn primary" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Open Chrome Remote Desktop</a>
+      <button class="btn" type="button" id="rdLockBack">Back</button></div>
+      <div id="rdNative" hidden><p>To work while the physical screen stays locked, connect to <code id="rdAddress"></code> in Microsoft Remote Desktop or Windows App. Use the same network or your VPN.</p>
+      <button class="btn small" type="button" id="rdProfile">Save Windows connection (.rdp)</button></div>
+    </article></section>
     <div class="rd-stage" id="rdStage" tabindex="0" aria-label="The PC's screen: click here, then use mouse and keyboard">
       <img id="rdImg" alt="" draggable="false">
       <video id="rdVid" autoplay playsinline muted hidden></video>
@@ -215,6 +229,16 @@ function shell() {
     </div>
     </div>`;
   page().querySelector('[data-rd="back"]').onclick = () => setView("home");
+  $("#rdLockBack").onclick = () => setView("home");
+  $("#rdProfile").hidden = !!window.AlbatrossRemote;
+  $("#rdProfile").onclick = () => {
+    const address = $("#rdAddress").textContent;
+    if (!R.locked || !validRdpAddress(address)) return;
+    const settings = ["full address:s:" + address, "prompt for credentials:i:1", "enablecredsspsupport:i:1", "authentication level:i:2", "redirectclipboard:i:0", "drivestoredirect:s:", ""];
+    const url = URL.createObjectURL(new Blob([settings.join("\r\n")], { type: "application/x-rdp" }));
+    const link = document.createElement("a"); link.href = url; link.download = "Albatross-PC.rdp"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  };
   $("#rdStat").onclick = () => {
     const details = $("#rdDetails");
     details.hidden = !details.hidden;
@@ -771,7 +795,37 @@ async function liveStats(fps) {
 
 // ---------- the pictures ----------
 let pageHidden = false;
-function viewerVisible() { return R.open && !document.hidden && !pageHidden; }
+const validRdpAddress = value => typeof value === "string" && /^[a-z\d][a-z\d.-]*:\d{1,5}$/i.test(value) && Number(value.split(":")[1]) <= 65535;
+function viewerVisible() { return R.open && !document.hidden && !pageHidden && !R.locked; }
+let lockGeneration = 0, lockTimer;
+function monitorLock() {
+  const generation = ++lockGeneration;
+  clearTimeout(lockTimer);
+  if (!R.open || pageHidden || document.hidden) return;
+  async function check() {
+    try {
+      const peer = desktopPeer(), state = await pcCall("/pc/lock", null, "GET");
+      if (generation !== lockGeneration || peer !== desktopPeer() || typeof state.locked !== "boolean") return;
+      if (state.locked) {
+        $("#rdNative").hidden = !validRdpAddress(state.rdp);
+        $("#rdAddress").textContent = validRdpAddress(state.rdp) ? state.rdp : "";
+      }
+      if (R.locked !== state.locked) {
+        R.locked = state.locked;
+        $("#rdLocked").hidden = !R.locked;
+        for (const id of ["#rdStage","#rdDrawer","#rdTab"]) $(id).inert = R.locked;
+        if (R.locked) {
+          stopWatching(); R.frame = null; $("#rdImg").removeAttribute("src");
+          $("#rdLockTitle").focus({preventScroll:true});
+        } else {
+          msg("Reconnecting to the desktop…"); syncViewer(); $("#rdStage").focus({preventScroll:true});
+        }
+      }
+    } catch { /* Older hosts can still stream the desktop. */ }
+    finally { if (generation === lockGeneration) lockTimer = setTimeout(check, 4000); }
+  }
+  check();
+}
 function stopWatching() {
   ++R.seq;
   clearTimeout(fitTimer); requestedFit = null;
@@ -787,9 +841,9 @@ function syncViewer() {
     stopWatching();
   }
 }
-document.addEventListener("visibilitychange", syncViewer);
-window.addEventListener("pagehide", () => { pageHidden = true; syncViewer(); });
-window.addEventListener("pageshow", () => { pageHidden = false; syncViewer(); });
+document.addEventListener("visibilitychange", () => { syncViewer(); monitorLock(); });
+window.addEventListener("pagehide", () => { pageHidden = true; syncViewer(); monitorLock(); });
+window.addEventListener("pageshow", () => { pageHidden = false; syncViewer(); monitorLock(); });
 
 async function watch() {
   if (!viewerVisible()) return;
@@ -1142,6 +1196,7 @@ window.remoteOpen = function () {
   sessionPeer = desktopPeer();
   lastPing = null;
   R.open = true;
+  R.locked = false;
   R.trickleKnown = false; R.turn = null;
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
@@ -1155,6 +1210,7 @@ window.remoteOpen = function () {
     fitObserver.observe($("#rdStage"));
   } else window.addEventListener("resize", stageResized);
   R.hzP = screenHz().then((h) => { R.hz = h; });
+  monitorLock();
   syncViewer();
   setTimeout(() => $("#rdStage") && $("#rdStage").focus({ preventScroll: true }), 80);
 };
@@ -1165,6 +1221,7 @@ window.remoteClose = function () {
   page().style.removeProperty("--rd-visible-height");
   window.removeEventListener("resize", stageResized);
   R.open = false;
+  monitorLock(); R.locked = false;
   R.closeWindows?.();
   stopWatching();
   if (document.fullscreenElement === page()) document.exitFullscreen().catch(() => {});
