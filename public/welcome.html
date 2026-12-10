@@ -23,893 +23,115 @@
 <link rel="apple-touch-icon" href="https://albatrossassistent.github.io/public/icon-180.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://albatrossassistent.github.io/#org","name":"Albatross","url":"https://albatrossassistent.github.io/","logo":"https://albatrossassistent.github.io/public/icon-512.png","sameAs":["https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io"],"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/issues","availableLanguage":["English","German"]}},{"@type":"WebSite","@id":"https://albatrossassistent.github.io/#site","name":"Albatross","url":"https://albatrossassistent.github.io/","publisher":{"@id":"https://albatrossassistent.github.io/#org"},"inLanguage":"en"},{"@type":"SoftwareApplication","name":"Albatross","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows, Android, iOS, Web","url":"https://albatrossassistent.github.io/","downloadUrl":"https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest","image":"https://albatrossassistent.github.io/og.png","description":"A private AI chat that runs on your own PC with Ollama. Use it from your phone, end-to-end encrypted.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://albatrossassistent.github.io/#org"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What models can I use?","acceptedAnswer":{"@type":"Answer","text":"Choose models for writing, coding, vision, or making pictures. The options depend on your PC and installed engines."}},{"@type":"Question","name":"What else can I do with my PC?","acceptedAnswer":{"@type":"Answer","text":"Transfer files with Beam, use Remote Desktop, or check which model is using your GPU. You can also configure a smart plug to power on your PC."}},{"@type":"Question","name":"How is my connection protected?","acceptedAnswer":{"@type":"Answer","text":"Your paired devices encrypt their connection with a key derived from your code. Local models process your prompts on your PC."}},{"@type":"Question","name":"Is the app free?","acceptedAnswer":{"@type":"Answer","text":"Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message."}},{"@type":"Question","name":"What kind of PC do I need?","acceptedAnswer":{"@type":"Answer","text":"A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower."}},{"@type":"Question","name":"Does it work on my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen."}},{"@type":"Question","name":"What happens when my PC is off?","acceptedAnswer":{"@type":"Answer","text":"Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, the app can turn the PC on for you."}},{"@type":"Question","name":"Can other people use my AI?","acceptedAnswer":{"@type":"Answer","text":"Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake."}},{"@type":"Question","name":"Can the server read my chats?","acceptedAnswer":{"@type":"Answer","text":"No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change."}}]}]}</script>
 <!-- /SEO -->
-<meta name="theme-color" content="#04060c">
+<meta name="theme-color" content="#060a14">
 <link rel="icon" href="./icon.svg">
 <script>
   // Old links like …/#code=XXXX go straight to the app (the code stays after the #, never sent anywhere).
   if (/code=/.test(location.hash) || /code=/.test(location.search)) location.replace("./" + location.search + location.hash);
 </script>
-<style>
-/* ============================================================================================================
-   Albatross landing page. One file, no build. Smooth scrolling by Lenis (from jsDelivr; without it the page
-   scrolls normally and every effect still works, because all of them read the scroll position each frame).
-   ============================================================================================================ */
-:root {
-  --bg: #04060c; --bg2: #0a0f1c; --fg: #eef2fb; --muted: rgba(220,228,245,.66); --faint: rgba(220,228,245,.38);
-  --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.035); --card-hi: rgba(255,255,255,.07);
-  --a1: #7cc4ff; --a2: #a78bfa; --a3: #5eead4; --btn-bg: #eef2fb; --btn-fg: #05070d; --glow: rgba(124,196,255,.22);
-  --nav: rgba(6,9,18,.62); color-scheme: dark;
-}
-@media (prefers-color-scheme: light) { :root {
-  --bg: #f5f7fc; --bg2: #e9eef8; --fg: #0a1020; --muted: rgba(20,28,48,.68); --faint: rgba(20,28,48,.42);
-  --line: rgba(10,16,32,.10); --card: rgba(255,255,255,.62); --card-hi: rgba(255,255,255,.9);
-  --a1: #2563eb; --a2: #7c3aed; --a3: #0d9488; --btn-bg: #0a1020; --btn-fg: #fff; --glow: rgba(37,99,235,.16);
-  --nav: rgba(245,247,252,.72); color-scheme: light;
-} }
-* { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-  font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif; }
-/* nothing may be wider than the screen: phones would zoom the whole page out */
-html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-stopped { overflow: hidden; }
-a { color: inherit; }
-::selection { background: var(--a1); color: var(--bg); }
-.grad { background: linear-gradient(100deg, var(--a1), var(--a2) 55%, var(--a3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-
-/* ---------- the sky behind everything (canvas: stars at night, drifting light by day) ---------- */
-#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
-#orbs { position: fixed; inset: 0; z-index: 0; display: none; overflow: hidden; pointer-events: none; }
-@media (prefers-color-scheme: light) { #sky { display: none; } #orbs { display: block; } }
-#orbs i { position: absolute; left: 0; top: 0; display: block; pointer-events: none; will-change: transform; }
-#orbs svg { display: block; overflow: visible; transition: filter .2s; }
-#orbs .rim { fill: none; stroke: rgba(15,23,42,.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
-#orbs i.hover svg { filter: drop-shadow(var(--sx, 0) var(--sy, 7px) 10px rgba(15,23,42,.10)); }
-#orbs i.dragging svg { filter: drop-shadow(var(--sx, 0) var(--sy, 16px) 18px rgba(15,23,42,.16)); }
-#orbs i.hover .rim, #orbs i.dragging .rim { stroke: rgba(0,122,255,.32); }
-html.pf-hover, html.pf-hover * { cursor: grab !important; }
-html.pf-grabbing, html.pf-grabbing * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.grain { position: fixed; inset: -50%; z-index: 1; pointer-events: none; opacity: .05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-main, footer { position: relative; z-index: 2; }
-
-/* ---------- top bar ---------- */
-.nav { position: fixed; z-index: 30; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
-  width: min(1080px, calc(100vw - 24px)); display: flex; align-items: center; gap: 22px; padding: 9px 9px 9px 18px; border-radius: 999px;
-  background: var(--nav); border: 1px solid var(--line); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
-  transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .5s; }
-.nav.away { transform: translate(-50%, -140%); opacity: 0; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.2px; text-decoration: none; font-size: 16px; }
-.brand svg { width: 26px; height: 26px; fill: currentColor; }
-.nav .links { display: flex; gap: 22px; margin-left: auto; }
-.nav .links a { color: var(--muted); text-decoration: none; font-size: 14px; transition: color .2s; }
-.nav .links a:hover { color: var(--fg); }
-@media (max-width: 760px) { .nav .links { display: none; } .nav .btn { margin-left: auto; } }
-
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none;
-  background: var(--btn-bg); color: var(--btn-fg); border: 1px solid transparent; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
-.btn:hover { transform: translateY(-2px); box-shadow: 0 10px 30px var(--glow); }
-.btn.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
-.btn.ghost:hover { background: var(--card-hi); }
-.btn.small { padding: 8px 16px; font-size: 14px; }
-
-/* ---------- 1. the film: a pinned stage with scroll-driven scenes ---------- */
-.story { position: relative; height: 1300vh; }
-@media (pointer: coarse) { .story { height: 950vh; } }
-.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--bg); }
-.stage::after { content: ""; position: absolute; inset: 0; z-index: 20; background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .42s cubic-bezier(.4,0,.2,1); }
-.stage.leaving::after { opacity: 1; }
-.layer { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; transform: translate(-50%, -50%); }
-#ocean { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-/* the stage is flat; the stars of the page below fade in under the top of the next section instead of starting at a line */
-.story + .flow::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 36vh; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
-.skip { position: absolute; right: clamp(18px, 4vw, 44px); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 9; padding: 6px 0; font-size: 14px; color: var(--muted);
-  text-decoration: none; opacity: 0; visibility: hidden; transition: color .2s; }
-.skip:hover, .skip:focus-visible { color: var(--fg); text-decoration: underline; text-underline-offset: 4px; }
-/* scene 1: the logo and the name */
-.logo { z-index: 5; width: clamp(96px, 13vw, 190px); aspect-ratio: 1; color: var(--fg); opacity: 0; animation: logoIn 1s .1s cubic-bezier(.2,.7,.2,1) forwards; }
-.logo svg { width: 100%; height: 100%; fill: currentColor; display: block; }
-@keyframes logoIn { from { opacity: 0; } to { opacity: 1; } }
-.lt { position: absolute; left: 50%; top: 50%; z-index: 5; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; color: var(--fg); will-change: transform, opacity; white-space: pre; opacity: 0; }
-.scroll-hint { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 6; transform: translateX(-50%); color: var(--faint); font-size: 13px; opacity: 0; animation: fade 1s 1.4s forwards; }
-@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.prompt-sequence { z-index: 3; width: min(850px, 89vw); visibility: hidden; display: grid;
-  grid-template-columns: minmax(0, .42fr) minmax(0, 1fr); align-items: center; gap: clamp(12px, 3.5vw, 52px); }
-.prompt-coil { width: 100%; max-height: 56svh; overflow: visible; color: var(--fg); }
-.prompt-coil .far { fill: var(--muted); opacity: .46; }
-.prompt-coil .near, .prompt-coil circle { fill: currentColor; }
-.prompt-list { display: grid; }
-.prompt-line { margin: 0; padding: clamp(10px, 2.4vmin, 22px) 0; font-size: clamp(21px, 3.6vw, 48px);
-  font-weight: 530; letter-spacing: -.04em; line-height: 1.11; text-wrap: balance; }
-@media (max-width: 600px) {
-  .prompt-sequence { width: 91vw; grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); gap: 14px; }
-  .prompt-coil { height: min(280px, 49svh); }
-}
-.shield { z-index: 3; width: clamp(96px, 11vmin, 146px); color: var(--fg); visibility: hidden; }
-.shield svg { width: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-.shield .outline { stroke-dasharray: 1; }
-.note { z-index: 5; width: min(480px, 88vw); text-align: center; color: var(--muted); font-size: clamp(14px, 1.3vw, 16px); line-height: 1.55; }
-/* Jarvis is drawn on #ocean by public/orb.js; .planet only gives its size */
-.planet { width: min(40vmin, 400px); aspect-ratio: 1; border-radius: 50%; pointer-events: none; z-index: 3; }
-.planet.fallback { background: radial-gradient(circle at 35% 30%, #fff, #d9dbe0 60%, #9a9ca3 100%); }
-@media (prefers-color-scheme: light) { .planet.fallback { background: radial-gradient(circle at 35% 30%, #555, #151515 60%, #000 100%); } }
-/* The marks and labels stay anchored while their previews take turns on the shelf below. */
-.product-scene { z-index: 5; width: min(640px, calc(100% - 32px)); display: grid; justify-items: center;
-  gap: clamp(14px, 3.2vmin, 30px); opacity: 0; visibility: hidden; }
-.product-index { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 2vw, 22px); }
-.product-cell { min-width: 0; display: grid; grid-template-rows: auto 1fr; justify-items: center; align-content: start; gap: 7px;
-  padding: 0 0 clamp(9px, 1.6vmin, 16px); border-bottom: 1px solid var(--line); color: var(--muted); }
-.product-cell.current { color: var(--fg); border-color: currentColor; }
-.pod { width: clamp(33px, 6vmin, 53px); aspect-ratio: 1; display: grid; place-items: center; }
-.pod .mark { width: 100%; height: 100%; display: block; fill: currentColor; }
-.pod .outline-icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.podl { font-size: clamp(12px, 1.8vmin, 16px); line-height: 1.25; font-weight: 550; text-align: center; text-wrap: balance; }
-@media (max-width: 380px) {
-  .product-index { grid-template-columns: minmax(0, .84fr) minmax(0, 1.15fr) minmax(0, 1.01fr); gap: 4px; }
-}
-.product-previews, .product-captions { width: min(100%, 520px); }
-.product-previews { position: relative; height: min(310px, 34svh, 65vw); border-radius: 15px; }
-.product-captions { display: grid; }
-.product-captions .desc { grid-area: 1 / 1; text-align: center; visibility: hidden; }
-@media (max-height: 460px) {
-  .product-scene { gap: 8px; }
-  .product-cell { gap: 3px; padding-bottom: 4px; }
-  .product-captions .desc h2 { font-size: 19px; margin-bottom: 3px; }
-  .product-captions .desc p { font-size: 13px; line-height: 1.3; }
-}
-.pv { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0; pointer-events: none; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); }
-.pv-in { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; text-align: left; color: var(--fg); transform-origin: 50% 50%;
-  font: 400 12.5px/1.45 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
-.pv-top { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-  font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; }
-.pv-top em { margin-left: auto; font: 400 11px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; font-style: normal; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
-.pv-top svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
-.pv-d { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 22%, transparent); flex: none; }
-.pv-url { flex: 1; margin-left: 8px; padding: 5px 10px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 6%, transparent); font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.pv-body { flex: 1; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.pv-me, .pv-ai { margin: 0; max-width: 84%; padding: 8px 11px; border-radius: 12px; }
-.pv-me { align-self: flex-end; background: var(--fg); color: var(--bg); border-bottom-right-radius: 4px; }
-.pv-ai { align-self: flex-start; background: color-mix(in srgb, var(--fg) 7%, transparent); border-bottom-left-radius: 4px; }
-.pv-chip { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); font-size: 11.5px; color: var(--muted); }
-.pv-chip::before { content: ""; width: 8px; height: 10px; border-radius: 1.5px; border: 1px solid currentColor; }
-.pv-input { margin-top: auto; flex: none; display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 5px 0 12px; border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); color: var(--faint); font-size: 12px; }
-.pv-input svg { width: 24px; height: 24px; border-radius: 50%; background: var(--fg); fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; padding: 6px; box-sizing: border-box; }
-.pv-typing::after { content: ""; display: inline-block; width: 1px; height: 1.05em; margin-left: 2px; vertical-align: -2px; background: currentColor; animation: pvBlink 1s steps(2) infinite; }
-@keyframes pvBlink { 50% { opacity: 0; } }
-.pv-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 40%; }
-.pv-page { padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.pv-h { flex: none; height: 9px; width: 55%; border-radius: 3px; background: color-mix(in srgb, var(--fg) 18%, transparent); margin-bottom: 4px; }
-.pv-f { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: var(--faint); }
-.pv-f span { height: 24px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); padding: 0 8px; display: flex; align-items: center; font-size: 11.5px; color: var(--fg); white-space: nowrap; overflow: hidden; transition: border-color .25s; }
-.pv-f span.pv-ta { height: 40px; }
-.pv-f span.pv-act { border-color: var(--fg); }
-.pv-send { align-self: flex-start; margin-top: 2px; padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; background: color-mix(in srgb, var(--fg) 10%, transparent); font-size: 11px; color: var(--muted); transition: border-color .25s, color .25s; }
-.pv-send.pv-act { border-color: var(--fg); color: var(--fg); }
-.pv-side { min-width: 0; border-left: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); padding: 12px; display: flex; flex-direction: column; gap: 9px; font-size: 11.5px; }
-.pv-side .pv-me { max-width: 100%; }
-.pv-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 11px; line-height: 1.35; color: var(--muted); }
-.pv-log li { opacity: 0; transition: opacity .3s; }
-.pv-log li.pv-on { opacity: 1; }
-.pv-log li::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 7px 2px 1px; border-radius: 50%; background: currentColor; }
-.pv-log li:last-child { color: var(--fg); }
-.pv-rd { flex: 1; min-height: 0; position: relative; }
-.pv-mon { position: absolute; left: 5%; top: 8%; width: 64%; aspect-ratio: 16 / 10; border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 8px; padding: 5px; }
-.pv-mon::after { content: ""; position: absolute; left: 40%; right: 40%; top: 100%; height: 12px; border: solid color-mix(in srgb, var(--fg) 30%, transparent); border-width: 0 1px 1px; border-radius: 0 0 3px 3px; }
-.pv-scr { position: relative; width: 100%; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--fg) 5%, transparent); overflow: hidden; }
-.pv-win { position: absolute; left: 12%; top: 14%; width: 58%; height: 62%; border-radius: 4px; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); overflow: hidden; }
-.pv-win::before { content: ""; display: block; height: 16%; background: color-mix(in srgb, var(--fg) 10%, transparent); }
-.pv-win i { display: block; height: 8%; margin: 9% 10% 0; border-radius: 2px; background: color-mix(in srgb, var(--fg) 15%, transparent); }
-.pv-win i:nth-child(2) { width: 60%; } .pv-win i:nth-child(3) { width: 40%; }
-.pv-phone { position: absolute; right: 4%; bottom: 6%; width: 40%; padding: 5px 11px; border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 14px; background: var(--bg2); box-shadow: 0 0 0 6px var(--bg2); }
-.pv-phone .pv-scr { height: auto; aspect-ratio: 16 / 10; border-radius: 4px; }
-.pv-cur { position: absolute; width: 11px; height: 14px; margin: -1px 0 0 -1px; color: var(--fg); }
-.pv-cur svg { width: 100%; height: 100%; display: block; fill: currentColor; stroke: var(--bg2); stroke-width: 1.2; }
-.pv-tap { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1px solid var(--fg); background: color-mix(in srgb, var(--fg) 14%, transparent); }
-.pv-file { position: absolute; left: 0; top: 0; padding: 5px 8px; border-radius: 6px; font-size: 11px; background: var(--fg); color: var(--bg); white-space: nowrap; transform: translate(-50%, -50%); opacity: 0; }
-/* Product captions and Jarvis's introduction */
-.desc { z-index: 6; text-align: left; }
-.desc h2 { margin: 0 0 8px; font-size: clamp(24px, 2.5vw, 34px); font-weight: 600; letter-spacing: -.025em; line-height: 1.1; }
-.desc p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.2vw, 17px); line-height: 1.5; }
-.desc.c { width: min(520px, 90vw); text-align: center; }
-.desc.c h2 { font-size: clamp(30px, 3.4vw, 46px); margin-bottom: 10px; }
-/* the end: one AI behind all three, and the play button */
-.united { z-index: 6; width: min(900px, 92vw); text-align: center; }
-.united h2 { margin: 0; font-size: clamp(34px, 5.4vw, 74px); font-weight: 600; letter-spacing: -.04em; line-height: 1.04; }
-.united p { margin: 16px auto 0; color: var(--muted); font-size: clamp(15px, 1.4vw, 18px); line-height: 1.5; max-width: 520px; }
-.play { z-index: 8; width: clamp(68px, 7vw, 88px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; text-decoration: none; color: var(--bg); background: var(--fg); }
-.play svg { width: 30%; height: 30%; margin-left: 7%; fill: currentColor; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
-.play:hover svg { transform: scale(1.12); }
-.play:focus-visible { outline: 2px solid var(--fg); outline-offset: 6px; }
-.press { z-index: 6; color: var(--muted); font-size: 14px; white-space: nowrap; }
-/* the name: a real heading for search engines and screen readers; the script hides it and moves one span per letter instead */
-.word { z-index: 5; margin: 0; font-size: clamp(52px, 9.6vw, 148px); font-weight: 800; line-height: 1; letter-spacing: .06em; white-space: nowrap; }
-.word.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); }
-.intro { z-index: 6; width: min(900px, 94vw); text-align: center; }
-.intro p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.6vw, 19px); opacity: 0; animation: fade 1s 1s forwards; }
-.intro .cta-row { margin-top: 26px; animation-delay: 1.2s; }
-.cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; opacity: 0; animation: fade 1s 1.3s forwards; }
-
-/* ---------- shared section bits ---------- */
-.wrap { width: min(1120px, calc(100vw - 40px)); margin: 0 auto; }
-.eyebrow { font-size: 13px; letter-spacing: 2.6px; text-transform: uppercase; color: var(--a1); font-weight: 600; }
-.h2 { font-size: clamp(36px, 6vw, 76px); line-height: 1.02; letter-spacing: -.035em; font-weight: 680; margin: 14px 0 0; }
-.sub { font-size: clamp(16px, 1.6vw, 19px); line-height: 1.55; color: var(--muted); max-width: 620px; margin: 18px 0 0; }
-[data-reveal] { opacity: 0; transform: translateY(36px); filter: blur(8px); transition: opacity 1.1s cubic-bezier(.16,1,.3,1), transform 1.1s cubic-bezier(.16,1,.3,1), filter 1.1s; transition-delay: var(--d, 0s); }
-[data-reveal].in { opacity: 1; transform: none; filter: none; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 26px; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-
-/* ---------- 3. one encrypted message travels from the phone to the host ---------- */
-.flow { position: relative; height: 300vh; background: var(--bg); }
-.flow .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: clamp(20px, 6vh, 60px); }
-.flow .head, .diagram, .steps { width: min(880px, calc(100% - 48px)); margin: 0 auto; }
-.flow .head .h2 { margin: 0; font-size: clamp(30px, 4.6vw, 56px); text-wrap: balance; }
-.diagram { --drawing-height: clamp(72px, 13vw, 136px); position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.diagram .path { position: absolute; top: calc(var(--drawing-height) / 2); inset-inline: calc(100% / 6); height: 1px; background: var(--muted); }
-.diagram .draw { position: absolute; left: 0; top: 50%; width: 7px; height: 7px; transform: translate(-50%, -50%) rotate(45deg); background: var(--fg); }
-.diagram .node { position: relative; text-align: center; }
-.diagram .ic { height: var(--drawing-height); display: flex; justify-content: center; align-items: center; }
-.diagram .ic svg { height: 100%; max-width: 100%; fill: var(--bg); stroke: var(--fg); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.diagram .detail { fill: none; stroke: var(--muted); }
-.diagram .lbl { margin: 12px 0 2px; font-size: clamp(16px, 2.2vw, 23px); font-weight: 600; letter-spacing: -.025em; }
-.diagram .role { display: block; font-size: clamp(12px, 1.5vw, 15px); line-height: 1.35; color: var(--muted); text-wrap: balance; }
-.steps { position: relative; min-height: 150px; border-top: 1px solid var(--line); }
-.step { position: absolute; inset: 0; display: grid; grid-template-columns: auto minmax(0, .85fr) minmax(0, 1.15fr); gap: 16px; align-content: start; padding-top: 22px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .35s, transform .35s, visibility 0s .35s; pointer-events: none; }
-.step.on { opacity: 1; visibility: visible; transition-delay: 0s; transform: none; pointer-events: auto; }
-.step .n { padding-top: 5px; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); }
-.step h3 { font-size: clamp(22px, 2.8vw, 30px); line-height: 1.15; letter-spacing: -.025em; margin: 0; }
-.step p { color: var(--muted); font-size: 16.5px; line-height: 1.55; margin: 0; }
-.step code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; padding: 2px 7px; border-radius: 6px; background: var(--card-hi); border: 1px solid var(--line); }
-
-/* ---------- 4. features: the row slides sideways while the page holds still ---------- */
-.rail { position: relative; }
-.rail .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; gap: 6vh; overflow: hidden; }
-.rail .track { display: flex; gap: 22px; width: max-content; padding: 0 max(20px, calc(50vw - 560px)); will-change: transform; }
-.feat { position: relative; flex: 0 0 clamp(280px, 30vw, 380px); min-height: 360px; padding: 30px; display: flex; flex-direction: column; overflow: hidden; }
-.feat::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .4s;
-  background: linear-gradient(140deg, var(--a1), transparent 40%, transparent 60%, var(--a2)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-.feat:hover::before { opacity: 1; }
-.feat .glyph { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(140deg, color-mix(in srgb, var(--a1) 22%, transparent), color-mix(in srgb, var(--a2) 18%, transparent)); }
-.feat .glyph svg { width: 26px; height: 26px; fill: none; stroke: var(--fg); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.feat h3 { font-size: 24px; letter-spacing: -.02em; margin: auto 0 10px; padding-top: 40px; }
-.feat p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
-.feat .num { position: absolute; top: 24px; right: 28px; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.rail .bar { width: min(1120px, calc(100vw - 40px)); margin: 0 auto; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.rail .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a1), var(--a2)); }
-
-/* ---------- 5. numbers ---------- */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 56px; }
-.stat { padding: 28px 26px; }
-.stat b { display: block; font-size: clamp(40px, 5vw, 62px); letter-spacing: -.04em; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat span { color: var(--muted); font-size: 15px; line-height: 1.45; display: block; margin-top: 6px; }
-@media (max-width: 860px) { .stats { grid-template-columns: repeat(2, 1fr); } }
-section.block { padding: 18vh 0; }
-
-/* ---------- 6. privacy ---------- */
-.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 56px; }
-.split .card { padding: 34px; }
-.split h3 { margin: 0 0 18px; font-size: 22px; letter-spacing: -.01em; }
-.split ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.split li { position: relative; padding-left: 32px; color: var(--muted); font-size: 16px; line-height: 1.45; }
-.split li::before { content: ""; position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%;
-  background: color-mix(in srgb, var(--a3) 20%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.5L14 7.5' fill='none' stroke='%235eead4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
-.split .no li::before { background: color-mix(in srgb, #f87171 18%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' fill='none' stroke='%23f87171' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat; }
-@media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
-
-/* ---------- 7. models drifting past ---------- */
-.marquee { margin-top: 56px; display: grid; gap: 14px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-.mrow { display: flex; gap: 12px; width: max-content; animation: mq 70s linear infinite; }
-.mrow:nth-child(2) { animation-direction: reverse; animation-duration: 84s; }
-.mrow:nth-child(3) { animation-duration: 60s; }
-@keyframes mq { to { transform: translateX(calc(-50% - 6px)); } }
-.chip { display: inline-flex; align-items: baseline; gap: 8px; padding: 12px 18px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); white-space: nowrap; font-weight: 600; font-size: 15px; }
-.chip small { color: var(--faint); font-weight: 500; font-size: 12.5px; }
-
-/* ---------- 8. questions ---------- */
-.faq { margin-top: 48px; border-top: 1px solid var(--line); }
-.faq details { border-bottom: 1px solid var(--line); }
-.faq summary { list-style: none; cursor: pointer; padding: 26px 48px 26px 0; position: relative; font-size: clamp(18px, 2vw, 22px); font-weight: 600; letter-spacing: -.01em; }
-.faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 14px; height: 14px; margin-top: -7px;
-  background: linear-gradient(currentColor, currentColor) center/14px 2px no-repeat, linear-gradient(currentColor, currentColor) center/2px 14px no-repeat; transition: transform .4s cubic-bezier(.16,1,.3,1); opacity: .6; }
-.faq details[open] summary::after { transform: rotate(135deg); }
-.faq details p { margin: 0 0 26px; color: var(--muted); font-size: 16.5px; line-height: 1.6; max-width: 760px; }
-
-/* ---------- 9. the end ---------- */
-.finale { position: relative; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 14vh 20px; overflow: hidden; }
-.finale .h2 { font-size: clamp(48px, 10vw, 140px); }
-.finale .orb { position: absolute; left: 50%; top: 50%; width: min(900px, 130vw); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%) scale(var(--s, .6)); pointer-events: none; z-index: -1;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--a1) 30%, transparent), color-mix(in srgb, var(--a2) 14%, transparent) 55%, transparent); filter: blur(30px); opacity: var(--o, 0); }
-footer { border-top: 1px solid var(--line); }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; padding: 34px 0 calc(34px + env(safe-area-inset-bottom, 0px)); font-size: 14px; color: var(--muted); }
-footer a { text-decoration: none; } footer a:hover { color: var(--fg); }
-footer .sp { flex: 1; }
-
-/* small screens: the pinned rows are shorter, the diagram stacks its labels tighter */
-@media (max-width: 640px) {
-  .flow .head, .diagram, .steps { width: calc(100% - 36px); }
-  .step { grid-template-columns: auto 1fr; gap: 8px 12px; padding-top: 16px; }
-  .step p { grid-column: 2; font-size: 15px; }
-  .steps { min-height: 170px; }
-  .feat { min-height: 320px; padding: 26px; }
-  section.block { padding: 13vh 0; }
-}
-/* reduced motion: everything is simply there, no pinning tricks */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
-  [data-reveal] { opacity: 1; transform: none; filter: none; }
-  .story { height: auto; } .stage { position: relative; } .shield, .note, .desc, .pod, .united, .play, .press, .planet, #ocean, .prompt-sequence, .product-scene, .skip, .scroll-hint { display: none; }
-  .story > .product-scene { position: static; display: block; margin: 0 auto; padding: 14px 0 32px; transform: none; visibility: visible; opacity: 1; }
-  .story > .product-scene .pod { display: grid; }
-  .story > .product-scene :is(.product-previews, .product-captions) { display: none; }
-  .logo { opacity: 1; animation: none; } .intro p, .cta-row { opacity: 1; transform: none; filter: none; animation: none; }
-  .flow { height: auto; } .flow .pin { position: relative; height: auto; padding: 16vh 0; }
-  .step { position: relative; visibility: visible; opacity: 1; transform: none; margin-bottom: 28px; pointer-events: auto; } .steps { min-height: 0; }
-  .diagram .draw { display: none; }
-  .rail .pin { position: relative; height: auto; padding: 14vh 0; } .rail .track { flex-wrap: wrap; width: auto; justify-content: center; }
-  .mrow { animation: none; flex-wrap: wrap; width: auto; justify-content: center; }
-}
-</style>
+<link rel="stylesheet" href="./intro.css?v=2026-12-09.10">
 </head>
-<body>
-<canvas id="sky" aria-hidden="true"></canvas>
-<div class="grain" aria-hidden="true"></div>
-<div id="orbs" aria-hidden="true"></div>
-
-<nav class="nav" id="nav">
-  <a class="brand" href="#top"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross</a>
-  <div class="links">
-    <a href="#how">How it works</a>
-    <a href="#features">Features</a>
-    <a href="#privacy">Privacy</a>
-    <a href="https://albatrossassistent.github.io/guides/">Guides</a>
-    <a href="https://albatrossassistent.github.io/contact.html">Contact</a>
+<body id="top">
+<a class="skip" href="#how">Skip to setup</a>
+<header class="topbar"><nav class="wrap" aria-label="Main navigation">
+  <a class="brand" href="#top" aria-label="Albatross home"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></a>
+  <details class="chapter-menu"><summary>Chapters</summary><div class="chapter-links" data-lenis-prevent>
+    <a href="#top">Opening sky</a><a href="#features">By the window</a><a href="#home-pc">Back home</a>
+    <a href="#chat">The question</a><a href="#signal-flight">Through the signal</a><a href="#model-room">Inside the PC</a>
+    <a href="#reply-flight">The way back</a><a href="#pictures">The first exposure</a><a href="#long-exposure">Star trails</a><a href="#how">Setup</a>
+  </div></details>
+  <a class="nav-app" href="./" data-continue>Open app <span aria-hidden="true">↗</span></a>
+</nav><div class="film-progress" aria-hidden="true"></div></header>
+<main>
+<div class="overture"><section class="hero" aria-labelledby="name">
+  <img class="hero-sky" src="./intro-night-sky.webp" fetchpriority="high" alt="">
+  <div class="wrap hero-inner"><h1 id="name"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><span>Albatross</span></h1>
+    <p>A private AI that runs on your PC.<br>Take it with you on any screen.</p>
+    <a class="hero-tour" href="#features"><span aria-hidden="true">↓</span> Explore the story</a>
   </div>
-  <a class="btn small" href="./" data-continue>Open app</a>
-</nav>
-
-<main id="top">
-  <!-- 1. the film -->
-  <section class="story" id="story">
-    <div class="stage" id="stage">
-      <div class="layer planet" id="planet"></div>
-      <canvas id="ocean" aria-hidden="true"></canvas>
-
-      <div class="layer logo" id="logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></div>
-      <h1 class="layer word" id="word">Albatross</h1>
-      <div id="letters" aria-hidden="true"></div>
-      <div class="layer intro" id="intro">
-        <p>AI that runs on your own PC. Use it from anywhere.</p>
-        <div class="cta-row">
-          <a class="btn" href="./" data-continue>Start now →</a>
-          <a class="btn ghost web-only" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows</a>
-        </div>
+</section></div>
+<section class="locations" aria-label="Two ends of the connection">
+  <article class="location" id="features"><div class="location-shot">
+    <img class="location-image" src="./intro-window.webp" alt="A phone held beside a rain-streaked window after dark." loading="lazy">
+    <div class="location-caption wrap"><h2>By the window.</h2><p>You’re away from your desk. A point of light flickers outside, and a question comes to mind. You open Albatross on your phone.</p></div>
+  </div></article>
+  <article class="location home-location" id="home-pc"><div class="location-shot">
+    <img class="location-image" src="./intro-hardware.webp" alt="Copper heat pipes and cooling fins inside a desktop PC." loading="lazy">
+    <div class="location-caption wrap"><h2>Back home.</h2><p>Your PC holds the model. The pairing code connects these two screens, so you can talk to it from here.</p></div>
+  </div></article>
+</section>
+<section class="sequence exchange" id="chat" aria-labelledby="exchange-title">
+  <div class="pin chat-pin"><div class="exchange-inner wrap">
+    <div class="chapter-heading"><p class="eyebrow">Chat example</p><h2 id="exchange-title">Follow a question.</h2></div>
+    <div class="exchange-board">
+      <div class="terminal client"><div class="terminal-head"><svg aria-hidden="true" focusable="false" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg> <span>Albatross Chat</span></div>
+        <div class="conversation">
+          <div class="question"><span class="sender">You</span><p class="asked">Why do stars twinkle?</p></div>
+          <div class="answer"><span class="sender">Albatross</span><p>Moving air bends starlight on its way to your eyes. That makes stars appear to flicker.</p></div>
+        </div><span class="port client-port" aria-hidden="true"></span>
       </div>
-      <div class="scroll-hint" id="hint">Scroll</div>
-
-      <div class="layer prompt-sequence" id="prompts">
-        <svg class="prompt-coil" viewBox="0 0 180 260" aria-hidden="true"><path class="far"/><path class="near"/><circle r="3.2"/><circle r="3.2"/><circle r="3.2"/></svg>
-        <div class="prompt-list"><p class="prompt-line"></p><p class="prompt-line"></p><p class="prompt-line"></p></div>
-      </div>
-      <div class="layer shield" id="shield" aria-hidden="true"><svg viewBox="0 0 100 110"><path class="outline" pathLength="1" d="M50 5l38 14v30c0 27-17 46-38 56C29 95 12 76 12 49V19z"/><rect x="38" y="46" width="24" height="19" rx="4"/><path d="M42 46v-6a8 8 0 0 1 16 0v6"/></svg></div>
-      <div class="layer note" id="note">End-to-end encrypted. Only your devices hold the key. The relay in between passes along data it can't read.</div>
-
-      <div class="layer desc c" id="capJ"><h2>Jarvis</h2><p>The assistant on your PC. It answers by voice or text, reads the screen, opens apps, types and clicks, and asks before it acts.</p></div>
-
-      <div class="layer product-scene" id="productScene">
-        <div class="product-index">
-          <div class="product-cell"><div class="pod" id="pod0" aria-hidden="true"><svg class="mark" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></div><span class="podl" id="pl0">Albatross</span></div>
-          <div class="product-cell"><div class="pod" id="pod1" aria-hidden="true"><svg class="mark outline-icon" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M3 8h18M15 8v12"/></svg></div><span class="podl" id="pl1">Chrome extension</span></div>
-          <div class="product-cell"><div class="pod" id="pod2" aria-hidden="true"><svg class="mark outline-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 10l2 2 4-4"/></svg></div><span class="podl" id="pl2">Remote desktop</span></div>
-        </div>
-        <div class="product-previews" aria-hidden="true">
-          <div class="pv" id="pv0"><div class="pv-in">
-            <div class="pv-top"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross<em>qwen3:14b · on your PC</em></div>
-            <div class="pv-body"><span class="pv-chip">lease.pdf</span><p class="pv-me" data-t="Can you summarise this for me?"></p><p class="pv-ai" data-t="It's a 12-month lease from March: €950 a month, two months' deposit, and pets only with the landlord's OK."></p><div class="pv-input">Ask anything<svg viewBox="0 0 12 12"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></div></div>
-          </div></div>
-          <div class="pv" id="pv1"><div class="pv-in">
-            <div class="pv-top"><i class="pv-d"></i><i class="pv-d"></i><i class="pv-d"></i><span class="pv-url">example.com/contact</span></div>
-            <div class="pv-cols">
-              <div class="pv-page"><div class="pv-h"></div><div class="pv-f">Name<span data-t="Ada Lovelace"></span></div><div class="pv-f">Email<span data-t="ada@example.com"></span></div><div class="pv-f">Message<span class="pv-ta"></span></div><div class="pv-send">Send</div></div>
-              <div class="pv-side"><p class="pv-me" data-t="Fill this in with my details"></p><ol class="pv-log"><li>Read the page</li><li>Typed your name</li><li>Typed your email</li><li>Send it? I'll wait for you</li></ol></div>
-            </div>
-          </div></div>
-          <div class="pv" id="pv2"><div class="pv-in">
-            <div class="pv-top"><i class="pv-d" style="background:var(--fg)"></i>Connected to your PC<em>1920 × 1080</em></div>
-            <div class="pv-rd">
-              <div class="pv-mon"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-cur"><svg viewBox="0 0 11 14"><path d="M1 1v11.2l2.9-2.7 2.2 4.4 1.9-.9-2.1-4.3H10z"/></svg></span></div></div>
-              <div class="pv-phone"><div class="pv-scr"><div class="pv-win"><i></i><i></i><i></i></div><span class="pv-tap"></span></div></div>
-              <span class="pv-file">report.pdf</span>
-            </div>
-          </div></div>
-        </div>
-        <div class="product-captions">
-          <div class="desc" id="cap0"><h2>Albatross</h2><p>Chat, write, code and make pictures with models running on your PC, from your phone or any browser.</p></div>
-          <div class="desc" id="cap1"><h2>Chrome extension</h2><p>A sidebar in Chrome that reads the page you're on, and clicks and types there when you ask it to.</p></div>
-          <div class="desc" id="cap2"><h2>Remote desktop</h2><p>Your PC's screen on your phone, with a shared clipboard and files going both ways.</p></div>
-        </div>
-      </div>
-
-      <div class="layer united" id="united"><h2>One AI behind all three.</h2><p>The app, the extension and remote desktop all talk to the same assistant, running on your PC.</p></div>
-      <a class="layer play" id="play" href="./" data-continue aria-label="Start Albatross"><svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></a>
-      <div class="layer press" id="press">Start</div>
-
-      <a class="skip" id="skip" href="#how">Skip intro</a>
-    </div>
-  </section>
-
-  <!-- 3. how it connects -->
-  <section class="flow" id="how">
-    <div class="pin">
-      <div class="head wrap"><h2 class="h2">How your phone reaches your PC</h2></div>
-      <div class="diagram" id="diagram" role="group" aria-label="How a message reaches your local model">
-        <div class="path" aria-hidden="true"><span class="draw" id="flowPath"></span></div>
-        <div class="node">
-          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
-            <rect x="59" y="11" width="42" height="87" rx="7"/><path class="detail" d="M74 17h12m-13 75h14"/>
-            <path d="M67 40h26v16H78l-6 5v-5h-5z"/><path class="detail" d="M72 46h16m-16 5h10"/>
-          </svg></div>
-          <div class="lbl">Your phone</div><span class="role">Encrypts your message</span>
-        </div>
-        <div class="node">
-          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
-            <path d="M48 42l7-7h57v35l-7 7H48z"/><path class="detail" d="M48 42h57l7-7m-7 7v35"/>
-            <path d="M55 51h20v7H55z"/><path class="detail" d="M82 53h4m4 0h4M55 67h38"/>
-          </svg></div>
-          <div class="lbl">Relay</div><span class="role" id="lock">Forwards encrypted messages</span>
-        </div>
-        <div class="node">
-          <div class="ic"><svg viewBox="0 0 160 112" aria-hidden="true">
-            <rect x="22" y="18" width="116" height="69" rx="4"/><path d="M73 87h14l2 11H71zM62 99h36"/><path class="detail" d="M23 79h114"/>
-            <rect x="69" y="38" width="22" height="22" rx="2"/><path class="detail" d="M74 33v5m6-5v5m6-5v5m-12 22v5m6-5v5m6-5v5m-22-21h5m-5 5h5m-5 5h5m22-10h5m-5 5h5m-5 5h5"/>
-          </svg></div>
-          <div class="lbl">Your PC</div><span class="role">The model runs here</span>
-        </div>
-      </div>
-      <div class="steps" id="steps">
-        <div class="step on"><div class="n">01</div><h3>Install on your PC</h3><p>Install <a href="https://ollama.com/download">Ollama</a>, download a model like <code>qwen3:14b</code>, and start the Albatross host. It runs quietly in the background, even at boot.</p></div>
-        <div class="step"><div class="n">02</div><h3>Get your code</h3><p>The control center shows a 16-character code. The first half finds your PC, the second half is your encryption key and never leaves your devices.</p></div>
-        <div class="step"><div class="n">03</div><h3>Chat from anywhere</h3><p>Open Albatross on your phone, tablet or laptop, enter the code, and you're talking to your own AI. Install it as an app for full screen.</p></div>
+      <canvas class="signal" aria-hidden="true"></canvas>
+      <div class="terminal pc"><div class="terminal-head"><span class="pc-icon" aria-hidden="true"></span><span>Your PC</span></div>
+        <div class="pc-screen"><span class="sender">Local model</span><strong class="pc-status">Response generated</strong><p class="pc-draft" aria-hidden="true"></p><span class="compute" aria-hidden="true"></span></div>
+        <span class="port pc-port" aria-hidden="true"></span>
       </div>
     </div>
-  </section>
-
-  <!-- 4. features -->
-  <section class="rail" id="features">
-    <div class="pin">
-      <div class="wrap"><div class="eyebrow">Features</div><h2 class="h2">Everything, on your terms.</h2></div>
-      <div class="track" id="track">
-        <article class="card feat"><span class="num">01</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Chat that thinks</h3><p>Watch reasoning models think live, let them search the web if you want, and attach files and pictures.</p></article>
-        <article class="card feat"><span class="num">02</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><h3>Jarvis</h3><p>An assistant on your PC. Say "Hey Jarvis" or type: it reads your screen, opens apps, types and clicks, and asks first.</p></article>
-        <article class="card feat"><span class="num">03</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></div><h3>Pictures</h3><p>Describe a picture and your PC draws it with image models through ComfyUI. Edit them with a sentence.</p></article>
-        <article class="card feat"><span class="num">04</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M9 10l2 2 4-4"/></svg></div><h3>Remote desktop</h3><p>See and use your PC's screen from your phone, share the clipboard, and send files both ways.</p></article>
-        <article class="card feat"><span class="num">05</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></div><h3>Turn your PC on</h3><p>PC switched off? Wake-on-LAN or your smart plug link starts it from wherever you are, and it connects by itself.</p></article>
-        <article class="card feat"><span class="num">06</span><div class="glyph"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></div><h3>Smart with your GPU</h3><p>One model in memory at a time, loaded when you need it and unloaded when you don't. You see the progress.</p></article>
-        <article class="card feat"><span class="num">07</span><div class="glyph"><svg viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></div><h3>Open source</h3><p>The whole app is public on GitHub. Read exactly what it does, change it, or run your own server.</p></article>
+  </div>
+    <div class="flight-shot"><canvas class="flight-canvas" aria-hidden="true"></canvas>
+      <div class="film-caption wrap outbound-caption" id="signal-flight" data-time=".33"><h3>In transit.</h3><p>Your paired devices encrypt the message as it leaves the phone.</p></div>
+    </div>
+    <div class="engine-shot" id="model-room" data-time=".56">
+      <img src="./intro-hardware.webp" loading="lazy" alt="">
+      <div class="film-caption wrap"><h3>Inside your PC.</h3><p>The local model builds the answer one token at a time.</p><blockquote class="engine-quote" aria-hidden="true"></blockquote></div>
+    </div>
+      <div class="film-caption inbound-caption" id="reply-flight" data-time=".735"><h3>The way back.</h3><p>The reply travels back through the same connection. Your chat puts the words back on screen.</p></div>
+    <nav class="beats wrap" aria-label="Chat animation controls" hidden><button type="button" data-beat=".08">Question</button><button type="button" data-beat=".33">Signal</button><button type="button" data-beat=".56">Model</button><button type="button" data-beat=".96">Reply</button></nav>
+  </div>
+</section>
+<section class="sequence picture" id="pictures" aria-labelledby="picture-title">
+  <div class="pin picture-pin">
+    <div class="image-workbench wrap">
+      <div class="image-script"><p class="eyebrow">Picture example</p><h2 id="picture-title">Imagine a sky.</h2>
+        <div class="image-prompt"><span class="sender">You</span><p>Make me a picture of the Milky Way above a still mountain lake.</p></div>
+        <div class="render-readout" hidden><span class="render-label">Rendering preview</span><span class="percent">0%</span><div class="render-track"><i></i></div></div>
       </div>
-      <div class="bar"><i id="railBar"></i></div>
+      <div class="preview-slot" aria-hidden="true"></div>
     </div>
-  </section>
-
-  <!-- 5. numbers -->
-  <section class="block">
-    <div class="wrap">
-      <div class="eyebrow" data-reveal>In numbers</div>
-      <h2 class="h2" data-reveal style="--d:.08s">Small print, big difference.</h2>
-      <div class="stats">
-        <div class="card stat" data-reveal style="--d:.05s"><b data-count="0" data-pre="€">€0</b><span>per message. The AI runs on hardware you already own.</span></div>
-        <div class="card stat" data-reveal style="--d:.12s"><b data-count="16">16</b><span>characters in your code. Half finds your PC, half is your key.</span></div>
-        <div class="card stat" data-reveal style="--d:.19s"><b data-count="48" data-post="+">48+</b><span>models people run with it, from tiny to 30 billion parameters.</span></div>
-        <div class="card stat" data-reveal style="--d:.26s"><b data-count="0">0</b><span>trackers, ads or accounts you have to make.</span></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 6. privacy -->
-  <section class="block" id="privacy">
-    <div class="wrap">
-      <div class="eyebrow" data-reveal>Privacy</div>
-      <h2 class="h2" data-reveal style="--d:.08s">Where your data goes.<br><span class="grad">Nowhere.</span></h2>
-      <div class="split">
-        <div class="card" data-reveal><h3>Stays with you</h3><ul><li>Every chat and picture, saved on your devices</li><li>All AI processing, on your own graphics card</li><li>Your encryption key, the second half of your code</li><li>Files you send, straight to your PC</li></ul></div>
-        <div class="card no" data-reveal style="--d:.1s"><h3>Never happens</h3><ul class="no"><li>An account you have to make (sign-in is optional)</li><li>Tracking, analytics or ads</li><li>Cloud AI models: they're blocked</li><li>Training on your chats</li></ul></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 7. models -->
-  <section class="block">
-    <div class="wrap">
-      <div class="eyebrow" data-reveal>Models</div>
-      <h2 class="h2" data-reveal style="--d:.08s">Bring your favourite AI.</h2>
-      <p class="sub" data-reveal style="--d:.14s">Anything that runs in Ollama works, plus image models through ComfyUI.</p>
-    </div>
-    <div class="marquee" id="marquee" data-reveal style="--d:.2s"></div>
-  </section>
-
-  <!-- 8. questions -->
-  <section class="block">
-    <div class="wrap">
-      <div class="eyebrow" data-reveal>FAQ</div>
-      <h2 class="h2" data-reveal style="--d:.08s">Questions.</h2>
-      <div class="faq" data-reveal style="--d:.14s">
-        <details><summary>Is Albatross free?</summary><p>Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message.</p></details>
-        <details><summary>What kind of PC do I need?</summary><p>A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower.</p></details>
-        <details><summary>Does it work on my phone?</summary><p>Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen.</p></details>
-        <details><summary>What happens when my PC is off?</summary><p>Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, Albatross can turn the PC on for you.</p></details>
-        <details><summary>Can other people use my AI?</summary><p>Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake.</p></details>
-        <details><summary>Can the server read my chats?</summary><p>No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change.</p></details>
-      </div>
-    </div>
-  </section>
-
-  <!-- 9. the end -->
-  <section class="finale" id="finale">
-    <div class="orb" id="endGlow"></div>
-    <div>
-      <h2 class="h2" data-reveal>Your AI is<br><span class="grad">waiting.</span></h2>
-      <p class="sub" data-reveal style="--d:.1s; margin: 22px auto 0">Free. Open source. Yours. Connect your PC in a minute.</p>
-      <div class="cta-row" style="opacity:1; animation:none" data-reveal>
-        <a class="btn" href="./" data-continue>Start now →</a>
-        <a class="btn ghost web-only" href="https://albatrossassistent.github.io/guides/">Read the guides</a>
-      </div>
-    </div>
-  </section>
+    <figure class="exposure"><img src="./intro-night-sky.webp" alt="The Milky Way above a still lake framed by dark mountain ridges."><canvas aria-hidden="true"></canvas></figure>
+    <div class="revision wrap" id="long-exposure" data-time=".72"><div class="revision-bubble"><span class="sender">You</span><p>Keep the lake still. Turn the stars into trails.</p></div></div>
+    <figure class="long-exposure"><img src="./intro-trails.webp" loading="lazy" alt="Arcs of starlight circle above the same still lake and mountains."></figure>
+    <div class="final-copy wrap"><h2>That sky started<br>with a sentence.</h2><a class="button" href="./" data-continue>Open Albatross <span aria-hidden="true">↗</span></a><a class="replay" href="#top">Replay the film ↺</a></div>
+  </div>
+</section>
+  <section class="setup" id="how"><div class="wrap"><div class="section-head"><h2>Connect your PC.</h2><a class="tour-link" href="https://albatrossassistent.github.io/guides/set-up-your-own-ai.html">Setup guide <span aria-hidden="true">↗</span></a></div>
+    <ol class="steps"><li><h3>Install the app</h3><p>Open the Windows app on your PC and choose an Ollama model that fits your hardware.</p><a class="inline-link" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest">Download for Windows ↗</a></li>
+    <li><h3>Find your code</h3><p>Your Control Center shows a 16-character pairing code. Keep it private.</p></li>
+    <li><h3>Pair a device</h3><p>Open the workspace on your phone, tablet, or laptop. Enter the code to use the model running on your PC.</p></li></ol>
+  </div></section>
+  <section class="reference wrap" aria-labelledby="reference-title"><h2 id="reference-title">Questions &amp; guides.</h2><div class="reference-list">
+    <details><summary>What models can I use?</summary><p>Choose models for writing, coding, vision, or making pictures. The options depend on your PC and installed engines.</p><ul class="model-list"><li>Qwen3 <small>0.6B – 14B</small></li><li>gpt-oss <small>20B</small></li><li>Llama 3.2 <small>1B · 3B</small></li><li>Qwen2.5-Coder <small>7B · 14B · code</small></li><li>Phi-4 <small>14B</small></li><li>Mistral NeMo <small>12B</small></li><li>Granite Vision <small>2B</small></li><li>Aya Expanse <small>8B · multilingual</small></li><li>TinyLlama <small>1.1B</small></li><li>Codestral Mamba <small>7B · code</small></li><li>LLaVA <small>7B · 13B · vision</small></li><li>Moondream <small>1.8B · vision</small></li><li>Dolphin 3 <small>8B</small></li><li>Magistral <small>thinking</small></li><li>Z-Image Turbo <small>images · ComfyUI</small></li><li>SDXL <small>images · ComfyUI</small></li><li>Gemma 3 <small>1B – 12B · vision</small></li><li>DeepSeek-R1 <small>7B · 8B · 14B · thinking</small></li><li>Llama 3.2 Vision <small>11B</small></li><li>Qwen2.5-VL <small>3B · 7B · vision</small></li><li>Phi-4 mini <small>3.8B</small></li><li>Ministral <small>8B</small></li><li>Cogito <small>8B · 14B</small></li><li>OLMo 2 <small>7B · 13B</small></li><li>CodeGemma <small>7B · code</small></li><li>Yi Coder <small>9B · code</small></li><li>LLaVA-Llama3 <small>8B · vision</small></li><li>BakLLaVA <small>7B · vision</small></li><li>OpenThinker <small>7B · thinking</small></li><li>Nomic Embed <small>embeddings</small></li><li>OmniGen2 <small>edits pictures · ComfyUI</small></li><li>Stable Diffusion 3.5 <small>images · ComfyUI</small></li><li>Gemma 4 <small>12B</small></li><li>Llama 3.1 <small>8B</small></li><li>Qwen2.5 <small>7B · 14B</small></li><li>Qwen3 30B-A3B <small>MoE</small></li><li>Mistral <small>7B</small></li><li>Granite 3.3 <small>2B · 8B</small></li><li>Command R7B <small>7B</small></li><li>SmolLM2 <small>135M – 1.7B</small></li><li>StarCoder2 <small>3B · 7B · code</small></li><li>DeepCoder <small>14B</small></li><li>MiniCPM-V <small>8B · vision</small></li><li>Hermes 3 <small>8B</small></li><li>Exaone Deep <small>7.8B · thinking</small></li><li>mxbai-embed <small>embeddings</small></li><li>FLUX.1 schnell <small>images · ComfyUI</small></li><li>Qwen-Image <small>images · ComfyUI</small></li></ul></details>
+    <details><summary>What else can I do with my PC?</summary><p>Transfer files with Beam, use Remote Desktop, or check which model is using your GPU. You can also configure a smart plug to power on your PC.</p></details>
+    <details><summary>How is my connection protected?</summary><p>Your paired devices encrypt their connection with a key derived from your code. Local models process your prompts on your PC.</p><a class="inline-link" href="https://albatrossassistent.github.io/guides/how-the-encryption-works.html">Read about encryption ↗</a></details>
+    <details><summary>Is the app free?</summary><p>Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message.</p></details>
+<details><summary>What kind of PC do I need?</summary><p>A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower.</p></details>
+<details><summary>Does it work on my phone?</summary><p>Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen.</p></details>
+<details><summary>What happens when my PC is off?</summary><p>Your AI is unavailable until the PC is on. If you save a smart plug link in the settings, the app can turn the PC on for you.</p></details>
+<details><summary>Can other people use my AI?</summary><p>Only people you give your code to. Treat it like a password, and make a new one any time if you shared it by mistake.</p></details>
+<details><summary>Can the server read my chats?</summary><p>No. Everything between your devices is encrypted with a key only your devices have. The server passes along data it can't read or change.</p></details>
+  </div></section>
 </main>
-
-<footer>
-  <div class="wrap">
-    <span>© 2026 Albatross</span>
-    <span class="sp"></span>
-    <a href="https://albatrossassistent.github.io/guides/">Guides</a>
-    <a href="https://albatrossassistent.github.io/contact.html">Contact</a>
-    <a href="https://albatrossassistent.github.io/terms.html">Terms of Use</a>
-    <a href="https://albatrossassistent.github.io/privacy.html">Privacy Policy</a>
-    <a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a>
-    <a href="./" data-continue>Open app</a>
-  </div>
-</footer>
-
-<script src="./vendor/lenis-1.1.13.min.js"></script>
-<script src="./starfield.js?v=2026-12-09.17"></script>
-<script src="./orb.js?v=2026-12-09.17"></script>
+<footer><div class="wrap"><a class="back" href="#top">Back to top ↑</a><div class="footer-links"><a href="https://albatrossassistent.github.io/guides/">Guides</a><a href="https://albatrossassistent.github.io/contact.html">Contact</a><a href="https://albatrossassistent.github.io/privacy.html">Privacy</a><a href="https://albatrossassistent.github.io/terms.html">Terms</a><a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io">GitHub</a></div><a class="nav-app" href="./" data-continue>Open app ↗</a></div></footer>
+<script defer src="./vendor/lenis-1.1.13.min.js"></script>
+<script defer src="./intro.js?v=2026-12-09.10"></script>
+<!-- Generated by tools/welcome.js. -->
 <script>
-(() => {
-  "use strict";
-  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-  const seg = (p, a, b) => clamp((p - a) / (b - a));                    // 0..1 while p goes from a to b
-  const ease = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
-  const back = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);   // overshoots a little, then settles: the "pop"
-  const smooth = (x) => x * x * (3 - 2 * x);
-  const lightQ = matchMedia("(prefers-color-scheme: light)"), dark = () => !lightQ.matches;
-  const MOBILE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
-  const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
-
-  // ---------- models: three rows, each written twice so the loop is seamless ----------
-  const MODELS = [["Qwen3", "0.6B – 14B"], ["gpt-oss", "20B"], ["Llama 3.2", "1B · 3B"], ["Qwen2.5-Coder", "7B · 14B · code"], ["Phi-4", "14B"], ["Mistral NeMo", "12B"],
-    ["Gemma 3", "1B – 12B · vision"], ["DeepSeek-R1", "7B – 14B · thinking"], ["Llama 3.2 Vision", "11B"], ["Qwen2.5-VL", "3B · 7B · vision"], ["Phi-4 mini", "3.8B"], ["Ministral", "8B"],
-    ["Cogito", "8B · 14B"], ["OLMo 2", "7B · 13B"], ["CodeGemma", "7B · code"], ["Yi Coder", "9B · code"], ["LLaVA", "7B · 13B · vision"], ["Moondream", "1.8B · vision"],
-    ["Dolphin 3", "8B"], ["Magistral", "thinking"], ["Z-Image Turbo", "images · ComfyUI"], ["SDXL", "images · ComfyUI"], ["Stable Diffusion 3.5", "images · ComfyUI"], ["OmniGen2", "edits pictures"],
-    ["Granite 3.3", "2B · 8B"], ["Command R7B", "7B"], ["SmolLM2", "135M – 1.7B"], ["StarCoder2", "3B · 7B · code"], ["DeepCoder", "14B"], ["MiniCPM-V", "8B · vision"],
-    ["Qwen3 30B-A3B", "MoE"], ["Llama 3.1", "8B"], ["Aya Expanse", "8B · multilingual"], ["Granite Vision", "2B"], ["OpenThinker", "7B · thinking"], ["Mistral", "7B"]];
-  const chip = ([n, s]) => `<span class="chip">${n}<small>${s}</small></span>`;
-  $("#marquee").innerHTML = [0, 1, 2].map((r) => { const row = MODELS.filter((_, i) => i % 3 === r).map(chip).join(""); return `<div class="mrow">${row}${row}</div>`; }).join("");
-
-  // ---------- smooth scrolling (slow and heavy, like a camera on a crane) ----------
-  let lenis = null;
-  if (!reduce && window.Lenis) lenis = new Lenis({ duration: 1.7, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true, wheelMultiplier: .7, touchMultiplier: 1.1 });
-  $$('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
-    const id = a.getAttribute("href"), target = id === "#top" ? null : $(id); if (id !== "#top" && !target) return;
-    e.preventDefault();
-    if (lenis) lenis.scrollTo(target || 0, { duration: 2.2 }); else (target ? target.scrollIntoView({ behavior: "smooth" }) : scrollTo({ top: 0, behavior: "smooth" }));
-  }));
-
-  // ---------- reveal on view, numbers count up ----------
-  const io = new IntersectionObserver((es) => es.forEach((e) => {
-    if (!e.isIntersecting) return;
-    e.target.classList.add("in"); io.unobserve(e.target);
-    e.target.querySelectorAll("[data-count]").forEach(countUp);
-  }), { rootMargin: "0px 0px -12% 0px" });
-  $$("[data-reveal]").forEach((el) => io.observe(el));
-  function countUp(b) {
-    const to = +b.dataset.count, pre = b.dataset.pre || "", post = b.dataset.post || "";
-    if (reduce || !to) { b.textContent = pre + to + post; return; }
-    const t0 = performance.now(), dur = 1600;
-    const step = (t) => { const k = clamp((t - t0) / dur); b.textContent = pre + Math.round(easeOut(k) * to) + post; if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
-
-  // ---------- the sky: a 360° starfield at night (public/starfield.js), floating shapes by day ----------
-  const sky = $("#sky");
-  const field = window.createStarfield ? createStarfield(sky, { count: Math.round(Math.min(760, Math.max(320, innerWidth * innerHeight / 2900))) }) : null;
-  const poly = window.createPolygonField ? createPolygonField($("#orbs")) : null;
-  poly && poly.setEnabled(lightQ.matches);
-  lightQ.addEventListener("change", (e) => poly && poly.setEnabled(e.matches));
-  addEventListener("resize", () => field && field.resize());
-  const mouse = { x: 0, y: 0, on: false };
-  addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; field && field.pointer(e.clientX, e.clientY); }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { mouse.on = false; field && field.pointer(null); });
-
-  // ---------- the film ----------
-  const story = $("#story"), stage = $("#stage");
-  const L = Object.fromEntries(["logo", "intro", "hint", "planet", "shield", "note", "capJ", "productScene", "prompts", "united", "play", "press", "skip"]
-    .map((id) => [id, document.getElementById(id)]));
-  // CSS fade-ins hold their end state over the inline styles the scroll sets, so they let go once they have played
-  for (const el of [L.hint, L.logo]) el.addEventListener("animationend", () => { el.style.animation = "none"; });
-  const shieldOutline = L.shield.querySelector(".outline");
-  const promptLines = [...L.prompts.querySelectorAll(".prompt-line")];
-  const coil = L.prompts.querySelector(".prompt-coil");
-  const coilBands = [coil.querySelector(".far"), coil.querySelector(".near")];
-  const coilPoints = [...coil.querySelectorAll("circle")];
-  const previewShelf = L.productScene.querySelector(".product-previews");
-
-  const PODS = [0, 1, 2].map((k) => {
-    const pv = $("#pv" + k), q = (s) => pv.querySelector(s), qa = (s) => [...pv.querySelectorAll(s)];
-    return { cell: $("#pod" + k).parentElement, caption: $("#cap" + k), pv, pin: q(".pv-in"),
-      chip: q(".pv-chip"), me: q(".pv-me"), ai: q(".pv-ai"), fields: qa(".pv-f span"), send: q(".pv-send"), log: qa(".pv-log li"),
-      wins: qa(".pv-win"), cur: q(".pv-cur"), tap: q(".pv-tap"), file: q(".pv-file") }; });
-
-  // the name: one span per letter, moved on its own; the h1 stays for search engines and screen readers
-  const WORD = "ALBATROSS", PROT = "PROTECTED";
-  $("#word").classList.add("sr");
-  const box = $("#letters");
-  const LT = [...WORD].map((c) => { const s = document.createElement("span"); s.className = "lt"; s.textContent = c; box.appendChild(s); return s; });
-  const meas = document.createElement("span"); meas.className = "lt"; meas.style.visibility = "hidden"; box.appendChild(meas);
-  const widths = (str) => [...str].map((c) => { meas.textContent = c; return meas.offsetWidth; });
-  const rowXs = (ws, gap) => { const tot = ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1); let x = -tot / 2; return { tot, xs: ws.map((w) => { const c = x + w / 2; x += w + gap; return c; }) }; };
-  const lerp = (a, b, k) => a + (b - a) * k;
-  let SW = innerWidth, SH = innerHeight; const H = {}, LAY = {};
-  function measure() {
-    SW = stage.clientWidth || innerWidth; SH = stage.clientHeight || innerHeight;
-    for (const k of ["capJ", "united", "note", "intro"]) H[k] = L[k].offsetHeight;
-    const FS = parseFloat(getComputedStyle(meas).fontSize) || 100, gap = FS * .06, logoD = L.logo.offsetWidth;
-    const rowA = rowXs(widths(WORD), gap), rowP = rowXs(widths(PROT), gap);
-    LAY.rowA = rowA.xs; LAY.rowP = rowP.xs;
-    // scene 1: logo and name side by side (stacked on narrow screens), the line and buttons under them
-    if (SW >= 700) {
-      const sp = FS * .32, tot = logoD + sp + rowA.tot, s1 = Math.min(1, SW * .9 / tot), rowH = Math.max(logoD, FS) * s1, all = rowH + 40 + H.intro, top = -all / 2 - SH * .02;
-      Object.assign(LAY, { s1, logoX: (-tot / 2 + logoD / 2) * s1, wordX0: (tot / 2 - rowA.tot / 2) * s1, logoY: top + rowH / 2, wordY0: top + rowH / 2, wordY1: top + rowH / 2, introY: top + rowH + 40 + H.intro / 2 });
-    } else {
-      const s1 = Math.min(1, SW * .9 / rowA.tot), all = logoD + 20 + FS * s1 + 34 + H.intro, top = -all / 2 - SH * .02, logoY = top + logoD / 2, wordY0 = top + logoD + 20 + FS * s1 / 2;
-      Object.assign(LAY, { s1, logoX: 0, wordX0: 0, logoY, wordY0, wordY1: (logoY + wordY0) / 2, introY: wordY0 + FS * s1 / 2 + 34 + H.intro / 2 });
-    }
-    // PROTECTED under the shield, the line under it
-    const shieldH = L.shield.offsetHeight, pf = Math.min(80, SW * .86 / rowP.tot * FS);
-    LAY.sp = pf / FS;
-    { const tot = shieldH + 30 + pf + 24 + H.note, top = -tot / 2; LAY.shieldY = top + shieldH / 2; LAY.protY = top + shieldH + 30 + pf / 2; LAY.noteY = LAY.protY + pf / 2 + 24 + H.note / 2; }
-    // Jarvis, with its words under it
-    LAY.R0 = (L.planet.offsetWidth / 2) || 120;
-    { const tot = LAY.R0 * 2 + 36 + H.capJ, top = -tot / 2; LAY.orbY = top + LAY.R0; LAY.capJY = top + LAY.R0 * 2 + 36 + H.capJ / 2; }
-    const cardW = previewShelf.clientWidth, cardH = previewShelf.clientHeight;
-    LAY.indexOffset = (L.productScene.offsetHeight - L.productScene.firstElementChild.offsetHeight) / 2;
-    if (cardW && cardH) {
-      const scale = Math.min(1, cardH / 230, cardW / 320);
-      for (const { pin } of PODS) {
-        pin.style.width = (cardW / scale) + "px"; pin.style.height = (cardH / scale) + "px";
-        pin.style.transform = `translate(-50%, -50%) scale(${scale})`;
-      }
-    }
-    // the end: the line, the play button, a word under it
-    { const playD = L.play.offsetWidth, pH = L.press.offsetHeight || 18, tot = H.united + 52 + playD + 18 + pH, top = -tot / 2;
-      LAY.uniY = top + H.united / 2; LAY.playY = top + H.united + 52 + playD / 2; LAY.pressY = LAY.playY + playD / 2 + 18 + pH / 2; }
-  }
-  // Position a layer relative to the stage center.
-  function place(n, { x = 0, y = 0, s = 1, o = 1 }) {
-    n.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${Math.max(.001, s).toFixed(4)})`;
-    n.style.opacity = o.toFixed(3); n.style.visibility = o <= .003 ? "hidden" : "visible"; n.style.pointerEvents = o > .5 ? "auto" : "none";
-  }
-  const orb = window.createOrb ? createOrb($("#ocean"), { budget: MOBILE ? 1.2e6 : 5e6, halo: 0 }) : null;
-  if (!orb) L.planet.classList.add("fallback");
-
-  const ASKS = ["summarise lease.pdf in three lines", "what's on my calendar tomorrow?", "turn the living room lights off",
-    "draft a reply: Thursday works for me", "find the photos from Lisbon", "why does this test fail?",
-    "make a picture of an albatross over the sea", "open report.pdf on my PC", "remind me to water the plants at six"];
-  function fade(node, opacity) {
-    node.style.opacity = opacity.toFixed(3);
-    node.style.visibility = opacity > .003 ? "visible" : "hidden";
-  }
-  let promptGroup = -1, lastTurn = -1;
-  function drawTwirl(turn) {
-    // Project a tapered helix. The front and the back of the ribbon have different ink weights.
-    const point = t => {
-      const angle = 2 * Math.PI * (1.8 * t - turn);
-      const taper = Math.sin(Math.PI * t) ** .65;
-      return { x: 90 + 75 * taper * Math.cos(angle), y: 9 + 240 * t + 11 * taper * Math.sin(angle),
-        depth: Math.sin(angle), width: .45 + taper * (2.1 + 1.6 * Math.sin(angle)) };
-    };
-    const paths = ["", ""];
-    let points = [point(0)], front = points[0].depth >= 0;
-    for (let i = 1; i <= 96; i++) {
-      const pt = point(i / 96);
-      points.push(pt);
-      if ((pt.depth >= 0) !== front || i === 96) {
-        const edge = (p, side) => p.x.toFixed(2) + "," + (p.y + side * p.width).toFixed(2);
-        paths[Number(front)] += "M" + points.map(p => edge(p, -1)).join("L") + "L" + points.reverse().map(p => edge(p, 1)).join("L") + "Z";
-        points = [pt]; front = pt.depth >= 0;
-      }
-    }
-    coilBands.forEach((band, i) => band.setAttribute("d", paths[i]));
-    promptLines.forEach((line, i) => {
-      const pt = point((i + .5) / 3), depth = (1 + pt.depth) / 2;
-      coilPoints[i].setAttribute("cx", pt.x); coilPoints[i].setAttribute("cy", pt.y);
-      line.style.transform = "translateX(" + ((pt.x - 90) * .075).toFixed(1) + "px)";
-      line.style.opacity = (.6 + .4 * depth).toFixed(3);
-    });
-  }
-  function showPrompts(p) {
-    const progress = clamp((p - .104) / .163);
-    const turn = Math.round(progress * 720) / 720;
-    if (turn === lastTurn) return;
-    lastTurn = turn;
-    fade(L.prompts, smooth(seg(progress, 0, .045)) * (1 - smooth(seg(progress, .955, 1))));
-    if (progress === 0 || progress === 1) return;
-    const part = progress * 3, group = Math.min(2, Math.floor(part)), beat = part - group;
-    L.prompts.lastElementChild.style.opacity = (smooth(seg(beat, 0, .12)) * (1 - smooth(seg(beat, .88, 1)))).toFixed(3);
-    if (promptGroup !== group) {
-      promptLines.forEach((line, i) => { line.textContent = ASKS[group * 3 + i]; });
-      promptGroup = group;
-    }
-    drawTwirl(turn);
-  }
-
-  // ---------- the previews, played by the scroll while their part is at the front ----------
-  function typeTo(el, k) {
-    const full = el.dataset.t, n = Math.round(full.length * clamp(k)), s = full.slice(0, n);
-    if (el.textContent !== s) el.textContent = s;
-    el.classList.toggle("pv-typing", k > 0 && k < 1);
-    return n;
-  }
-  const PREVIEW = [
-    (P, v) => {                                   // Albatross: a file and a question go in, the answer is typed out
-      P.chip.style.opacity = smooth(seg(v, 0, .08)).toFixed(3);
-      P.me.style.visibility = typeTo(P.me, seg(v, .06, .26)) ? "visible" : "hidden";
-      const n = typeTo(P.ai, seg(v, .4, .95));
-      P.ai.style.visibility = v > .3 ? "visible" : "hidden";
-      if (v > .3 && !n) P.ai.classList.add("pv-typing");       // an empty bubble with a blinking caret while it thinks
-    },
-    (P, v) => {                                   // Chrome extension: asked to fill in a form, it does, then waits before sending
-      P.me.style.visibility = typeTo(P.me, seg(v, .04, .2)) ? "visible" : "hidden";
-      [.26, .5, .7, .84].forEach((at, i) => P.log[i].classList.toggle("pv-on", v >= at));
-      typeTo(P.fields[0], seg(v, .32, .48)); typeTo(P.fields[1], seg(v, .52, .68));
-      P.fields[0].classList.toggle("pv-act", v > .3 && v < .5); P.fields[1].classList.toggle("pv-act", v > .5 && v < .7);
-      P.send.classList.toggle("pv-act", v >= .84);
-    },
-    (P, v) => {                                   // remote desktop: a window dragged on the phone moves on the PC, then a file goes across
-      const drag = smooth(seg(v, .14, .52)), wx = 12 + 20 * drag, wy = 14 + 10 * drag;
-      for (const w of P.wins) { w.style.left = wx + "%"; w.style.top = wy + "%"; }
-      const reach = smooth(seg(v, 0, .14)), cx = lerp(72, wx + 30, reach), cy = lerp(82, wy + 5, reach);
-      P.cur.style.left = P.tap.style.left = cx.toFixed(2) + "%"; P.cur.style.top = P.tap.style.top = cy.toFixed(2) + "%";
-      P.tap.style.opacity = (seg(v, .1, .14) * (1 - seg(v, .52, .58))).toFixed(3);
-      const fk = seg(v, .6, .92), fo = smooth(seg(fk, 0, .12)) * (1 - smooth(seg(fk, .85, 1)));
-      P.file.style.left = lerp(76, 36, ease(fk)).toFixed(2) + "%"; P.file.style.top = (lerp(70, 42, ease(fk)) - Math.sin(Math.PI * fk) * 12).toFixed(2) + "%"; P.file.style.opacity = fo.toFixed(3);
-    }];
-  const PV_AT = [[.6, .652], [.693, .747], [.788, .84]];
-  const productFrames = [[.565, .595, .652, .672], [.672, .692, .748, .768], [.768, .788, .842, .862]];
-
-  const T0 = performance.now(); let orbOn = false;
-  measure(); addEventListener("resize", measure);
-  function film(p, t) {
-    L.hint.style.opacity = 1 - seg(p, 0, .015);
-    const sk = seg(p, .015, .03) * (1 - seg(p, .88, .9));
-    L.skip.style.opacity = sk.toFixed(3); L.skip.style.visibility = sk > .01 ? "visible" : "hidden";
-    // 1. the logo swells for a moment, then shrinks away where it stands; the name slides into the middle
-    const swell = easeOut(seg(p, .012, .045)), van = ease(seg(p, .045, .085));
-    place(L.logo, { x: LAY.logoX, y: LAY.logoY, s: LAY.s1 * (1 + .3 * swell) * (1 - van), o: 1 - smooth(seg(van, .55, 1)) });
-    place(L.intro, { y: LAY.introY, o: 1 - seg(p, .006, .035) });
-
-    showPrompts(p);
-    const revealShield = smooth(seg(p, .264, .289)), protection = revealShield * (1 - smooth(seg(p, .361, .408)));
-    const protectedWord = p >= .26;
-    for (let i = 0; i < LT.length; i++) {
-      const el = LT[i], c = (protectedWord ? PROT : WORD)[i];
-      if (el.textContent !== c) el.textContent = c;
-      if (protectedWord) {
-        place(el, { x: LAY.rowP[i] * LAY.sp, y: LAY.protY, s: LAY.sp, o: protection });
-      } else {
-        const enter = easeOut(clamp((t - T0 - 150 - i * 50) / 600));
-        place(el, { x: lerp(LAY.wordX0, 0, van) + LAY.rowA[i] * LAY.s1, y: lerp(LAY.wordY0, LAY.wordY1, van),
-          s: LAY.s1, o: enter * (1 - smooth(seg(p, .076, .105))) });
-      }
-    }
-    shieldOutline.style.strokeDashoffset = 1 - revealShield;
-    place(L.shield, { y: LAY.shieldY, o: protection });
-    place(L.note, { y: LAY.noteY, o: smooth(seg(p, .276, .305)) * (1 - smooth(seg(p, .361, .399))) });
-
-    // Jarvis introduces the assistant on the PC.
-    const born = seg(p, .412, .45), split = ease(seg(p, .52, .555));
-    const orbS = (.2 + .8 * easeOut(born)) * (1 - .85 * split), orbA = clamp(born * 3) * (1 - seg(p, .525, .55)), R = LAY.R0 * orbS;
-    const ocx = SW / 2, ocy = SH / 2 + LAY.orbY;
-    place(L.planet, { y: LAY.orbY, s: orbS, o: orb ? 0 : orbA });
-    const cj = easeOut(seg(p, .445, .47)) * (1 - ease(seg(p, .51, .525)));
-    place(L.capJ, { y: LAY.capJY, o: clamp(cj * 1.4) });
-    if (orb && (orbA > 0 || orbOn) && story.getBoundingClientRect().bottom > 0) {
-      orb({ W: SW, H: SH, cx: ocx, cy: ocy, R: Math.max(1, R), t, eyes: 1, pulse: 0, look: !TOUCH ? (mouse.on ? mouse : null) : null, dark: dark(), alpha: orbA, mood: p > .445 && p < .525 ? 1 : 0 });
-      orbOn = orbA > 0;
-    }
-
-    // A single horizontal index gives each product a fixed place throughout the demos.
-    if (!reduce) {
-      const productOpacity = smooth(seg(p, .550, .564)) * (1 - smooth(seg(p, .878, .903)));
-      const shelfOpen = smooth(seg(p, .566, .590)) * (1 - smooth(seg(p, .862, .880)));
-      place(L.productScene, { y: LAY.indexOffset * (1 - shelfOpen), o: productOpacity });
-      PODS.forEach((product, k) => {
-        const [enter, on, off, end] = productFrames[k];
-        const opacity = smooth(seg(p, enter, on)) * (1 - smooth(seg(p, off, end)));
-        product.cell.classList.toggle("current", opacity > .05);
-        fade(product.pv, opacity);
-        fade(product.caption, opacity);
-        if (opacity > .003) PREVIEW[k](product, seg(p, PV_AT[k][0], PV_AT[k][1]));
-      });
-    }
-
-    // The final invitation to open the app.
-    const un = easeOut(seg(p, .905, .935)); place(L.united, { y: LAY.uniY, o: un });
-    const pl = seg(p, .91, .94); place(L.play, { y: LAY.playY, s: .6 + .4 * easeOut(pl), o: clamp(pl * 2.5) });
-    const pr = seg(p, .94, .96); place(L.press, { y: LAY.pressY, o: pr });
-  }
-  // pressing play: the picture fades out, then the app (or, in the apps' welcome page, signing in) opens
-  L.play.addEventListener("click", (e) => {
-    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || reduce) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    stage.classList.add("leaving");
-    setTimeout(() => { if (window.welcomeContinue) window.welcomeContinue(); else location.href = L.play.href; }, 430);
+document.querySelectorAll("[data-continue]").forEach(link => {
+  link.textContent = "Continue →";
+  link.addEventListener("click", event => {
+    event.preventDefault();
+    try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {}
+    location.replace("./");
   });
-  addEventListener("pageshow", () => stage.classList.remove("leaving"));
-
-  // reduced motion: only the first scene, standing still
-  if (reduce) {
-    story.append(L.productScene);
-    const still = () => { measure(); film(0, T0 + 1e7); };
-    still(); addEventListener("resize", still);
-  }
-
-  // ---------- everything else that follows the scroll ----------
-  const nav = $("#nav"), flow = $("#how"), signal = $("#flowPath"), steps = $$("#steps .step");
-  const rail = $("#features"), track = $("#track"), railBar = $("#railBar"), finale = $("#finale"), endGlow = $("#endGlow");
-  // the features section is as tall as its row is wide, so scrolling down moves the row sideways
-  function railHeight() { if (reduce) { rail.style.height = ""; return; } rail.style.height = (track.scrollWidth - innerWidth + innerHeight * 1.1) + "px"; }
-  railHeight(); addEventListener("resize", railHeight);
-  const progress = (el) => { const r = el.getBoundingClientRect(); return clamp(-r.top / (r.height - innerHeight || 1)); };
-  let lastY = 0, lastFlow = -1;
-  function frame(t) {
-    if (lenis) lenis.raf(t);
-    const y = lenis ? lenis.scroll : scrollY, P = progress(story);
-    if (field && dark() && (P > .999 || reduce)) field.draw(t, { scroll: P * .55 + clamp(y / (document.documentElement.scrollHeight - innerHeight || 1)) * .45, palette: "night", flow: reduce ? 0 : .015 });
-    // the top bar goes away while going down, comes back going up
-    if (y > lastY + 2 && y > 60) nav.classList.add("away"); else if (y < lastY - 2 || y < 60) nav.classList.remove("away");
-    lastY = y;
-    if (!reduce) {
-      film(P, t);
-      const f = progress(flow);
-      if (f !== lastFlow) {
-        signal.style.left = (f * 100) + "%";
-        const si = f < .36 ? 0 : f < .66 ? 1 : 2;
-        steps.forEach((s, i) => s.classList.toggle("on", i === si));
-        lastFlow = f;
-      }
-      const r = progress(rail), dist = track.scrollWidth - innerWidth;
-      track.style.transform = `translateX(${-r * Math.max(0, dist)}px)`; railBar.style.width = (r * 100) + "%";
-      const fr = finale.getBoundingClientRect(), fp = clamp(1 - fr.top / innerHeight);
-      endGlow.style.setProperty("--s", .5 + fp * .6); endGlow.style.setProperty("--o", fp);
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-})();
-</script>
-
-<!-- welcome.html: made by tools/welcome.js from index.html; change the landing page, not this file -->
-<style>.nav .links, .nav .btn, .web-only { display: none !important; }</style>
-<script>
-// remembers that the intro was seen and goes on to signing in; the play button calls it after its fade-out
-window.welcomeContinue = () => { try { localStorage.setItem("burrow.welcomeSeen", "true"); } catch {} location.replace("./"); };
-document.querySelectorAll("[data-continue]").forEach((a) => {
-  if (/Start now/.test(a.textContent)) a.textContent = "Continue →";
-  a.addEventListener("click", (e) => { e.preventDefault(); window.welcomeContinue(); });
 });
 </script>
 </body>

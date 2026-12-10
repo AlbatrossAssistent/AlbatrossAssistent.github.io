@@ -8142,8 +8142,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.1";
+const APP_VERSION = "2026-12-10.2";
 const WHATS_NEW = [
+  ["2026-12-10.2", ["The intro is back to the original night-sky tour."]],
   ["2026-12-10.1", ["PC Health shows how much model memory is on the GPU and in RAM. A long-context model can be reloaded at 8,192 tokens. The intro twirl is back and follows your scroll."]],
   ["2026-12-09.21", ["Rounded corners and Liquid Glass are back. Glass starts on after the flat redesign. You can switch it off instantly in Settings → Appearance.", "The intro shows Albatross, Chrome extension and Remote desktop side by side. Follow a message from your phone through the relay to the model on your PC."]],
   ["2026-12-09.20", ["Home now has a searchable tool directory and category filters. Chat has editable starting prompts and a larger writing area. Navigation, settings and tool layouts have been rebuilt for desktop and phone."]],
