@@ -11,7 +11,7 @@ window.albatrossSelfTest = async function (w) {
   for (const v of ["home", "chat", "notes", "mail", "hub", "monitor", "remote", "agent", "jarvis", "pc", "browser"]) {
     await tryIt("open page: " + v, async () => { w.setView(v); await sleep(120); return true; });
   }
-  await tryIt("home is a launcher: no sidebars, one box that finds tools or asks the AI, every tool listed", async () => {
+  await tryIt("home is a launcher: the sidebar beside it (no top bar or side panel), one box that finds tools or asks the AI, every tool listed", async () => {
     w.setView("home"); await sleep(60);
     const hidden = (sel) => { const e = d.querySelector(sel); return !e || w.getComputedStyle(e).display === "none"; };
     const all = ["chat", "image", "beam", "mail", "print", "jarvis", "notes", "hub", "monitor", "remote", "browser", "connect", "settings"].every((k) => !!d.querySelector(".hm-row[data-go=" + k + "]"));
@@ -22,7 +22,7 @@ window.albatrossSelfTest = async function (w) {
     ta.value = "how tall is the eiffel tower"; ta.dispatchEvent(new w.Event("input")); await sleep(20);
     const sentence = [...d.querySelectorAll(".hm-row")].every((r) => !r.hidden) && !d.querySelector(".hm-row.on");
     ta.value = ""; ta.dispatchEvent(new w.Event("input"));
-    return hidden("#sidebar") && hidden("main > .topbar") && hidden("#sidePanel") && all && !d.querySelector("[data-go=agent]")
+    return !hidden("#sidebar") && hidden("main > .topbar") && hidden("#sidePanel") && all && !d.querySelector("[data-go=agent]")
       && shown.length === 1 && shown[0] === "remote" && picked && picked.dataset.go === "remote" && sentence
       && ta.getBoundingClientRect().top < w.innerHeight || JSON.stringify({ shown, sentence });
   });

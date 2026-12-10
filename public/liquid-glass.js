@@ -56,13 +56,18 @@
   // rim light: a key light toward the top-left, a dim counter-light bottom-right
   const THETA_KEY = Math.atan2(-.9, -.45), THETA_COUNTER = Math.atan2(.9, .5);
 
-  // ---- the displacement map and the specular rim, drawn per size (cached; big ones at half resolution) ----
-  const IMAGE_CACHE_MAX = 48, imageCache = new Map();
+  // ---- the displacement map and the specular rim, drawn per size (cached) ----
+  // Drawn at the screen's own resolution (devicePixelRatio, up to 2): a map at lower resolution is stretched over the
+  // screen's pixels, and the bent edge then shows steps (Albatross: it used to be half resolution for anything over
+  // 32 000 px, which looked pixelated). Only very large surfaces are drawn smaller, to keep the one-off drawing quick.
+  const IMAGE_CACHE_MAX = 48, imageCache = new Map(), MAP_PIXELS_MAX = 1.6e6;
   function glassImages(fullW, fullH, fullRadius, fullBezel, profile) {
-    const key = `${fullW}x${fullH}r${fullRadius}b${fullBezel}${profile}`;
+    let scale = Math.min(2, Math.max(1, (typeof devicePixelRatio === "number" && devicePixelRatio) || 1));
+    if (fullW * fullH * scale * scale > MAP_PIXELS_MAX) scale = Math.sqrt(MAP_PIXELS_MAX / (fullW * fullH));
+    scale = Math.round(scale * 100) / 100;
+    const key = `${fullW}x${fullH}r${fullRadius}b${fullBezel}${profile}s${scale}`;
     const hit = imageCache.get(key);
     if (hit) { imageCache.delete(key); imageCache.set(key, hit); return hit; }
-    const scale = fullW * fullH > 32e3 ? .5 : 1;
     const w = Math.ceil(fullW * scale), h = Math.ceil(fullH * scale), radius = fullRadius * scale, bezel = Math.max(1, fullBezel * scale);
     const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext("2d"), image = ctx.createImageData(w, h), data = image.data;
@@ -155,9 +160,22 @@
       const bf = refract ? `blur(${effBlur}px) saturate(${o.saturation})` : `blur(${Math.max(effBlur * 2, 10)}px) saturate(${o.saturation})`;
       L.backdrop.style.backdropFilter = L.backdrop.style.webkitBackdropFilter = bf;
       if (!refract) return;
+      // while a surface is being resized (a window dragged wider), wait for it to settle before drawing new maps
+      clearTimeout(settle);
+      if (drawn) { settle = setTimeout(() => paint(w, h, radius, bezel), 140); return; }
+      paint(w, h, radius, bezel);
+    }
+    let drawn = false, settle = 0;
+    function paint(w, h, radius, bezel) {
+      drawn = true;
       const images = glassImages(w, h, radius, bezel, o.profile);
       const id = ensureFilter({ w, h, mapHref: images.map, refraction: o.refraction, dispersion: o.dispersion });
-      L.refract.style.backdropFilter = L.refract.style.webkitBackdropFilter = `url(#${id})`;
+      // the bend samples single pixels, so its edge can look jagged: a light blur after it smooths that out. The refraction
+      // layer covers the frosted one under it, so the frost and saturation are part of its own chain too.
+      const smooth = Math.max(.6, effBlur * .5).toFixed(2);
+      // (only a gentle lift of the colour here: this layer is the one you see, and the full saturation looked garish)
+      const sat = (1 + (o.saturation - 1) * .25).toFixed(2);
+      L.refract.style.backdropFilter = L.refract.style.webkitBackdropFilter = `url(#${id}) blur(${smooth}px) saturate(${sat})`;
       L.spec.style.backgroundImage = `url(${images.specular})`;
       L.spec.style.opacity = String(o.specular);
     }

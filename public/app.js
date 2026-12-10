@@ -8173,8 +8173,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.10";
+const APP_VERSION = "2026-12-10.11";
 const WHATS_NEW = [
+  ["2026-12-10.11", ["The wallpaper is alive: layers of glassy waves flow slowly behind the app (still when your system asks for less motion). The layout is a Mac app window, with the sidebar on every page, Home included, listing all your tools, and Home is a dashboard of widgets.", "Liquid Glass is sharp now: the lens is drawn at your screen's full resolution and smoothed, instead of looking pixelated."]],
   ["2026-12-10.10", ["Clearer Liquid Glass that bends what is behind it, over a new wallpaper. The layout follows Apple's apps: the toolbar floats as separate glass buttons and the conversation scrolls on beneath it and the message box. Home has a large title and the tools as app icons, and Settings looks like System Settings."]],
   ["2026-12-10.9", ["The Albatross server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
   ["2026-12-10.8", ["A new look in the style of Apple's Liquid Glass: a soft wallpaper, floating glass panels, Apple's system font, iOS switches and segmented controls, and a coloured icon for every tool on Home. Switch Liquid glass off in Settings → Appearance for frosted glass instead."]],
@@ -8537,13 +8538,13 @@ if (window.LiquidGlass) {
   LiquidGlass.auto([
     // clear Liquid Glass: almost no frost or tint, a strong lens at the rim (glass.css keeps the text readable on it).
     // Thin bars bend less (smaller bezel), or what passes behind them smears into streaks.
-    ["aside", { bezel: 34, refraction: 150, frost: .1 }], [".tb-group", { bezel: 16, refraction: 120, frost: .04, dispersion: .12 }], [".box", { bezel: 22, refraction: 140, frost: .05, dispersion: .1 }],
-    [".home-card", { bezel: 24, refraction: 140, frost: .08 }], [".jv-card", { bezel: 26, refraction: 140, frost: .08 }], ["#jvPop", { bezel: 28, frost: .2 }], [".deck-side", { bezel: 30, frost: .2 }],
+    ["aside", { bezel: 34, refraction: 120, frost: .1 }], [".tb-group", { bezel: 16, refraction: 100, frost: .05, dispersion: .08 }], [".box", { bezel: 22, refraction: 110, frost: .06, dispersion: .06 }],
+    [".home-card", { bezel: 24, refraction: 110, frost: .08 }], [".jv-card", { bezel: 26, refraction: 110, frost: .08 }], ["#jvPop", { bezel: 28, frost: .2 }], [".deck-side", { bezel: 30, frost: .2 }],
     // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
     // menus keep some frost: their rows of text sit right on the glass
     [".attach-menu, .effort-menu", { bezel: 16, refraction: 90, frost: .35 }],
     // Home: the ask box, the four quick cards and the tool groups (the side cards repaint their own class and content, so they get CSS glass in glass.css)
-    [".hm-cmd", { bezel: 20, refraction: 130, frost: .05, dispersion: .1 }], [".hm-q", { bezel: 20, refraction: 130, frost: .06 }], [".hm-tools .hm-group", { bezel: 28, refraction: 150, frost: .08 }],
+    [".hm-cmd", { bezel: 20, refraction: 110, frost: .06, dispersion: .06 }], [".hm-q", { bezel: 20, refraction: 110, frost: .06 }], [".hm-tools .hm-group", { bezel: 28, refraction: 120, frost: .08 }],
   ]);
 }
 // Liquid Glass layout: the conversation scrolls on under the floating top bar and message box, as in Apple's apps.

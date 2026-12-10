@@ -276,7 +276,7 @@ html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3
 .hm-hint { display: none; }
 /* widgets on the right */
 .hm-side { gap: 16px; }
-.hm-card, [data-theme="dark"] .hm-card { border: 0; border-radius: 24px; padding: 16px; }
+.hm-card, [data-theme="dark"] .hm-card { border: 0; border-radius: 24px; padding: 16px; background: var(--glass); }
 .hm-card h2 { font-size: 13px; }
 .hm-chat:hover { background: var(--fill); }
 .hm-ci { background: var(--fill); }
@@ -323,3 +323,39 @@ html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3
 .gate-google:hover { background: var(--fill-2); }
 .gate-box input { height: 44px; }
 .gate-row .btn { height: 44px; border-radius: 999px; }
+
+/* ======================================================================
+   macOS app window (2026-12-10): flowing waves behind everything, the sidebar on every page (Home too) with the tools
+   listed in it, and Home as a dashboard of widgets.
+   ====================================================================== */
+
+/* ---------- the wallpaper: live flowing waves (waves.js) over the static wallpaper-*.svg ---------- */
+#waves { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; display: block; }
+html[data-bg="plain"] #waves, html[data-bg="wall"] #waves { display: none; }
+
+/* ---------- sidebar: Home, New chat and search, then a Tools section listing every tool, then the chats ---------- */
+html body.home-view #sidebar { display: flex !important; }
+html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) .nav-body > .side-btn:not([hidden]) { display: flex !important; }
+html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) #goTools { display: none !important; }
+.nav-label { display: none; }
+html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) .nav-label { display: block; order: 3; padding: 12px 10px 3px; font-size: 11.5px; font-weight: 650; color: var(--muted); }
+#sidebar .nav-body > * { order: 4; }
+#sidebar .nav-body > #goHome { order: 0; }
+#sidebar .nav-body > #newChat { order: 1; }
+#sidebar .nav-body > .search { order: 2; margin-bottom: 2px; }
+:root #sidebar:not(.rail) .nav-body > .side-btn:is(#goJarvis, #goNotes, #goMail, #goHub, #goMonitor, #goShortcuts, #goAigames, #goRemote, #goHost, #goList) { min-height: 31px; font-size: 13.5px; }
+/* Home has its own title, so the sidebar's name isn't repeated in Home's top row (unless the sidebar is folded away) */
+@media (min-width: 821px) { body:not(.side-gone) .hm-brand { visibility: hidden; } }
+
+/* ---------- Home: the large title and ask box, quick actions, then a dashboard of widgets ---------- */
+.hm { width: min(1120px, 100%); container-type: inline-size; }
+.hm-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); grid-auto-flow: row dense; gap: 18px; align-items: stretch; margin-top: 22px; }
+.hm-tools, .hm-side { display: contents; }
+.hm-side > * { order: -1; }                                   /* devices, glucose, recent and status across the top */
+.hm-group + .hm-group { margin-top: 0; }
+.hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { margin: 0; }
+@container (min-width: 600px) {
+  .hm-tools .hm-group { grid-column: span 2; }               /* a tool group with four or more tools is a wide widget */
+  .hm-tools .hm-group:not(:has(.hm-row:nth-child(4))) { grid-column: span 1; }
+}
+.hm-card h2, .hm-tools .hm-group h2 { font-size: 13px; font-weight: 700; color: var(--fg); }
