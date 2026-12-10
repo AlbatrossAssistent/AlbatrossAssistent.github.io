@@ -56,11 +56,10 @@ html[data-scene="lagoon"]:not(.effort-max) { --wallpaper: radial-gradient(70vw 6
 /* ---------- page and type ---------- */
 body {
   font-family: var(--sys-font);
-  background: var(--wallpaper); background-attachment: fixed;
+  background-color: var(--bg); background-image: var(--wallpaper); background-attachment: fixed;   /* the theme colour stays underneath */
   letter-spacing: -.003em; text-rendering: optimizeLegibility;
 }
-html[data-bg="plain"] body { background: #F2F2F7; }
-html[data-bg="plain"][data-theme="dark"] body { background: #000; }
+html[data-bg="plain"] body { background-image: none; }
 h1, h2, .hm-hello, .gate-box h1, .modal-head h2 { font-family: var(--display-font); }
 ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
