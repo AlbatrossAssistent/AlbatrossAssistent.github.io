@@ -6,7 +6,8 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-const DEFAULT_SERVER = "https://burrow-uu7e.onrender.com";
+const DEFAULT_SERVER = "https://burrow-72h3.onrender.com";
+const OLD_SERVERS = ["https://burrow-uu7e.onrender.com"];   // moved: saved setups that still point here switch to DEFAULT_SERVER
 const DEFAULT_PARAMS = { temperature: 0.8, top_p: 0.9, top_k: 40, repeat_penalty: 1.1, num_ctx: "", num_predict: "", seed: "" };
 const PRESETS = {
   precise:  { temperature: 0.2, top_p: 0.8, top_k: 20, repeat_penalty: 1.1 },
@@ -71,7 +72,7 @@ if (window.EMBED_CHROME) {
 // Older versions saved whatever address the page was opened from as the server.
 // Switch every saved setup to the Render server once; changes made after that are kept.
 if (store.get("settings", {}).serverVersion !== 2) { S.conn.relay = DEFAULT_SERVER; S.serverVersion = 2; store.set("settings", S); }
-if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER;
+if (!S.conn.relay || OLD_SERVERS.includes(S.conn.relay.replace(/\/+$/, ""))) { S.conn.relay = DEFAULT_SERVER; store.set("settings", S); }
 // versions 2026-12-09.19 and .20 switched liquid glass off for everyone: back on, as it was before
 if (S.flatUi !== undefined) { S.glass = true; delete S.flatUi; store.set("settings", S); }
 // Chats belong to an account: signed in, this device keeps that account's chats under their own key (and the PC keeps them in
@@ -8172,8 +8173,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.8";
+const APP_VERSION = "2026-12-10.9";
 const WHATS_NEW = [
+  ["2026-12-10.9", ["The Albatross server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
   ["2026-12-10.8", ["A new look in the style of Apple's Liquid Glass: a soft wallpaper, floating glass panels, Apple's system font, iOS switches and segmented controls, and a coloured icon for every tool on Home. Switch Liquid glass off in Settings → Appearance for frosted glass instead."]],
   ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Albatross server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Albatross Windows app open on the PC."]],
   ["2026-12-10.6", ["The opening tour has a moving orbit, shorter chapters and a reduced-motion layout. Remote Desktop now shows sign-in options when Windows locks and reconnects after unlock."]],
@@ -8527,7 +8529,7 @@ const hashView = () => {
   const m = /^#list\/([\w-]+)/.exec(location.hash); if (m) setTimeout(() => window.listFull && window.listFull(m[1]), 700);
 };
 addEventListener("load", hashView); addEventListener("hashchange", hashView);
-if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
+if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay || OLD_SERVERS.includes(S.conn.relay.replace(/\/+$/, ""))) { S.conn.relay = DEFAULT_SERVER; store.set("settings", S); } saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
 if (window.LiquidGlass) {
   LiquidGlass.setEnabled(S.glass !== false);

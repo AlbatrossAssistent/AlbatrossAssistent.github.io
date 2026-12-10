@@ -11,7 +11,7 @@ const APP_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript
 
 // The panel's port doubles as a lock: if it's taken, another Burrow host is already running (onBusy).
 // Websites allowed to use the local doorway to Ollama (/ollama/...): the Albatross pages and this PC.
-const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com|burrow-72h3\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 function startPanel({ port, direct, getState, glucose, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
   const clients = new Set();
