@@ -71,13 +71,9 @@ if (window.EMBED_CHROME) {
 // Older versions saved whatever address the page was opened from as the server.
 // Switch every saved setup to the Render server once; changes made after that are kept.
 if (store.get("settings", {}).serverVersion !== 2) { S.conn.relay = DEFAULT_SERVER; S.serverVersion = 2; store.set("settings", S); }
-// Versions .19 and .20 set glass to false for every profile, without recording a user choice.
-if (S.flatUi === 1) {
-  S.glass = true;
-  delete S.flatUi;
-  store.set("settings", S);
-}
 if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER;
+// versions 2026-12-09.19 and .20 switched liquid glass off for everyone: back on, as it was before
+if (S.flatUi !== undefined) { S.glass = true; delete S.flatUi; store.set("settings", S); }
 // Chats belong to an account: signed in, this device keeps that account's chats under their own key (and the PC keeps them in
 // the account's own folder, host/chats.js); signed out, the shared ones. acctUid is the account that was signed in last time, so
 // the right chats show at once, before the sign-in has finished loading (account.js then confirms it or switches).
@@ -672,7 +668,6 @@ function guessKind(m) {
 }
 function fillModelSelect() {
   const sel = $("#model");
-  sel.hidden = !connected;
   sel.innerHTML = "";
   const imageMode = curMode() === "image";
   const list = models.filter(m => m.kind !== "embed" && (imageMode ? m.kind === "image" : m.kind !== "image"));
@@ -1325,7 +1320,6 @@ function ago(t) {
   return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 function renderSidebar() {
-  if (document.body.dataset.workspace === "chat") $("#workspaceTitle").textContent = current?.title || "New chat";
   const list = $("#chatList");
   const q = $("#search").value.trim().toLowerCase();
   list.innerHTML = "";
@@ -1492,43 +1486,23 @@ function renderAll() { stick = true; applyType(); renderSidebar(); renderMessage
 
 function renderEmpty() {
   if (window.EMBED_CHROME) return renderEmptySidebar();
-  const imageMode = current?.type === "image";
-  const suggestions = imageMode
-    ? [
-        ["Lighthouse", "A stormy seascape in oils", "Draw a lighthouse in a storm as an oil painting with dramatic light."],
-        ["Miniature city", "An isometric city in pastel colors", "Draw an isometric miniature city in pastel colors."],
-        ["Fox astronaut", "A portrait with studio lighting", "Draw a studio portrait of a fox astronaut."],
-        ["Coffee shop logo", "A simple navy illustration", "Draw a minimal navy logo for a coffee shop."],
-      ]
-    : [
-        ["Explain something", "Work through a concept", "Help me understand "],
-        ["Write a draft", "Start an email or a message", "Help me draft a message about "],
-        ["Review code", "Find a bug or improve a function", "Help me review this code:\n\n"],
-        ["Make a picture", "Describe a scene to draw", "Draw a picture of "],
-      ];
+  const imageMode = false;
+  const sugg = imageMode
+    ? [["A lighthouse in a storm", "oil painting, dramatic light"], ["Isometric tiny city", "pastel colors, 3D render"], ["Portrait of a fox astronaut", "studio lighting"], ["Minimal navy logo", "for a coffee shop"]]
+    : [["Explain a concept", "like I'm new to it"], ["Help me write", "an email, essay or message"], ["Debug my code", "paste it in"], ["Draw a picture", "of a lighthouse in a storm, oil painting"]];
   const d = document.createElement("div");
   d.className = "empty";
-  const needsModel = connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed");
-  if (document.documentElement.dataset.bg === "wall" && !needsModel) {
-    $("#inner").appendChild(d);
-    return;
-  }
-  d.innerHTML = `<h1>${imageMode ? "What would you like to draw?" : "What are we working on?"}</h1><div class="suggestions" role="group" aria-label="Conversation starters"></div>`;
-  for (const [label, detail, seed] of suggestions) {
+  if (!(connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed"))) { $("#inner").appendChild(d); return; }   // a new chat is an empty screen
+  d.innerHTML = `<h1>${imageMode ? "What should I draw?" : "What can I help with?"}</h1><p>Everything runs on ${S.conn.mode === "remote" ? "your connected PC" : "this computer"} — nothing goes to the cloud.</p><div class="suggestions"></div>`;
+  for (const [a, b] of sugg) {
     const btn = document.createElement("button");
     btn.innerHTML = "<strong></strong><small></small>";
-    btn.querySelector("strong").textContent = label; btn.querySelector("small").textContent = detail;
-    btn.type = "button";
-    btn.onclick = () => {
-      const prompt = $("#prompt");
-      prompt.value = seed;
-      prompt.dispatchEvent(new Event("input", { bubbles: true }));
-      prompt.focus();
-    };
+    btn.querySelector("strong").textContent = a; btn.querySelector("small").textContent = b;
+    btn.onclick = () => { const p = $("#prompt"); p.value = imageMode ? `${a}, ${b}` : `${a} ${b}: `; autosize(); p.focus(); };
     d.querySelector(".suggestions").appendChild(btn);
   }
-  // A new PC can install its first chat model here.
-  if (needsModel) {
+  // connected, but no model to chat with yet (a new PC): offer to install one right here
+  if (connected && !guestMode && !models.some((m) => m.kind !== "image" && m.kind !== "embed")) {
     const b = document.createElement("button"); b.className = "btn primary"; b.type = "button"; b.style.marginTop = "14px";
     b.textContent = "Install a model to get started";
     b.onclick = () => { openSettings("models"); switchTab("models"); };
@@ -5655,35 +5629,6 @@ function paintWallBox() {
 for (const [el, key] of [["#wallText", "name"], ["#wallStyle", "style"], ["#wallSize", "size"], ["#wallPos", "pos"], ["#wallLook", "look"]]) $(el).onchange = e => { S.wall = { ...wallCfg(), [key]: e.target.value }; saveSettings(); paintWall(); paintWallBox(); };
 $("#wallCustom").oninput = e => { S.wall = { ...wallCfg(), custom: e.target.value }; saveSettings(); paintWall(); };
 let wallResize = 0; addEventListener("resize", () => { clearTimeout(wallResize); wallResize = setTimeout(paintWall, 150); });
-// Put refraction on a few persistent controls. Tool cards use a lighter frosted surface.
-const glassSurfaces = new Map();
-const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
-function applyLiquidGlass() {
-  const engine = window.LiquidGlass;
-  const enabled = !!engine && S.glass === true && !reducedTransparency.matches;
-  document.documentElement.classList.toggle("liquid-ui", enabled);
-  if (!engine) return;
-  engine.setEnabled(enabled);
-  for (const [el, instance] of glassSurfaces) {
-    if (!enabled || !el.isConnected) {
-      instance.destroy();
-      glassSurfaces.delete(el);
-    }
-  }
-  if (!enabled) return;
-  const surfaces = [
-    ["#sidebar, #sidePanel", { bezel: 18, refraction: 56, frost: .40 }],
-    ["main > .topbar", { bezel: 11, refraction: 35, frost: .46 }],
-    ["#box, #home .hm-cmd", { bezel: 18, refraction: 84, frost: .34, specular: .78 }],
-  ];
-  for (const [selector, options] of surfaces) {
-    for (const el of document.querySelectorAll(selector)) {
-      if (!glassSurfaces.has(el)) glassSurfaces.set(el, engine.attach(el, options));
-    }
-  }
-}
-reducedTransparency.addEventListener?.("change", applyLiquidGlass);
-
 function applyAppearance() {
   // Aurora and Lagoon keep their accent colours while sharing the black/white backgrounds.
   const scene = S.theme === "aurora" || S.theme === "lagoon" ? S.theme : "";
@@ -5692,16 +5637,12 @@ function applyAppearance() {
   if (scene) document.documentElement.dataset.scene = scene; else delete document.documentElement.dataset.scene;
   // the background: shapes, stars or plain (automatic: shapes in light, stars in dark; the old "night sky off" means plain)
   const bg = S.bgStyle && S.bgStyle !== "auto" ? S.bgStyle : S.stars === false ? "plain" : theme === "light" ? "shapes" : "stars";
-  applyLiquidGlass();
-  const previousBackground = document.documentElement.dataset.bg;
   document.documentElement.dataset.bg = bg;
-  if (previousBackground !== bg && current && !current.messages.length && $("#inner .empty")) renderMessages();
   polygonField && polygonField.setEnabled(!window.AlbatrossRemote && bg === "shapes" && !document.body.classList.contains("remote-view"));
   paintWall();
   startSky();
   // an accent colour of your own (else the theme's)
   const root = document.documentElement.style;
-  document.documentElement.toggleAttribute("data-custom-accent", !!S.accent);
   if (S.accent) { root.setProperty("--accent", S.accent); root.setProperty("--accent-fg", "#fff"); } else { root.removeProperty("--accent"); root.removeProperty("--accent-fg"); }
   document.documentElement.style.setProperty("--font-size", S.fontSize + "px");
   document.body.classList.toggle("compact", S.compact);
@@ -6043,11 +5984,7 @@ addEventListener("pointermove", (e) => { appSky && appSky.pointer(e.clientX, e.c
 document.documentElement.addEventListener("pointerleave", () => { appSky && appSky.pointer(null); });
 document.addEventListener("visibilitychange", startSky);
 $("#starsOn").onchange = (e) => { S.stars = e.target.checked; saveSettings(); startSky(); };
-$("#glassOn").onchange = (e) => {
-  S.glass = e.target.checked;
-  saveSettings();
-  applyLiquidGlass();
-};
+$("#glassOn").onchange = (e) => { S.glass = e.target.checked; saveSettings(); window.LiquidGlass && LiquidGlass.setEnabled(S.glass); };
 
 // Settings → Tools
 // the look of new presentations: each choice is "the AI chooses" or a fixed one
@@ -6107,7 +6044,7 @@ async function paintDocs() {
   clearTimeout(docsPoll);
   if (j.running && $("#settings").open) docsPoll = setTimeout(paintDocs, 1500);
 }
-function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass === true; $("#starsOn").checked = S.stars !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
+function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass !== false; $("#starsOn").checked = S.stars !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
 for (const el of $$("[data-tool]")) el.onchange = () => { S.tools = { ...(S.tools || {}), [el.dataset.tool]: el.checked }; saveSettings(); };
 const _openSettings = openSettings;
 openSettings = function (tab) { fillToolSwitches(); return _openSettings(tab); };
@@ -6196,9 +6133,6 @@ function setView(v, opt) {
   }
   if ((v === "browser" || v === "agent") && window.sideClose) window.sideClose();   // the full-size page instead of the side panel
   if (v === "jarvis" && pcLocked) { ensureUnlocked("Jarvis").then(ok => ok && setView("jarvis", opt)); return; }
-  document.body.dataset.workspace = v;
-  const titles = { home: "Home", pc: "Your PC", jarvis: "Jarvis", browser: "Browser", notes: "Notes", mail: "Mail", hub: "Hub", monitor: "Monitor", remote: "Remote desktop", shortcuts: "Shortcuts", aigames: "AI games", list: "List" };
-  $("#workspaceTitle").textContent = titles[v] || current?.title || "New chat";
   const wasHome = document.body.classList.contains("home-view");
   // remembered, so the next start opens here again instead of on Home (only places that make sense to come back to)
   if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "notes", "mail", "hub", "monitor", "shortcuts"].includes(v) ? v : "chat");
@@ -6332,14 +6266,6 @@ function renderHome() {
     ]],
   ];
   const show = ([k, , , , only]) => (only === "desk" ? !guestMode && (k === "sidepanel" ? panelOk : desk) : only === "owner" ? !guestMode : k === "install" ? !isAppWindow() : true);
-  const availableGroups = groups.map(([title, items]) => [title, items.filter(show)]).filter(([, items]) => items.length);
-  const oldPrompt = home.querySelector(".hm-cmd textarea");
-  const draft = oldPrompt?.value || "";
-  const selection = document.activeElement === oldPrompt && oldPrompt ? [oldPrompt.selectionStart, oldPrompt.selectionEnd] : null;
-  let category = home.querySelector('.hm-filter[aria-pressed="true"]')?.dataset.group || "";
-  if (!availableGroups.some(([title]) => title === category)) category = "";
-  const groupButtons = ["", ...availableGroups.map(([title]) => title)].map((title) =>
-    `<button type="button" class="hm-filter" data-group="${esc(title)}" aria-pressed="${title === category}">${esc(title || "All")}</button>`).join("");
   const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
   const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
@@ -6367,11 +6293,7 @@ function renderHome() {
     </section>
     <div class="hm-quick">${quick.map(([k, ic, t, d]) => `<button class="hm-q" type="button" data-go="${k}"><span class="hm-qi">${ic}</span><b>${esc(t)}</b><small>${esc(d)}</small></button>`).join("")}</div>
     <div class="hm-cols">
-      <nav class="hm-tools" aria-label="Tool directory">
-        <header class="hm-directory-head"><h2>Tool directory</h2><div class="hm-directory-tabs" role="group" aria-label="Filter tools by category">${groupButtons}</div></header>
-        ${availableGroups.map(([title, items]) => `<section class="hm-group" data-group="${esc(title)}"><h2>${esc(title)}</h2><div class="hm-grid">${items.map(row).join("")}</div></section>`).join("")}
-        <p class="hm-none" role="status" hidden>No matching tool. Press Enter to ask the AI.</p>
-      </nav>
+      <nav class="hm-tools" aria-label="Tools">${groups.map(([title, items]) => { const list = items.filter(show); return list.length ? `<section class="hm-group"><h2>${esc(title)}</h2><div class="hm-grid">${list.map(row).join("")}</div></section>` : ""; }).join("")}<p class="hm-none" hidden>No tool by that name. Press Enter to ask the AI.</p></nav>
       <div class="hm-side">
         <section class="hm-card hm-ext" aria-label="Extension apps" id="homeExt"></section>
         ${gluOn ? '<section class="hm-card hm-glu" id="homeGlu"></section>' : ""}
@@ -6422,10 +6344,7 @@ function renderHome() {
     const q = ta.value.trim().toLowerCase();
     // a short query that matches a tool name filters; a sentence is a question for the AI
     const findMode = q && q.split(/\s+/).length <= 2;
-    rows.forEach((row) => {
-      row.hidden = findMode ? !row.dataset.find.includes(q) : !!category && row.closest(".hm-group").dataset.group !== category;
-    });
-    home.querySelector(".hm-directory-tabs").hidden = !!findMode;
+    rows.forEach((r) => (r.hidden = !!findMode && !r.dataset.find.includes(q)));
     home.querySelectorAll(".hm-group").forEach((g) => (g.hidden = !g.querySelector(".hm-row:not([hidden])")));
     home.querySelector(".hm-none").hidden = !findMode || visible().length > 0;
     home.querySelector(".hm-quick").hidden = !!findMode;
@@ -6434,22 +6353,11 @@ function renderHome() {
     pick = findMode && visible().length ? 0 : -1; mark();
     home.querySelector(".hm-enter").textContent = pick >= 0 ? "Enter · open" : q ? "Enter · ask" : "Enter";
   };
-  const filters = home.querySelectorAll(".hm-filter");
-  filters.forEach((button) => {
-    button.onclick = () => {
-      category = button.dataset.group;
-      filters.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
-      filter();
-    };
-  });
   ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(180, ta.scrollHeight) + "px"; ta.style.overflowY = ta.scrollHeight > 180 ? "auto" : "hidden"; filter(); };
-  ta.value = draft;
-  if (draft) ta.oninput(); else filter();
-  if (selection) { ta.focus({ preventScroll: true }); ta.setSelectionRange(...selection); }
   ta.onkeydown = (e) => {
     const v = visible();
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ta.value.trim() && v.length) { e.preventDefault(); pick = (pick + (e.key === "ArrowDown" ? 1 : -1) + v.length) % v.length; mark(); return; }
-    if (e.key === "Escape" && ta.value) { ta.value = ""; ta.oninput(); return; }
+    if (e.key === "Escape" && ta.value) { ta.value = ""; filter(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   };
   form.onsubmit = (e) => {
@@ -6457,7 +6365,6 @@ function renderHome() {
     const v = visible();
     if (pick >= 0 && v[pick]) { go(v[pick].dataset.go); return; }
     const text = ta.value.trim();
-    ta.value = "";
     newChat("chat", "", false); setView("chat");
     if (!text) { setTimeout(() => $("#prompt").focus(), 30); return; }
     const p = $("#prompt"); p.value = text; p.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6474,7 +6381,6 @@ function renderHome() {
     b.onclick = () => openChat(c);
     rec.appendChild(b);
   }
-  applyLiquidGlass();
   renderHomeStatus();
   if (!guestMode) paintHomeExt(); else $("#homeExt")?.remove();
   setTimeout(() => { if (isHome() && !matchMedia("(pointer: coarse)").matches) ta.focus({ preventScroll: true }); }, 60);
@@ -8142,8 +8048,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.4";
+const APP_VERSION = "2026-12-10.5";
 const WHATS_NEW = [
+  ["2026-12-10.5", ["The app looks as it did before the redesign: the earlier Home, chat, sign-in and Liquid Glass are back."]],
   ["2026-12-10.4", ["The intro is back to the original one with Jarvis, as it was before the redesigns."]],
   ["2026-12-10.3", ["Open Console in the Browser to read tab errors, deployment logs or backend logs. In Chrome DevTools, the Albatross panel runs JavaScript you type."]],
   ["2026-12-10.2", ["The intro is back to the original night-sky tour."]],
@@ -8495,6 +8402,16 @@ const hashView = () => {
 addEventListener("load", hashView); addEventListener("hashchange", hashView);
 if (urlCode && urlCode !== "undefined") { S.conn.mode = "remote"; S.conn.code = formatCode(urlCode); if (!S.conn.relay) S.conn.relay = DEFAULT_SERVER; saveSettings(); history.replaceState(null, "", location.pathname); }
 applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
+if (window.LiquidGlass) {
+  LiquidGlass.setEnabled(S.glass !== false);
+  LiquidGlass.auto([
+    // thin bars bend less (bezel, refraction), or what passes behind them smears into streaks
+    ["aside", { bezel: 30, frost: .3 }], [".topbar", { bezel: 14, refraction: 70, frost: .3 }], [".box", { bezel: 16, refraction: 90, frost: .3 }],
+    [".home-card", { bezel: 24, frost: .35 }], [".jv-card", { bezel: 26, frost: .35 }], ["#jvPop", { bezel: 28, frost: .4 }], [".deck-side", { bezel: 30, frost: .4 }],
+    // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
+    [".attach-menu, .effort-menu", { bezel: 16, refraction: 80, frost: .7 }],
+  ]);
+}
 current = chats[0] && !chats[0].messages.length ? chats[0] : null;
 if (!current) newChat(); else renderAll();
 showWhatsNew();

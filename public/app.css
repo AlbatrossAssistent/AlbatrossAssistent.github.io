@@ -3066,3 +3066,9 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
 #splash .sstat, #splash.light .sstat { color: color-mix(in srgb, var(--sp-fg) 62%, transparent); }
 #splash .sver, #splash.light .sver { color: color-mix(in srgb, var(--sp-fg) 35%, transparent); letter-spacing: .4px; }
 @media (max-width: 480px) { #splash .word { font-size: 52px; } #splash.updating .word { font-size: 40px; } #splash .tag { letter-spacing: 2.5px; } }
+
+/* Browser → Console (browser.js) */
+#bvConsoleDlg { box-sizing: border-box; width: min(44rem, calc(100vw - 2rem)); max-height: 82dvh; padding: 1.25rem; color: var(--fg); overflow: auto; }
+#bvConsoleDlg h2 { margin: 0 0 .75rem; }
+#bvConsoleDlg .row { flex-wrap: wrap; }
+#bvConsoleOutput { max-height: 48dvh; overflow: auto; padding: .8rem; background: var(--soft); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
