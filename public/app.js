@@ -6391,7 +6391,7 @@ function renderHome() {
     ]],
   ];
   const show = ([k, , , , only]) => (only === "desk" ? !guestMode && (k === "sidepanel" ? panelOk : desk) : only === "owner" ? !guestMode : k === "install" ? !isAppWindow() : true);
-  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
+  const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" title="${esc(hint)}" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${ic}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
   const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
   const today = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
@@ -8173,8 +8173,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.9";
+const APP_VERSION = "2026-12-10.10";
 const WHATS_NEW = [
+  ["2026-12-10.10", ["Clearer Liquid Glass that bends what is behind it, over a new wallpaper. The layout follows Apple's apps: the toolbar floats as separate glass buttons and the conversation scrolls on beneath it and the message box. Home has a large title and the tools as app icons, and Settings looks like System Settings."]],
   ["2026-12-10.9", ["The Albatross server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
   ["2026-12-10.8", ["A new look in the style of Apple's Liquid Glass: a soft wallpaper, floating glass panels, Apple's system font, iOS switches and segmented controls, and a coloured icon for every tool on Home. Switch Liquid glass off in Settings → Appearance for frosted glass instead."]],
   ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Albatross server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Albatross Windows app open on the PC."]],
@@ -8534,15 +8535,24 @@ applyAppearance(); applyFold(); applyNavFold(); applyRail(); startSky();
 if (window.LiquidGlass) {
   LiquidGlass.setEnabled(S.glass !== false);
   LiquidGlass.auto([
-    // thin bars bend less (bezel, refraction), or what passes behind them smears into streaks
-    ["aside", { bezel: 30, frost: .3 }], [".topbar", { bezel: 14, refraction: 70, frost: .3 }], [".box", { bezel: 16, refraction: 90, frost: .3 }],
-    [".home-card", { bezel: 24, frost: .35 }], [".jv-card", { bezel: 26, frost: .35 }], ["#jvPop", { bezel: 28, frost: .4 }], [".deck-side", { bezel: 30, frost: .4 }],
+    // clear Liquid Glass: almost no frost or tint, a strong lens at the rim (glass.css keeps the text readable on it).
+    // Thin bars bend less (smaller bezel), or what passes behind them smears into streaks.
+    ["aside", { bezel: 34, refraction: 150, frost: .1 }], [".tb-group", { bezel: 16, refraction: 120, frost: .04, dispersion: .12 }], [".box", { bezel: 22, refraction: 140, frost: .05, dispersion: .1 }],
+    [".home-card", { bezel: 24, refraction: 140, frost: .08 }], [".jv-card", { bezel: 26, refraction: 140, frost: .08 }], ["#jvPop", { bezel: 28, frost: .2 }], [".deck-side", { bezel: 30, frost: .2 }],
     // small controls (buttons, cards, segmented controls, toasts) stay plain: a bright refracting rim on every one of them looked busy
-    [".attach-menu, .effort-menu", { bezel: 16, refraction: 80, frost: .7 }],
-    // Home: the ask box, the four quick cards and the tool groups (the side cards repaint their own class and content, so they get frosted glass in glass.css)
-    [".hm-cmd", { bezel: 18, refraction: 80, frost: .3 }], [".hm-q", { bezel: 16, refraction: 70, frost: .35 }], [".hm-tools .hm-group", { bezel: 22, refraction: 80, frost: .45 }],
+    // menus keep some frost: their rows of text sit right on the glass
+    [".attach-menu, .effort-menu", { bezel: 16, refraction: 90, frost: .35 }],
+    // Home: the ask box, the four quick cards and the tool groups (the side cards repaint their own class and content, so they get CSS glass in glass.css)
+    [".hm-cmd", { bezel: 20, refraction: 130, frost: .05, dispersion: .1 }], [".hm-q", { bezel: 20, refraction: 130, frost: .06 }], [".hm-tools .hm-group", { bezel: 28, refraction: 150, frost: .08 }],
   ]);
 }
+// Liquid Glass layout: the conversation scrolls on under the floating top bar and message box, as in Apple's apps.
+// glass.css reads their heights (0 while hidden, e.g. on Home or in Albatross Remote) from --tb-h and --cmp-h.
+{ const main = $("main"), bar = $("main > .topbar"), cmp = $("main > .composer");
+  if (main && bar && cmp && window.ResizeObserver) {
+    const size = () => { main.style.setProperty("--tb-h", bar.offsetHeight + "px"); main.style.setProperty("--cmp-h", cmp.offsetHeight + "px"); };
+    const ro = new ResizeObserver(size); ro.observe(bar); ro.observe(cmp); size();
+  } }
 current = chats[0] && !chats[0].messages.length ? chats[0] : null;
 if (!current) newChat(); else renderAll();
 showWhatsNew();

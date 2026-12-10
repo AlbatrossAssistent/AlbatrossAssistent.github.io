@@ -1,11 +1,11 @@
 /* ======================================================================
    Albatross in Apple's Liquid Glass look (2026-12-10).
    Loaded after app.css and wins over it; delete the <link> to glass.css in index.html to get the earlier look back.
-   It only restyles: every id, class and layout hook stays as app.css and app.js expect.
-   - a soft wallpaper behind everything, so the glass has colour to bend and blur
-   - Apple's system font, label colours, separators and fills
-   - floating glass panels with large continuous corners, capsule buttons, iOS switches and segmented controls
-   - Settings-style coloured icon tiles for the tools on Home
+   It only restyles: every id and class app.js expects stays (index.html adds two .tb-group wrappers in the top bar).
+   - clear glass: the engine (liquid-glass.js) bends the wallpaper at the rim, with almost no frost or tint
+   - a wallpaper of soft ribbons (wallpaper-light.svg / wallpaper-dark.svg), so there is something to bend
+   - Apple's layout: a floating glass sidebar, toolbar items as separate glass groups, the conversation scrolling on
+     under the toolbar and the message box, a large title on Home with the tools as app icons, System Settings–style sheets
    ====================================================================== */
 
 /* ---------- tokens ---------- */
@@ -13,50 +13,44 @@
   --sys-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --display-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Inter Tight", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   /* Apple's label, separator and fill colours */
-  --fg: #000; --muted: rgba(60,60,67,.62); --line: rgba(60,60,67,.16); --soft: rgba(120,120,128,.1);
-  --fill: rgba(120,120,128,.12); --fill-2: rgba(120,120,128,.2);
+  --fg: #000; --muted: rgba(60,60,67,.66); --line: rgba(60,60,67,.18); --soft: rgba(120,120,128,.1);
+  --fill: rgba(120,120,128,.12); --fill-2: rgba(120,120,128,.2); --group: rgba(255,255,255,.55);
   --ios-green: #34C759; --ios-red: #FF3B30;
-  /* glass */
-  --glass: rgba(255,255,255,.52); --glass-strong: rgba(250,250,252,.84); --glass-edge: rgba(255,255,255,.7);
-  --glass-rim: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 .5px rgba(255,255,255,.55), inset 0 -1px 1px rgba(255,255,255,.35);
-  --glass-blur: blur(28px) saturate(190%);
-  --shadow: 0 0 0 .5px rgba(0,0,0,.05), 0 2px 6px rgba(30,40,80,.05), 0 12px 32px -8px rgba(30,40,80,.16);
+  /* glass where the engine isn't attached: clear, a little blur, a bright rim */
+  --glass: rgba(255,255,255,.22); --glass-strong: rgba(250,250,253,.72); --glass-edge: rgba(255,255,255,.7);
+  --glass-rim: inset 0 1px 0 rgba(255,255,255,.95), inset 1px 0 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.6);
+  --glass-blur: blur(6px) saturate(180%) brightness(1.04);
+  --shadow: 0 0 0 .5px rgba(0,0,0,.04), 0 2px 6px rgba(30,40,80,.05), 0 14px 34px -10px rgba(30,40,80,.18);
   --shadow-lg: 0 0 0 .5px rgba(0,0,0,.06), 0 4px 12px rgba(30,40,80,.06), 0 32px 80px -16px rgba(30,40,80,.32);
-  --lq-tint: rgba(255,255,255,.5); --lq-tint-deep: rgba(255,255,255,.26); --lq-rim-hi: #fff; --lq-rim-lo: rgba(255,255,255,.5); --lq-glow: rgba(255,255,255,.55);
+  /* the engine's layers: barely any tint, a strong white rim */
+  --lq-tint: rgba(255,255,255,.18); --lq-tint-deep: rgba(255,255,255,.04); --lq-rim-hi: #fff; --lq-rim-lo: rgba(255,255,255,.6); --lq-glow: rgba(255,255,255,.45);
   --lq-shadow: var(--shadow);
-  --accent-sheen: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,0) 60%);
-  /* the wallpaper: four soft lights over a pale grey, like the iOS and macOS defaults */
-  --wallpaper:
-    radial-gradient(70vw 60vh at 8% -8%, rgba(120,178,255,.55), transparent 62%),
-    radial-gradient(55vw 55vh at 102% 2%, rgba(255,176,214,.42), transparent 60%),
-    radial-gradient(60vw 60vh at 88% 108%, rgba(178,150,255,.42), transparent 62%),
-    radial-gradient(55vw 55vh at -6% 104%, rgba(120,224,206,.4), transparent 60%),
-    linear-gradient(180deg, #f4f6fb, #eceef5);
+  --accent-sheen: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%);
+  /* legibility on clear glass: a faint halo behind the text, as Apple's vibrancy does */
+  --on-glass: 0 0 12px rgba(255,255,255,.7);
+  --wallpaper: url("wallpaper-light.svg");
+  --wall-wash: linear-gradient(180deg, #f3f6fc, #f4eff8);
 }
 [data-theme="dark"] {
-  --fg: #fff; --muted: rgba(235,235,245,.6); --line: rgba(84,84,88,.5); --soft: rgba(120,120,128,.18);
-  --fill: rgba(120,120,128,.24); --fill-2: rgba(120,120,128,.36);
+  --fg: #fff; --muted: rgba(235,235,245,.64); --line: rgba(84,84,88,.55); --soft: rgba(120,120,128,.18);
+  --fill: rgba(120,120,128,.24); --fill-2: rgba(120,120,128,.36); --group: rgba(255,255,255,.07);
   --ios-green: #30D158; --ios-red: #FF453A;
-  --glass: rgba(38,38,44,.5); --glass-strong: rgba(30,30,34,.86); --glass-edge: rgba(255,255,255,.14);
-  --glass-rim: inset 0 1px 0 rgba(255,255,255,.22), inset 0 0 0 .5px rgba(255,255,255,.1), inset 0 -1px 1px rgba(255,255,255,.06);
-  --shadow: 0 0 0 .5px rgba(255,255,255,.06), 0 2px 8px rgba(0,0,0,.3), 0 16px 40px -10px rgba(0,0,0,.6);
+  --glass: rgba(30,30,36,.22); --glass-strong: rgba(28,28,32,.74); --glass-edge: rgba(255,255,255,.14);
+  --glass-rim: inset 0 1px 0 rgba(255,255,255,.3), inset 1px 0 0 rgba(255,255,255,.1), inset 0 -1px 0 rgba(255,255,255,.08), inset 0 0 0 .5px rgba(255,255,255,.14);
+  --glass-blur: blur(6px) saturate(170%) brightness(.92);
+  --shadow: 0 0 0 .5px rgba(255,255,255,.05), 0 2px 8px rgba(0,0,0,.3), 0 16px 40px -10px rgba(0,0,0,.6);
   --shadow-lg: 0 0 0 .5px rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.4), 0 36px 90px -16px rgba(0,0,0,.8);
-  --lq-tint: rgba(60,60,70,.44); --lq-tint-deep: rgba(26,26,32,.34); --lq-rim-hi: rgba(255,255,255,.42); --lq-rim-lo: rgba(255,255,255,.1); --lq-glow: rgba(255,255,255,.1);
-  --wallpaper:
-    radial-gradient(70vw 60vh at 8% -8%, rgba(36,92,224,.5), transparent 62%),
-    radial-gradient(55vw 55vh at 102% 2%, rgba(160,54,170,.3), transparent 60%),
-    radial-gradient(60vw 60vh at 88% 108%, rgba(92,56,210,.38), transparent 62%),
-    radial-gradient(55vw 55vh at -6% 104%, rgba(0,138,140,.3), transparent 60%),
-    linear-gradient(180deg, #06070c, #020204);
+  --lq-tint: rgba(20,20,26,.28); --lq-tint-deep: rgba(10,10,14,.12); --lq-rim-hi: rgba(255,255,255,.55); --lq-rim-lo: rgba(255,255,255,.14); --lq-glow: rgba(255,255,255,.12);
+  --on-glass: 0 0 12px rgba(0,0,0,.65);
+  --wallpaper: url("wallpaper-dark.svg");
+  --wall-wash: linear-gradient(180deg, #05070d, #030306);
 }
-/* the theme colours of Appearance keep their accent, the wallpaper picks up a little of it */
-html[data-scene="aurora"]:not(.effort-max) { --wallpaper: radial-gradient(70vw 60vh at 8% -8%, rgba(47,211,155,.32), transparent 62%), radial-gradient(60vw 60vh at 92% 108%, rgba(36,92,224,.36), transparent 62%), linear-gradient(180deg, #04090a, #020204); }
-html[data-scene="lagoon"]:not(.effort-max) { --wallpaper: radial-gradient(70vw 60vh at 8% -8%, rgba(0,170,210,.4), transparent 62%), radial-gradient(60vw 60vh at 92% 108%, rgba(120,224,206,.42), transparent 62%), linear-gradient(180deg, #f2f8fb, #e8f1f5); }
 
 /* ---------- page and type ---------- */
 body {
   font-family: var(--sys-font);
-  background-color: var(--bg); background-image: var(--wallpaper); background-attachment: fixed;   /* the theme colour stays underneath */
+  background-color: var(--bg); background-image: var(--wallpaper), var(--wall-wash);   /* the theme colour stays underneath */
+  background-size: cover; background-position: center; background-attachment: fixed;
   letter-spacing: -.003em; text-rendering: optimizeLegibility;
 }
 html[data-bg="plain"] body { background-image: none; }
@@ -67,33 +61,78 @@ h1, h2, .hm-hello, .gate-box h1, .modal-head h2 { font-family: var(--display-fon
 ::-webkit-scrollbar-thumb { background: rgba(120,120,128,.38); border: 2.5px solid transparent; background-clip: padding-box; border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(120,120,128,.6); }
 
-/* ---------- the glass engine's layers: a clearer body, a brighter rim ---------- */
+/* ---------- the glass engine's layers: clear body, bright rim ---------- */
 html:not(.no-lg) .lg { box-shadow: var(--lq-shadow) !important; }
-.lg-spec { opacity: .8; }
-.lg-shine { box-shadow: inset 0 1px .5px var(--lq-rim-hi), inset 1px 0 1px -.5px color-mix(in srgb, var(--lq-rim-hi) 60%, transparent), inset -1px -1px 1px var(--lq-rim-lo), inset 0 0 0 .5px color-mix(in srgb, var(--lq-rim-hi) 35%, transparent); }
+.lg-spec { opacity: 1; }
+.lg-shine { box-shadow: inset 0 1px .5px var(--lq-rim-hi), inset 1px 0 1px -.5px color-mix(in srgb, var(--lq-rim-hi) 70%, transparent), inset -1px -1px 1px var(--lq-rim-lo), inset 0 0 0 .5px color-mix(in srgb, var(--lq-rim-hi) 40%, transparent); }
+/* text that sits right on clear glass gets the vibrancy halo */
+.lg :is(.side-btn, .chat-row, .group-label, .hm-name, .hm-q b, .hm-q small, h2, .brand, .conn-line, textarea, select, .badge) { text-shadow: var(--on-glass); }
 
-/* frosted glass where the engine isn't attached (and everywhere when Liquid glass is off) */
-.hm-card, .hm-pill, .hm-ib, .tools-pop, .tour-card, .qr-dlg, .toast, .gate-box, .bv-dbox, .draft,
-html.no-lg :is(.hm-cmd, .hm-q, .hm-tools .hm-group) {
+/* CSS glass where the engine isn't attached (and everywhere when Liquid glass is off) */
+.hm-card, .hm-pill, .hm-ib, .tools-pop, .tour-card, .qr-dlg, .toast, .gate-box, .bv-dbox, .draft, .menu-btn,
+html.no-lg :is(.hm-cmd, .hm-q, .hm-tools .hm-group, .tb-group) {
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 0; box-shadow: var(--glass-rim), var(--shadow);
 }
+/* without the engine, big panels need more frost to stay readable */
+html.no-lg :is(aside, .box, .hm-tools .hm-group) { background-color: color-mix(in srgb, var(--glass-strong) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+/* menus and pop-ups hold rows of text: regular glass, not clear */
+.tools-pop, .tour-card, .qr-dlg, .toast, .bv-dbox { background: var(--glass-strong); -webkit-backdrop-filter: blur(30px) saturate(190%); backdrop-filter: blur(30px) saturate(190%); }
 
-/* ---------- sidebar: one floating glass panel, plain rows inside ---------- */
-aside { border-radius: 28px; padding: 14px 10px 12px; }
+/* ---------- sidebar: a floating glass panel, as in macOS ---------- */
+aside { border-radius: 26px; padding: 14px 10px 12px; }
 :root aside .side-btn:not(.power-form *), :root[data-theme="dark"] aside .side-btn:not(.power-form *) {
-  min-height: 36px; border-radius: 10px; padding: 0 10px; font-size: 14.5px; font-weight: 500; color: var(--fg);
+  min-height: 34px; border-radius: 9px; padding: 0 10px; font-size: 14px; font-weight: 500; color: var(--fg);
 }
 :root aside .side-btn:not(.power-form *) svg { color: var(--accent); }
 :root aside .side-btn:not(.power-form *):hover, :root[data-theme="dark"] aside .side-btn:not(.power-form *):hover { background: var(--fill); }
 :root aside .side-btn.on:not(.power-form *), :root[data-theme="dark"] aside .side-btn.on:not(.power-form *) { background: var(--fill-2); color: var(--fg); font-weight: 600; }
-:root aside .search, :root[data-theme="dark"] aside .search { background: var(--fill); border-radius: 999px; min-height: 36px; padding: 0 12px; }
-.chat-row { border-radius: 10px; }
+:root aside .search, :root[data-theme="dark"] aside .search { background: var(--fill); border-radius: 999px; min-height: 34px; padding: 0 12px; }
+.group-label { font-size: 11.5px; font-weight: 650; letter-spacing: 0; text-transform: none; padding: 14px 10px 4px; }
+.chat-row { border-radius: 9px; }
 .chat-row:hover { background: var(--fill); }
 .chat-row.active, .chat-row.active:hover { background: var(--fill-2); }
 
-/* ---------- top bar and message box: capsules that float over the conversation ---------- */
-.topbar { border-radius: 999px; padding: 6px 8px; }
+/* ---------- toolbar: no bar, only floating glass groups (model on the left, window buttons on the right) ---------- */
+main { position: relative; padding-top: calc(var(--tb-h, 0px) + min(10px, var(--tb-h, 0px))); }
+main > .topbar, html:not(.no-lg) main > .topbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 30; padding: 0; gap: 8px;
+  background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  pointer-events: none;
+}
+main > .topbar > *, main > .topbar .tb-group > * { pointer-events: auto; }
+main > .topbar.folded { right: auto; padding: 0; }
+.tb-group { display: flex; align-items: center; gap: 2px; padding: 4px; min-height: 44px; border-radius: 999px; }
+.tb-group .model-sel { background: transparent; border: 0; box-shadow: none; font-weight: 600; padding-left: 12px; }
+.tb-group .badge.loaded { background: var(--fill); }
+.tb-group .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; }
+.tb-group .icon-btn:hover { background: var(--fill); }
+.topbar .badge.type-badge, .topbar .guest-badge { min-height: 32px; display: inline-flex; align-items: center; }
+.menu-btn { border-radius: 50% !important; width: 44px; height: 44px; }
+/* folded: only the fold button, still in its glass group */
+.topbar.folded > .tb-win:has(#topFold) { display: flex !important; }
+.topbar.folded .tb-win > :not(#topFold) { display: none !important; }
+html.embed-chrome .tb-win { display: none !important; }
+/* phones: one row of glass groups; the model group gives way */
+@media (max-width: 820px) {
+  main > .topbar:not(.folded) { flex-wrap: nowrap; gap: 6px; }
+  main > .topbar .tb-model { flex: 1 1 auto; min-width: 0; }
+  main > .topbar .tb-model .model-sel { flex: 1 1 auto; min-width: 0; max-width: none; }
+  main > .topbar .tb-win { flex: none; }
+}
+
+/* the conversation runs on under the toolbar and the message box; a soft scroll-edge fade keeps the text calm there */
+main > .messages {
+  margin-top: calc(-1 * (var(--tb-h, 0px) + min(10px, var(--tb-h, 0px)))); padding-top: calc(var(--tb-h, 0px) + 26px);
+  margin-bottom: calc(-10px - var(--cmp-h, 0px)); padding-bottom: calc(var(--cmp-h, 0px) + 26px);
+  --edge: linear-gradient(to bottom, rgba(0,0,0,.25), #000 calc(var(--tb-h, 0px) + 24px), #000 calc(100% - var(--cmp-h, 0px) - 16px),
+    rgba(0,0,0,.35) calc(100% - var(--cmp-h, 0px) * .55), transparent calc(100% - 20px));   /* gone by the hint line under the box */
+  -webkit-mask-image: var(--edge); mask-image: var(--edge);
+}
+.composer .hint, .composer small { text-shadow: var(--on-glass); }
+main > .composer { position: relative; z-index: 20; }
+
+/* ---------- message box: a clear glass capsule ---------- */
 .box { border-radius: 28px; padding: 6px; }
 html:not(.no-lg) .box.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3.5px color-mix(in srgb, var(--accent) 30%, transparent) !important; }
 .send { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px -3px color-mix(in srgb, var(--accent) 55%, transparent); }
@@ -122,8 +161,9 @@ html:not(.no-lg) .box.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3.5p
 .btn.danger, .btn.ghost.danger { color: var(--ios-red); }
 .btn.small { min-height: 30px; padding: 0 12px; font-size: 13px; }
 .link-btn { color: var(--accent); }
+input[type="range"] { accent-color: var(--accent); }
 
-/* iOS switch: green when on, a white knob that springs across */
+/* iOS switch: green when on, a white knob that stretches as you press and springs across */
 .switch { width: 51px; height: 31px; border: 0; background: var(--fill-2); background-image: none !important; box-shadow: none; transition: background-color .25s ease; }
 .switch::after { top: 2px; left: 2px; width: 27px; height: 27px; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 3px 1px rgba(0,0,0,.06), 0 0 0 .5px rgba(0,0,0,.04); transition: transform .32s cubic-bezier(.3,1.35,.5,1), width .2s; }
 .switch:active::after { width: 32px; }
@@ -131,7 +171,7 @@ html:not(.no-lg) .box.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3.5p
 .switch:checked::after { transform: translateX(20px); background: #fff; }
 .switch:checked:active::after { transform: translateX(15px); }
 
-/* segmented control: a grey capsule track with a raised white pill */
+/* segmented control: a grey capsule track with a raised pill */
 .seg { background: var(--fill); border: 0; padding: 2px; gap: 0; border-radius: 999px; }
 .seg button { min-height: 30px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--fg); }
 .seg button.on { background: #fff; background-image: none; color: #000; font-weight: 600; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.04); }
@@ -139,13 +179,12 @@ html:not(.no-lg) .box.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3.5p
 
 /* text fields: filled, no border, a soft accent ring when focused */
 select, .field input, .field textarea, .field select, .power-form input, .gate-box input {
-  background: var(--fill); background-image: none; border: 1px solid transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 12px;
+  background: var(--fill); background-image: none; border: 1px solid transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 10px;
 }
 .field input:focus, .field textarea:focus, .field select:focus, select:focus, .gate-box input:focus {
-  outline: none; border-color: transparent; background: color-mix(in srgb, var(--fill) 60%, transparent); box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 38%, transparent);
+  outline: none; border-color: transparent; box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .field > label { font-weight: 590; }
-/* the other text fields in sheets (those without .field around them) */
 dialog :is(input[type="text"], input[type="email"], input[type="url"], input[type="password"], input[type="number"], input[type="search"], input:not([type])):not(.switch) {
   background-color: var(--fill); border-color: transparent; border-radius: 10px; box-shadow: none;
 }
@@ -153,63 +192,107 @@ dialog :is(input[type="text"], input[type="email"], input[type="url"], input[typ
   outline: none; box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
-/* ---------- sheets (dialogs) ---------- */
-dialog { border: 0; border-radius: 30px; background-color: var(--glass-strong); -webkit-backdrop-filter: blur(40px) saturate(190%); backdrop-filter: blur(40px) saturate(190%); box-shadow: var(--glass-rim), var(--shadow-lg); }
+/* ---------- sheets (dialogs): regular glass, so long text stays easy to read ---------- */
+dialog { border: 0; border-radius: 28px; background-color: var(--glass-strong); -webkit-backdrop-filter: blur(44px) saturate(200%); backdrop-filter: blur(44px) saturate(200%); box-shadow: var(--glass-rim), var(--shadow-lg); }
 html:not(.no-lg) dialog.lg { box-shadow: var(--glass-rim), var(--shadow-lg) !important; }
-dialog::backdrop { background: rgba(0,0,0,.2); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-[data-theme="dark"] dialog::backdrop { background: rgba(0,0,0,.48); }
+dialog::backdrop { background: rgba(0,0,0,.16); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+[data-theme="dark"] dialog::backdrop { background: rgba(0,0,0,.45); }
 .modal-head h2 { font-weight: 700; letter-spacing: -.02em; }
-/* Settings: a source list on the left, the chosen row filled with the accent, as in System Settings */
-.tabs { border-right: .5px solid var(--line); padding: 10px; }
-.tabs button { min-height: 34px; border-radius: 9px; padding: 0 10px; font-size: 14px; color: var(--fg); }
+
+/* Settings as System Settings: a source list with a coloured icon per section, and rows joined into rounded groups */
+.tabs { border-right: .5px solid var(--line); padding: 10px 8px; }
+.tabs button { min-height: 32px; border-radius: 8px; padding: 0 8px; gap: 9px; font-size: 13.5px; color: var(--fg); }
 .tabs button:hover { background: var(--fill); }
 .tabs button.on, [data-theme="dark"] .tabs button.on { background: var(--accent); background-image: none; color: var(--accent-fg); font-weight: 600; box-shadow: none; }
-.fitem, .conn-status { background: var(--fill); border-radius: 14px; }
-.note { border-radius: 14px; }
+.tabs button[data-tab]::before {
+  content: ""; flex: none; width: 22px; height: 22px; border-radius: 6px;
+  background: var(--tab-ic, none) center / 14px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--c, #8E8E93) 80%, #fff), var(--c, #8E8E93));
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.35), 0 .5px 1px rgba(0,0,0,.15);
+}
+.tabs button[data-tab="connection"] { --c: #0A84FF; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="phone"] { --c: #FF9500; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='7' y='2.5' width='10' height='19' rx='2.5'/%3E%3Cpath d='M11 18h2'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="account"] { --c: #5856D6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="chat"] { --c: #34C759; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="image"] { --c: #FF2D55; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2.5'/%3E%3Cpath d='M21 16l-5-5-8 8'/%3E%3Ccircle cx='9' cy='10' r='1.5'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="tools"] { --c: #8E8E93; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="model"] { --c: #AF52DE; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='7' y='7' width='10' height='10' rx='2'/%3E%3Cpath d='M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="models"] { --c: #5E5CE6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M12 3l9 5-9 5-9-5z'/%3E%3Cpath d='M3 13l9 5 9-5'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="appearance"] { --c: #3A3A3C; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 3.5a8.5 8.5 0 0 0 0 17z' fill='white'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="sound"] { --c: #FF3B30; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="data"] { --c: #30B0C7; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4'%3E%3Cellipse cx='12' cy='5.5' rx='7.5' ry='2.5'/%3E%3Cpath d='M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5'/%3E%3C/svg%3E"); }
+.tabs button[data-tab="help"] { --c: #32ADE6; --tab-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 9a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9V14'/%3E%3Cpath d='M12 18h.01'/%3E%3C/svg%3E"); }
+/* rows with a switch: rounded groups on a lighter platter, hairlines between neighbours */
+.pane > .check { background: var(--group); border-bottom: 0; border-radius: 12px; padding: 8px 14px; }
+.pane > .check:not([hidden]) + .check { margin-top: -16px; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: inset 0 .5px 0 var(--line); }
+.pane > .check:has(+ .check:not([hidden])) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.fitem, .conn-status { background: var(--group); border-radius: 12px; }
+.note { border-radius: 12px; }
 
 /* ---------- toasts and pop-up menus ---------- */
-.toast { border-radius: 999px; background: var(--glass-strong); font-weight: 500; }
-.tools-pop { border-radius: 18px; padding: 6px; }
-.tools-pop button { border-radius: 10px; }
+.toast { border-radius: 999px; font-weight: 500; }
+.tools-pop { border-radius: 16px; padding: 6px; }
+.tools-pop button { border-radius: 9px; }
 .tools-pop button:hover, .tools-pop button:focus-visible { background: var(--accent); color: var(--accent-fg); }
-.tools-pop button:hover svg, .tools-pop button:focus-visible svg { color: inherit; }
 .attach-menu, .effort-menu { border-radius: 18px; }
 .tour-card, .qr-dlg { border-radius: 22px; }
 
-/* ---------- Home ---------- */
+/* ---------- Home: a large title, a search field, widgets, and the tools as app icons ---------- */
+.hm-top { padding: 4px 0; }
 .hm-brand svg { border-radius: 8px; background: var(--accent); background-image: var(--accent-sheen); }
-.hm-pill { height: 32px; border-radius: 999px; color: var(--fg); }
-.hm-ib { width: 36px; height: 36px; border-radius: 50%; color: var(--fg); margin-left: 6px; }
+.hm-pill { height: 36px; border-radius: 999px; color: var(--fg); padding: 0 14px; }
+.hm-ib { width: 40px; height: 40px; border-radius: 50%; color: var(--fg); margin-left: 6px; }
 .hm-ib:hover { background: var(--glass-strong); }
-.hm-date { color: var(--ios-red); font-weight: 600; letter-spacing: .04em; }
-.hm-hello { font-size: clamp(32px, 5vw, 54px); font-weight: 700; letter-spacing: -.035em; margin: 4px 0 24px; }
-.hm-cmd, [data-theme="dark"] .hm-cmd { border: 0; border-radius: 26px; padding: 12px 8px 8px 20px; }
+/* large title, left-aligned, the date above it in red as in Apple's "Today" headers */
+.hm-hero { width: 100%; margin: clamp(18px, 5vh, 52px) 0 0; text-align: left; }
+.hm-date { color: var(--ios-red); font-weight: 600; letter-spacing: .02em; padding-left: 2px; }
+.hm-hello { font-size: clamp(34px, 4.6vw, 52px); font-weight: 700; letter-spacing: -.035em; margin: 2px 0 18px; }
+.hm-note { padding-left: 4px; }
+.hm-cmd, [data-theme="dark"] .hm-cmd { border: 0; border-radius: 999px; padding: 10px 8px 8px 22px; min-height: 56px; align-items: center; }
+.hm-cmd textarea { padding-bottom: 0; }
 .hm-cmd:focus-within { box-shadow: var(--glass-rim), var(--shadow), 0 0 0 3.5px color-mix(in srgb, var(--accent) 30%, transparent); }
 html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3.5px color-mix(in srgb, var(--accent) 30%, transparent) !important; }
-.hm-enter { border: 0; background: var(--fill); border-radius: 6px; }
-.hm-go { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); background-image: var(--accent-sheen); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 12px -3px color-mix(in srgb, var(--accent) 55%, transparent); }
-.hm-quick { gap: 14px; }
-.hm-q, [data-theme="dark"] .hm-q { border: 0; border-radius: 22px; padding: 14px 16px; }
+.hm-enter { border: 0; background: var(--fill); border-radius: 6px; margin-bottom: 0; }
+.hm-go { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); background-image: var(--accent-sheen); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 12px -3px color-mix(in srgb, var(--accent) 55%, transparent); }
+/* the four quick actions: Control Center–style tiles */
+.hm-quick { gap: 14px; margin-top: 26px; }
+.hm-q, [data-theme="dark"] .hm-q { border: 0; border-radius: 24px; padding: 16px; grid-template-columns: 1fr; row-gap: 10px; min-height: 112px; align-content: start; }
+.hm-q .hm-qi { grid-row: auto; }
+.hm-q b { font-size: 15px; font-weight: 600; }
+.hm-q small { margin-top: -6px; }
 .hm-q:hover { transform: translateY(-2px); border-color: transparent; }
-.hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { border: 0; border-radius: 24px; padding: 14px 12px; }
-.hm h2 { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--muted); padding-left: 6px; }
-.hm-row { border-radius: 12px; padding: 7px 10px 7px 7px; }
+/* tool groups: glass platters holding app icons with their names underneath */
+.hm-cols { gap: 22px; margin-top: 26px; }
+.hm-tools .hm-group, [data-theme="dark"] .hm-tools .hm-group { border: 0; border-radius: 28px; padding: 16px 12px 10px; }
+.hm-group + .hm-group { margin-top: 18px; }
+.hm h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--fg); padding-left: 8px; margin-bottom: 8px; }
+.hm h2 small { color: var(--muted); }
+.hm-tools, .hm-group, .hm-side { min-width: 0; }
+.hm-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px 4px; }
+.hm-row { flex-direction: column; align-items: center; gap: 7px; padding: 10px 4px 9px; border-radius: 18px; text-align: center; border: 0; }
 .hm-row:hover, .hm-row.on { background: var(--fill); }
-.hm-name { font-weight: 500; }
-.hm-card, [data-theme="dark"] .hm-card { border: 0; border-radius: 22px; padding: 14px 16px; }
+.hm-row.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.hm-tx { align-items: center; max-width: 100%; }
+.hm-name { font-size: 12.5px; font-weight: 500; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-hint { display: none; }
+/* widgets on the right */
+.hm-side { gap: 16px; }
+.hm-card, [data-theme="dark"] .hm-card { border: 0; border-radius: 24px; padding: 16px; }
+.hm-card h2 { font-size: 13px; }
 .hm-chat:hover { background: var(--fill); }
 .hm-ci { background: var(--fill); }
 .hm-stat.ok i, .hm-stat.self i, .hm-pill.ok i, .hm-pill.self i { background: var(--ios-green); }
 /* the glucose card keeps its own colours (red border and tint when urgent): set again here so the glass doesn't hide them */
-.hm-glu.urgent, [data-theme="dark"] .hm-glu.urgent { background: color-mix(in srgb, #E5484D 16%, var(--glass)); box-shadow: inset 0 0 0 1.5px #E5484D, var(--shadow); }
+.hm-glu.urgent, [data-theme="dark"] .hm-glu.urgent { background: color-mix(in srgb, #E5484D 18%, var(--glass)); box-shadow: inset 0 0 0 1.5px #E5484D, var(--shadow); }
 
-/* Settings-style icon tiles: each tool gets its own system colour, a white glyph and a soft top light */
-.hm-ti, .hm-qi { color: #fff !important; background: linear-gradient(180deg, color-mix(in srgb, var(--c, var(--accent)) 82%, #fff), var(--c, var(--accent))) !important;
-  box-shadow: inset 0 .5px 0 rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.12); }
-.hm-ti { width: 30px; height: 30px; border-radius: 8px; }
-.hm-ti svg { width: 17px; height: 17px; }
-.hm-qi { width: 42px; height: 42px; border-radius: 11px; }
-.hm-row:hover .hm-ti, .hm-row.on .hm-ti { filter: brightness(1.06); }
+/* app icons: each tool its own system colour, a white glyph, a soft top light, Apple's rounded-square shape */
+.hm-ti, .hm-qi { color: #fff !important; background: linear-gradient(180deg, color-mix(in srgb, var(--c, var(--accent)) 80%, #fff), var(--c, var(--accent))) !important;
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.08), 0 2px 6px -1px color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); }
+.hm-ti { width: 56px; height: 56px; border-radius: 13px; transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+.hm-ti svg { width: 28px; height: 28px; stroke-width: 1.7; }
+.hm-qi { width: 44px; height: 44px; border-radius: 11px; }
+.hm-qi svg { width: 23px; height: 23px; }
+.hm-row:hover .hm-ti { transform: scale(1.06); }
+.hm-row:active .hm-ti { transform: scale(.94); }
 [data-go="chat"] { --c: #007AFF; } [data-go="image"] { --c: #FF2D55; } [data-go="notes"] { --c: #FF9F0A; } [data-go="jarvis"] { --c: #AF52DE; }
 [data-go="list"] { --c: #5856D6; } [data-go="codeplayer"] { --c: #30B0C7; } [data-go="beam"] { --c: #32ADE6; } [data-go="whatsapp"] { --c: #34C759; }
 [data-go="mail"] { --c: #0A84FF; } [data-go="remote"] { --c: #5E5CE6; } [data-go="browser"] { --c: #00A3C4; } [data-go="pcfiles"] { --c: #1E90FF; }
@@ -217,11 +300,26 @@ html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3
 [data-go="pcstatus"] { --c: #30D158; } [data-go="power"] { --c: #FF3B30; } [data-go="detect"] { --c: #BF5AF2; } [data-go="range"] { --c: #FF9F0A; }
 [data-go="connect"] { --c: #34C759; } [data-go="guest"] { --c: #FF9500; } [data-go="settings"] { --c: #8E8E93; } [data-go="install"] { --c: #007AFF; }
 
+/* phones: a home screen, four icons to a row */
+@media (max-width: 600px) {
+  .hm-hero { margin-top: 14px; }
+  .hm-hello { font-size: 34px; }
+  .hm-quick { grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .hm-q { min-height: 96px; padding: 14px; }
+  .hm-cols { grid-template-columns: minmax(0, 1fr); }
+  .hm-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 2px; }
+  .hm-row { padding: 6px 0 4px; }
+  .hm-ti { width: 58px; height: 58px; border-radius: 14px; }
+  .hm-name { font-size: 11.5px; }
+  .hm-tools .hm-group { padding: 14px 8px 8px; border-radius: 26px; }
+}
+
 /* ---------- sign-in: a glass card on the wallpaper ---------- */
-#gate { background: var(--wallpaper); }
-.gate-box { width: min(400px, 100%); padding: 32px 28px 26px; border-radius: 30px; }
+#gate { background: var(--bg) var(--wallpaper) center / cover; }
+.gate-box { width: min(400px, 100%); padding: 32px 28px 26px; border-radius: 30px; background: var(--glass-strong); -webkit-backdrop-filter: blur(30px) saturate(190%); backdrop-filter: blur(30px) saturate(190%); }
 .gate-box h1 { font-weight: 700; letter-spacing: -.025em; }
 .gate-logo svg { color: var(--accent); }
-.gate-google { border: 0; border-radius: 999px; background: var(--glass-strong); box-shadow: var(--glass-rim), 0 0 0 .5px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.06); font-weight: 590; }
+.gate-google { border: 0; border-radius: 999px; background: var(--fill); font-weight: 590; }
+.gate-google:hover { background: var(--fill-2); }
 .gate-box input { height: 44px; }
 .gate-row .btn { height: 44px; border-radius: 999px; }
