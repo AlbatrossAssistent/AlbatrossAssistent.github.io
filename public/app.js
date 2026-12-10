@@ -8142,8 +8142,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.3";
+const APP_VERSION = "2026-12-10.4";
 const WHATS_NEW = [
+  ["2026-12-10.4", ["The intro is back to the original one with Jarvis, as it was before the redesigns."]],
   ["2026-12-10.3", ["Open Console in the Browser to read tab errors, deployment logs or backend logs. In Chrome DevTools, the Albatross panel runs JavaScript you type."]],
   ["2026-12-10.2", ["The intro is back to the original night-sky tour."]],
   ["2026-12-10.1", ["PC Health shows how much model memory is on the GPU and in RAM. A long-context model can be reloaded at 8,192 tokens. The intro twirl is back and follows your scroll."]],
