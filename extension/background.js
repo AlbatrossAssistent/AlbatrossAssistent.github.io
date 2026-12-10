@@ -4,7 +4,8 @@
 // Chrome shows a bar "Albatross Agent started debugging this browser" while it's attached; "Cancel" there pauses the Agent.
 // Nothing leaves this PC: the host is on 127.0.0.1, and only after pairing with a code from the app.
 
-importScripts("whatsapp.js");
+importScripts("whatsapp.js", "console-log.js");
+let readingConsole = false;
 const HOST = "ws://127.0.0.1:4749";
 const st = { key: "", paused: false, tab: null, follow: true };     // kept in chrome.storage.local
 let panelWin = null;    // the window whose sidebar is open (follow mode works there)
@@ -145,6 +146,23 @@ async function run(m) {
   }
   if (m.type === "control") return control(m.action);
   if (st.paused) throw new Error("The Agent is paused in Chrome (Albatross extension). Resume it there or in the app.");
+  if (m.type === "console") {
+    if (readingConsole) throw Error("A console read is already in progress.");
+    readingConsole = true;
+    try {
+      if (!(await tabInfo())) await followTab();
+      const t = await tabInfo();
+      if (!t) throw Error("Select a website tab first.");
+      await attach(t.id);
+      const target = { tabId: t.id };
+      const result = await readTabConsole((method, args) => chrome.debugger.sendCommand(target, method, args), callback => {
+        const receive = (source, method, params) => { if (source.tabId === t.id && !source.sessionId) callback(method, params); };
+        chrome.debugger.onEvent.addListener(receive); return () => chrome.debugger.onEvent.removeListener(receive);
+      });
+      if (attached !== t.id || st.tab !== t.id || st.paused) throw Error("The selected tab changed. Read the console again.");
+      return result;
+    } finally { readingConsole = false; }
+  }
   if (m.type === "newtab") return newTab(m.url);
   if (m.type === "open") {
     const fresh = !(await tabInfo());

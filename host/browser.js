@@ -10,6 +10,8 @@ const path = require("path");
 const { spawn } = require("child_process");
 const WebSocket = require("ws");
 const ext = require("./browserext");
+const { readTabConsole } = require("../extension/console-log");
+const { websiteLogs } = require("./website-logs");
 const agentFiles = require("./agent");
 
 const PROFILE = process.env.ALBATROSS_BROWSER_PROFILE || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Albatross", "Browser");
@@ -980,6 +982,21 @@ async function handle(method, p, body, note) {
   B.note = note || B.note;
   let j = {}; try { j = JSON.parse(body || "{}"); } catch { return [400, { error: "Bad request" }]; }
   try {
+    if (p === "/browser/website-logs") return [200, await websiteLogs(j.source)];
+    if (p === "/browser/console") {
+      if (j.via === "ext") return [200, await ext.consoleLog()];
+      const ws = B.ws, targetId = B.active;
+      if (!ws || !targetId) throw Error("Open a website in the Browser first.");
+      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      try {
+        const result = await readTabConsole((m, args) => send(m, args, sessionId), callback => {
+          const receive = raw => { const m = JSON.parse(raw); if (m.sessionId === sessionId && m.method) callback(m.method, m.params || {}); };
+          ws.on("message", receive); return () => ws.off("message", receive);
+        });
+        if (ws !== B.ws || targetId !== B.active) throw Error("The selected tab changed. Read the console again.");
+        return [200, result];
+      } finally { if (B.ws === ws) await send("Target.detachFromTarget", { sessionId }).catch(() => {}); }
+    }
     // the Browser view on your own Chrome (mirror): handled before anything starts the hidden browser
     if (j.via === "ext" && !["/browser/open", "/browser/read", "/browser/act", "/browser/upload", "/browser/download"].includes(p)) { const r = await extHandle(p, j); if (r) return [200, r]; }
     if (p === "/browser/start" || p === "/browser/viewport") {

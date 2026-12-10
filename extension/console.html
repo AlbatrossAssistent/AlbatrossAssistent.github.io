@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Albatross console</title>
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+  body { margin: 18px; max-width: 62rem; }
+  form { display: grid; gap: 8px; }
+  textarea, pre { font: 13px/1.5 ui-monospace, Consolas, monospace; }
+  textarea { resize: vertical; padding: 8px; }
+  button { justify-self: start; padding: 5px 16px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<form><label for="command">JavaScript for the inspected tab</label>
+  <textarea id="command" rows="4" spellcheck="false" placeholder="document.title" required></textarea>
+  <button>Run</button></form>
+<pre role="status" id="result"></pre><script src="console-panel.js"></script></html>

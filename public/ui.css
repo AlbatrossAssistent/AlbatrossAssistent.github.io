@@ -1,5 +1,17 @@
 /* Flat application surfaces and controls. The intro has its own stylesheet. */
 
+#bvConsoleDlg {
+  box-sizing: border-box; width: min(44rem, calc(100vw - 2rem)); max-height: 82dvh;
+  padding: 1.25rem; border: 1px solid var(--line-2); border-radius: 16px;
+  background: var(--ui-surface); color: var(--fg); overflow: auto;
+}
+#bvConsoleDlg h2 { margin: 0 0 .75rem; }
+#bvConsoleDlg .row { flex-wrap: wrap; }
+#bvConsoleOutput {
+  max-height: 48dvh; overflow: auto; padding: .8rem; background: var(--ui-surface-2);
+  border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
 body {
   --bg: #ffffff; --bg-deep: #ffffff;
   --ui-surface: #f7f7f8; --ui-surface-2: #efeff1; --ui-surface-3: #e4e4e7;

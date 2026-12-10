@@ -51,7 +51,7 @@ async function open() {
   catch (e) { msg.textContent = "Couldn't start the browser: " + e.message + (/Unknown|404/.test(e.message) ? " (restart the Albatross host on your PC to update it)" : ""); return; }
   watch();
 }
-function close() { BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
+function close() { $("#bvConsoleDlg").close(); BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
 async function watch() {
   if (BV.ctrl) BV.ctrl.abort();
   const ctrl = BV.ctrl = new AbortController(), dec = new TextDecoder();
@@ -84,6 +84,10 @@ function frame(o) { BV.frame = { w: o.w, h: o.h }; $("#bvImg").src = "data:image
 function paint(st) {
   if (!st || st.closed) return;
   BV.st = st;
+  if ($("#bvConsoleDlg").open && $("#bvConsoleSource").value === "tab" && consoleTab !== tabKey(st)) {
+    ++consoleRead;
+    $("#bvConsoleOutput").textContent = "The selected page changed. Refresh to read its console.";
+  }
   if (document.activeElement !== $("#bvUrl")) $("#bvUrl").value = st.url && st.url !== "about:blank" ? st.url : "";
   $("#bvBack").disabled = !st.back; $("#bvFwd").disabled = !st.fwd;
   $("#bvPriv").classList.toggle("on", !!st.private); $("#bvPriv").setAttribute("aria-pressed", String(!!st.private));
@@ -140,9 +144,36 @@ function flushWheel() {
   sendInput(o).then(() => { w.busy = false; if (w.dx || w.dy) flushWheel(); });
 }
 
+let consoleRead = 0, consoleTab = "";
+const tabKey = st => JSON.stringify([mine(), st?.active, st?.url]);
+async function refreshConsole() {
+  const request = ++consoleRead;
+  consoleTab = tabKey(BV.st);
+  const source = $("#bvConsoleSource").value, output = $("#bvConsoleOutput"), link = $("#bvConsoleRun");
+  output.textContent = "Reading…";
+  link.hidden = true;
+  $("#bvConsoleHint").textContent = source !== "tab" ? "" : mine()
+    ? "To run JavaScript you type, open DevTools (F12) on the Chrome tab and select Albatross."
+    : "On the host PC, open chrome://inspect/#devices, configure localhost:9339 (or your custom browser port), and select Inspect to use the Console.";
+  try {
+    const data = await (source === "tab" ? call("/browser/console") : pcCall("/browser/website-logs", { source }));
+    if (request !== consoleRead || !$("#bvConsoleDlg").open) return;
+    const entries = (data.entries || []).map(e => typeof e === "string" ? e : "[" + e.level + "] " + e.message);
+    if (!entries.length && !data.detail) entries.push("No recent messages.");
+    output.textContent = [data.site, data.status, data.detail, ...entries].filter(Boolean).join("\n");
+    if (data.url && /^https:\/\/github\.com\/AlbatrossAssistent\/AlbatrossAssistent\.github\.io\/actions\/runs\/\d+$/i.test(data.url)) {
+      link.href = data.url; link.hidden = false;
+    }
+  } catch (e) { if (request === consoleRead) output.textContent = e.message; }
+}
 let wired = false;
 function wire() {
   if (wired) return; wired = true;
+  const consoleDialog = $("#bvConsoleDlg");
+  $("#bvConsoleBtn").onclick = () => { consoleDialog.showModal(); refreshConsole(); };
+  $("#bvConsoleClose").onclick = () => consoleDialog.close();
+  consoleDialog.onclose = () => { ++consoleRead; $("#bvConsoleOutput").textContent = ""; };
+  $("#bvConsoleSource").onchange = $("#bvConsoleRefresh").onclick = refreshConsole;
   const img = $("#bvImg"), scr = $("#bvScreen"), ta = $("#bvType");
   $("#bvBack").onclick = () => call("/browser/nav", { action: "back" }).then(paint).catch((e) => toast(e.message));
   $("#bvFwd").onclick = () => call("/browser/nav", { action: "forward" }).then(paint).catch((e) => toast(e.message));

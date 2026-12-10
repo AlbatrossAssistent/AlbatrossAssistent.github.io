@@ -164,8 +164,12 @@ function startPanel({ port, getState, glucose, actions, files, guestFile, load, 
       return;
     }
     // The browser on this PC (see browser.js), for the website on this PC.
-    const bx = req.url.match(/^(\/browser\/(?:start|viewport|state|input|nav|tab|dialog|stop|stream|open|read|act|private|clearhistory|ext|search))$/);
+    const bx = req.url.match(/^(\/browser\/(?:start|viewport|state|input|nav|tab|dialog|stop|stream|open|read|act|private|clearhistory|ext|search|console|website-logs))$/);
     if (bx && browser) {
+      if ((bx[1] === "/browser/console" || bx[1] === "/browser/website-logs") &&
+          (!/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(req.headers.host || "") || !["POST", "OPTIONS"].includes(req.method))) {
+        res.writeHead(403); return res.end();
+      }
       const origin = req.headers.origin || "";
       if (origin && !ORIGINS.test(origin)) { res.writeHead(403); return res.end(); }
       const cors = origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};

@@ -135,4 +135,9 @@ async function whatsapp(method, owner, body) {
   try { return [200,await call({type:"whatsapp",owner,request:q})]; }
   catch (e) { return [409,{error:e.message}]; }
 }
-module.exports = { listen, driver, status, handle, mirror, whatsapp };
+async function consoleLog() {
+  if (!status().connected || X.paused) throw Error("Connect and resume My Chrome to read the selected tab.");
+  if ((X.info?.version || "0").localeCompare("1.11.0", "en", { numeric: true }) < 0) throw Error("Reload Albatross Chrome extension 1.11.0 or later.");
+  return call({ type: "console" });
+}
+module.exports = { listen, driver, status, handle, mirror, whatsapp, consoleLog };

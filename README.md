@@ -324,3 +324,9 @@ The PC files window and the AI only see the folder of whoever is asking. The own
 **E-mail when a new device connects** (Settings → Connection): the PC sends a short message from your own mail account (the Mail page) the first time a device connects with the admin code (with a hint to make a new code if it wasn't you), and, if you want, the first time a guest's device does. To your own address, or another one; **Send a test** tries it. Settings in `host/notify.json`, guests' devices remembered in `notify-guests.json` (`host/notify.js`).
 
 **QR codes.** Settings → Connection, the PC page and the control center have a **QR code** button next to each link. Scan it with a phone's camera to open the link and connect. The admin QR code gives full access, so only scan it on your own phone.
+
+### Website console
+
+With your PC connected, open **Browser → Console** for recent messages and JavaScript errors from the selected tab. With browser tools enabled, you can also ask the Albatross Agent to read that console. In your own Chrome, reload the updated Albatross extension and open **F12 → Albatross** to run JavaScript you type on the inspected page.
+
+Choose **Website deployment** for the latest GitHub Pages run. A signed-in GitHub CLI on the host PC can read the run log. Choose **Render backend** for recent application logs. To enable that source, set `RENDER_API_KEY`, `RENDER_OWNER_ID` (workspace ID), and `RENDER_SERVICE_ID` in the host PC environment and restart the host.

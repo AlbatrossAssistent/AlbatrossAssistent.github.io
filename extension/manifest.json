@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Albatross",
-  "version": "1.10.0",
+  "version": "1.11.0",
+  "devtools_page": "devtools.html",
   "description": "Albatross in a Chrome sidebar: chat with your own AI about the page you're on, and let it read, click and type there for you. Make your own tools for it.",
   "permissions": [
     "debugger",
