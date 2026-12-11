@@ -40,4 +40,17 @@ class CamapsFormsTest {
         assertEquals(emptyMap<String, Double>(), CamapsForms.read(listOf(label("Basalrate (IE/Stunde)"), label("4"),
             label("1,2 IE"), label("18 g"), label("16:00"))))
     }
+
+    // Pixel 6a, CamAPS FX 1.4 on Android 13: the mode label is the whole coloured bar and the timer sits inside it.
+    @Test fun modeTimerInsideTheWholeWidthBar() {
+        fun box(text: String, l: Int, t: Int, r: Int, b: Int) = FormLabel(text, l, t, r, b)
+        for ((name, key) in listOf("Boost" to "boostSecondsSeen", "Ease-off" to "easeOffSecondsSeen")) {
+            val home = listOf(box("Auto mode", 60, 2120, 328, 2194), box("An", 60, 2194, 1080, 2252), box("248", 199, 579, 476, 808),
+                box(name, 34, 1857, 1045, 2023))
+            assertEquals(mapOf(key to 3245.0), CamapsForms.read(home + box("00:54:05", 73, 1857, 209, 2023)))
+            // a clock-like label below the bar or outside it must not count
+            assertEquals(emptyMap<String, Double>(), CamapsForms.read(home + box("00:54:05", 73, 2300, 209, 2400)))
+            assertEquals(emptyMap<String, Double>(), CamapsForms.read(home + box("00:54:05", 1060, 1857, 1075, 2023)))
+        }
+    }
 }

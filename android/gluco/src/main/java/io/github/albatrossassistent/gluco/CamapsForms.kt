@@ -56,7 +56,9 @@ internal object CamapsForms {
             if ("Auto mode" in words) {
                 val modes = labels.filter { it.text == "Boost" || it.text == "Ease-off" }
                 val stamps = labels.mapNotNull { label -> timer.matchEntire(label.text)?.let { label to it } }
-                val matches = modes.flatMap { mode -> stamps.filter { (stamp, _) -> stamp.right <= mode.left &&
+                // The timer is left of the mode name, or inside it when the name's box is the whole coloured bar.
+                val matches = modes.flatMap { mode -> stamps.filter { (stamp, _) ->
+                    (stamp.right <= mode.left || (stamp.left >= mode.left && stamp.right <= mode.right)) &&
                     abs(stamp.midY - mode.midY) <= mode.height / 2 }.map { (_, match) ->
                     val (h, m, s) = match.destructured
                     (if (mode.text == "Boost") "boostSecondsSeen" else "easeOffSecondsSeen") to
