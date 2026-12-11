@@ -4,7 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -12,9 +15,14 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
+import android.view.Display
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import io.github.albatrossassistent.app.Glucose
 import io.github.albatrossassistent.app.R
 import org.json.JSONObject
 
@@ -45,32 +53,128 @@ class CamapsScreen : AccessibilityService() {
                 if (!visible) lastWindow = -1
             } catch (_: IllegalStateException) {
                 lastWindow = -1 // Android can replace a window between lookup and refresh.
-            } finally { handler.postDelayed(this, if (visible) 2000L else 10000L) }
+            } finally {
+                camapsShown = visible
+                blackout()
+                handler.postDelayed(this, if (visible || black != null) 2000L else 10000L)
+            }
         }
     }
 
     // Companion phones only (opt-in): open the Information dialog every 5 min and the side menu every 15 min, read
-    // them, and close them again. Only these four controls are ever pressed; nothing that could change therapy.
+    // them, and close them again. Only these controls (and the graph's rotate button) are ever pressed; nothing that could change therapy.
     private var infoAt = 0L
     private var menuAt = 0L
+    private var chartAt = 0L
     private var cycling = false
     private fun companionCycle() {
         if (cycling || !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) return
         val now = SystemClock.elapsedRealtime()
+        val root = rootInActiveWindow ?: return
+        val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
+        if (!home) return
+        if (Build.VERSION.SDK_INT >= 30 && now - chartAt >= 15 * 60_000L && now - infoAt >= 20_000L && now - menuAt >= 20_000L &&
+            find(root, ROTATE) != null) { chartAt = now; chartCycle(); return }
         val (open, close) = when {
             now - infoAt >= 5 * 60_000L -> { infoAt = now; OPEN_INFO to CLOSE_INFO }
             now - menuAt >= 15 * 60_000L -> { menuAt = now; OPEN_MENU to CLOSE_MENU }
             else -> return
         }
-        val root = rootInActiveWindow ?: return
-        val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
-        if (!home || !press(root, open)) return
+        if (!press(root, open)) return
         cycling = true
         handler.postDelayed({
             try { rootInActiveWindow?.let { if (it.packageName?.toString() in packages) press(it, close) } }
             catch (_: IllegalStateException) {}
             cycling = false
         }, 3000L)
+    }
+
+    // The landscape graph, every 15 minutes: hold the screen in landscape with an invisible window (CamAPS only offers its
+    // rotate button's wide view when the phone may turn), press "Bildschirm drehen", take a screenshot, read it, press the
+    // button again and let the phone turn back. Anything that does not go to plan ends it within 20 seconds.
+    private var charting = false
+    @android.annotation.TargetApi(30)
+    private fun chartCycle() {
+        cycling = true; charting = true; blackout()
+        val wm = getSystemService(WindowManager::class.java)
+        val lock = View(this)
+        val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.TOP or Gravity.START; screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        try { wm.addView(lock, lp) } catch (e: RuntimeException) { cycling = false; charting = false; CamapsWide.status(this, "Could not turn the screen."); return }
+        var finished = false
+        lateinit var timeout: Runnable
+        fun finish(status: String) {
+            if (finished) return
+            finished = true
+            handler.removeCallbacks(timeout)
+            CamapsWide.status(this, status)
+            try { wm.removeView(lock) } catch (_: RuntimeException) {}
+            // CamAPS's graph keeps the phone in landscape until its rotate button is pressed again
+            handler.postDelayed({
+                try {
+                    rootInActiveWindow?.let { r -> if (r.packageName?.toString() in packages && find(r, setOf("Auto mode")) == null) press(r, ROTATE) }
+                } catch (_: IllegalStateException) {}
+                handler.postDelayed({ cycling = false; charting = false; blackout() }, 1500L)
+            }, 1000L)
+        }
+        timeout = Runnable { finish("Timed out reading the graph.") }
+        handler.postDelayed(timeout, 20_000L)
+        handler.postDelayed({
+            if (finished) return@postDelayed
+            val r = try { rootInActiveWindow } catch (_: IllegalStateException) { null }
+            if (r == null || r.packageName?.toString() !in packages) { finish("CamAPS was not on screen."); return@postDelayed }
+            // turned to landscape, CamAPS usually shows the graph by itself; otherwise its rotate button does
+            val graphShown = find(r, setOf("Auto mode")) == null
+            if (!graphShown) {
+                if (!press(r, ROTATE)) { finish("CamAPS's rotate button was not found."); return@postDelayed }
+            }
+            handler.postDelayed({
+                if (finished) return@postDelayed
+                val takenAt = System.currentTimeMillis()
+                try {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                        override fun onSuccess(result: ScreenshotResult) {
+                            val bitmap = result.hardwareBuffer.use { buffer ->
+                                val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
+                            }
+                            // the picture is read after CamAPS has been turned back: nothing waits for the text recognition
+                            if (bitmap == null) finish("Android gave no picture.")
+                            else { finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }
+                        }
+                        override fun onFailure(errorCode: Int) { finish("Android could not take the screenshot (code $errorCode).") }
+                    })
+                } catch (e: RuntimeException) { finish("Android blocked the screenshot.") }
+            }, if (graphShown) 1500L else 3000L)
+        }, 2000L)
+    }
+
+    // Burn-in guard: a pitch-black window over CamAPS that keeps the screen on. Tap it to look for a minute. It steps
+    // aside whenever a glucose alarm is on and while the graph is read.
+    private var black: View? = null
+    private var camapsShown = false
+    private var peekUntil = 0L
+    private fun blackout() {
+        val want = camapsShown && !charting && screenReadable() && !Glucose.alarming(this) &&
+            SystemClock.elapsedRealtime() >= peekUntil && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("blackout", false)
+        val wm = getSystemService(WindowManager::class.java)
+        if (!want) { black?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }; black = null; return }
+        if (black != null) return
+        val v = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setOnClickListener { peekUntil = SystemClock.elapsedRealtime() + 60_000L; blackout() }
+        }
+        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE).apply {
+            screenBrightness = 0.01f
+            if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        try { wm.addView(v, lp); black = v } catch (_: RuntimeException) {}
     }
 
     private fun find(node: AccessibilityNodeInfo, names: Set<String>, depth: Int = 0): AccessibilityNodeInfo? {
@@ -193,7 +297,11 @@ class CamapsScreen : AccessibilityService() {
         } catch (_: SecurityException) { chartStatus = "Android blocked this capture." }
     }
 
-    override fun onDestroy() { handler.removeCallbacks(rescan); clearChart(); super.onDestroy() }
+    override fun onDestroy() {
+        handler.removeCallbacks(rescan); clearChart()
+        black?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; black = null
+        super.onDestroy()
+    }
 
     companion object {
         private const val PREFS = "camaps_visible"
@@ -201,6 +309,8 @@ class CamapsScreen : AccessibilityService() {
         private val CLOSE_INFO = setOf("Quittieren und ablehnen", "Acknowledge and dismiss", "Dismiss", "Close")
         private val OPEN_MENU = setOf("offene Optionen", "Open options", "Open navigation drawer")
         private val CLOSE_MENU = setOf("geschlossene Optionen", "Close options", "Close navigation drawer")
+        private val ROTATE = setOf("Bildschirm drehen", "Rotate screen", "Rotate")
+        fun blackout(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("blackout", on).apply()
         fun companion(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("companion", on).apply()
         private const val NOTICES = "camaps_notification_fields"
         private const val DAY = 86_400_000L
@@ -257,7 +367,8 @@ class CamapsScreen : AccessibilityService() {
             val notices = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
             val expired = armedUntil > 0 && armedUntil <= SystemClock.elapsedRealtime()
             return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p)).put("texts", texts(p))
-                .put("companion", p.getBoolean("companion", false))
+                .put("companion", p.getBoolean("companion", false)).put("blackout", p.getBoolean("blackout", false))
+                .put("wide", CamapsWide.state(c))
                 .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))
                 .put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
                 .put("chartStatus", if (expired) "Timed out waiting for CamAPS in landscape." else chartStatus)

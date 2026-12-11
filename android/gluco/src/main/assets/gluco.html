@@ -367,6 +367,14 @@ function paint() {
     ${S.camapsScreen?.enabled && S.camapsScreen.canCapture ? row("Landscape preview", esc(S.camapsScreen.chartStatus || "Capture the next visible CamAPS landscape window once. The image stays on this phone."), '<button class="btn" id="captureChart">Capture next view</button>') : ""}
     ${S.camapsScreen?.capturedAt ? '<img id="chartCapture" style="width:100%;height:auto" alt="CamAPS landscape window">' + row("Preview captured", new Date(S.camapsScreen.capturedAt).toLocaleString(), '<button class="btn" id="clearChart">Clear</button>') : ""}
     ${S.camapsScreen?.enabled ? sw("camapsCompanion", S.camapsScreen.companion, "This phone is a CamAPS companion", "Gluco opens the CamAPS Information panel every 5 minutes and the menu every 15 minutes, reads them and closes them again. It presses nothing else. Keep CamAPS open on screen. Only for a companion phone, never the phone that runs the pump.") : ""}
+    ${S.camapsScreen?.enabled ? sw("camapsBlackout", S.camapsScreen.blackout, "Black screen over CamAPS", "Keeps the screen on but pitch black so it cannot burn in. Tap it to look for a minute. It goes away by itself during a glucose alarm and while Gluco reads the graph.") : ""}
+    ${(() => { const w = S.camapsScreen?.wide; if (!w || (!w.chart && !w.status)) return "";
+      const t = ms => new Date(ms).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+      const name = {meal: "Meal", correction: "Correction", hypoTreatment: "Low treatment", slowMeal: "Long meal"};
+      const now = Date.now(), seg = w.chart?.delivered?.find(s => s.start <= now && now < s.end);
+      const ev = (w.events || []).filter(e => now - e.at < 86400000).reverse().map(e => row(name[e.kind] || e.kind, t(e.at) + (e.until ? " – " + t(e.until) : "") + (e.ongoing ? " · still covering" : ""),
+        [e.units != null ? e.units + " U" : "", e.grams != null ? e.grams + " g" : ""].filter(Boolean).join(" · "))).join("");
+      return row("Landscape graph", esc(w.status || "") + (w.chart ? " Read " + ago(w.chart.readAt) + "." : ""), seg ? seg.rate + " U/h" + (seg.planned ? " planned" : "") : "") + ev; })()}
     ${Object.entries(S.camapsScreen?.texts || {}).map(([k, obs]) => row({loopMode: "CamAPS mode", trendText: "Trend"}[k] || k, "Screen seen " + new Date(obs.seenAt).toLocaleString(), esc(obs.value))).join("")}
     ${row(S.camapsScreen?.enabled ? "Screen reader enabled" : "Screen reader off", "Open the CamAPS info panel. If CamAPS supports split screen on this phone, leave it visible alongside another app." + (S.camapsScreen?.inspected ? " Last checked " + ago(S.camapsScreen.inspected) + "." : ""), '<button class="btn" data-ask="screenReader">Accessibility settings</button>')}
     ${Object.entries({activeInsulin:["Active insulin","U"], infusionRate:["Insulin infusion rate","U/h"], carbsShown:["Carbohydrates shown","g"], bolusDelivered:["Bolus labeled delivered","U"]}).map(([k,[label,unit]]) => {
@@ -447,6 +455,7 @@ function wire() {
   if ($("#screenShare")) $("#screenShare").onchange = e => G.shareScreen(e.target.checked);
   if ($("#notificationShare")) $("#notificationShare").onchange = e => G.shareNotifications(e.target.checked);
   if ($("#camapsCompanion")) $("#camapsCompanion").onchange = e => G.camapsCompanion(e.target.checked);
+  if ($("#camapsBlackout")) $("#camapsBlackout").onchange = e => G.camapsBlackout(e.target.checked);
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
   if ($("#chartCapture")) $("#chartCapture").src = "data:image/png;base64," + G.chartImage();
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };

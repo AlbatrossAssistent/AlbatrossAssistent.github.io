@@ -20,6 +20,21 @@
     }
     if (Object.keys(observations).length) return { observations, note: fromNotification ? "Last labeled values in CamAPS notifications. Times are notification posting times. Carbohydrates may be entries. Each field is a snapshot." : "Each field is a separate observation at its screen_seen_at time. Calculator, meal form and bolus review values can be edited or cancelled. Only bolusDelivered explicitly labels delivery. Mode timers give the remaining time shown then. These snapshots do not establish meals eaten, current mode, dose history, or a basis for a dose." };
   }
+  // CamAPS's landscape graph, read from a screenshot every 15 min on a companion phone (pictures read to ~1 min and ~0.05 U/h)
+  function camapsGraph(w) {
+    if (!w?.chart && !(w?.events || []).length) return undefined;
+    const kinds = { meal: "meal (bolus + carbs)", correction: "correction bolus", hypoTreatment: "carbs for a low", slowMeal: "long-lasting meal (carbs spread over time)" };
+    const span = (s) => hm(s.start) + "-" + hm(s.end) + " " + s.rate + " U/h";
+    const c = w.chart;
+    return {
+      read: c ? ago(c.readAt) : null,
+      basal_given: c ? c.delivered.filter((s) => !s.planned).map(span).join(", ") : undefined,
+      basal_planned_ahead: c ? c.delivered.filter((s) => s.planned).map(span).join(", ") || "none shown" : undefined,
+      usual_basal: c ? c.usual.map(span).join(", ") : undefined,
+      markers_last_48h: (w.events || []).map((e) => ({ at: hm(e.at), day: new Date(e.at).toDateString(), kind: kinds[e.kind] || e.kind, units: e.units ?? undefined, grams: e.grams ?? undefined, until: e.until ? hm(e.until) : undefined, still_covering: e.ongoing || undefined })),
+      note: "Read from a picture of CamAPS's graph: solid line = insulin rate given/planned by the loop, dotted = usual basal. Not a dose log.",
+    };
+  }
   function fromPhone(g) {
     const out = {
       source: g.via === "gluco" ? "Moonbase Gluco on this phone" : "the Moonbase app on this phone", unit_shown: (g.lock && g.lock.unit) === "mmol" ? "mmol/L" : "mg/dL",
@@ -28,6 +43,7 @@
       readings_last_5h: series(g.readings),
       camaps_screen: observedFields(g.camapsScreen?.readings),
       camaps_screen_text: g.camapsScreen?.texts || undefined,
+      camaps_graph: camapsGraph(g.camapsScreen?.wide),
       camaps_notifications: observedFields(g.camapsScreen?.notificationReadings, true),
       insulin_amounts_seen_in_notifications_last_6h: (g.insulin || []).map(([t, u]) => hm(t) + " " + u + " U").join(", ") || "none seen",
       alarm: { on: !!g.on, ringing: !!g.alarming, ringing_kind: g.alarming ? (g.kind === "low" && g.urgentNow ? "urgent low" : g.kind) : null, ring_through_do_not_disturb: g.dnd !== false,
