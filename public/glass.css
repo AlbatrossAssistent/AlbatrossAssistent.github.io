@@ -466,3 +466,59 @@ svg.gi .s { opacity: .42; }
 [data-theme="dark"] .hm-ti::after, [data-theme="dark"] .hm-qi::after { background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.1), transparent 58%); }
 [data-theme="dark"] .hm-ti svg.gi, [data-theme="dark"] .hm-qi svg.gi { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c, var(--accent)) 35%, transparent)); }
 [data-theme="dark"] .hm-ti svg.gi .s, [data-theme="dark"] .hm-qi svg.gi .s { opacity: .5; }
+
+/* ======================================================================
+   The opening screen, remade (2026-12-11): the flowing waves show through (the app behind is hidden while it plays),
+   one Liquid Glass panel holds the name, the network check as little app icons, the progress and what's happening.
+   It leaves by fading and growing slightly, like an Apple app opening, instead of the paint splash.
+   ====================================================================== */
+#paintwave { display: none !important; }
+#splash { -webkit-mask-image: none !important; mask-image: none !important; background: radial-gradient(120% 80% at 50% 40%, rgba(2,2,5,.05), rgba(2,2,5,.45)); color: #f5f5f7;
+  transition: opacity .7s cubic-bezier(.4,0,.2,1) .1s, -webkit-backdrop-filter .7s, backdrop-filter .7s; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0);
+  --sp-panel: rgba(28,30,40,.42); --sp-rim: rgba(255,255,255,.16); --sp-hi: rgba(255,255,255,.22); --sp-dim: rgba(235,235,245,.62); --sp-dash: rgba(255,255,255,.22); }
+#splash.light { background: radial-gradient(120% 80% at 50% 40%, rgba(255,255,255,.05), rgba(255,255,255,.4)); color: #1d1d1f;
+  --sp-panel: rgba(255,255,255,.5); --sp-rim: rgba(255,255,255,.85); --sp-hi: #fff; --sp-dim: rgba(60,60,67,.66); --sp-dash: rgba(60,60,67,.2); }
+html[data-bg="plain"] #splash { background: #050507; } html[data-bg="plain"] #splash.light { background: #f5f5f7; }
+#splash #stars { display: none; }
+#splash.done { opacity: 0; pointer-events: none; }
+#splash .wrap { gap: 0; padding: 38px clamp(26px, 5vw, 48px) 30px; border-radius: 38px; min-width: min(420px, calc(100vw - 32px)); max-width: calc(100vw - 24px);
+  border: .5px solid var(--sp-rim); background: var(--sp-panel); background-image: linear-gradient(160deg, color-mix(in srgb, var(--sp-hi) 16%, transparent), transparent 45%);
+  -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
+  box-shadow: inset 0 .5px 0 var(--sp-hi), 0 30px 80px -20px rgba(0,0,8,.55), 0 2px 10px rgba(0,0,8,.2);
+  animation: sp-in .8s cubic-bezier(.2,.9,.25,1.05) both; transition: transform .7s cubic-bezier(.4,0,.2,1), opacity .5s ease, filter .6s; }
+#splash.light .wrap { box-shadow: inset 0 .5px 0 #fff, 0 26px 70px -20px rgba(20,30,70,.25), 0 2px 8px rgba(20,30,70,.08); }
+#splash.done .wrap { transform: scale(1.08); opacity: 0; filter: blur(8px); }
+#splash.steady .wrap { animation: none; }
+@keyframes sp-in { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+/* the name: sentence case and bold, letters settling in */
+#splash .word { order: 2; margin-top: 22px; font-size: 46px; font-weight: 750; letter-spacing: -.045em; text-transform: none; line-height: 1.05; animation: none; }
+#splash.updating .word { font-size: 38px; }
+#splash .tag { order: 3; margin-top: 6px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; text-transform: none; color: var(--sp-dim); }
+#splash .net { order: 1; margin: 0; }
+#splash .sload { order: 4; width: 100%; max-width: 300px; margin-top: 24px; }
+/* the network as app icons: this device (blue), your PC (indigo), Ollama (graphite) */
+#splash .node { gap: 8px; width: 78px; }
+#splash .node .ic { --c: #0A84FF; width: 58px; height: 58px; border-radius: 15px; border: 0; color: #fff; -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 72%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 82%, #000));
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.45), 0 6px 14px -4px color-mix(in srgb, var(--c) 60%, transparent); }
+#splash .node .ic::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.4), transparent 58%); pointer-events: none; }
+#splash .node .ic svg { position: relative; width: 28px; height: 28px; stroke-width: 2; filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.2)); }
+#splash .net > .node:nth-child(3) .ic { --c: #5E5CE6; }
+#splash .net > .node:nth-child(5) .ic, #splash .net > .node:nth-child(3):last-child .ic { --c: #48484A; }
+#splash.updating .net > .node:nth-child(3) .ic { --c: #34C759; }
+#splash .node .ic::after { inset: -4px; border-radius: 19px; }
+#splash .node.wait .ic { border: 0; animation: sp-wait 1.2s ease-out infinite; }
+#splash .node.ok .ic { border: 0; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.45), 0 0 0 2.5px color-mix(in srgb, var(--sp-ok) 80%, transparent), 0 8px 22px -4px color-mix(in srgb, var(--sp-ok) 55%, transparent); }
+#splash .node.bad .ic { border: 0; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), 0 0 0 2.5px color-mix(in srgb, var(--sp-bad) 80%, transparent), 0 8px 22px -4px color-mix(in srgb, var(--sp-bad) 50%, transparent); }
+@keyframes sp-wait { 0% { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), 0 0 0 0 color-mix(in srgb, var(--sp-accent) 55%, transparent); } 100% { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), 0 0 0 12px transparent; } }
+#splash .node .ic b { right: -6px; top: -6px; width: 20px; height: 20px; box-shadow: 0 0 0 2px var(--sp-panel), 0 2px 6px rgba(0,0,0,.25); }
+#splash .node .lbl { font-size: 12px; font-weight: 500; letter-spacing: -.005em; }
+#splash .link { width: clamp(30px, 6vw, 72px); height: 58px; }
+#splash .link::before { border-top-width: 2px; border-radius: 2px; }
+/* progress: a thin capsule, then what's happening */
+#splash .sbar { height: 5px; background: color-mix(in srgb, currentColor 12%, transparent); }
+#splash .sbar i { box-shadow: none; background-image: linear-gradient(90deg, color-mix(in srgb, var(--sp-accent) 70%, #fff), var(--sp-accent)); }
+#splash .sstat { font-size: 13.5px; font-weight: 500; color: var(--sp-dim); }
+#splash .sver { color: var(--sp-dim); opacity: 0; font-size: 12px; letter-spacing: 0; }
+@media (max-width: 480px) { #splash .word { font-size: 38px; } #splash .wrap { padding: 32px 20px 26px; border-radius: 32px; } #splash .node { width: 70px; } #splash .node .ic { width: 52px; height: 52px; border-radius: 13px; } #splash .link { height: 52px; } }
+@media (prefers-reduced-motion: reduce) { #splash .wrap { animation: none; transition: none; } #splash .node.wait .ic { animation: none; } }
