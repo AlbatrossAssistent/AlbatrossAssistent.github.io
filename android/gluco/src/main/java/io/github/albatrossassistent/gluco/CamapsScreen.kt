@@ -34,6 +34,7 @@ class CamapsScreen : AccessibilityService() {
                     if (root != null && root.packageName?.toString() in packages) {
                         inspect(root)
                         visible = true
+                        companionCycle()
                     } else {
                         root?.recycle()
                         if (lastWindow >= 0) windowRoot(lastWindow)?.let {
@@ -46,6 +47,43 @@ class CamapsScreen : AccessibilityService() {
                 lastWindow = -1 // Android can replace a window between lookup and refresh.
             } finally { handler.postDelayed(this, if (visible) 2000L else 10000L) }
         }
+    }
+
+    // Companion phones only (opt-in): open the Information dialog every 5 min and the side menu every 15 min, read
+    // them, and close them again. Only these four controls are ever pressed; nothing that could change therapy.
+    private var infoAt = 0L
+    private var menuAt = 0L
+    private var cycling = false
+    private fun companionCycle() {
+        if (cycling || !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) return
+        val now = SystemClock.elapsedRealtime()
+        val (open, close) = when {
+            now - infoAt >= 5 * 60_000L -> { infoAt = now; OPEN_INFO to CLOSE_INFO }
+            now - menuAt >= 15 * 60_000L -> { menuAt = now; OPEN_MENU to CLOSE_MENU }
+            else -> return
+        }
+        val root = rootInActiveWindow ?: return
+        val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
+        if (!home || !press(root, open)) return
+        cycling = true
+        handler.postDelayed({
+            try { rootInActiveWindow?.let { if (it.packageName?.toString() in packages) press(it, close) } }
+            catch (_: IllegalStateException) {}
+            cycling = false
+        }, 3000L)
+    }
+
+    private fun find(node: AccessibilityNodeInfo, names: Set<String>, depth: Int = 0): AccessibilityNodeInfo? {
+        if (depth > 30) return null
+        if (node.isVisibleToUser && (node.text?.toString()?.trim() in names || node.contentDescription?.toString()?.trim() in names)) return node
+        for (i in 0 until node.childCount) { val hit = node.getChild(i)?.let { find(it, names, depth + 1) }; if (hit != null) return hit }
+        return null
+    }
+
+    private fun press(root: AccessibilityNodeInfo, names: Set<String>): Boolean {
+        var node = find(root, names)
+        while (node != null && !node.isClickable) node = node.parent
+        return node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     override fun onServiceConnected() {
@@ -98,15 +136,16 @@ class CamapsScreen : AccessibilityService() {
             return if (node.childCount == 0) text.firstOrNull() else null
         }
         try { collect(root, 0) } finally { root.recycle() }
-        val found = ScreenFields.read(rows) + CamapsForms.read(labels)
+        val found = ScreenFields.read(rows) + CamapsForms.read(labels) + CamapsInfo.read(labels)
+        val texts = CamapsInfo.texts(labels)
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        val changed = found.filter { (key, value) ->
-            p.getString(key, null) != value.toString() || now - p.getLong(key + "At", 0) !in 0L until 60_000L
+        val changed = (found.mapValues { it.value.toString() } + texts).filter { (key, value) ->
+            p.getString(key, null) != value || now - p.getLong(key + "At", 0) !in 0L until 60_000L
         }
         if (changed.isEmpty() && now - p.getLong("inspected", 0) in 0L until 60_000L) return
         val edit = p.edit().putLong("inspected", now)
-        for ((key, value) in changed) edit.putString(key, value.toString()).putLong(key + "At", now)
+        for ((key, value) in changed) edit.putString(key, value).putLong(key + "At", now)
         edit.apply()
     }
 
@@ -158,6 +197,11 @@ class CamapsScreen : AccessibilityService() {
 
     companion object {
         private const val PREFS = "camaps_visible"
+        private val OPEN_INFO = setOf("Hilfe", "Help", "Information")
+        private val CLOSE_INFO = setOf("Quittieren und ablehnen", "Acknowledge and dismiss", "Dismiss", "Close")
+        private val OPEN_MENU = setOf("offene Optionen", "Open options", "Open navigation drawer")
+        private val CLOSE_MENU = setOf("geschlossene Optionen", "Close options", "Close navigation drawer")
+        fun companion(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("companion", on).apply()
         private const val NOTICES = "camaps_notification_fields"
         private const val DAY = 86_400_000L
         fun observeNotification(c: Context, pkg: String, postedAt: Long, rows: () -> List<String>): Map<String, Double> {
@@ -191,7 +235,7 @@ class CamapsScreen : AccessibilityService() {
             .any { ComponentName.unflattenFromString(it.id) == ComponentName(c, CamapsScreen::class.java) }
         private fun readings(p: android.content.SharedPreferences): JSONObject {
             val readings = JSONObject()
-            for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered") + CamapsForms.keys) {
+            for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered") + CamapsForms.keys + CamapsInfo.keys) {
                 val value = p.getString(key, null)?.toDoubleOrNull() ?: continue
                 val at = p.getLong(key + "At", 0)
                 if (System.currentTimeMillis() - at in 0L until DAY)
@@ -199,11 +243,21 @@ class CamapsScreen : AccessibilityService() {
             }
             return readings
         }
+        private fun texts(p: android.content.SharedPreferences): JSONObject {
+            val texts = JSONObject()
+            for (key in CamapsInfo.textKeys) {
+                val value = p.getString(key, null) ?: continue
+                val at = p.getLong(key + "At", 0)
+                if (System.currentTimeMillis() - at in 0L until DAY) texts.put(key, JSONObject().put("value", value).put("seenAt", at))
+            }
+            return texts
+        }
         fun state(c: Context): JSONObject {
             val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val notices = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
             val expired = armedUntil > 0 && armedUntil <= SystemClock.elapsedRealtime()
-            return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p))
+            return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p)).put("texts", texts(p))
+                .put("companion", p.getBoolean("companion", false))
                 .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))
                 .put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
                 .put("chartStatus", if (expired) "Timed out waiting for CamAPS in landscape." else chartStatus)

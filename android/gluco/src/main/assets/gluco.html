@@ -366,6 +366,8 @@ function paint() {
     ${row("Background notifications", !p.notifaccess ? "Allow notification access to read CamAPS updates while the phone is locked." : S.camapsScreen?.notificationAt ? "Last CamAPS notification posted " + new Date(S.camapsScreen.notificationAt).toLocaleString() : "Listening for CamAPS notifications on this phone.", p.notifaccess ? "" : '<button class="btn" data-ask="notifaccess">Allow</button>')}
     ${S.camapsScreen?.enabled && S.camapsScreen.canCapture ? row("Landscape preview", esc(S.camapsScreen.chartStatus || "Capture the next visible CamAPS landscape window once. The image stays on this phone."), '<button class="btn" id="captureChart">Capture next view</button>') : ""}
     ${S.camapsScreen?.capturedAt ? '<img id="chartCapture" style="width:100%;height:auto" alt="CamAPS landscape window">' + row("Preview captured", new Date(S.camapsScreen.capturedAt).toLocaleString(), '<button class="btn" id="clearChart">Clear</button>') : ""}
+    ${S.camapsScreen?.enabled ? sw("camapsCompanion", S.camapsScreen.companion, "This phone is a CamAPS companion", "Gluco opens the CamAPS Information panel every 5 minutes and the menu every 15 minutes, reads them and closes them again. It presses nothing else. Keep CamAPS open on screen. Only for a companion phone, never the phone that runs the pump.") : ""}
+    ${Object.entries(S.camapsScreen?.texts || {}).map(([k, obs]) => row({loopMode: "CamAPS mode", trendText: "Trend"}[k] || k, "Screen seen " + new Date(obs.seenAt).toLocaleString(), esc(obs.value))).join("")}
     ${row(S.camapsScreen?.enabled ? "Screen reader enabled" : "Screen reader off", "Open the CamAPS info panel. If CamAPS supports split screen on this phone, leave it visible alongside another app." + (S.camapsScreen?.inspected ? " Last checked " + ago(S.camapsScreen.inspected) + "." : ""), '<button class="btn" data-ask="screenReader">Accessibility settings</button>')}
     ${Object.entries({activeInsulin:["Active insulin","U"], infusionRate:["Insulin infusion rate","U/h"], carbsShown:["Carbohydrates shown","g"], bolusDelivered:["Bolus labeled delivered","U"]}).map(([k,[label,unit]]) => {
       const screen = S.camapsScreen?.readings?.[k], notice = S.camapsScreen?.notificationReadings?.[k];
@@ -378,12 +380,20 @@ function paint() {
       bolusReviewUnits:["Bolus awaiting delivery","U"], mealFormGrams:["Meal entry (type unavailable)","g"],
       mealOrSnackFormGrams:["Meal or snack entry","g"], hypoTreatmentFormGrams:["Hypo treatment entry","g"],
       slowMealFormGrams:["Slowly absorbed meal entry","g"], boostSecondsSeen:["Boost timer when seen","s"],
-      easeOffSecondsSeen:["Ease-off timer when seen","s"]
+      easeOffSecondsSeen:["Ease-off timer when seen","s"],
+      reservoirUnits:["Reservoir","U"], pumpBatteryPercent:["Pump battery","%"], lastBolusUnits:["Last bolus","U"],
+      insulinToday:["Insulin today","U"], insulinYesterday:["Insulin yesterday","U"],
+      glucoseToday:["Glucose today (CamAPS)","mg/dL"], glucoseYesterday:["Glucose yesterday (CamAPS)","mg/dL"], glucoseTarget:["Glucose target","mg/dL"],
+      pumpContactMinutesAgo:["Pump contact","min ago"], sensorDataMinutesAgo:["Sensor data","min ago"],
+      reservoirFilledMinutes:["Reservoir filled","m"], sensorInsertedMinutes:["Sensor inserted","m"],
+      sensorEndsInMinutes:["Sensor session ends in","m"], lastCalibrationMinutes:["Last calibration","m"], autoMode:["Auto mode","onoff"]
     }).map(([key,[label,unit]]) => {
       const obs = S.camapsScreen?.readings?.[key];
       if (!obs) return "";
       const v = obs.value;
-      const value = unit === "s" ? [Math.floor(v / 3600), Math.floor(v / 60) % 60, v % 60].map(n => String(n).padStart(2, "0")).join(":") : esc(v) + " " + unit;
+      const value = unit === "s" ? [Math.floor(v / 3600), Math.floor(v / 60) % 60, v % 60].map(n => String(n).padStart(2, "0")).join(":")
+        : unit === "m" ? (v >= 1440 ? Math.floor(v / 1440) + " d " : "") + Math.floor(v / 60) % 24 + " h " + Math.round(v % 60) + " min"
+        : unit === "onoff" ? (v ? "On" : "Off") : esc(v) + " " + unit;
       return row(label, "Screen seen " + new Date(obs.seenAt).toLocaleString(), value);
     }).join("")}
   </section>
@@ -436,6 +446,7 @@ function wire() {
   const on = (id, f) => { const e = $("#" + id); if (e) e.onclick = f; };
   if ($("#screenShare")) $("#screenShare").onchange = e => G.shareScreen(e.target.checked);
   if ($("#notificationShare")) $("#notificationShare").onchange = e => G.shareNotifications(e.target.checked);
+  if ($("#camapsCompanion")) $("#camapsCompanion").onchange = e => G.camapsCompanion(e.target.checked);
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
   if ($("#chartCapture")) $("#chartCapture").src = "data:image/png;base64," + G.chartImage();
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };

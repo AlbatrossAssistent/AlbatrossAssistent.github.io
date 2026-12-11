@@ -362,10 +362,13 @@ function recentScreenReadings(input, includeForms = false, now = Date.now()) {
   const result = {};
   const keys = ["activeInsulin", "infusionRate", "carbsShown", "bolusDelivered"];
   if (includeForms) keys.push("calculatorCarbsGrams", "calculatorTotalUnits", "bolusReviewUnits", "mealFormGrams",
-    "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams", "boostSecondsSeen", "easeOffSecondsSeen");
+    "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams", "boostSecondsSeen", "easeOffSecondsSeen",
+    "reservoirUnits", "pumpBatteryPercent", "lastBolusUnits", "glucoseTarget", "insulinToday", "insulinYesterday", "glucoseToday",
+    "glucoseYesterday", "pumpContactMinutesAgo", "sensorDataMinutesAgo", "reservoirFilledMinutes", "sensorInsertedMinutes",
+    "sensorEndsInMinutes", "lastCalibrationMinutes", "autoMode");
   for (const key of keys) {
     const item = input?.[key];
-    const limit = key.endsWith("SecondsSeen") ? 100 * 3600 : 10000;
+    const limit = key.endsWith("SecondsSeen") ? 100 * 3600 : key.endsWith("Minutes") || key.endsWith("MinutesAgo") ? 60 * 24 * 60 : 10000;
     if (Number.isFinite(item?.value) && item.value >= 0 && item.value < limit &&
         Number.isSafeInteger(item.seenAt) && item.seenAt <= now && now - item.seenAt < 86400000)
       result[key] = { value: item.value, seenAt: item.seenAt };

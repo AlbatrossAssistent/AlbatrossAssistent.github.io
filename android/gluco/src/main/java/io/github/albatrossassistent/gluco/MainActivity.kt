@@ -77,6 +77,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun preview() { GlucoseHost.changed(c, preview = true) }
         @JavascriptInterface fun captureChart() { runOnUiThread { CamapsScreen.arm(); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun chartImage() = CamapsScreen.preview()
+        @JavascriptInterface fun camapsCompanion(on: Boolean) { CamapsScreen.companion(c, on) }
         @JavascriptInterface fun clearChart() { runOnUiThread { CamapsScreen.clearChart(); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun shareScreen(on: Boolean) {
             setObservationSharing("screenShareHook", on)

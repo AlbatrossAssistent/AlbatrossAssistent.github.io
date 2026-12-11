@@ -11,7 +11,7 @@
     const units = { activeInsulin: "U", infusionRate: "U/h", carbsShown: "g", bolusDelivered: "U" };
     if (!fromNotification) Object.assign(units, { calculatorCarbsGrams: "g", calculatorTotalUnits: "U",
       bolusReviewUnits: "U", mealFormGrams: "g", mealOrSnackFormGrams: "g", hypoTreatmentFormGrams: "g",
-      slowMealFormGrams: "g", boostSecondsSeen: "s", easeOffSecondsSeen: "s" });
+      slowMealFormGrams: "g", boostSecondsSeen: "s", easeOffSecondsSeen: "s", reservoirUnits: "U", pumpBatteryPercent: "%", lastBolusUnits: "U", glucoseTarget: "mg/dL", insulinToday: "U", insulinYesterday: "U", glucoseToday: "mg/dL", glucoseYesterday: "mg/dL", pumpContactMinutesAgo: "min", sensorDataMinutesAgo: "min", reservoirFilledMinutes: "min", sensorInsertedMinutes: "min", sensorEndsInMinutes: "min", lastCalibrationMinutes: "min", autoMode: "1 = on" });
     const observations = {};
     for (const [field, unit] of Object.entries(units)) {
       const row = readings?.[field];
@@ -27,6 +27,7 @@
       now: g.last != null ? { value: g.last, at: hm(g.lastAt), age: ago(g.lastAt), change_per_minute: g.perMin != null ? Math.round(g.perMin * 10) / 10 : null, about_30_min_ago: g.ago30 ?? null } : null,
       readings_last_5h: series(g.readings),
       camaps_screen: observedFields(g.camapsScreen?.readings),
+      camaps_screen_text: g.camapsScreen?.texts || undefined,
       camaps_notifications: observedFields(g.camapsScreen?.notificationReadings, true),
       insulin_amounts_seen_in_notifications_last_6h: (g.insulin || []).map(([t, u]) => hm(t) + " " + u + " U").join(", ") || "none seen",
       alarm: { on: !!g.on, ringing: !!g.alarming, ringing_kind: g.alarming ? (g.kind === "low" && g.urgentNow ? "urgent low" : g.kind) : null, ring_through_do_not_disturb: g.dnd !== false,
