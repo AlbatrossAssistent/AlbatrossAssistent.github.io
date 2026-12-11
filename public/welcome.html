@@ -31,26 +31,25 @@
 </script>
 <style>
 /* ======================================================================
-   The landing page (also the apps' welcome intro, tools/welcome.js), remade 2026-12-11 as a trip through space: a 3D
-   solar system drawn live on the graphics card (public/space.js). Scrolling flies the camera from the home planet's horizon
-   past a ringed giant, an ice moon, a shielded planet and Jarvis, one chapter at each, then the rest of the page floats
-   over the stars in frosted glass cards. A Liquid Glass menu bar (public/liquid-glass.js) on top.
+   The landing page (also the apps' welcome intro, tools/welcome.js), remade 2026-12-11 for Moonbase: one realistic moon,
+   drawn live on the graphics card (public/moon.js), rises as you scroll and turns from a sliver of light to its night side,
+   where the base's lights come on. Then the app itself in a window and a phone, and the details in calm cards.
+   A Liquid Glass menu bar (public/liquid-glass.js) on top.
    ====================================================================== */
-:root { --accent: #0A84FF; --accent-text: #64B5FF; --fg: #f5f5f7; --muted: rgba(235,235,245,.64); --bg: #020205; --card-bg: rgba(28,30,40,.48); --card-rim: rgba(255,255,255,.15); --card-hi: rgba(255,255,255,.22);
-  --sep: rgba(255,255,255,.12); --shadow: 0 18px 48px rgba(0,0,8,.45), 0 2px 8px rgba(0,0,8,.3); --mark: #0b0b0d; color-scheme: dark;
-  --lq-tint: rgba(255,255,255,.12); --lq-tint-deep: rgba(255,255,255,.03); --lq-rim-hi: rgba(255,255,255,.6); --lq-rim-lo: rgba(255,255,255,.16); --lq-glow: rgba(255,255,255,.14); }
+:root { --accent: #0A84FF; --accent-text: #4aa3ff; --fg: #f5f5f7; --muted: #a1a1a6; --dim: #6e6e73; --bg: #000; --card: #0d0d10; --card-2: #141418; --line: rgba(255,255,255,.08);
+  --sep: rgba(255,255,255,.12); --shadow: 0 30px 80px -20px rgba(0,0,0,.8); --mark: #0b0b0d; color-scheme: dark;
+  --lq-tint: rgba(255,255,255,.10); --lq-tint-deep: rgba(255,255,255,.02); --lq-rim-hi: rgba(255,255,255,.55); --lq-rim-lo: rgba(255,255,255,.14); --lq-glow: rgba(255,255,255,.12); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
   letter-spacing: -.011em; -webkit-font-smoothing: antialiased; }
-/* nothing may be wider than the screen: otherwise phones zoom the whole page out */
 html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 html { scroll-behavior: smooth; }
 a { color: inherit; }
-::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 main, footer { position: relative; z-index: 1; }
 
 /* ---------- Liquid Glass (the engine's layers, as in the app) ---------- */
-.lg { isolation: isolate; background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-color: transparent !important; box-shadow: var(--shadow) !important; }
+.lg { isolation: isolate; background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-color: transparent !important; box-shadow: 0 10px 30px rgba(0,0,0,.35) !important; }
 .lg-layer { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .lg-backdrop { z-index: -5; } .lg-refract { z-index: -4; }
 .lg-tint { z-index: -3; background: linear-gradient(135deg, var(--lq-tint), var(--lq-tint-deep)); }
@@ -58,300 +57,412 @@ main, footer { position: relative; z-index: 1; }
 .lg-shine { z-index: -1; box-shadow: inset 0 1px .5px var(--lq-rim-hi), inset 1px 0 1px -.5px color-mix(in srgb, var(--lq-rim-hi) 70%, transparent), inset -1px -1px 1px var(--lq-rim-lo), inset 0 0 0 .5px color-mix(in srgb, var(--lq-rim-hi) 40%, transparent);
   background: radial-gradient(240px circle at var(--lx, 50%) var(--ly, 0%), var(--lq-glow), transparent 62%); background-repeat: no-repeat; background-size: 0 0; }
 .lg-lit > .lg-shine { background-size: 100% 100%; }
-.glass { border: .5px solid var(--card-rim); background: var(--card-bg); background-image: linear-gradient(160deg, color-mix(in srgb, var(--card-hi) 16%, transparent), transparent 45%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: inset 0 .5px 0 var(--card-hi), var(--shadow); }
+.glass { border: .5px solid rgba(255,255,255,.14); background: rgba(22,22,26,.55); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: inset 0 .5px 0 rgba(255,255,255,.2), 0 10px 30px rgba(0,0,0,.35); }
 
 /* ---------- menu bar ---------- */
-.nav { position: fixed; z-index: 20; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(980px, calc(100vw - 24px)); display: flex; align-items: center; gap: 16px;
+.nav { position: fixed; z-index: 20; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(980px, calc(100vw - 24px)); display: flex; align-items: center; gap: 18px;
   padding: 7px 7px 7px 16px; border-radius: 999px; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .35s; }
 .nav.hide { transform: translate(-50%, calc(-100% - 26px)); opacity: 0; }
 .nav.hide:focus-within { opacity: 1; transform: translateX(-50%); }
 .nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 15.5px; letter-spacing: -.02em; text-decoration: none; }
 .nav .brand svg { width: 24px; height: 24px; fill: currentColor; }
 .nav .sp { flex: 1; }
-.nav a.lk { color: var(--muted); text-decoration: none; font-size: 13.5px; font-weight: 500; padding: 6px 2px; transition: color .15s; }
+.nav a.lk { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 500; padding: 6px 2px; transition: color .15s; }
 .nav a.lk:hover { color: var(--fg); }
-@media (max-width: 680px) { .nav a.lk { display: none; } }
+@media (max-width: 720px) { .nav a.lk { display: none; } }
 
 /* ---------- buttons ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: -.01em; border-radius: 999px; padding: 12px 24px; color: #fff; background: var(--accent);
-  background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%); box-shadow: inset 0 .5px 0 rgba(255,255,255,.55), inset 0 0 0 .5px rgba(255,255,255,.12), 0 6px 18px -4px color-mix(in srgb, var(--accent) 60%, transparent);
-  transition: transform .2s cubic-bezier(.3,1.4,.5,1), filter .2s, box-shadow .2s; }
-.btn:hover { transform: scale(1.03); filter: brightness(1.08); }
-.btn:active { transform: scale(.97); filter: brightness(.95); }
-.btn:focus-visible, .nav a:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
-.btn.ghost { color: var(--accent-text); background: none; box-shadow: none; padding-inline: 14px; }
-.btn.ghost::after { content: "›"; font-size: 20px; line-height: 0; margin-top: -2px; }
-.nav .btn { padding: 8px 16px; font-size: 13.5px; }
-.btn.big { padding: 15px 32px; font-size: 17px; }
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.35); transition: transform .2s cubic-bezier(.3,1.4,.5,1), filter .2s; }
+.btn:hover { filter: brightness(1.1); }
+.btn:active { transform: scale(.97); }
+.btn:focus-visible, .nav a:focus-visible, .lnk:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+.btn.light { background: #f5f5f7; color: #000; box-shadow: none; }
+.lnk { color: var(--accent-text); text-decoration: none; font-weight: 500; font-size: 17px; display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; }
+.lnk::after { content: "›"; font-size: 22px; line-height: 0; margin-top: -2px; transition: transform .2s; }
+.lnk:hover { text-decoration: underline; text-underline-offset: 3px; } .lnk:hover::after { transform: translateX(2px); }
+.nav .btn { padding: 7px 15px; font-size: 13px; }
+.btn.big { padding: 15px 30px; font-size: 17px; }
 
 /* ---------- type ---------- */
-.eyebrow { margin: 0; font-size: clamp(15px, 1.5vw, 19px); font-weight: 600; letter-spacing: -.01em; color: var(--accent-text); }
-.h-xl { margin: 8px 0 0; font-size: clamp(52px, 10vw, 124px); font-weight: 800; letter-spacing: -.055em; line-height: .95; }
-.h-l { margin: 8px 0 0; font-size: clamp(36px, 6.2vw, 80px); font-weight: 700; letter-spacing: -.045em; line-height: 1.02; text-wrap: balance; }
-.h-m { margin: 8px 0 0; font-size: clamp(30px, 4.6vw, 56px); font-weight: 700; letter-spacing: -.04em; line-height: 1.05; text-wrap: balance; }
-.grad { padding-bottom: .08em; background: linear-gradient(180deg, var(--fg) 25%, color-mix(in srgb, var(--fg) 58%, var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lead { margin: 16px auto 0; max-width: 640px; color: var(--muted); font-size: clamp(17px, 1.9vw, 22px); line-height: 1.45; font-weight: 500; letter-spacing: -.015em; text-wrap: pretty; }
-.sec { max-width: 1080px; margin: 0 auto; padding: clamp(90px, 14vh, 160px) 20px 0; }
-.sec-head { text-align: center; margin-bottom: clamp(32px, 5vh, 56px); }
+.eyebrow { margin: 0; font-size: clamp(15px, 1.4vw, 19px); font-weight: 600; letter-spacing: -.01em; color: var(--muted); }
+.eyebrow.c { color: var(--accent-text); }
+.h-xl { margin: 10px 0 0; font-size: clamp(48px, 8.6vw, 112px); font-weight: 700; letter-spacing: -.05em; line-height: 1; }
+.h-l { margin: 10px 0 0; font-size: clamp(36px, 5.6vw, 72px); font-weight: 700; letter-spacing: -.045em; line-height: 1.04; text-wrap: balance; }
+.h-m { margin: 10px 0 0; font-size: clamp(32px, 4.4vw, 56px); font-weight: 700; letter-spacing: -.04em; line-height: 1.06; text-wrap: balance; }
+.silver { padding-bottom: .08em; background: linear-gradient(180deg, #fff 30%, #9a9aa2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { margin: 18px auto 0; max-width: 620px; color: var(--muted); font-size: clamp(17px, 1.7vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -.012em; text-wrap: pretty; }
+.lead b { color: var(--fg); font-weight: 600; }
+.sec { max-width: 1080px; margin: 0 auto; padding: clamp(110px, 16vh, 180px) 22px 0; }
+.sec-head { text-align: center; margin-bottom: clamp(40px, 6vh, 64px); }
 
-/* ---------- 1. the trip: a 3D solar system (public/space.js) the camera flies through while the page holds still ---------- */
-#space { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; pointer-events: none; }
-.space-fallback { position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none;
-  background: radial-gradient(60% 50% at 25% 20%, rgba(90,40,140,.35), transparent 70%), radial-gradient(60% 50% at 75% 85%, rgba(20,70,160,.3), transparent 70%), #020205; }
-.no-space .space-fallback { display: block; }
-.story { position: relative; height: 900vh; }
-.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+/* ---------- 1. the moon: the page holds still while it rises and turns ---------- */
+.story { position: relative; height: 440vh; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #000; }
+#moon { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.moon-fallback { position: absolute; inset: 0; display: none; background: radial-gradient(circle at 50% 135%, #8a8d94 0, #4a4c52 30%, #15161a 42%, #000 43%); }
+.no-moon .moon-fallback { display: block; }
 .cap { position: absolute; z-index: 2; opacity: 0; visibility: hidden; will-change: opacity, transform; }
-.cap .lead { color: rgba(235,235,245,.8); text-shadow: 0 1px 16px rgba(0,0,0,.7); }
-.cap h1, .cap h2 { filter: drop-shadow(0 2px 22px rgba(0,0,0,.55)); }
-.cap.hero { left: 50%; top: calc(12vh + env(safe-area-inset-top, 0px)); width: min(1040px, 92vw); translate: -50% 0; text-align: center; opacity: 1; visibility: visible; }
-.cap.left { left: clamp(20px, 7vw, 120px); top: 50%; width: min(540px, 44vw); translate: 0 -50%; }
-.cap.right { right: clamp(20px, 7vw, 120px); top: 50%; width: min(540px, 44vw); translate: 0 -50%; text-align: right; }
-.cap.left .lead { margin-left: 0; } .cap.right .lead { margin-right: 0; }
-.cap.bottom { left: 50%; bottom: calc(14vh + 40px); width: min(760px, 90vw); translate: -50% 0; text-align: center; }
-.cap.final { left: 50%; top: 50%; width: min(860px, 92vw); translate: -50% -50%; text-align: center; }
-.cap .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; margin-top: 28px; }
-.cap.hero > * { animation: rise .9s cubic-bezier(.16,.84,.27,1) both; }
-.cap.hero > :nth-child(2) { animation-delay: .08s; } .cap.hero > :nth-child(3) { animation-delay: .16s; } .cap.hero > :nth-child(4) { animation-delay: .24s; }
-@keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-.scroll-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: 26px; height: 40px; border-radius: 14px; border: 1.5px solid var(--muted); transition: opacity .4s; }
-.scroll-hint::after { content: ""; position: absolute; left: 50%; top: 8px; width: 3px; height: 8px; border-radius: 2px; background: var(--fg); translate: -50% 0; animation: wheel 1.6s ease-in-out infinite; }
-@keyframes wheel { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(12px); } }
-/* where you are on the trip: a glass segmented control */
-.scene-nav { position: absolute; z-index: 3; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; gap: 2px; padding: 4px; border-radius: 999px; width: min(540px, calc(100% - 24px)); }
-.scene-nav button { flex: 1; min-width: 0; min-height: 34px; padding: 6px 0; border: 0; border-radius: 999px; background: none; cursor: pointer; font: 500 12.5px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--muted); transition: background .25s, color .2s, box-shadow .25s; }
-.scene-nav button:hover { color: var(--fg); }
-.scene-nav button[aria-current] { color: var(--fg); font-weight: 650; background: rgba(255,255,255,.14); box-shadow: inset 0 .5px 0 rgba(255,255,255,.3), 0 2px 8px rgba(0,0,0,.2); }
-.scene-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* the sections after the trip sit on a gentle shade, so text reads well over bright planets */
-.after { position: relative; z-index: 1; background: linear-gradient(180deg, transparent, rgba(2,2,5,.55) 18vh, rgba(2,2,5,.55)); }
+.cap .lead { text-shadow: 0 1px 18px rgba(0,0,0,.8); }
+.cap.hero { left: 50%; top: calc(16vh + env(safe-area-inset-top, 0px)); width: min(1000px, 92vw); translate: -50% 0; text-align: center; opacity: 1; visibility: visible; }
+.cap.left { left: clamp(22px, 8vw, 140px); top: 50%; width: min(600px, 44vw); translate: 0 -50%; }
+.cap.right { right: clamp(22px, 7vw, 120px); top: 50%; width: min(520px, 38vw); translate: 0 -50%; }
+.cap.left .lead, .cap.right .lead { margin-left: 0; }
+.cap.end { left: 50%; bottom: calc(10vh + env(safe-area-inset-bottom, 0px)); width: min(820px, 92vw); translate: -50% 0; text-align: center; }
+.cap .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 26px; margin-top: 34px; }
+.cap.hero > * { animation: rise 1.1s cubic-bezier(.16,.84,.27,1) both; }
+.cap.hero > :nth-child(2) { animation-delay: .1s; } .cap.hero > :nth-child(3) { animation-delay: .2s; } .cap.hero > :nth-child(4) { animation-delay: .3s; }
+@keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fadein 2.2s ease both; }
+@keyframes fadein { from { opacity: 0; } }
+.scroll-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--muted); transition: opacity .4s; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.scroll-hint::after { content: ""; width: 1px; height: 28px; background: linear-gradient(var(--dim), transparent); animation: drip 2s ease-in-out infinite; transform-origin: top; }
+@keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+/* a hairline that fills as the moon story plays */
+.meter { position: absolute; z-index: 2; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: 120px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; opacity: 0; transition: opacity .4s; }
+.meter i { position: absolute; inset: 0; background: rgba(255,255,255,.7); transform-origin: left; transform: scaleX(0); }
 @media (max-width: 760px) {
-  .cap.left, .cap.right { left: 50%; right: auto; top: auto; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 90vw; translate: -50% 0; text-align: center; }
+  .cap.left, .cap.right { left: 50%; right: auto; top: auto; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: 88vw; translate: -50% 0; text-align: center; }
   .cap.left .lead, .cap.right .lead { margin-inline: auto; }
-  .cap.bottom { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  .scene-nav button { font-size: 11.5px; }
+  .cap.end { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* ---------- 3. Jarvis: a bento of glass cards ---------- */
-.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.card { position: relative; border-radius: 30px; padding: 28px; overflow: hidden; }
-.card h3 { margin: 0 0 8px; font-size: 21px; font-weight: 700; letter-spacing: -.025em; }
+/* ---------- 2. the app itself: a window and a phone that tilt up into view ---------- */
+.show { position: relative; max-width: 1180px; margin: 0 auto; padding: 0 22px; perspective: 1600px; }
+.devices { position: relative; transform-origin: 50% 0; will-change: transform; }
+.win { position: relative; border-radius: 18px; overflow: hidden; background: #111114; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 50px 120px -30px rgba(0,0,0,.9), 0 0 0 .5px rgba(255,255,255,.05), 0 -20px 120px -40px rgba(74,163,255,.18);
+  display: grid; grid-template-rows: 38px 1fr; aspect-ratio: 16 / 10; font-size: 13px; text-align: left; }
+.win-bar { display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #18181c; border-bottom: 1px solid rgba(255,255,255,.06); }
+.win-bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a3a40; }
+.win-bar span { margin: 0 auto; transform: translateX(-24px); color: var(--dim); font-size: 12px; font-weight: 500; }
+.win-body { display: grid; grid-template-columns: 228px 1fr; min-height: 0; }
+.side { background: #0c0c0f; border-right: 1px solid rgba(255,255,255,.06); padding: 14px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.side .b { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; padding: 4px 8px 12px; }
+.side .b svg { width: 20px; height: 20px; fill: currentColor; }
+.side .it { padding: 7px 10px; border-radius: 8px; color: #d1d1d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side .it.on { background: rgba(255,255,255,.08); color: #fff; }
+.side .new { background: var(--accent); color: #fff; font-weight: 600; text-align: center; margin-bottom: 10px; }
+.side .lab { font-size: 11px; font-weight: 600; color: var(--dim); padding: 10px 10px 4px; }
+.side .st { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--muted); font-size: 12px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #30d158; box-shadow: 0 0 8px #30d158; flex: none; }
+.chat { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: radial-gradient(120% 80% at 50% 0%, #15151a, #0e0e11); }
+.chat .top { padding: 14px 24px; font-weight: 600; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,.05); display: flex; gap: 10px; align-items: center; }
+.chat .top small { color: var(--dim); font-weight: 500; font-size: 12px; }
+.msgs { flex: 1; padding: 22px clamp(18px, 4vw, 56px); display: flex; flex-direction: column; gap: 16px; overflow: hidden; min-height: 0; }
+.me { align-self: flex-end; max-width: 70%; background: var(--accent); color: #fff; padding: 9px 14px; border-radius: 18px 18px 5px 18px; line-height: 1.4; }
+.ai { display: grid; grid-template-columns: 26px 1fr; gap: 10px; color: #e5e5ea; line-height: 1.55; max-width: 88%; }
+.ai .av { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #c9ccd3 60%, #8d9099); display: grid; place-items: center; }
+.ai .av::before { content: ""; width: 9px; height: 5px; background: radial-gradient(circle at 25% 50%, #0b0b0d 40%, transparent 42%), radial-gradient(circle at 75% 50%, #0b0b0d 40%, transparent 42%); }
+.ai p { margin: 0 0 8px; } .ai h4 { margin: 10px 0 4px; font-size: 13px; color: #fff; }
+.ai ul { margin: 0; padding-left: 18px; } .ai li { margin: 2px 0; }
+.think { display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--dim); margin-bottom: 6px; }
+.think::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--dim); border-top-color: transparent; }
+.comp { margin: 0 clamp(18px, 4vw, 56px) 18px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #1b1b20; border: 1px solid rgba(255,255,255,.07); color: var(--dim); }
+.comp .chip { margin-left: auto; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.06); padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+.comp .go { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); flex: none; display: grid; place-items: center; }
+.comp .go::before { content: ""; width: 8px; height: 8px; border: solid #fff; border-width: 2px 0 0 2px; transform: translateY(2px) rotate(45deg); }
+.phone { position: absolute; right: -10px; bottom: -64px; width: 23%; min-width: 170px; aspect-ratio: 9 / 19.5; border-radius: 38px; padding: 9px; background: #1c1c20;
+  box-shadow: 0 40px 90px -20px rgba(0,0,0,.95), inset 0 0 0 1.5px rgba(255,255,255,.12), 0 0 0 .5px rgba(0,0,0,.6); will-change: transform; }
+.phone .scr { position: relative; height: 100%; border-radius: 30px; overflow: hidden; background: #0e0e11; display: flex; flex-direction: column; font-size: 11px; text-align: left; }
+.phone .isl { position: absolute; top: 8px; left: 50%; translate: -50% 0; width: 32%; height: 18px; border-radius: 12px; background: #000; z-index: 2; }
+.phone .ph { padding: 36px 14px 8px; font-weight: 650; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.phone .ph .dot { width: 6px; height: 6px; margin-left: auto; }
+.phone .pm { flex: 1; padding: 6px 12px; display: flex; flex-direction: column; gap: 10px; }
+.phone .me { font-size: 11px; padding: 7px 11px; max-width: 85%; }
+.pic { border-radius: 16px; aspect-ratio: 1; overflow: hidden; position: relative;
+  background: radial-gradient(circle at 70% 30%, #fff6e0 0 7%, rgba(255,214,150,.55) 9%, transparent 26%), linear-gradient(180deg, #23365f 0%, #6a5a8e 42%, #e39b7b 62%, #2a3c5f 63%, #16223c 100%); }
+.pic::after { content: ""; position: absolute; left: 0; right: 0; top: 63%; height: 18%; background: repeating-linear-gradient(180deg, rgba(255,220,180,.35) 0 1px, transparent 1px 5px); mask-image: linear-gradient(90deg, transparent 50%, #000 70%, transparent 90%); -webkit-mask-image: linear-gradient(90deg, transparent 50%, #000 70%, transparent 90%); }
+.pic i { position: absolute; left: 22%; bottom: 37%; width: 6%; height: 22%; background: linear-gradient(90deg, #e9e3da, #b9b1a6); border-radius: 2px 2px 0 0; }
+.pic i::before { content: ""; position: absolute; left: -40%; top: -14%; width: 180%; height: 16%; background: #2c2f3a; border-radius: 2px; }
+.pcap { color: var(--muted); font-size: 10.5px; }
+.phone .comp { margin: 0 10px 14px; padding: 6px 6px 6px 12px; border-radius: 14px; font-size: 10.5px; }
+.phone .comp .go { width: 22px; height: 22px; }
+.plat { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 28px; margin-top: 70px; color: var(--muted); font-size: 15px; font-weight: 500; }
+.plat span { display: inline-flex; gap: 8px; align-items: center; }
+.plat svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  .win { aspect-ratio: 4 / 5; } .win-body { grid-template-columns: 1fr; } .side { display: none; }
+  .phone { position: relative; right: auto; bottom: auto; width: 62%; margin: -150px auto 0; border-radius: 34px; padding: 8px; } .phone .scr { border-radius: 27px; }
+  .ai { max-width: 100%; }
+}
+
+/* ---------- 3. a few numbers ---------- */
+.nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.num { padding: 36px 20px; text-align: center; }
+.num + .num { border-left: 1px solid var(--line); }
+.num b { display: block; font-size: clamp(34px, 4.2vw, 52px); font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+.num span { display: block; margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.35; }
+@media (max-width: 760px) { .nums { grid-template-columns: 1fr 1fr; } .num:nth-child(3) { border-left: 0; } .num:nth-child(n+3) { border-top: 1px solid var(--line); } }
+
+/* ---------- cards ---------- */
+.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.card { position: relative; border-radius: 28px; padding: 30px; overflow: hidden; background: linear-gradient(180deg, var(--card-2), var(--card)); border: 1px solid var(--line); }
+.card h3 { margin: 0 0 8px; font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 .card p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
-.card code { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: 13px; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
-.card .ic { --c: #0A84FF; position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; margin-bottom: 18px; overflow: hidden;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 72%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 82%, #000));
-  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.45), 0 4px 12px -3px color-mix(in srgb, var(--c) 60%, transparent); }
-.card .ic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.4), transparent 58%); pointer-events: none; }
-.card .ic svg { position: relative; z-index: 1; width: 27px; height: 27px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.2)); }
-.jv-hero { grid-row: span 2; display: flex; flex-direction: column; justify-content: flex-end; min-height: 440px; padding: 32px; }
-.jv-hero h3 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -.04em; }
+.card code { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: 13px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.07); }
+.card a { color: var(--accent-text); text-decoration: none; } .card a:hover { text-decoration: underline; }
+.card .ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; margin-bottom: 22px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); color: var(--c, #fff); }
+.card .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Jarvis */
+.bento.jv { grid-template-columns: 1.2fr 1fr 1fr; }
+.jv-hero { grid-row: span 2; display: flex; flex-direction: column; justify-content: flex-end; min-height: 460px; padding: 34px; background: radial-gradient(90% 60% at 50% 22%, #1c1d24, var(--card) 70%); }
+.jv-hero h3 { font-size: clamp(28px, 3vw, 38px); letter-spacing: -.04em; }
 .jv-hero p { font-size: 16.5px; }
-.mini-orb { position: absolute; left: 50%; top: 36px; width: 46%; max-width: 190px; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #fff 0, #eef0f4 22%, #9a9ca3 100%); box-shadow: 0 24px 50px -16px rgba(0,0,0,.5), inset 0 -10px 24px rgba(0,0,0,.18); animation: bob 3.6s ease-in-out infinite; }
+.mini-orb { position: absolute; left: 50%; top: 44px; width: 44%; max-width: 180px; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff 0, #e9ebef 24%, #8f9299 100%); box-shadow: 0 30px 60px -18px rgba(0,0,0,.8), inset 0 -10px 24px rgba(0,0,0,.2), 0 0 80px -10px rgba(170,190,255,.25); animation: bob 4s ease-in-out infinite; }
 .mini-orb .eyes { position: absolute; left: 50%; top: 50%; display: flex; gap: 18%; width: 46%; height: 24%; translate: calc(-50% + var(--ex, 0px)) calc(-50% + var(--ey, 0px)); transition: translate .25s cubic-bezier(.3,1.3,.5,1); }
 .mini-orb .eyes i { flex: 1; border-radius: 34%; background: var(--mark); animation: blink 4.8s infinite; }
 @keyframes bob { 50% { transform: translateY(-6px); } }
 @keyframes blink { 0%, 45%, 49%, 100% { transform: scaleY(1); } 47% { transform: scaleY(.1); } }
-.jv-card:nth-of-type(2) .ic { --c: #FF9500; } .jv-card:nth-of-type(3) .ic { --c: #5E5CE6; } .jv-card:nth-of-type(4) .ic { --c: #34C759; } .jv-card:nth-of-type(5) .ic { --c: #FF3B30; }
-.jv-card:nth-of-type(5) .ic svg { fill: #fff; }
-.jv-hero ~ .jv-card { grid-column: span 1; }
-.bento.jv { grid-template-columns: 1.15fr 1fr 1fr; }
+.jv-card:nth-of-type(2) .ic { --c: #ff9f0a; } .jv-card:nth-of-type(3) .ic { --c: #64d2ff; } .jv-card:nth-of-type(4) .ic { --c: #30d158; } .jv-card:nth-of-type(5) .ic { --c: #ff453a; }
 
-/* ---------- 4. how it works: three numbered steps on a line ---------- */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: step; position: relative; }
-.step { padding-top: 76px; }
-.step::before { counter-increment: step; content: counter(step); position: absolute; top: 26px; left: 28px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff;
-  background: var(--accent); background-image: linear-gradient(180deg, rgba(255,255,255,.25), transparent 60%); box-shadow: inset 0 .5px 0 rgba(255,255,255,.5), 0 4px 12px -3px color-mix(in srgb, var(--accent) 70%, transparent); }
-.step::after { content: ""; position: absolute; top: 43px; left: 74px; right: 28px; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 50%, transparent), transparent); }
+/* how it works */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: step; }
+.step::before { counter-increment: step; content: "0" counter(step); display: block; margin-bottom: 28px; font-size: 14px; font-weight: 600; color: var(--accent-text); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 
-/* ---------- 5. features: a bento grid ---------- */
+/* features */
 .bento.ft .card:nth-child(1) { grid-column: span 2; }
-.bento.ft .card:nth-child(6) { grid-column: span 3; display: grid; grid-template-columns: auto 1fr; column-gap: 20px; align-items: center; }
+.bento.ft .card:nth-child(6) { grid-column: span 3; display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
 .bento.ft .card:nth-child(6) .ic { grid-row: span 2; margin: 0; }
-.ft .card:nth-child(1) .ic { --c: #0A84FF; } .ft .card:nth-child(2) .ic { --c: #FF2D55; } .ft .card:nth-child(3) .ic { --c: #30B0C7; }
-.ft .card:nth-child(4) .ic { --c: #FF9F0A; } .ft .card:nth-child(5) .ic { --c: #AF52DE; } .ft .card:nth-child(6) .ic { --c: #3A3A3C; }
-.ft .card { min-height: 220px; }
-.ft .card:nth-child(6) { min-height: 0; }
+.ft .card:nth-child(1) .ic { --c: #4aa3ff; } .ft .card:nth-child(2) .ic { --c: #ff6482; } .ft .card:nth-child(3) .ic { --c: #64d2ff; }
+.ft .card:nth-child(4) .ic { --c: #ffd60a; } .ft .card:nth-child(5) .ic { --c: #bf5af2; } .ft .card:nth-child(6) .ic { --c: #f5f5f7; }
+.ft .card { min-height: 230px; } .ft .card:nth-child(6) { min-height: 0; }
 
-/* ---------- 6. models: three rows drifting sideways ---------- */
-.mcols { display: flex; flex-direction: column; gap: 12px; max-width: 1200px; margin: 0 auto; overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
-.mcol { overflow: hidden; padding: 4px 0 14px; }
-.mtrack { display: flex; gap: 12px; width: max-content; animation: mleft 60s linear infinite; }
-.mcol:nth-child(2) .mtrack { animation-name: mright; animation-duration: 70s; }
-.mcol:nth-child(3) .mtrack { animation-duration: 54s; }
-.chip { white-space: nowrap; padding: 10px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: -.015em; border: .5px solid var(--card-rim); background: var(--card-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 0 .5px 0 var(--card-hi), 0 6px 18px -8px rgba(0,0,0,.35); }
-.chip small { color: var(--muted); margin-left: 7px; font-weight: 500; }
-@keyframes mleft { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 6px)); } }
-@keyframes mright { from { transform: translateX(calc(-50% - 6px)); } to { transform: translateX(0); } }
+/* models */
+.mcols { display: flex; flex-direction: column; gap: 10px; max-width: 1200px; margin: 0 auto; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.mcol { overflow: hidden; padding: 2px 0; }
+.mtrack { display: flex; gap: 10px; width: max-content; animation: mleft 70s linear infinite; }
+.mcol:nth-child(2) .mtrack { animation-name: mright; animation-duration: 80s; }
+.mcol:nth-child(3) .mtrack { animation-duration: 62s; }
+.chip { white-space: nowrap; padding: 10px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: -.015em; border: 1px solid var(--line); background: var(--card-2); }
+.chip small { color: var(--dim); margin-left: 7px; font-weight: 500; }
+@keyframes mleft { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 5px)); } }
+@keyframes mright { from { transform: translateX(calc(-50% - 5px)); } to { transform: translateX(0); } }
 
-/* ---------- 7. privacy: two columns ---------- */
-.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 900px; margin: 0 auto; }
-.list { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+/* privacy */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 920px; margin: 0 auto; }
+.list { margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
 .list li { display: flex; gap: 12px; color: var(--muted); font-size: 15.5px; line-height: 1.45; }
-.list li::before { content: "✓"; flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; margin-top: 0; background: #34C759; color: #fff; box-shadow: 0 2px 6px -2px rgba(52,199,89,.7); }
-.list.no li::before { content: "✕"; background: #FF3B30; box-shadow: 0 2px 6px -2px rgba(255,59,48,.7); }
+.list li::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; background: #30d158 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.3l2.6 2.5L13 6.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
+.list.no li::before { background: #3a3a3f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M6 6l6 6M12 6l-6 6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat; }
 .split h3 { font-size: 24px; }
 
-/* ---------- 8. questions: one grouped list ---------- */
-.faq { max-width: 780px; margin: 0 auto; border-radius: 28px; padding: 0 22px; }
-.faq details + details { box-shadow: inset 0 .5px 0 var(--sep); }
-.faq summary { cursor: pointer; list-style: none; padding: 19px 0; font-weight: 600; font-size: 17px; letter-spacing: -.015em; display: flex; align-items: center; gap: 12px; }
+/* questions */
+.faq { max-width: 780px; margin: 0 auto; border-top: 1px solid var(--line); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; padding: 22px 0; font-weight: 600; font-size: 18px; letter-spacing: -.015em; display: flex; align-items: center; gap: 12px; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: ""; margin-left: auto; flex: none; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-right: 4px; transition: transform .3s cubic-bezier(.3,1.3,.5,1); }
+.faq summary::after { content: "+"; margin-left: auto; flex: none; font-size: 24px; font-weight: 300; color: var(--muted); transition: transform .3s cubic-bezier(.3,1.3,.5,1); }
 .faq details[open] summary::after { transform: rotate(45deg); }
-.faq details p { margin: 0 0 19px; color: var(--muted); line-height: 1.55; font-size: 15.5px; }
+.faq details p { margin: 0 0 22px; color: var(--muted); line-height: 1.55; font-size: 16px; max-width: 680px; }
+.faq summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 
-/* ---------- 9. the end ---------- */
-.cta { position: relative; text-align: center; padding: clamp(60px, 10vh, 110px) 24px; border-radius: 40px; overflow: hidden; }
-.cta::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%); pointer-events: none; }
+/* the end */
+.cta { position: relative; text-align: center; padding: clamp(80px, 14vh, 140px) 24px; border-radius: 36px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.cta::before { content: ""; position: absolute; left: 50%; bottom: -120%; width: 160%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+  background: radial-gradient(circle at 50% 0%, #6d7079 0, #2a2b31 18%, #0b0b0e 34%, transparent 35%); box-shadow: 0 -2px 60px -10px rgba(190,200,230,.25); pointer-events: none; }
 .cta > * { position: relative; }
-.cta .lead { margin-bottom: 30px; }
-footer { max-width: 1080px; margin: 80px auto 0; padding: 22px 20px calc(30px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; color: var(--muted); font-size: 13.5px; border-top: .5px solid var(--sep); }
+.cta .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 26px; margin-top: 34px; }
+footer { max-width: 1080px; margin: 90px auto 0; padding: 22px 22px calc(30px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; color: var(--dim); font-size: 12.5px; border-top: 1px solid var(--line); }
 footer .sp { flex: 1; }
 footer a { color: var(--muted); text-decoration: none; }
 footer a:hover { color: var(--fg); }
 
 /* ---------- appearing as they scroll in ---------- */
-.rv { opacity: 0; transform: translateY(46px) scale(.97); transition: opacity .9s cubic-bezier(.2,.8,.2,1), transform 1s cubic-bezier(.2,.8,.2,1); }
+.rv { opacity: 0; transform: translateY(40px); transition: opacity 1s cubic-bezier(.2,.8,.2,1), transform 1.1s cubic-bezier(.2,.8,.2,1); }
 .rv.in { opacity: 1; transform: none; }
-.bento .rv:nth-child(2), .steps .rv:nth-child(2), .split .rv:nth-child(2) { transition-delay: .08s; }
-.bento .rv:nth-child(3), .steps .rv:nth-child(3) { transition-delay: .16s; }
-.bento .rv:nth-child(4) { transition-delay: .1s; } .bento .rv:nth-child(5) { transition-delay: .18s; } .bento .rv:nth-child(6) { transition-delay: .12s; }
+.bento .rv:nth-child(2), .steps .rv:nth-child(2), .split .rv:nth-child(2), .nums .rv:nth-child(2) { transition-delay: .08s; }
+.bento .rv:nth-child(3), .steps .rv:nth-child(3), .nums .rv:nth-child(3) { transition-delay: .16s; }
+.bento .rv:nth-child(4), .nums .rv:nth-child(4) { transition-delay: .24s; } .bento .rv:nth-child(5) { transition-delay: .18s; } .bento .rv:nth-child(6) { transition-delay: .12s; }
 
 /* ---------- smaller screens ---------- */
 @media (max-width: 900px) {
   .bento, .bento.jv { grid-template-columns: 1fr 1fr; }
-  .jv-hero { grid-column: span 2; grid-row: auto; min-height: 380px; }
+  .jv-hero { grid-column: span 2; grid-row: auto; min-height: 400px; }
   .bento.ft .card:nth-child(1) { grid-column: span 2; } .bento.ft .card:nth-child(6) { grid-column: span 2; }
-  .steps { grid-template-columns: 1fr; } .step::after { display: none; }
+  .steps { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
   .bento, .bento.jv, .split { grid-template-columns: 1fr; }
   .jv-hero, .bento.ft .card:nth-child(1), .bento.ft .card:nth-child(6) { grid-column: auto; }
-  .bento.ft .card:nth-child(6) { display: block; } .bento.ft .card:nth-child(6) .ic { margin-bottom: 18px; }
+  .bento.ft .card:nth-child(6) { display: block; } .bento.ft .card:nth-child(6) .ic { margin-bottom: 22px; }
   .ft .card { min-height: 0; }
   .jv-hero { min-height: 430px; }
-  .card { padding: 24px; border-radius: 26px; }
+  .card { padding: 26px; border-radius: 24px; }
 }
-@media (pointer: coarse), (max-width: 820px) {
-  .glass, .chip { -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); background-color: color-mix(in srgb, var(--card-bg) 80%, var(--bg)); }
-}
-/* still: reduced motion, or a screen too short for the trip: the captions one after another over a still picture */
+@media (pointer: coarse), (max-width: 820px) { .glass { -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); background-color: rgba(22,22,26,.8); } }
+/* still: reduced motion, or a screen too short for the story: the captions one after another over the moon */
 .still .story { height: auto; }
-.still .stage { position: relative; height: auto; overflow: visible; display: grid; gap: 80px; justify-items: center; padding: 130px 20px 40px; }
+.still .stage { position: relative; height: auto; overflow: visible; display: grid; gap: 90px; justify-items: center; padding: 130px 20px 60px; }
+.still #moon { position: absolute; }
 .still .cap { position: static; opacity: 1 !important; visibility: visible !important; transform: none !important; translate: none; width: min(760px, 100%); text-align: center; }
 .still .cap .lead { margin-inline: auto; }
-.still .scene-nav, .still .scroll-hint { display: none; }
+.still .scroll-hint, .still .meter { display: none; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .rv { opacity: 1; transform: none; transition: none; }
-  .cap.hero > *, .scroll-hint::after, .mini-orb, .mini-orb .eyes i { animation: none; }
+  .cap.hero > *, .fade-in, .scroll-hint::after, .mini-orb, .mini-orb .eyes i { animation: none; }
   .mtrack { animation: none; flex-wrap: wrap; width: auto; justify-content: center; } .mtrack .chip[aria-hidden="true"] { display: none; } .mcols { mask-image: none; -webkit-mask-image: none; }
-  .btn, .mini-orb .eyes, .scene-nav button { transition: none; }
+  .devices, .phone { transform: none !important; }
 }
 </style>
 </head>
 <body>
-<canvas id="space" aria-hidden="true"></canvas>
-<div class="space-fallback" aria-hidden="true"></div>
-
 <nav class="nav glass" aria-label="Site">
   <a class="brand" href="#top"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>Moonbase</a>
   <span class="sp"></span>
-  <a class="lk" href="#how">How it works</a>
+  <a class="lk" href="#app">Overview</a>
   <a class="lk" href="#jarvis">Jarvis</a>
-  <a class="lk" href="#features">Features</a>
+  <a class="lk" href="#how">How it works</a>
+  <a class="lk" href="#privacy">Privacy</a>
   <a class="lk" href="https://albatrossassistent.github.io/guides/">Guides</a>
-  <a class="lk" href="https://albatrossassistent.github.io/privacy.html">Privacy</a>
   <a class="lk" href="https://albatrossassistent.github.io/contact.html">Contact</a>
   <a class="btn" href="./" data-continue>Open app</a>
 </nav>
 
 <main id="top">
-  <!-- 1: the trip through the Moonbase system -->
-  <section class="story" id="story" aria-label="A trip through Moonbase">
+  <!-- 1: the moon rises and turns -->
+  <section class="story" id="story" aria-label="Moonbase">
     <div class="stage">
+      <canvas id="moon" class="fade-in" aria-hidden="true"></canvas>
+      <div class="moon-fallback" aria-hidden="true"></div>
       <div class="cap hero">
-        <p class="eyebrow">Your AI's home base · on your own PC</p>
-        <h1 class="h-xl grad">Welcome to Moonbase.</h1>
-        <p class="lead">Chat, write and make pictures from any screen.</p>
-        <div class="actions"><a class="btn big" href="./" data-continue>Start now →</a><a class="btn ghost" href="#how">How it works</a></div>
+        <p class="eyebrow">Moonbase</p>
+        <h1 class="h-xl silver">Your own AI.<br>On your own PC.</h1>
+        <p class="lead">Chat, write, code and make pictures with AI that runs on your hardware, and reach it from any screen.</p>
+        <div class="actions"><a class="btn big" href="./" data-continue>Start now</a><a class="lnk" href="#how">See how it works</a></div>
       </div>
-      <div class="cap left" data-a=".22" data-b=".33"><p class="eyebrow">AI</p><h2 class="h-l grad">Moonbase AI</h2><p class="lead">Chat, write, code and create images with AI models that run on your own computer. Use it from your phone, anywhere.</p></div>
-      <div class="cap right" data-a=".40" data-b=".51"><p class="eyebrow">Privacy</p><h2 class="h-l grad">Private by design</h2><p class="lead">No account needed, no tracking, no ads. Your chats live in your browser and on your PC, not on someone else's server.</p></div>
-      <div class="cap left" data-a=".58" data-b=".69"><p class="eyebrow">Security</p><h2 class="h-l grad">100% Protected</h2><p class="lead">Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</p></div>
-      <div class="cap bottom" data-a=".76" data-b=".87"><p class="eyebrow">Jarvis</p><h2 class="h-l grad">Meet Jarvis</h2><p class="lead">Your assistant, living on your PC. Talk to it or type, and it answers, reads your screen, opens apps, types and clicks, always asking first.</p></div>
-      <div class="cap final" data-a=".94" data-b="9"><p class="eyebrow">Ready when you are.</p><h2 class="h-l grad">Free. Open source. Yours.</h2><div class="actions"><a class="btn big" href="./" data-continue>Start now →</a></div></div>
-      <span class="scroll-hint" aria-hidden="true"></span>
-      <nav class="scene-nav glass" aria-label="Trip chapters">
-        <button type="button" data-p="0" aria-current="step">Intro</button>
-        <button type="button" data-p=".275">AI</button>
-        <button type="button" data-p=".455">Privacy</button>
-        <button type="button" data-p=".635">Security</button>
-        <button type="button" data-p=".815">Jarvis</button>
-        <button type="button" data-p="1">Start</button>
-      </nav>
+      <div class="cap left" data-a=".24" data-b=".44"><p class="eyebrow c">Private by design</p><h2 class="h-l silver">It runs on your PC.<br>Nowhere else.</h2><p class="lead">The AI models run on your own graphics card. <b>No account, no cloud, no one reading along.</b> Your chats stay in your browser and on your PC.</p></div>
+      <div class="cap right" data-a=".54" data-b=".74"><p class="eyebrow c">Reach it from anywhere</p><h2 class="h-l silver">Every screen.<br>One home base.</h2><p class="lead">Phone, tablet or laptop: enter your code and you're connected. <b>Everything in between is end-to-end encrypted</b>, so even our server can't read it.</p></div>
+      <div class="cap end" data-a=".86" data-b="9"><p class="eyebrow c">Free and open source</p><h2 class="h-l silver">Built in the open.<br>Yours to keep.</h2><div class="actions"><a class="btn big" href="./" data-continue>Start now</a><a class="lnk" href="#app">Take a look inside</a></div></div>
+      <span class="scroll-hint" aria-hidden="true">Scroll</span>
+      <span class="meter" aria-hidden="true"><i></i></span>
     </div>
   </section>
 
-  <div class="after">
-  <!-- 3: Jarvis -->
+  <!-- 2: the app itself -->
+  <section class="sec" id="app">
+    <div class="sec-head rv"><p class="eyebrow c">Meet Moonbase</p><h2 class="h-l silver">One calm place for everything you ask.</h2><p class="lead">Chats, pictures, notes and your PC's own assistant, on the web, on Windows and on Android.</p></div>
+  </section>
+  <div class="show" id="show">
+    <div class="devices" id="devices">
+      <div class="win" aria-label="The Moonbase app on a computer, with a chat" role="img">
+        <div class="win-bar"><i></i><i></i><i></i><span>Moonbase</span></div>
+        <div class="win-body">
+          <aside class="side">
+            <div class="b"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>Moonbase</div>
+            <div class="it new">New chat</div>
+            <div class="lab">Today</div>
+            <div class="it on">Three days in Lisbon</div>
+            <div class="it">Lighthouse at dusk</div>
+            <div class="it">Tidy up my CV</div>
+            <div class="lab">Yesterday</div>
+            <div class="it">CSV to chart in Python</div>
+            <div class="it">Birthday poem for Mia</div>
+            <div class="it">What is a GPU, simply</div>
+            <div class="st"><span class="dot"></span>Your PC · 9 models</div>
+          </aside>
+          <div class="chat">
+            <div class="top">Three days in Lisbon <small>qwen3:14b</small></div>
+            <div class="msgs">
+              <div class="me">Plan three easy days in Lisbon for two of us, on a budget.</div>
+              <div class="ai"><span class="av"></span><div><span class="think">Thought for 4 seconds</span>
+                <p>Here's a relaxed plan that keeps costs low and walking short:</p>
+                <h4>Day 1 · Alfama and the river</h4>
+                <ul><li>Tram 28 up to the castle viewpoint in the morning</li><li>Lunch at a tasca, the dish of the day is about €10</li><li>Sunset at Miradouro de Santa Luzia</li></ul>
+                <h4>Day 2 · Belém</h4>
+                <ul><li>Pastéis de nata at the source, then the riverside walk</li><li>The monastery is free on Sunday mornings</li></ul>
+                <h4>Day 3 · Sintra</h4>
+                <ul><li>Early train from Rossio, €2.40 each way</li></ul>
+              </div></div>
+              <div class="me">Perfect. Add one evening with fado?</div>
+            </div>
+            <div class="comp">Ask anything<span class="chip">On your PC · private</span><span class="go"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="phone" id="phone" aria-label="The Moonbase app on a phone, with a picture it made" role="img">
+        <div class="scr"><span class="isl"></span>
+          <div class="ph">Lighthouse at dusk<span class="dot"></span></div>
+          <div class="pm"><div class="me">A lighthouse at dusk, watercolour</div><div class="pic"><i></i></div><div class="pcap">Made on your PC in 6 seconds</div></div>
+          <div class="comp">Now make it night<span class="go"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="plat rv">
+      <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>Web</span>
+      <span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Windows</span>
+      <span><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Android</span>
+      <span><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice</span>
+    </div>
+  </div>
+
+  <!-- 3: numbers -->
+  <section class="sec">
+    <div class="nums">
+      <div class="num rv"><b>0</b><span>accounts needed</span></div>
+      <div class="num rv"><b>0</b><span>trackers or ads</span></div>
+      <div class="num rv"><b>100%</b><span>on your own hardware</span></div>
+      <div class="num rv"><b>E2E</b><span>encrypted between devices</span></div>
+    </div>
+  </section>
+
+  <!-- 4: Jarvis -->
   <section class="sec" id="jarvis">
-    <div class="sec-head rv"><p class="eyebrow">Jarvis</p><h2 class="h-m grad">An assistant that can actually do things</h2><p class="lead">Jarvis lives on your PC as a small orb with eyes. It looks around, blinks, follows your cursor, and gets to work when you ask.</p></div>
+    <div class="sec-head rv"><p class="eyebrow c">Jarvis</p><h2 class="h-m silver">An assistant that can actually do things.</h2><p class="lead">Jarvis lives on your PC as a small orb with eyes. It looks around, blinks, follows your cursor, and gets to work when you ask.</p></div>
     <div class="bento jv">
-      <div class="card glass jv-hero rv"><div class="mini-orb" id="miniOrb" aria-hidden="true"><div class="eyes" id="miniEyes"><i></i><i></i></div></div><h3>Meet Jarvis</h3><p>Your assistant, living on your PC. Talk to it or type, and it answers, reads your screen, opens apps, types and clicks, always asking first. Watch and stop it from anywhere.</p></div>
-      <div class="card glass jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><h3>"Hey Jarvis"</h3><p>Say its name or type, in English or German. It answers out loud with a natural voice, all offline on your PC.</p></div>
-      <div class="card glass jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><h3>Sees your screen</h3><p>Ask "what does this error say?" and it reads it to you. It only looks when you ask about the screen.</p></div>
-      <div class="card glass jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-6 1.5L10 20z"/></svg></span><h3>Uses your PC for you</h3><p>Opens apps, arranges windows, types and clicks, and asks before anything with consequences. Off until you switch it on.</p></div>
-      <div class="card glass jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><h3>Watch it, stop it</h3><p>In Moonbase you see your PC's screen live, answer its questions, change its settings, and one big red button stops it at once.</p></div>
+      <div class="card jv-hero rv"><div class="mini-orb" id="miniOrb" aria-hidden="true"><div class="eyes" id="miniEyes"><i></i><i></i></div></div><h3>Meet Jarvis</h3><p>Your assistant, living on your PC. Talk to it or type, and it answers, reads your screen, opens apps, types and clicks, always asking first. Watch and stop it from anywhere.</p></div>
+      <div class="card jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><h3>"Hey Jarvis"</h3><p>Say its name or type, in English or German. It answers out loud with a natural voice, all offline on your PC.</p></div>
+      <div class="card jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><h3>Sees your screen</h3><p>Ask "what does this error say?" and it reads it to you. It only looks when you ask about the screen.</p></div>
+      <div class="card jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-6 1.5L10 20z"/></svg></span><h3>Uses your PC for you</h3><p>Opens apps, arranges windows, types and clicks, and asks before anything with consequences. Off until you switch it on.</p></div>
+      <div class="card jv-card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span><h3>Watch it, stop it</h3><p>In Moonbase you see your PC's screen live, answer its questions, change its settings, and one big red button stops it at once.</p></div>
     </div>
   </section>
 
-  <!-- 4: how it works -->
+  <!-- 5: how it works -->
   <section class="sec" id="how">
-    <div class="sec-head rv"><p class="eyebrow">How it works</p><h2 class="h-m grad">Three steps to take off</h2><p class="lead">Your PC becomes your private AI server. No subscription, no cloud.</p></div>
+    <div class="sec-head rv"><p class="eyebrow c">How it works</p><h2 class="h-m silver">Three steps to lift off.</h2><p class="lead">Your PC becomes your private AI server. No subscription, no cloud.</p></div>
     <div class="steps">
-      <div class="card glass step rv"><h3>Install on your PC</h3><p>Install <a href="https://ollama.com/download">Ollama</a>, download a model like <code>qwen3:14b</code>, and start the Moonbase host. It runs quietly in the background, even at boot.</p></div>
-      <div class="card glass step rv"><h3>Get your code</h3><p>The control center shows a 16-character code. The first half finds your PC, the second half is your encryption key and never leaves your devices.</p></div>
-      <div class="card glass step rv"><h3>Chat from anywhere</h3><p>Open Moonbase on your phone, tablet or laptop, enter the code, and you're talking to your own AI. Install it as an app for full screen.</p></div>
+      <div class="card step rv"><h3>Install on your PC</h3><p>Install <a href="https://ollama.com/download">Ollama</a>, download a model like <code>qwen3:14b</code>, and start the Moonbase host. It runs quietly in the background, even at boot.</p></div>
+      <div class="card step rv"><h3>Get your code</h3><p>The control center shows a 16-character code. The first half finds your PC, the second half is your encryption key and never leaves your devices.</p></div>
+      <div class="card step rv"><h3>Chat from anywhere</h3><p>Open Moonbase on your phone, tablet or laptop, enter the code, and you're talking to your own AI. Install it as an app for full screen.</p></div>
     </div>
   </section>
 
-  <!-- 5: features -->
+  <!-- 6: features -->
   <section class="sec" id="features">
-    <div class="sec-head rv"><p class="eyebrow">Features</p><h2 class="h-m grad">Everything, on your terms</h2></div>
+    <div class="sec-head rv"><p class="eyebrow c">Features</p><h2 class="h-m silver">Everything, on your terms.</h2></div>
     <div class="bento ft">
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><h3>Chat that thinks</h3><p>Watch reasoning models think live, let them search the web if you want, and give every chat its own instructions.</p></div>
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></span><h3>Images with context</h3><p>Describe a picture and your PC draws it. Image chats remember earlier requests, so "now make it night" just works.</p></div>
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3 3 3-3"/></svg></span><h3>Files, both ways</h3><p>Send files from your phone to your PC and back. Share with other people too, only after they accept, encrypted end to end.</p></div>
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></span><h3>Turn your PC on</h3><p>PC switched off? Save your smart plug link in the settings and Moonbase turns it on for you, then it starts sharing by itself.</p></div>
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><h3>Smart with your GPU</h3><p>One model in memory at a time, see what's loaded, and free your graphics card with one click.</p></div>
-      <div class="card glass rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></span><h3>Open source</h3><p>The whole app is public on GitHub. Read exactly what it does, change it, or run your own server.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><h3>Chat that thinks</h3><p>Watch reasoning models think live, let them search the web if you want, and give every chat its own instructions.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></span><h3>Images with context</h3><p>Describe a picture and your PC draws it. Image chats remember earlier requests, so "now make it night" just works.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3 3 3-3"/></svg></span><h3>Files, both ways</h3><p>Send files from your phone to your PC and back. Share with other people too, only after they accept, encrypted end to end.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg></span><h3>Turn your PC on</h3><p>PC switched off? Save your smart plug link in the settings and Moonbase turns it on for you, then it starts sharing by itself.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><h3>Smart with your GPU</h3><p>One model in memory at a time, see what's loaded, and free your graphics card with one click.</p></div>
+      <div class="card rv"><span class="ic"><svg viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></span><h3>Open source</h3><p>The whole app is public on GitHub. Read exactly what it does, change it, or run your own server.</p></div>
     </div>
   </section>
 
-  <!-- 6: models -->
+  <!-- 7: models -->
   <section class="sec" id="models">
-    <div class="sec-head rv"><p class="eyebrow">Models</p><h2 class="h-m grad">Bring your favourite AI</h2><p class="lead">Anything that runs in Ollama works, plus image models through ComfyUI. A few of the models people run with Moonbase:</p></div>
+    <div class="sec-head rv"><p class="eyebrow c">Models</p><h2 class="h-m silver">Bring your favourite AI.</h2><p class="lead">Anything that runs in Ollama works, plus image models through ComfyUI. A few of the models people run with Moonbase:</p></div>
     <div class="mcols rv"><div class="mcol"><div class="mtrack"><span class="chip">Qwen3<small>0.6B – 14B</small></span><span class="chip">gpt-oss<small>20B</small></span><span class="chip">Llama 3.2<small>1B · 3B</small></span><span class="chip">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip">Phi-4<small>14B</small></span><span class="chip">Mistral NeMo<small>12B</small></span><span class="chip">Granite Vision<small>2B</small></span><span class="chip">Aya Expanse<small>8B · multilingual</small></span><span class="chip">TinyLlama<small>1.1B</small></span><span class="chip">Codestral Mamba<small>7B · code</small></span><span class="chip">LLaVA<small>7B · 13B · vision</small></span><span class="chip">Moondream<small>1.8B · vision</small></span><span class="chip">Dolphin 3<small>8B</small></span><span class="chip">Magistral<small>thinking</small></span><span class="chip">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip">SDXL<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Qwen3<small>0.6B – 14B</small></span><span class="chip" aria-hidden="true">gpt-oss<small>20B</small></span><span class="chip" aria-hidden="true">Llama 3.2<small>1B · 3B</small></span><span class="chip" aria-hidden="true">Qwen2.5-Coder<small>7B · 14B · code</small></span><span class="chip" aria-hidden="true">Phi-4<small>14B</small></span><span class="chip" aria-hidden="true">Mistral NeMo<small>12B</small></span><span class="chip" aria-hidden="true">Granite Vision<small>2B</small></span><span class="chip" aria-hidden="true">Aya Expanse<small>8B · multilingual</small></span><span class="chip" aria-hidden="true">TinyLlama<small>1.1B</small></span><span class="chip" aria-hidden="true">Codestral Mamba<small>7B · code</small></span><span class="chip" aria-hidden="true">LLaVA<small>7B · 13B · vision</small></span><span class="chip" aria-hidden="true">Moondream<small>1.8B · vision</small></span><span class="chip" aria-hidden="true">Dolphin 3<small>8B</small></span><span class="chip" aria-hidden="true">Magistral<small>thinking</small></span><span class="chip" aria-hidden="true">Z-Image Turbo<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">SDXL<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 3<small>1B – 12B · vision</small></span><span class="chip">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip">Llama 3.2 Vision<small>11B</small></span><span class="chip">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip">Phi-4 mini<small>3.8B</small></span><span class="chip">Ministral<small>8B</small></span><span class="chip">Cogito<small>8B · 14B</small></span><span class="chip">OLMo 2<small>7B · 13B</small></span><span class="chip">CodeGemma<small>7B · code</small></span><span class="chip">Yi Coder<small>9B · code</small></span><span class="chip">LLaVA-Llama3<small>8B · vision</small></span><span class="chip">BakLLaVA<small>7B · vision</small></span><span class="chip">OpenThinker<small>7B · thinking</small></span><span class="chip">Nomic Embed<small>embeddings</small></span><span class="chip">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip">Stable Diffusion 3.5<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Gemma 3<small>1B – 12B · vision</small></span><span class="chip" aria-hidden="true">DeepSeek-R1<small>7B · 8B · 14B · thinking</small></span><span class="chip" aria-hidden="true">Llama 3.2 Vision<small>11B</small></span><span class="chip" aria-hidden="true">Qwen2.5-VL<small>3B · 7B · vision</small></span><span class="chip" aria-hidden="true">Phi-4 mini<small>3.8B</small></span><span class="chip" aria-hidden="true">Ministral<small>8B</small></span><span class="chip" aria-hidden="true">Cogito<small>8B · 14B</small></span><span class="chip" aria-hidden="true">OLMo 2<small>7B · 13B</small></span><span class="chip" aria-hidden="true">CodeGemma<small>7B · code</small></span><span class="chip" aria-hidden="true">Yi Coder<small>9B · code</small></span><span class="chip" aria-hidden="true">LLaVA-Llama3<small>8B · vision</small></span><span class="chip" aria-hidden="true">BakLLaVA<small>7B · vision</small></span><span class="chip" aria-hidden="true">OpenThinker<small>7B · thinking</small></span><span class="chip" aria-hidden="true">Nomic Embed<small>embeddings</small></span><span class="chip" aria-hidden="true">OmniGen2<small>edits pictures · ComfyUI</small></span><span class="chip" aria-hidden="true">Stable Diffusion 3.5<small>images · ComfyUI</small></span></div></div><div class="mcol"><div class="mtrack"><span class="chip">Gemma 4<small>12B</small></span><span class="chip">Llama 3.1<small>8B</small></span><span class="chip">Qwen2.5<small>7B · 14B</small></span><span class="chip">Qwen3 30B-A3B<small>MoE</small></span><span class="chip">Mistral<small>7B</small></span><span class="chip">Granite 3.3<small>2B · 8B</small></span><span class="chip">Command R7B<small>7B</small></span><span class="chip">SmolLM2<small>135M – 1.7B</small></span><span class="chip">StarCoder2<small>3B · 7B · code</small></span><span class="chip">DeepCoder<small>14B</small></span><span class="chip">MiniCPM-V<small>8B · vision</small></span><span class="chip">Hermes 3<small>8B</small></span><span class="chip">Exaone Deep<small>7.8B · thinking</small></span><span class="chip">mxbai-embed<small>embeddings</small></span><span class="chip">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip">Qwen-Image<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Gemma 4<small>12B</small></span><span class="chip" aria-hidden="true">Llama 3.1<small>8B</small></span><span class="chip" aria-hidden="true">Qwen2.5<small>7B · 14B</small></span><span class="chip" aria-hidden="true">Qwen3 30B-A3B<small>MoE</small></span><span class="chip" aria-hidden="true">Mistral<small>7B</small></span><span class="chip" aria-hidden="true">Granite 3.3<small>2B · 8B</small></span><span class="chip" aria-hidden="true">Command R7B<small>7B</small></span><span class="chip" aria-hidden="true">SmolLM2<small>135M – 1.7B</small></span><span class="chip" aria-hidden="true">StarCoder2<small>3B · 7B · code</small></span><span class="chip" aria-hidden="true">DeepCoder<small>14B</small></span><span class="chip" aria-hidden="true">MiniCPM-V<small>8B · vision</small></span><span class="chip" aria-hidden="true">Hermes 3<small>8B</small></span><span class="chip" aria-hidden="true">Exaone Deep<small>7.8B · thinking</small></span><span class="chip" aria-hidden="true">mxbai-embed<small>embeddings</small></span><span class="chip" aria-hidden="true">FLUX.1 schnell<small>images · ComfyUI</small></span><span class="chip" aria-hidden="true">Qwen-Image<small>images · ComfyUI</small></span></div></div></div>
   </section>
 
-  <!-- 7: privacy -->
+  <!-- 8: privacy -->
   <section class="sec" id="privacy">
-    <div class="sec-head rv"><p class="eyebrow">Privacy</p><h2 class="h-m grad">Where your data goes</h2></div>
+    <div class="sec-head rv"><p class="eyebrow c">Privacy</p><h2 class="h-m silver">Where your data goes.</h2></div>
     <div class="split">
-      <div class="card glass rv"><h3>Stays with you</h3><ul class="list"><li>Every chat and generated image, saved in your browser</li><li>All AI processing, on your own graphics card</li><li>Your encryption key, the second half of your code</li><li>Files you send to your PC</li></ul></div>
-      <div class="card glass rv"><h3>Never happens</h3><ul class="list no"><li>No account needed (sign-in is optional)</li><li>No tracking, analytics or ads</li><li>No cloud AI models, they're blocked</li><li>No training on your chats</li></ul></div>
+      <div class="card rv"><h3>Stays with you</h3><ul class="list"><li>Every chat and generated image, saved in your browser</li><li>All AI processing, on your own graphics card</li><li>Your encryption key, the second half of your code</li><li>Files you send to your PC</li></ul></div>
+      <div class="card rv"><h3>Never happens</h3><ul class="list no"><li>No account needed (sign-in is optional)</li><li>No tracking, analytics or ads</li><li>No cloud AI models, they're blocked</li><li>No training on your chats</li></ul></div>
     </div>
   </section>
 
-  <!-- 8: questions -->
+  <!-- 9: questions -->
   <section class="sec" id="faq">
-    <div class="sec-head rv"><p class="eyebrow">FAQ</p><h2 class="h-m grad">Questions</h2></div>
-    <div class="faq glass rv">
+    <div class="sec-head rv"><p class="eyebrow c">FAQ</p><h2 class="h-m silver">Questions.</h2></div>
+    <div class="faq rv">
       <details><summary>Is Moonbase free?</summary><p>Yes, completely. It's open source, and the AI runs on your own hardware, so there's nothing to pay per message.</p></details>
       <details><summary>What kind of PC do I need?</summary><p>A Windows PC with an NVIDIA graphics card works best. With 8 to 12 GB of graphics memory you can run models up to about 14 billion parameters quickly. Smaller models also run on weaker PCs, just slower.</p></details>
       <details><summary>Does it work on my phone?</summary><p>Yes. Open the website on your phone, enter your PC's code, and use it like an app. Add it to your home screen for full screen.</p></details>
@@ -361,11 +472,10 @@ footer a:hover { color: var(--fg); }
     </div>
   </section>
 
-  <!-- 9: the end -->
+  <!-- 10: the end -->
   <section class="sec">
-    <div class="cta glass rv"><p class="eyebrow">Ready when you are.</p><h2 class="h-l grad">Your AI is waiting.</h2><p class="lead">Free. Open source. Yours. Open Moonbase and connect your PC in a minute.</p><a class="btn big" href="./" data-continue>Start now →</a></div>
+    <div class="cta rv"><p class="eyebrow c">Ready when you are</p><h2 class="h-l silver">Your AI is waiting.</h2><p class="lead">Free. Open source. Yours. Open Moonbase and connect your PC in a minute.</p><div class="actions"><a class="btn big light" href="./" data-continue>Start now</a><a class="lnk" href="guides/set-up-your-own-ai.html">Read the setup guide</a></div></div>
   </section>
-  </div>
 </main>
 
 <footer>
@@ -379,100 +489,88 @@ footer a:hover { color: var(--fg); }
   <a href="./" data-continue>Open app</a>
 </footer>
 
-<script src="./space.js?v=2026-12-11.3"></script>
-<script src="./liquid-glass.js?v=2026-12-11.3"></script>
+<script src="./moon.js?v=2026-12-11.6"></script>
+<script src="./liquid-glass.js?v=2026-12-11.6"></script>
 <script>
 "use strict";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (x) => x * x * (3 - 2 * x);
+const lerp = (a, b, u) => a + (b - a) * u;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)"), short = matchMedia("(max-height: 500px)");
 const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches, SMALL = TOUCH || innerWidth < 820;
-document.documentElement.dataset.theme = "dark";          // space is dark, whatever the system's mode
-window.LiquidGlass?.auto([[".nav", { bezel: 18, refraction: 100, frost: .08, dispersion: .06 }], [".scene-nav", { bezel: 16, refraction: 90, frost: .1 }]]);
+document.documentElement.dataset.theme = "dark";
+window.LiquidGlass?.auto([[".nav", { bezel: 18, refraction: 100, frost: .08, dispersion: .06 }]]);
 const still = () => reduced.matches || short.matches;
 
-// ---------- the 3D system (public/space.js) and the camera's flight through it ----------
-const canvas = $("#space");
-const space = window.createSpace ? window.createSpace(canvas, { scale: SMALL ? .5 : .8 }) : null;
-if (!space) document.documentElement.classList.add("no-space");
-// [progress, where the camera is, what it looks at]: from the home planet's horizon past each planet to a view of the whole system
-const K = [
-  [0.00, [0, 3.2, 40], [-16, 3.6, -60]],
-  [0.06, [0, 4.6, 30], [-8, 3, -80]],
-  [0.15, [2, 12, -22], [22, 4, -130]],
-  [0.22, [6, 8, -86], [19, 4, -130]],
-  [0.33, [10, 6.5, -95], [19.5, 4, -130]],
-  [0.40, [-12, 2, -206], [-22, -2, -235]],
-  [0.51, [-15, 0.8, -214], [-22, -2, -235]],
-  [0.58, [8, 6, -302], [16, 3, -335]],
-  [0.69, [11, 4.6, -310], [16.5, 3, -335]],
-  [0.76, [0, 1.5, -396], [0, -4, -440]],
-  [0.87, [0, 1.2, -402], [0, -4.2, -440]],
-  [1.00, [72, 46, -505], [0, 0, -250]],
-];
-// eased from one stop to the next: it slows into each planet and sets off again
-const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-function camAt(p) {
+// ---------- the moon (public/moon.js) and its path while you scroll ----------
+const canvas = $("#moon");
+const moon = window.createMoon ? window.createMoon(canvas, { scale: SMALL ? .6 : .85 }) : null;
+if (!moon) document.documentElement.classList.add("no-moon");
+// [progress, where it is and how big (from the screen's size), where the sun is]
+function poseAt(p, W, H) {
+  const narrow = W < 760, m = Math.min(W, H);
+  const R0 = narrow ? W * 1.5 : Math.max(W * .95, H * 1.2);
+  const K = [   // [progress, [x, y, radius], sun, [turn, tilt]]
+    [0.00, [W * .5, H * .8 + R0, R0], [.25, .22, -.94], [0, .97]],
+    [0.12, [W * .5, H * .66 + R0 * .8, R0 * .8], [.55, .42, -.72], [-.15, .75]],
+    [0.34, narrow ? [W * .5, H * .3, W * .4] : [W * .68, H * .5, m * .36], [.95, .25, .25], [-.5, .15]],
+    [0.64, narrow ? [W * .5, H * .3, W * .42] : [W * .32, H * .5, m * .38], [-.55, .12, -.83], [0, 0]],
+    [0.92, narrow ? [W * .5, H * .3, W * .3] : [W * .5, H * .36, m * .24], [-.3, .35, -.88], [.06, 0]],
+    [1.00, narrow ? [W * .5, H * .3, W * .3] : [W * .5, H * .36, m * .24], [-.3, .35, -.88], [.06, 0]],
+  ];
   let i = 0; while (i < K.length - 2 && p > K[i + 1][0]) i++;
   const u = smooth(clamp((p - K[i][0]) / (K[i + 1][0] - K[i][0])));
-  return { cam: mix(K[i][1], K[i + 1][1], u), look: mix(K[i][2], K[i + 1][2], u) };
+  const a = K[i], b = K[i + 1];
+  return { x: lerp(a[1][0], b[1][0], u), y: lerp(a[1][1], b[1][1], u), r: lerp(a[1][2], b[1][2], u), sun: a[2].map((v, j) => lerp(v, b[2][j], u)), rot: lerp(a[3][0], b[3][0], u), tilt: lerp(a[3][1], b[3][1], u) };
 }
 
-// ---------- the captions: each shows while the camera is at its planet ----------
-const story = $("#story"), stage = $(".stage"), caps = $$(".cap[data-a]"), hero = $(".cap.hero"), hint = $(".scroll-hint");
-const cues = $$(".scene-nav button");
+// ---------- the captions ----------
+const story = $("#story"), caps = $$(".cap[data-a]"), hero = $(".cap.hero"), hint = $(".scroll-hint"), meter = $(".meter"), meterBar = $(".meter i");
 function placeCaps(p) {
-  const fadeH = 1 - smooth(clamp((p - .025) / .045));
-  hero.style.opacity = fadeH; hero.style.transform = `translateY(${-40 * (1 - fadeH)}px) scale(${1 - .04 * (1 - fadeH)})`; hero.style.visibility = fadeH < .01 ? "hidden" : "visible";
-  hint.style.opacity = 1 - smooth(clamp(p / .02));
+  const fadeH = 1 - smooth(clamp((p - .02) / .07));
+  hero.style.opacity = fadeH; hero.style.transform = `translateY(${-50 * (1 - fadeH)}px)`; hero.style.visibility = fadeH < .01 ? "hidden" : "visible";
+  hint.style.opacity = 1 - smooth(clamp(p / .03));
+  meter.style.opacity = smooth(clamp((p - .04) / .04)) * (1 - smooth(clamp((p - .84) / .04)));
+  meterBar.style.transform = `scaleX(${p})`;
   for (const c of caps) {
     const a = +c.dataset.a, b = +c.dataset.b;
-    const o = smooth(clamp((p - a + .03) / .03)) * (1 - smooth(clamp((p - b) / .03)));
+    const o = smooth(clamp((p - a + .05) / .05)) * (1 - smooth(clamp((p - b) / .05)));
     c.style.opacity = o; c.style.visibility = o < .01 ? "hidden" : "visible";
-    c.style.transform = `translateY(${(1 - o) * (p < a ? 30 : -30)}px)`;
+    c.style.transform = `translateY(${(1 - o) * (p < a ? 24 : -24)}px)`;
     c.inert = o < .5;
   }
-  let best = cues[0];
-  for (const b of cues) if (Math.abs(p - b.dataset.p) < Math.abs(p - best.dataset.p)) best = b;
-  for (const b of cues) b.toggleAttribute("aria-current", b === best);
-}
-for (const b of cues) b.onclick = () => {
-  const top = scrollY + story.getBoundingClientRect().top;
-  scrollTo({ top: top + (story.offsetHeight - innerHeight) * +b.dataset.p, behavior: reduced.matches ? "auto" : "smooth" });
-};
-
-// ---------- Jarvis's eyes follow the pointer, and it blinks now and then ----------
-const mouse = { x: 0, y: 0, ex: 0, ey: 0 };
-addEventListener("pointermove", (e) => { mouse.x = (e.clientX / innerWidth - .5) * 2; mouse.y = -(e.clientY / innerHeight - .5) * 2; }, { passive: true });
-let nextBlink = 2500, blinkAt = -1;
-function blink(t) {
-  if (blinkAt < 0 && t > nextBlink) blinkAt = t;
-  if (blinkAt < 0) return 1;
-  const k = (t - blinkAt) / 170;
-  if (k >= 1) { blinkAt = -1; nextBlink = t + 2200 + Math.random() * 4000; return 1; }
-  return Math.abs(1 - 2 * k);
 }
 
-// ---------- one frame loop: runs while the trip is on screen ----------
-const nav = $(".nav"); let lastY = scrollY, raf = 0, lastDraw = 0, inStory = true, drawnP = -1;
-new IntersectionObserver(([e]) => { inStory = e.isIntersecting; kick(); }, { rootMargin: "0px 0px 0px 0px" }).observe(story);
+// ---------- the window and phone tilt up into view ----------
+const show = $("#show"), devices = $("#devices"), phone = $("#phone");
+function placeDevices() {
+  if (reduced.matches) return;
+  const r = show.getBoundingClientRect(), H = innerHeight;
+  const u = smooth(clamp((H - r.top) / (H * .9)));
+  devices.style.transform = `rotateX(${(1 - u) * 26}deg) scale(${lerp(.86, 1, u)}) translateY(${(1 - u) * 40}px)`;
+  phone.style.transform = `translate(${(1 - u) * 60}px, ${(1 - u) * 90}px)`;
+}
+
+// ---------- one frame loop ----------
+const nav = $(".nav"); let lastY = scrollY, raf = 0, lastDraw = 0, inStory = true;
+new IntersectionObserver(([e]) => { inStory = e.isIntersecting; kick(); }).observe(story);
 function progress() { const r = story.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); }
 function frame(t) {
   raf = 0;
   const y = scrollY;
   if (y > lastY + 3 && y > 80) nav.classList.add("hide"); else if (y < lastY - 3 || y < 80) nav.classList.remove("hide");
   lastY = y;
-  const p = still() ? 0 : progress();
+  const p = still() ? .66 : progress();
   if (!still()) placeCaps(p);
-  // (after the trip one last frame at its end, so a quick jump past it still leaves the whole system in view)
-  if (space && !document.hidden && (inStory || !lastDraw || p !== drawnP)) {
-    if (t - lastDraw >= (SMALL ? 32 : 15) || p !== drawnP && !inStory) {
-      lastDraw = t; drawnP = p;
-      const { cam, look } = camAt(p), s = t / 1000, sway = still() ? 0 : 1;
-      cam[0] += Math.sin(s * .21) * .35 * sway; cam[1] += Math.cos(s * .17) * .25 * sway;
-      mouse.ex += (mouse.x - mouse.ex) * .08; mouse.ey += (mouse.y - mouse.ey) * .08;
-      space.draw({ cam, look, t: s, eyes: TOUCH ? [Math.sin(s * .6) * .4, Math.sin(s * .37) * .3] : [mouse.ex, mouse.ey], blink: blink(t) });
+  placeDevices();
+  if (moon && inStory && !document.hidden) {
+    if (t - lastDraw >= (SMALL ? 32 : 15)) {
+      lastDraw = t;
+      const W = canvas.clientWidth, H = canvas.clientHeight, s = t / 1000;
+      const pose = poseAt(p, W, H);
+      // the base glows on the horizon at the start, goes dark while the sun is on it, and lights up again on the night side
+      moon.draw({ ...pose, rot: pose.rot + s * .004, lights: Math.max(1 - smooth(clamp(p / .16)), smooth(clamp((p - .42) / .2))), t: s });
     }
     if (!still()) raf = requestAnimationFrame(frame);
   }
@@ -483,7 +581,7 @@ addEventListener("scroll", kick, { passive: true }); addEventListener("resize", 
 reduced.addEventListener("change", setStill); short.addEventListener("change", setStill);
 setStill();
 
-// ---------- the mini orb on the Jarvis card looks at the pointer too ----------
+// ---------- the mini orb on the Jarvis card looks at the pointer ----------
 const mini = $("#miniOrb"), miniEyes = $("#miniEyes");
 if (!TOUCH) addEventListener("pointermove", (e) => {
   if (reduced.matches) return;

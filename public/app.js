@@ -438,16 +438,18 @@ function playIntro(mode = {}) {
   // the sky streams down past the rocket, so it looks like it's flying up
   sp._stop?.(); clearInterval(sp._tick);
   sp.style.display = "flex"; sp.classList.remove("done"); sp._exitAt = 0;
-  // in 3D (space.js, the welcome page's solar system): the camera hangs above the home planet's horizon, rising slowly while
-  // the connection is checked, and flies off into the system as the screen opens (end() sets _exitAt)
-  if (window.createSpace && !matchMedia("(prefers-reduced-motion: reduce)").matches) introSpace = introSpace || createSpace($("#stars"), { scale: matchMedia("(max-width: 820px), (pointer: coarse)").matches ? .5 : .7 });
+  // the moon (moon.js, as on the welcome page): you look across its horizon at night, the base's lights glowing on it, while
+  // the connection is checked; it rises a little, and sinks away as the screen opens (end() sets _exitAt)
+  if (window.createMoon && !matchMedia("(prefers-reduced-motion: reduce)").matches) introSpace = introSpace || createMoon($("#stars"), { scale: matchMedia("(max-width: 820px), (pointer: coarse)").matches ? .55 : .75 });
   sp.classList.toggle("space", !!introSpace);
   if (introSpace) {
     const t0 = performance.now(); let on = true; sp._stop = () => { on = false; };
+    const cv = $("#stars");
     const loop = (now) => {
       if (!on) return;
-      const s = (now - t0) / 1000, k = 1 - Math.pow(1 - Math.min(1, s / 5), 2), e = sp._exitAt ? Math.min(1, (now - sp._exitAt) / 1100) : 0, ee = e * e * e;
-      introSpace.draw({ cam: [Math.sin(s * .3) * .4, 2.2 + 2 * k + 6 * ee, 46 - 8 * k - 120 * ee], look: [-12 + 6 * k + 8 * ee, 2 + 1.5 * k, -60 - 60 * ee], t: s + 40 });
+      const s = (now - t0) / 1000, k = 1 - Math.pow(1 - Math.min(1, s / 6), 2), e = sp._exitAt ? Math.min(1, (now - sp._exitAt) / 1100) : 0, ee = e * e * e;
+      const W = cv.clientWidth || innerWidth, H = cv.clientHeight || innerHeight, R = Math.max(W * 1.1, H * 1.25);
+      introSpace.draw({ x: W / 2, y: H * (.86 - .08 * k + .4 * ee) + R, r: R, sun: [.25, .22, -.94], rot: -.05 + s * .006, tilt: .93, lights: Math.min(1, s / 1.5), t: s });
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -8182,8 +8184,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.5";
+const APP_VERSION = "2026-12-11.6";
 const WHATS_NEW = [
+  ["2026-12-11.6", ["A calmer, more polished intro. The welcome page and the opening screen now show one realistic moon: you look across its horizon at night, with the lights of the base glowing on it. On the welcome page it rises and turns as you scroll, and the app is shown in a window and a phone."]],
   ["2026-12-11.5", ["Albatross is now Moonbase. New name, new icon (a little moon with craters and the same two eyes), and the 3D intro now starts on the Moon, above the glowing domes of the base, with Earth in the sky. The 404 page drifts with satellites. Your chats, settings and PC link stay exactly as they were."]],
   ["2026-12-11.4", ["The opening screen is 3D too: you hang above your home planet while Moonbase connects, with the ringed giant and the other planets ahead, and when it opens you fly off into the system."]],
   ["2026-12-11.3", ["The welcome intro is now a trip through space in 3D: scrolling flies you from your home planet past a ringed giant, an ice moon, a planet inside a glowing shield and Jarvis, whose eyes follow you, with one chapter at each stop, and ends on a view of the whole system."]],
