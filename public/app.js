@@ -392,7 +392,7 @@ function ensureUnlocked(what) {
 // leaves as soon as Albatross is ready (at least ~2.6 s for the animation, at most ~4 s), or when you click or press a key.
 // Light theme: a bright sky; dark: space. The glow is your accent colour. In the Windows app, which showed its own opening
 // screen while it started, it's already "steady" and just leaves. playIntro({ update: "version" }) is the updating screen.
-let introSky = null;
+let introSky = null, introSpace = null;
 const NET_IC = {
   laptop: '<rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19h20"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/>',
@@ -437,8 +437,21 @@ function playIntro(mode = {}) {
   bar.style.transition = "none"; bar.style.width = "0"; void bar.offsetWidth; bar.style.transition = ""; say(mode.update ? "Getting the new version…" : "Starting…", 4);
   // the sky streams down past the rocket, so it looks like it's flying up
   sp._stop?.(); clearInterval(sp._tick);
-  sp.style.display = "flex"; sp.classList.remove("done");
-  if (window.createStarfield && getComputedStyle($("#stars")).display !== "none") {     // (glass.css hides the stars now: the waves show through)
+  sp.style.display = "flex"; sp.classList.remove("done"); sp._exitAt = 0;
+  // in 3D (space.js, the welcome page's solar system): the camera hangs above the home planet's horizon, rising slowly while
+  // the connection is checked, and flies off into the system as the screen opens (end() sets _exitAt)
+  if (window.createSpace && !matchMedia("(prefers-reduced-motion: reduce)").matches) introSpace = introSpace || createSpace($("#stars"), { scale: matchMedia("(max-width: 820px), (pointer: coarse)").matches ? .5 : .7 });
+  sp.classList.toggle("space", !!introSpace);
+  if (introSpace) {
+    const t0 = performance.now(); let on = true; sp._stop = () => { on = false; };
+    const loop = (now) => {
+      if (!on) return;
+      const s = (now - t0) / 1000, k = 1 - Math.pow(1 - Math.min(1, s / 5), 2), e = sp._exitAt ? Math.min(1, (now - sp._exitAt) / 1100) : 0, ee = e * e * e;
+      introSpace.draw({ cam: [Math.sin(s * .3) * .4, 2.2 + 2 * k + 6 * ee, 46 - 8 * k - 120 * ee], look: [-12 + 6 * k + 8 * ee, 2 + 1.5 * k, -60 - 60 * ee], t: s + 40 });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } else if (window.createStarfield && getComputedStyle($("#stars")).display !== "none") {     // (glass.css hides the stars now: the waves show through)
     introSky = introSky || createStarfield($("#stars"), { count: 560, drift: 0 });
     introSky.resize();
     let on = true; sp._stop = () => { on = false; };
@@ -453,6 +466,7 @@ function playIntro(mode = {}) {
     if (sp.classList.contains("done")) return;
     clearInterval(sp._tick); removeEventListener("keydown", end);
     paint.style.display = "block"; void paint.offsetWidth;
+    sp._exitAt = performance.now();
     sp.classList.add("done"); paint.classList.add("done");
     document.body.classList.remove("intro");
     setTimeout(() => { sp.style.display = "none"; paint.style.display = "none"; paint.classList.remove("done"); sp._stop?.(); }, 1900);
@@ -8168,8 +8182,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.3";
+const APP_VERSION = "2026-12-11.4";
 const WHATS_NEW = [
+  ["2026-12-11.4", ["The opening screen is 3D too: you hang above your home planet while Albatross connects, with the ringed giant and the other planets ahead, and when it opens you fly off into the system."]],
   ["2026-12-11.3", ["The welcome intro is now a trip through space in 3D: scrolling flies you from your home planet past a ringed giant, an ice moon, a planet inside a glowing shield and Jarvis, whose eyes follow you, with one chapter at each stop, and ends on a view of the whole system."]],
   ["2026-12-11.2", ["Both intros are new. The opening screen is now one glass panel over the flowing waves, with the connection check shown as little app icons, and it fades open like an Apple app. The welcome page was rebuilt like an Apple product page: a big opening with Jarvis looking at you, three chapters that change as you scroll, and glass cards for everything else."]],
   ["2026-12-11.1", ["Better icons. Each one now has two tones, the way Apple's symbols do: the main shape solid and the rest lighter. The app icons on Home look glossier, and in dark mode they turn into dark tiles with a coloured symbol, like Apple's dark app icons.", "The intro has the same look now: the flowing waves behind it, a glass menu bar and chapter switcher, glass cards with little app icons, and the questions as one list."]],

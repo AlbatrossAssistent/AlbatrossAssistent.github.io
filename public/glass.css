@@ -487,7 +487,7 @@ html[data-bg="plain"] #splash { background: #050507; } html[data-bg="plain"] #sp
   box-shadow: inset 0 .5px 0 var(--sp-hi), 0 30px 80px -20px rgba(0,0,8,.55), 0 2px 10px rgba(0,0,8,.2);
   animation: sp-in .8s cubic-bezier(.2,.9,.25,1.05) both; transition: transform .7s cubic-bezier(.4,0,.2,1), opacity .5s ease, filter .6s; }
 #splash.light .wrap { box-shadow: inset 0 .5px 0 #fff, 0 26px 70px -20px rgba(20,30,70,.25), 0 2px 8px rgba(20,30,70,.08); }
-#splash.done .wrap { transform: scale(1.08); opacity: 0; filter: blur(8px); }
+#splash.done .wrap { animation: none; transform: scale(1.08); opacity: 0; filter: blur(8px); }   /* (the entrance animation would hold it in place) */
 #splash.steady .wrap { animation: none; }
 @keyframes sp-in { from { opacity: 0; transform: translateY(18px) scale(.94); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
 /* the name: sentence case and bold, letters settling in */
@@ -522,3 +522,14 @@ html[data-bg="plain"] #splash { background: #050507; } html[data-bg="plain"] #sp
 #splash .sver { color: var(--sp-dim); opacity: 0; font-size: 12px; letter-spacing: 0; }
 @media (max-width: 480px) { #splash .word { font-size: 38px; } #splash .wrap { padding: 32px 20px 26px; border-radius: 32px; } #splash .node { width: 70px; } #splash .node .ic { width: 52px; height: 52px; border-radius: 13px; } #splash .link { height: 52px; } }
 @media (prefers-reduced-motion: reduce) { #splash .wrap { animation: none; transition: none; } #splash .node.wait .ic { animation: none; } }
+
+/* the opening screen in 3D (2026-12-11): the welcome page's solar system (space.js) fills it, so it is dark in either theme,
+   and the panel stays dark glass over the planets. The screen fades a little slower so the flight forward shows. */
+#splash.space #stars { display: block; }
+#splash.space, #splash.space.light { background: #020205; color: #f5f5f7; transition: opacity .9s cubic-bezier(.4,0,.2,1) .35s;
+  --sp-panel: rgba(18,20,30,.38); --sp-rim: rgba(255,255,255,.16); --sp-hi: rgba(255,255,255,.22); --sp-dim: rgba(235,235,245,.68); --sp-dash: rgba(255,255,255,.25); --sp-ok: #30d158; --sp-bad: #ff453a; --sp-fg: #f5f5f7; }
+#splash.space.light .wrap { box-shadow: inset 0 .5px 0 var(--sp-hi), 0 30px 80px -20px rgba(0,0,8,.6), 0 2px 10px rgba(0,0,8,.25); }
+#splash.space.light :is(.tag, .sstat, .sver) { color: var(--sp-dim); }
+#splash.space.light .sbar { background: rgba(255,255,255,.14); }
+#splash.space .wrap { top: -4vh; }
+#splash.space .word { filter: drop-shadow(0 2px 18px rgba(0,0,0,.5)); }
