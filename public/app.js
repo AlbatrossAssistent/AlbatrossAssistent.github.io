@@ -445,11 +445,17 @@ function playIntro(mode = {}) {
   if (introSpace) {
     const t0 = performance.now(); let on = true; sp._stop = () => { on = false; };
     const cv = $("#stars");
+    // the moon leans a little towards the pointer and the stars shift behind it (clicking still opens the app)
+    const lean = { x: 0, y: 0, tx: 0, ty: 0 };
+    const onMove = (e) => { lean.tx = (e.clientX / innerWidth - .5) * 2; lean.ty = (e.clientY / innerHeight - .5) * 2; };
+    sp.addEventListener("pointermove", onMove);
+    sp._stop = () => { on = false; sp.removeEventListener("pointermove", onMove); };
     const loop = (now) => {
       if (!on) return;
       const s = (now - t0) / 1000, k = 1 - Math.pow(1 - Math.min(1, s / 6), 2), e = sp._exitAt ? Math.min(1, (now - sp._exitAt) / 1100) : 0, ee = e * e * e;
       const W = cv.clientWidth || innerWidth, H = cv.clientHeight || innerHeight, R = Math.max(W * 1.1, H * 1.25);
-      introSpace.draw({ x: W / 2, y: H * (.86 - .08 * k + .4 * ee) + R, r: R, sun: [.25, .22, -.94], rot: -.05 + s * .006, tilt: .93, lights: Math.min(1, s / 1.5), t: s });
+      lean.x += (lean.tx - lean.x) * .05; lean.y += (lean.ty - lean.y) * .05;
+      introSpace.draw({ x: W / 2, y: H * (.86 - .08 * k + .4 * ee) + R, r: R, sun: [.25, .22, -.94], rot: -.05 + s * .006 + lean.x * .06, tilt: .93 - lean.y * .03, lights: Math.min(1, s / 1.5), t: s, stars: [-lean.x * 14, -lean.y * 9] });
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -1691,7 +1697,7 @@ const ICON = {
   speak: '<svg class="i" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
   trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
 };
-const LOGO = '<svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>';
+const LOGO = '<svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>';
 
 function userBubble(m, idx) {
   const d = document.createElement("div");
@@ -8184,8 +8190,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.6";
+const APP_VERSION = "2026-12-11.7";
 const WHATS_NEW = [
+  ["2026-12-11.7", ["The Jarvis logo is back: the round face with its two eyes, without the craters. On the welcome page you can now turn the moon yourself (drag it, or swipe sideways on a phone), it leans towards your pointer, a little label follows the base as it turns, and the craters cast real shadows near the day/night line. The page's icons now come from Lucide, an open-source icon set."]],
   ["2026-12-11.6", ["A calmer, more polished intro. The welcome page and the opening screen now show one realistic moon: you look across its horizon at night, with the lights of the base glowing on it. On the welcome page it rises and turns as you scroll, and the app is shown in a window and a phone."]],
   ["2026-12-11.5", ["Albatross is now Moonbase. New name, new icon (a little moon with craters and the same two eyes), and the 3D intro now starts on the Moon, above the glowing domes of the base, with Earth in the sky. The 404 page drifts with satellites. Your chats, settings and PC link stay exactly as they were."]],
   ["2026-12-11.4", ["The opening screen is 3D too: you hang above your home planet while Moonbase connects, with the ringed giant and the other planets ahead, and when it opens you fly off into the system."]],
