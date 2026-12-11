@@ -8168,8 +8168,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.2";
+const APP_VERSION = "2026-12-11.3";
 const WHATS_NEW = [
+  ["2026-12-11.3", ["The welcome intro is now a trip through space in 3D: scrolling flies you from your home planet past a ringed giant, an ice moon, a planet inside a glowing shield and Jarvis, whose eyes follow you, with one chapter at each stop, and ends on a view of the whole system."]],
   ["2026-12-11.2", ["Both intros are new. The opening screen is now one glass panel over the flowing waves, with the connection check shown as little app icons, and it fades open like an Apple app. The welcome page was rebuilt like an Apple product page: a big opening with Jarvis looking at you, three chapters that change as you scroll, and glass cards for everything else."]],
   ["2026-12-11.1", ["Better icons. Each one now has two tones, the way Apple's symbols do: the main shape solid and the rest lighter. The app icons on Home look glossier, and in dark mode they turn into dark tiles with a coloured symbol, like Apple's dark app icons.", "The intro has the same look now: the flowing waves behind it, a glass menu bar and chapter switcher, glass cards with little app icons, and the questions as one list."]],
   ["2026-12-10.15", ["When you are connected to your PC, web searches and page reading go through the PC first (better results, and no load on the Albatross server). The server's search is the fallback."]],

@@ -31,17 +31,14 @@
 </script>
 <style>
 /* ======================================================================
-   The landing page (also the apps' welcome intro, tools/welcome.js), remade 2026-12-11 like an Apple product page:
-   the app's flowing waves behind everything (public/waves.js), a Liquid Glass menu bar (public/liquid-glass.js),
-   a big opening with the Jarvis orb (public/orb.js), three chapters that change while the page holds still,
-   then bento grids of frosted glass cards.
+   The landing page (also the apps' welcome intro, tools/welcome.js), remade 2026-12-11 as a trip through space: a 3D
+   solar system drawn live on the graphics card (public/space.js). Scrolling flies the camera from the home planet's horizon
+   past a ringed giant, an ice moon, a shielded planet and Jarvis, one chapter at each, then the rest of the page floats
+   over the stars in frosted glass cards. A Liquid Glass menu bar (public/liquid-glass.js) on top.
    ====================================================================== */
 :root { --accent: #0A84FF; --accent-text: #64B5FF; --fg: #f5f5f7; --muted: rgba(235,235,245,.64); --bg: #020205; --card-bg: rgba(28,30,40,.48); --card-rim: rgba(255,255,255,.15); --card-hi: rgba(255,255,255,.22);
   --sep: rgba(255,255,255,.12); --shadow: 0 18px 48px rgba(0,0,8,.45), 0 2px 8px rgba(0,0,8,.3); --mark: #0b0b0d; color-scheme: dark;
   --lq-tint: rgba(255,255,255,.12); --lq-tint-deep: rgba(255,255,255,.03); --lq-rim-hi: rgba(255,255,255,.6); --lq-rim-lo: rgba(255,255,255,.16); --lq-glow: rgba(255,255,255,.14); }
-@media (prefers-color-scheme: light) { :root { --accent: #007AFF; --accent-text: #0066D6; --fg: #1d1d1f; --muted: rgba(60,60,67,.7); --bg: #f5f3fa; --card-bg: rgba(255,255,255,.52); --card-rim: rgba(255,255,255,.8); --card-hi: #fff;
-  --sep: rgba(60,60,67,.14); --shadow: 0 16px 44px rgba(20,30,70,.14), 0 2px 8px rgba(20,30,70,.08); --mark: #f2f2f2; color-scheme: light;
-  --lq-tint: rgba(255,255,255,.32); --lq-tint-deep: rgba(255,255,255,.08); --lq-rim-hi: #fff; --lq-rim-lo: rgba(255,255,255,.55); --lq-glow: rgba(255,255,255,.45); } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
   letter-spacing: -.011em; -webkit-font-smoothing: antialiased; }
@@ -50,7 +47,6 @@ html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 html { scroll-behavior: smooth; }
 a { color: inherit; }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-#waves { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; pointer-events: none; }
 main, footer { position: relative; z-index: 1; }
 
 /* ---------- Liquid Glass (the engine's layers, as in the app) ---------- */
@@ -99,43 +95,43 @@ main, footer { position: relative; z-index: 1; }
 .sec { max-width: 1080px; margin: 0 auto; padding: clamp(90px, 14vh, 160px) 20px 0; }
 .sec-head { text-align: center; margin-bottom: clamp(32px, 5vh, 56px); }
 
-/* ---------- 1. the opening: the name, and the Jarvis orb looking at you ---------- */
-.hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(120px + env(safe-area-inset-top, 0px)) 20px 0; overflow: hidden; }
-.hero .copy { position: relative; z-index: 2; }
-.hero .lead { margin-top: 18px; }
-.hero .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; margin-top: 28px; }
-#orb { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-.orb-css { display: none; position: absolute; left: 50%; bottom: 8vh; width: min(34vmin, 300px); aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #fff, #d9dbe0 55%, #8e9097); box-shadow: 0 30px 80px -20px rgba(0,0,0,.5); }
-.orb-css::after { content: ""; position: absolute; inset: 38% 29%; background: linear-gradient(90deg, var(--mark) 36%, transparent 36% 64%, var(--mark) 64%); border-radius: 24%; }
-@media (prefers-color-scheme: light) { .orb-css { background: radial-gradient(circle at 34% 28%, #6b6d75, #18181b 60%, #000); } }
-.no-orb .orb-css { display: block; }
-.scroll-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: 26px; height: 40px; border-radius: 14px; border: 1.5px solid var(--muted); }
+/* ---------- 1. the trip: a 3D solar system (public/space.js) the camera flies through while the page holds still ---------- */
+#space { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; pointer-events: none; }
+.space-fallback { position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none;
+  background: radial-gradient(60% 50% at 25% 20%, rgba(90,40,140,.35), transparent 70%), radial-gradient(60% 50% at 75% 85%, rgba(20,70,160,.3), transparent 70%), #020205; }
+.no-space .space-fallback { display: block; }
+.story { position: relative; height: 900vh; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.cap { position: absolute; z-index: 2; opacity: 0; visibility: hidden; will-change: opacity, transform; }
+.cap .lead { color: rgba(235,235,245,.8); text-shadow: 0 1px 16px rgba(0,0,0,.7); }
+.cap h1, .cap h2 { filter: drop-shadow(0 2px 22px rgba(0,0,0,.55)); }
+.cap.hero { left: 50%; top: calc(12vh + env(safe-area-inset-top, 0px)); width: min(1040px, 92vw); translate: -50% 0; text-align: center; opacity: 1; visibility: visible; }
+.cap.left { left: clamp(20px, 7vw, 120px); top: 50%; width: min(540px, 44vw); translate: 0 -50%; }
+.cap.right { right: clamp(20px, 7vw, 120px); top: 50%; width: min(540px, 44vw); translate: 0 -50%; text-align: right; }
+.cap.left .lead { margin-left: 0; } .cap.right .lead { margin-right: 0; }
+.cap.bottom { left: 50%; bottom: calc(14vh + 40px); width: min(760px, 90vw); translate: -50% 0; text-align: center; }
+.cap.final { left: 50%; top: 50%; width: min(860px, 92vw); translate: -50% -50%; text-align: center; }
+.cap .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; margin-top: 28px; }
+.cap.hero > * { animation: rise .9s cubic-bezier(.16,.84,.27,1) both; }
+.cap.hero > :nth-child(2) { animation-delay: .08s; } .cap.hero > :nth-child(3) { animation-delay: .16s; } .cap.hero > :nth-child(4) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.scroll-hint { position: absolute; z-index: 2; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: 26px; height: 40px; border-radius: 14px; border: 1.5px solid var(--muted); transition: opacity .4s; }
 .scroll-hint::after { content: ""; position: absolute; left: 50%; top: 8px; width: 3px; height: 8px; border-radius: 2px; background: var(--fg); translate: -50% 0; animation: wheel 1.6s ease-in-out infinite; }
 @keyframes wheel { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(12px); } }
-.hero .copy > * { animation: rise .9s cubic-bezier(.16,.84,.27,1) both; }
-.hero .copy > :nth-child(2) { animation-delay: .08s; } .hero .copy > :nth-child(3) { animation-delay: .16s; } .hero .copy > :nth-child(4) { animation-delay: .24s; }
-@keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-
-/* ---------- 2. three chapters: the page holds still while they change ---------- */
-.chapters { position: relative; height: 330vh; }
-.ch-stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; grid-template-columns: 1.05fr .95fr; align-items: center; gap: clamp(24px, 5vw, 80px); max-width: 1120px; margin: 0 auto; padding: 80px clamp(20px, 5vw, 48px) 40px; }
-.ch-texts { position: relative; min-height: 340px; }
-.ch-text { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateY(30px); filter: blur(6px); transition: opacity .6s ease, transform .8s cubic-bezier(.2,.8,.2,1), filter .6s; pointer-events: none; }
-.ch-text.on { opacity: 1; transform: none; filter: none; pointer-events: auto; }
-.ch-text .lead { margin-left: 0; }
-.ch-steps { position: absolute; left: 0; bottom: -18px; display: flex; gap: 8px; }
-.ch-steps i { width: 8px; height: 8px; border-radius: 99px; background: var(--sep); transition: width .4s cubic-bezier(.2,.8,.2,1), background .3s; }
-.ch-steps i.on { width: 28px; background: var(--accent); }
-.ch-art { position: relative; aspect-ratio: 1; width: min(100%, 460px); justify-self: center; border-radius: 48px; display: grid; place-items: center; overflow: hidden; }
-.ch-icon { position: absolute; width: 46%; aspect-ratio: 1; border-radius: 23%; display: grid; place-items: center; opacity: 0; transform: scale(.7) rotate(-12deg); transition: opacity .6s ease, transform .9s cubic-bezier(.3,1.3,.5,1);
-  background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.3), inset 0 2px 0 rgba(255,255,255,.4), 0 30px 60px -16px color-mix(in srgb, var(--c2) 70%, transparent); }
-.ch-icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.42), transparent 58%); }
-.ch-icon.on { opacity: 1; transform: none; }
-.ch-icon svg { position: relative; z-index: 1; width: 58%; height: 58%; fill: #fff; filter: drop-shadow(0 3px 6px rgba(0,0,0,.2)); }
-.ch-icon svg .s { opacity: .45; }
-.ch-icon.i1 { --c1: #5AC8FA; --c2: #5E5CE6; } .ch-icon.i2 { --c1: #BF5AF2; --c2: #FF2D55; } .ch-icon.i3 { --c1: #30D158; --c2: #0A8F6A; }
-.ch-art::before { content: ""; position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%); filter: blur(20px); }
+/* where you are on the trip: a glass segmented control */
+.scene-nav { position: absolute; z-index: 3; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; gap: 2px; padding: 4px; border-radius: 999px; width: min(540px, calc(100% - 24px)); }
+.scene-nav button { flex: 1; min-width: 0; min-height: 34px; padding: 6px 0; border: 0; border-radius: 999px; background: none; cursor: pointer; font: 500 12.5px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--muted); transition: background .25s, color .2s, box-shadow .25s; }
+.scene-nav button:hover { color: var(--fg); }
+.scene-nav button[aria-current] { color: var(--fg); font-weight: 650; background: rgba(255,255,255,.14); box-shadow: inset 0 .5px 0 rgba(255,255,255,.3), 0 2px 8px rgba(0,0,0,.2); }
+.scene-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the sections after the trip sit on a gentle shade, so text reads well over bright planets */
+.after { position: relative; z-index: 1; background: linear-gradient(180deg, transparent, rgba(2,2,5,.55) 18vh, rgba(2,2,5,.55)); }
+@media (max-width: 760px) {
+  .cap.left, .cap.right { left: 50%; right: auto; top: auto; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: 90vw; translate: -50% 0; text-align: center; }
+  .cap.left .lead, .cap.right .lead { margin-inline: auto; }
+  .cap.bottom { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .scene-nav button { font-size: 11.5px; }
+}
 
 /* ---------- 3. Jarvis: a bento of glass cards ---------- */
 .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -153,7 +149,6 @@ main, footer { position: relative; z-index: 1; }
 .jv-hero p { font-size: 16.5px; }
 .mini-orb { position: absolute; left: 50%; top: 36px; width: 46%; max-width: 190px; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
   background: radial-gradient(circle at 34% 28%, #fff 0, #eef0f4 22%, #9a9ca3 100%); box-shadow: 0 24px 50px -16px rgba(0,0,0,.5), inset 0 -10px 24px rgba(0,0,0,.18); animation: bob 3.6s ease-in-out infinite; }
-@media (prefers-color-scheme: light) { .mini-orb { background: radial-gradient(circle at 34% 28%, #fff 0, #4a4c55 22%, #0d0d10 100%); } }
 .mini-orb .eyes { position: absolute; left: 50%; top: 50%; display: flex; gap: 18%; width: 46%; height: 24%; translate: calc(-50% + var(--ex, 0px)) calc(-50% + var(--ey, 0px)); transition: translate .25s cubic-bezier(.3,1.3,.5,1); }
 .mini-orb .eyes i { flex: 1; border-radius: 34%; background: var(--mark); animation: blink 4.8s infinite; }
 @keyframes bob { 50% { transform: translateY(-6px); } }
@@ -233,11 +228,6 @@ footer a:hover { color: var(--fg); }
   .bento.ft .card:nth-child(1) { grid-column: span 2; } .bento.ft .card:nth-child(6) { grid-column: span 2; }
   .steps { grid-template-columns: 1fr; } .step::after { display: none; }
 }
-@media (max-width: 760px) {
-  .ch-stage { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; text-align: center; gap: 12px; padding-top: 90px; }
-  .ch-art { order: -1; width: min(62vw, 300px); border-radius: 36px; }
-  .ch-texts { min-height: 300px; } .ch-text { justify-content: flex-start; } .ch-text .lead { margin-left: auto; } .ch-steps { left: 50%; translate: -50% 0; }
-}
 @media (max-width: 620px) {
   .bento, .bento.jv, .split { grid-template-columns: 1fr; }
   .jv-hero, .bento.ft .card:nth-child(1), .bento.ft .card:nth-child(6) { grid-column: auto; }
@@ -249,23 +239,24 @@ footer a:hover { color: var(--fg); }
 @media (pointer: coarse), (max-width: 820px) {
   .glass, .chip { -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); background-color: color-mix(in srgb, var(--card-bg) 80%, var(--bg)); }
 }
-/* still: reduced motion, or a screen too short for the held chapters */
-.still .chapters { height: auto; }
-.still .ch-stage { position: relative; height: auto; display: block; padding-block: 80px 0; }
-.still .ch-art, .still .ch-steps { display: none; }
-.still .ch-texts { min-height: 0; display: grid; gap: 48px; text-align: center; }
-.still .ch-text { position: static; opacity: 1; transform: none; filter: none; } .still .ch-text .lead { margin-left: auto; }
+/* still: reduced motion, or a screen too short for the trip: the captions one after another over a still picture */
+.still .story { height: auto; }
+.still .stage { position: relative; height: auto; overflow: visible; display: grid; gap: 80px; justify-items: center; padding: 130px 20px 40px; }
+.still .cap { position: static; opacity: 1 !important; visibility: visible !important; transform: none !important; translate: none; width: min(760px, 100%); text-align: center; }
+.still .cap .lead { margin-inline: auto; }
+.still .scene-nav, .still .scroll-hint { display: none; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .rv { opacity: 1; transform: none; transition: none; }
-  .hero .copy > *, .scroll-hint::after, .mini-orb, .mini-orb .eyes i { animation: none; }
+  .cap.hero > *, .scroll-hint::after, .mini-orb, .mini-orb .eyes i { animation: none; }
   .mtrack { animation: none; flex-wrap: wrap; width: auto; justify-content: center; } .mtrack .chip[aria-hidden="true"] { display: none; } .mcols { mask-image: none; -webkit-mask-image: none; }
-  .btn, .ch-text, .ch-icon, .mini-orb .eyes { transition: none; }
+  .btn, .mini-orb .eyes, .scene-nav button { transition: none; }
 }
 </style>
 </head>
 <body>
-<canvas id="waves" aria-hidden="true"></canvas>
+<canvas id="space" aria-hidden="true"></canvas>
+<div class="space-fallback" aria-hidden="true"></div>
 
 <nav class="nav glass" aria-label="Site">
   <a class="brand" href="#top"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross</a>
@@ -280,35 +271,33 @@ footer a:hover { color: var(--fg); }
 </nav>
 
 <main id="top">
-  <!-- 1: the opening -->
-  <header class="hero">
-    <canvas id="orb" aria-hidden="true"></canvas>
-    <div class="orb-css" aria-hidden="true"></div>
-    <div class="copy">
-      <p class="eyebrow">Your own AI · on your own PC</p>
-      <h1 class="h-xl grad">Welcome to Albatross.</h1>
-      <p class="lead">Chat, write and make pictures from any screen.</p>
-      <div class="actions"><a class="btn big" href="public/">Start now →</a><a class="btn ghost" href="#how">How it works</a></div>
-    </div>
-    <span class="scroll-hint" aria-hidden="true"></span>
-  </header>
-
-  <!-- 2: three chapters -->
-  <section class="chapters" id="story" aria-label="What Albatross is">
-    <div class="ch-stage">
-      <div class="ch-texts">
-        <div class="ch-text on"><p class="eyebrow">AI</p><h2 class="h-l grad">Albatross AI</h2><p class="lead">Chat, write, code and create images with AI models that run on your own computer. Use it from your phone, anywhere.</p></div>
-        <div class="ch-text"><p class="eyebrow">Privacy</p><h2 class="h-l grad">Private by design</h2><p class="lead">No account needed, no tracking, no ads. Your chats live in your browser and on your PC, not on someone else's server.</p></div>
-        <div class="ch-text"><p class="eyebrow">Security</p><h2 class="h-l grad">100% Protected</h2><p class="lead">Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</p></div>
+  <!-- 1: the trip through the Albatross system -->
+  <section class="story" id="story" aria-label="A trip through Albatross">
+    <div class="stage">
+      <div class="cap hero">
+        <p class="eyebrow">Your own AI · on your own PC</p>
+        <h1 class="h-xl grad">Welcome to Albatross.</h1>
+        <p class="lead">Chat, write and make pictures from any screen.</p>
+        <div class="actions"><a class="btn big" href="public/">Start now →</a><a class="btn ghost" href="#how">How it works</a></div>
       </div>
-      <div class="ch-art glass" aria-hidden="true">
-        <div class="ch-icon i1 on"><svg viewBox="0 0 24 24"><path d="M12 2c.7 4.6 2.9 7 8 8-5.1 1-7.3 3.4-8 8-.7-4.6-2.9-7-8-8 5.1-1 7.3-3.4 8-8z"/><path class="s" d="M19 14.5c.3 1.9 1.1 2.8 3 3.2-1.9.4-2.7 1.3-3 3.3-.3-2-1.1-2.9-3-3.3 1.9-.4 2.7-1.3 3-3.2zM5 2.5c.25 1.5.9 2.2 2.4 2.5C5.9 5.3 5.25 6 5 7.5 4.75 6 4.1 5.3 2.6 5 4.1 4.7 4.75 4 5 2.5z"/></svg></div>
-        <div class="ch-icon i2"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2.5c-4.4 0-7.5 3.2-7.5 7.6v9.6c0 .8.9 1.2 1.5.7l1.6-1.3 1.6 1.3c.5.4 1.2.4 1.7 0l1.1-.9 1.1.9c.5.4 1.2.4 1.7 0l1.6-1.3 1.6 1.3c.6.5 1.5.1 1.5-.7v-9.6c0-4.4-3.1-7.6-7.5-7.6zM9.3 8.6a1.4 1.7 0 1 0 0 3.4a1.4 1.7 0 1 0 0-3.4zm5.4 0a1.4 1.7 0 1 0 0 3.4a1.4 1.7 0 1 0 0-3.4z"/></svg></div>
-        <div class="ch-icon i3"><svg viewBox="0 0 24 24"><path class="s" d="M12 2l8 3v6.2c0 5.1-3.4 9.1-8 10.8-4.6-1.7-8-5.7-8-10.8V5z"/><path d="M10.6 15.6 7.3 12.3l1.4-1.4 1.9 1.9 4.7-4.7 1.4 1.4z"/></svg></div>
-      </div>
+      <div class="cap left" data-a=".22" data-b=".33"><p class="eyebrow">AI</p><h2 class="h-l grad">Albatross AI</h2><p class="lead">Chat, write, code and create images with AI models that run on your own computer. Use it from your phone, anywhere.</p></div>
+      <div class="cap right" data-a=".40" data-b=".51"><p class="eyebrow">Privacy</p><h2 class="h-l grad">Private by design</h2><p class="lead">No account needed, no tracking, no ads. Your chats live in your browser and on your PC, not on someone else's server.</p></div>
+      <div class="cap left" data-a=".58" data-b=".69"><p class="eyebrow">Security</p><h2 class="h-l grad">100% Protected</h2><p class="lead">Everything between your devices is end-to-end encrypted with your own code. The server only passes along data it can't read.</p></div>
+      <div class="cap bottom" data-a=".76" data-b=".87"><p class="eyebrow">Jarvis</p><h2 class="h-l grad">Meet Jarvis</h2><p class="lead">Your assistant, living on your PC. Talk to it or type, and it answers, reads your screen, opens apps, types and clicks, always asking first.</p></div>
+      <div class="cap final" data-a=".94" data-b="9"><p class="eyebrow">Ready when you are.</p><h2 class="h-l grad">Free. Open source. Yours.</h2><div class="actions"><a class="btn big" href="public/">Start now →</a></div></div>
+      <span class="scroll-hint" aria-hidden="true"></span>
+      <nav class="scene-nav glass" aria-label="Trip chapters">
+        <button type="button" data-p="0" aria-current="step">Intro</button>
+        <button type="button" data-p=".275">AI</button>
+        <button type="button" data-p=".455">Privacy</button>
+        <button type="button" data-p=".635">Security</button>
+        <button type="button" data-p=".815">Jarvis</button>
+        <button type="button" data-p="1">Start</button>
+      </nav>
     </div>
   </section>
 
+  <div class="after">
   <!-- 3: Jarvis -->
   <section class="sec" id="jarvis">
     <div class="sec-head rv"><p class="eyebrow">Jarvis</p><h2 class="h-m grad">An assistant that can actually do things</h2><p class="lead">Jarvis lives on your PC as a small orb with eyes. It looks around, blinks, follows your cursor, and gets to work when you ask.</p></div>
@@ -376,6 +365,7 @@ footer a:hover { color: var(--fg); }
   <section class="sec">
     <div class="cta glass rv"><p class="eyebrow">Ready when you are.</p><h2 class="h-l grad">Your AI is waiting.</h2><p class="lead">Free. Open source. Yours. Open Albatross and connect your PC in a minute.</p><a class="btn big" href="public/">Start now →</a></div>
   </section>
+  </div>
 </main>
 
 <footer>
@@ -389,80 +379,107 @@ footer a:hover { color: var(--fg); }
   <a href="public/">Open app</a>
 </footer>
 
-<script src="public/orb.js?v=2026-12-11.2"></script>
-<script src="public/waves.js?v=2026-12-11.2"></script>
-<script src="public/liquid-glass.js?v=2026-12-11.2"></script>
+<script src="public/space.js?v=2026-12-11.3"></script>
+<script src="public/liquid-glass.js?v=2026-12-11.3"></script>
 <script>
 "use strict";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const reduced = matchMedia("(prefers-reduced-motion: reduce)"), short = matchMedia("(max-height: 520px)");
-const light = matchMedia("(prefers-color-scheme: light)");
-const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches;
-
-// the waves (public/waves.js) follow the system's light or dark mode
-const syncTheme = () => { document.documentElement.dataset.theme = light.matches ? "light" : "dark"; };
-syncTheme(); light.addEventListener("change", syncTheme);
-// Liquid Glass on what floats: the menu bar
-window.LiquidGlass?.auto([[".nav", { bezel: 18, refraction: 100, frost: .08, dispersion: .06 }]]);
-
-// still: no held chapters when motion is reduced or the screen is very short
+const smooth = (x) => x * x * (3 - 2 * x);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)"), short = matchMedia("(max-height: 500px)");
+const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches, SMALL = TOUCH || innerWidth < 820;
+document.documentElement.dataset.theme = "dark";          // space is dark, whatever the system's mode
+window.LiquidGlass?.auto([[".nav", { bezel: 18, refraction: 100, frost: .08, dispersion: .06 }], [".scene-nav", { bezel: 16, refraction: 90, frost: .1 }]]);
 const still = () => reduced.matches || short.matches;
-const setStill = () => { document.documentElement.classList.toggle("still", still()); kick(); };
 
-// ---------- the opening: the Jarvis orb (public/orb.js) below the name, looking at the pointer ----------
-const hero = $(".hero"), orbCanvas = $("#orb"), copy = $(".hero .copy");
-const orb = window.createOrb ? window.createOrb(orbCanvas, { budget: TOUCH || innerWidth < 820 ? 1.2e6 : 5e6 }) : null;
-if (!orb) document.documentElement.classList.add("no-orb");
-const mouse = { x: 0, y: 0, on: false };
-addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = e.pointerType !== "touch"; }, { passive: true });
-document.addEventListener("pointerleave", () => (mouse.on = false));
-let heroVisible = true;
-new IntersectionObserver(([e]) => { heroVisible = e.isIntersecting; kick(); }).observe(hero);
-function drawOrb(t) {
-  const W = hero.clientWidth, H = hero.clientHeight, r = hero.getBoundingClientRect();
-  const k = clamp(-r.top / H);                                   // 0 at the top, 1 once the opening has scrolled away
-  // the orb sits in the space under the words, as big as fits there
-  const below = copy.getBoundingClientRect().bottom - r.top;
-  const R0 = clamp((H - below - 40) / 2.25, 64, Math.min(W * .3, 250)), R = R0 * (1 + k * .25);
-  const cy = below + 26 + R0 * 1.1 + k * H * .12;
-  orb({ W, H, cx: W / 2, cy, R, t, look: mouse.on ? { x: mouse.x - r.left, y: mouse.y - r.top } : null, dark: !light.matches, alpha: 1 - k * .9, mood: 0 });
+// ---------- the 3D system (public/space.js) and the camera's flight through it ----------
+const canvas = $("#space");
+const space = window.createSpace ? window.createSpace(canvas, { scale: SMALL ? .5 : .8 }) : null;
+if (!space) document.documentElement.classList.add("no-space");
+// [progress, where the camera is, what it looks at]: from the home planet's horizon past each planet to a view of the whole system
+const K = [
+  [0.00, [0, 3.2, 40], [-16, 3.6, -60]],
+  [0.06, [0, 4.6, 30], [-8, 3, -80]],
+  [0.15, [2, 12, -22], [22, 4, -130]],
+  [0.22, [6, 8, -86], [19, 4, -130]],
+  [0.33, [10, 6.5, -95], [19.5, 4, -130]],
+  [0.40, [-12, 2, -206], [-22, -2, -235]],
+  [0.51, [-15, 0.8, -214], [-22, -2, -235]],
+  [0.58, [8, 6, -302], [16, 3, -335]],
+  [0.69, [11, 4.6, -310], [16.5, 3, -335]],
+  [0.76, [0, 1.5, -396], [0, -4, -440]],
+  [0.87, [0, 1.2, -402], [0, -4.2, -440]],
+  [1.00, [72, 46, -505], [0, 0, -250]],
+];
+// eased from one stop to the next: it slows into each planet and sets off again
+const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+function camAt(p) {
+  let i = 0; while (i < K.length - 2 && p > K[i + 1][0]) i++;
+  const u = smooth(clamp((p - K[i][0]) / (K[i + 1][0] - K[i][0])));
+  return { cam: mix(K[i][1], K[i + 1][1], u), look: mix(K[i][2], K[i + 1][2], u) };
 }
 
-// ---------- the chapters: which one shows depends on how far the held section has scrolled ----------
-const chapters = $("#story"), chTexts = $$(".ch-text"), chIcons = $$(".ch-icon");
-const stepsEl = document.createElement("div"); stepsEl.className = "ch-steps"; stepsEl.setAttribute("aria-hidden", "true");
-stepsEl.innerHTML = chTexts.map(() => "<i></i>").join(""); $(".ch-texts").append(stepsEl);
-const dots = $$("i", stepsEl);
-let chapter = -1;
-function moveChapters() {
-  if (still()) { chTexts.forEach((n) => n.classList.add("on")); return; }
-  const r = chapters.getBoundingClientRect(), k = clamp(-r.top / Math.max(1, r.height - innerHeight));
-  const i = Math.min(chTexts.length - 1, Math.floor(k * chTexts.length));
-  if (i === chapter) return; chapter = i;
-  chTexts.forEach((n, j) => n.classList.toggle("on", j === i));
-  chIcons.forEach((n, j) => n.classList.toggle("on", j === i));
-  dots.forEach((n, j) => n.classList.toggle("on", j === i));
+// ---------- the captions: each shows while the camera is at its planet ----------
+const story = $("#story"), stage = $(".stage"), caps = $$(".cap[data-a]"), hero = $(".cap.hero"), hint = $(".scroll-hint");
+const cues = $$(".scene-nav button");
+function placeCaps(p) {
+  const fadeH = 1 - smooth(clamp((p - .025) / .045));
+  hero.style.opacity = fadeH; hero.style.transform = `translateY(${-40 * (1 - fadeH)}px) scale(${1 - .04 * (1 - fadeH)})`; hero.style.visibility = fadeH < .01 ? "hidden" : "visible";
+  hint.style.opacity = 1 - smooth(clamp(p / .02));
+  for (const c of caps) {
+    const a = +c.dataset.a, b = +c.dataset.b;
+    const o = smooth(clamp((p - a + .03) / .03)) * (1 - smooth(clamp((p - b) / .03)));
+    c.style.opacity = o; c.style.visibility = o < .01 ? "hidden" : "visible";
+    c.style.transform = `translateY(${(1 - o) * (p < a ? 30 : -30)}px)`;
+    c.inert = o < .5;
+  }
+  let best = cues[0];
+  for (const b of cues) if (Math.abs(p - b.dataset.p) < Math.abs(p - best.dataset.p)) best = b;
+  for (const b of cues) b.toggleAttribute("aria-current", b === best);
+}
+for (const b of cues) b.onclick = () => {
+  const top = scrollY + story.getBoundingClientRect().top;
+  scrollTo({ top: top + (story.offsetHeight - innerHeight) * +b.dataset.p, behavior: reduced.matches ? "auto" : "smooth" });
+};
+
+// ---------- Jarvis's eyes follow the pointer, and it blinks now and then ----------
+const mouse = { x: 0, y: 0, ex: 0, ey: 0 };
+addEventListener("pointermove", (e) => { mouse.x = (e.clientX / innerWidth - .5) * 2; mouse.y = -(e.clientY / innerHeight - .5) * 2; }, { passive: true });
+let nextBlink = 2500, blinkAt = -1;
+function blink(t) {
+  if (blinkAt < 0 && t > nextBlink) blinkAt = t;
+  if (blinkAt < 0) return 1;
+  const k = (t - blinkAt) / 170;
+  if (k >= 1) { blinkAt = -1; nextBlink = t + 2200 + Math.random() * 4000; return 1; }
+  return Math.abs(1 - 2 * k);
 }
 
-// ---------- the menu bar slides away while reading down, back when scrolling up ----------
-const nav = $(".nav"); let lastY = scrollY;
-function moveNav() {
+// ---------- one frame loop: runs while the trip is on screen ----------
+const nav = $(".nav"); let lastY = scrollY, raf = 0, lastDraw = 0, inStory = true, drawnP = -1;
+new IntersectionObserver(([e]) => { inStory = e.isIntersecting; kick(); }, { rootMargin: "0px 0px 0px 0px" }).observe(story);
+function progress() { const r = story.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); }
+function frame(t) {
+  raf = 0;
   const y = scrollY;
   if (y > lastY + 3 && y > 80) nav.classList.add("hide"); else if (y < lastY - 3 || y < 80) nav.classList.remove("hide");
   lastY = y;
+  const p = still() ? 0 : progress();
+  if (!still()) placeCaps(p);
+  // (after the trip one last frame at its end, so a quick jump past it still leaves the whole system in view)
+  if (space && !document.hidden && (inStory || !lastDraw || p !== drawnP)) {
+    if (t - lastDraw >= (SMALL ? 32 : 15) || p !== drawnP && !inStory) {
+      lastDraw = t; drawnP = p;
+      const { cam, look } = camAt(p), s = t / 1000, sway = still() ? 0 : 1;
+      cam[0] += Math.sin(s * .21) * .35 * sway; cam[1] += Math.cos(s * .17) * .25 * sway;
+      mouse.ex += (mouse.x - mouse.ex) * .08; mouse.ey += (mouse.y - mouse.ey) * .08;
+      space.draw({ cam, look, t: s, eyes: TOUCH ? [Math.sin(s * .6) * .4, Math.sin(s * .37) * .3] : [mouse.ex, mouse.ey], blink: blink(t) });
+    }
+    if (!still()) raf = requestAnimationFrame(frame);
+  }
 }
-
-// one frame loop: runs while the orb is on screen, and once per scroll otherwise
-let raf = 0;
-function frame(t) {
-  raf = 0;
-  moveNav(); moveChapters();
-  if (orb && heroVisible && !document.hidden) { drawOrb(t); if (!reduced.matches) raf = requestAnimationFrame(frame); }
-}
-function kick() { chapter = still() ? chapter : -1; if (!raf) raf = requestAnimationFrame(frame); }
-addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(frame); }, { passive: true });
-addEventListener("resize", kick); document.addEventListener("visibilitychange", kick);
+function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+const setStill = () => { document.documentElement.classList.toggle("still", still()); lastDraw = 0; kick(); };
+addEventListener("scroll", kick, { passive: true }); addEventListener("resize", () => { lastDraw = 0; kick(); }); document.addEventListener("visibilitychange", kick);
 reduced.addEventListener("change", setStill); short.addEventListener("change", setStill);
 setStill();
 
