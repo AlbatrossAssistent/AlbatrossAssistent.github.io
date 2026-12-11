@@ -1,6 +1,6 @@
 "use strict";
 // The AI can read the glucose data (tool glucose_info): everything the diabetes alarm knows. From the phone's engine in the Android
-// app (Albatross or Albatross Gluco: value, readings of the last 5 hours, insulin CamAPS gave, alarm state, the user's levels and
+// app (Moonbase or Moonbase Gluco: value, readings of the last 5 hours, insulin CamAPS gave, alarm state, the user's levels and
 // settings, sugar to eat, sports), else from the PC (what Gluco sent it: the newest value and 3 hours), else from Gluco's encrypted
 // mailbox on the server (glucobox.js). Read-only. Uses app.js's CHAT_TOOLS, CHAT_TOOLS_HINT and pcCall; loaded after app.js.
 (() => {
@@ -22,7 +22,7 @@
   }
   function fromPhone(g) {
     const out = {
-      source: g.via === "gluco" ? "Albatross Gluco on this phone" : "the Albatross app on this phone", unit_shown: (g.lock && g.lock.unit) === "mmol" ? "mmol/L" : "mg/dL",
+      source: g.via === "gluco" ? "Moonbase Gluco on this phone" : "the Moonbase app on this phone", unit_shown: (g.lock && g.lock.unit) === "mmol" ? "mmol/L" : "mg/dL",
       values_in: "mg/dL (divide by 18 for mmol/L)",
       now: g.last != null ? { value: g.last, at: hm(g.lastAt), age: ago(g.lastAt), change_per_minute: g.perMin != null ? Math.round(g.perMin * 10) / 10 : null, about_30_min_ago: g.ago30 ?? null } : null,
       readings_last_5h: series(g.readings),
@@ -44,14 +44,14 @@
     const A = window.AlbatrossAndroid;
     if (A && A.glucose) { try { const g = JSON.parse(A.glucose()); if (g && (g.on || g.last != null || Object.keys(g.camapsScreen?.readings || {}).length || Object.keys(g.camapsScreen?.notificationReadings || {}).length)) return JSON.stringify(fromPhone(g)); } catch {} }
     let pc = null;
-    try { const d = await pcCall("/pc/shortcuts", null, "GET"); if (d.glucose) pc = { got: d.glucose.at, camaps_screen: observedFields(d.screenReadings), camaps_notifications: observedFields(d.notificationReadings, true), source: "the PC (sent by Albatross Gluco)", values_in: "mg/dL", now: { value: d.glucose.v, trend_arrow: d.glucose.arrow, at: hm(d.glucose.at), age: ago(d.glucose.at) }, readings_last_3h: series(d.glucoseHist), levels: { urgent_low_under: d.glucose.urgent, low_under: d.glucose.low, high_over: d.glucose.high } }; } catch {}
+    try { const d = await pcCall("/pc/shortcuts", null, "GET"); if (d.glucose) pc = { got: d.glucose.at, camaps_screen: observedFields(d.screenReadings), camaps_notifications: observedFields(d.notificationReadings, true), source: "the PC (sent by Moonbase Gluco)", values_in: "mg/dL", now: { value: d.glucose.v, trend_arrow: d.glucose.arrow, at: hm(d.glucose.at), age: ago(d.glucose.at) }, readings_last_3h: series(d.glucoseHist), levels: { urgent_low_under: d.glucose.urgent, low_under: d.glucose.low, high_over: d.glucose.high } }; } catch {}
     // the PC has nothing fresh (or is off): the reading Gluco left in its mailbox, when it is newer
     if (window.glucoBox && (!pc || Date.now() - pc.got > 15 * 60e3)) {
       const b = await glucoBox.read().catch(() => null);
-      if (b && (!pc || b.at > pc.got)) return JSON.stringify({ source: "Albatross Gluco's mailbox (the phone sends it encrypted)", values_in: "mg/dL", camaps_screen: pc?.camaps_screen, camaps_notifications: pc?.camaps_notifications, now: { value: b.v, trend_arrow: b.arrow, at: hm(b.at), age: ago(b.at) }, readings: series(b.hist) });
+      if (b && (!pc || b.at > pc.got)) return JSON.stringify({ source: "Moonbase Gluco's mailbox (the phone sends it encrypted)", values_in: "mg/dL", camaps_screen: pc?.camaps_screen, camaps_notifications: pc?.camaps_notifications, now: { value: b.v, trend_arrow: b.arrow, at: hm(b.at), age: ago(b.at) }, readings: series(b.hist) });
     }
     if (pc) return JSON.stringify(pc);
-    return JSON.stringify({ error: "No glucose data here: Albatross Gluco isn't set up on this phone, connected to the PC, or it hasn't sent a reading yet." });
+    return JSON.stringify({ error: "No glucose data here: Moonbase Gluco isn't set up on this phone, connected to the PC, or it hasn't sent a reading yet." });
   }
   window.glucoseForAI = glucoseForAI;
   if (typeof CHAT_TOOLS === "undefined") return;

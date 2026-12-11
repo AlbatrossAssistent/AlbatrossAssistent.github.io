@@ -31,14 +31,14 @@ const KINDS = [
   ["app", "Program", "app", "app", "PC", [2, 2]], ["pcurl", "Website on the PC", "pcurl", "url", "PC", [2, 2]], ["lock", "Lock PC", "lock", "", "PC", [2, 2]], ["sleep", "Sleep", "sleep", "", "PC", [2, 2]], ["cover", "Disable screen", "cover", "", "PC", [2, 2]],
   ["routine", "Routine", "routine", "routine", "PC", [2, 2]],
   ["jarvis", "Jarvis command", "jarvis", "text", "AI", [2, 2]], ["ask", "Ask the AI", "ask", "text", "AI", [2, 2]],
-  ["page", "Albatross page", "page", "page", "Albatross", [2, 2]], ["link", "Link here", "link", "url", "Albatross", [2, 2]],
+  ["page", "Moonbase page", "page", "page", "Moonbase", [2, 2]], ["link", "Link here", "link", "url", "Moonbase", [2, 2]],
   ["clock", "Clock", "clock", "", "Live", [2, 2]], ["stats", "PC load", "stats", "", "Live", [2, 2]],
 ];
 const KIND = Object.fromEntries(KINDS.map((k) => [k[0], { label: k[1], icon: k[2], needs: k[3], group: k[4], size: k[5] }]));
 const MEDIA = { playpause: 1, prev: 1, next: 1, voldown: 1, volup: 1, mute: 1 };
 const LEVEL = { volknob: "volume", volbar: "volume", brightknob: "bright", brightbar: "bright" };   // knobs and bars: what they set
 const PAGES = { chat: "Chat", notes: "Notes", mail: "Mail", browser: "Browser", jarvis: "Jarvis", agent: "Agent", home: "Home" };
-const GROUP_COLOR = { Media: "#0A84FF", "Knobs & bars": "#5E5CE6", PC: "#FF9F0A", AI: "#BF5AF2", Albatross: "#30D158", Live: "#64D2FF" };
+const GROUP_COLOR = { Media: "#0A84FF", "Knobs & bars": "#5E5CE6", PC: "#FF9F0A", AI: "#BF5AF2", Moonbase: "#30D158", Live: "#64D2FF" };
 const COLS = 12, MAXW = 12, MAXH = 8;
 const tid = () => "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 let editing = false, statsT = 0, clockT = 0, playT = 0, levelT = 0, stats = null, playing = null;
@@ -342,11 +342,11 @@ async function run(t, el) {
     else if (t.kind === "app") { await pcCall("/pc/launch", { id: t.arg }); toast("Opening " + (t.label || "the program") + " on your PC"); }
     else if (t.kind === "pcurl") { await pcCall("/pc/openurl", { url: t.arg }); toast("Opened on your PC"); }
     else if (t.kind === "lock") { await pcCall("/pc/lockpc"); toast("Your PC is locked"); }
-    // Disable screen: the PC's monitors show "Under operation of Albatross" (the Windows app); a tap switches it on or off
+    // Disable screen: the PC's monitors show "Under operation of Moonbase" (the Windows app); a tap switches it on or off
     else if (t.kind === "cover") {
       const now = await pcCall("/pc/cover", {}), r = await pcCall("/pc/cover", { on: !now.on });
       if (el) el.querySelector(".ht-sub").textContent = r.on ? "On" : "";
-      toast(r.on ? "The PC's screen shows “Under operation of Albatross”" : "The PC's screen is back");
+      toast(r.on ? "The PC's screen shows “Under operation of Moonbase”" : "The PC's screen is back");
     }
     else if (t.kind === "sleep") { if (!el || el.dataset.armed !== "1") { if (el) { el.dataset.armed = "1"; el.querySelector(".ht-sub").textContent = "Tap again to sleep"; setTimeout(() => { el.dataset.armed = ""; el.querySelector(".ht-sub").textContent = ""; }, 4000); } return; } await pcCall("/pc/sleep"); toast("Your PC is going to sleep"); }
     else if (t.kind === "routine") {

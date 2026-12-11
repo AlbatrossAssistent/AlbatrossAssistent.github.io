@@ -1,5 +1,5 @@
 "use strict";
-// Input & Output (Settings → Input & Output): which microphone and which speakers Albatross uses on this device, and which ones Jarvis
+// Input & Output (Settings → Input & Output): which microphone and which speakers Moonbase uses on this device, and which ones Jarvis
 // uses on the PC. The choice here is per device (kept in this browser); Jarvis's choice is kept by Jarvis (its config).
 // Everything that records or plays goes through the choice without knowing about it: getUserMedia gets the microphone added, and every
 // new Audio element and AudioContext is pointed at the speakers (setSinkId), so voice, read-aloud, music and songs all follow it.
@@ -88,7 +88,7 @@ async function paint() {
   // a choice whose device is gone (unplugged) falls back to the system default, and says so
   const gone = (c, list) => c && c.id && named && !list.some((d) => d.value === c.id);
   box.innerHTML = `
-    <div class="snd-sec"><small>Here, in Albatross (this ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "phone or tablet" : "computer"})</small>
+    <div class="snd-sec"><small>Here, in Moonbase (this ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "phone or tablet" : "computer"})</small>
       ${named ? "" : '<div class="note" style="margin:0">The browser only shows device names after you allow the microphone once. <button class="btn small" type="button" id="sndAllow">Allow</button></div>'}
       <label class="snd-row"><span>Microphone<small>For dictating and talking hands-free.</small></span><select id="sndIn">${opts(ins, cfg.in && cfg.in.id, "Automatic (the system's microphone)")}</select></label>
       <div class="snd-meter"><div class="snd-bar" id="sndBar"></div><button class="btn small" type="button" id="sndTest">Test</button></div>
@@ -124,7 +124,7 @@ async function paintJarvis(ins, outs) {
     <label class="snd-row"><span>Microphone<small>For “Jarvis” and the mic button.</small></span><select id="jvIn">${opts(list(j.inputs), j.input, "Automatic (skips silent virtual ones)")}</select></label>
     <small class="snd-note" id="jvInNote"></small>
     <label class="snd-row"><span>Speakers<small>For Jarvis's voice.</small></span><select id="jvOut">${opts(list(j.outputs), j.output, "Automatic (the Windows default)")}</select></label>
-    <div class="row"><button class="btn small" type="button" id="jvSame" hidden>Use the same as Albatross</button></div>
+    <div class="row"><button class="btn small" type="button" id="jvSame" hidden>Use the same as Moonbase</button></div>
     <label class="snd-row"><span>Use this device<small>Jarvis listens on this device's microphone and talks through its speaker, wherever you are. Back to the PC by itself when you stop.</small></span><input type="checkbox" class="switch" id="jpOn"></label>
     <small class="snd-note" id="jpNote"></small>`;
   const inSel = $("#jvIn"), outSel = $("#jvOut"), note = $("#jvInNote");
@@ -158,7 +158,7 @@ async function paintJarvis(ins, outs) {
 // switched off, the page closes or the phone locks, Jarvis notices within a few seconds and uses the PC's microphone and speakers
 // again, and an answer this device didn't collect is played on the PC instead. A bar at the top shows while it's on.
 const JP = { on: false, busy: 0, after: 0, cut: null, next: 0, sources: [], parts: [], timer: 0, lock: null, fail: 0 };
-const jpName = () => (window.AlbatrossAndroid ? "the Albatross app on your phone" : /Android|iPhone|iPad/i.test(navigator.userAgent) ? "your phone" : "this device");
+const jpName = () => (window.AlbatrossAndroid ? "the Moonbase app on your phone" : /Android|iPhone|iPad/i.test(navigator.userAgent) ? "your phone" : "this device");
 function jpBar(on) {
   let b = document.querySelector("#jpBar");
   if (!on) { b && b.remove(); return; }
@@ -324,7 +324,7 @@ async function plPaint() {
   const sec = $("#plSec"); if (!sec) return;
   if (typeof guestMode !== "undefined" && guestMode) { sec.hidden = true; return; }
   let st;
-  try { st = await pcCall("/agent/phonelink/status", {}); } catch (e) { sec.innerHTML = '<small>Your phone as the PC\'s speaker and microphone</small><div class="note" style="margin:0"></div>'; sec.querySelector(".note").textContent = /Unknown|404/.test(e.message) ? "The Albatross app on your PC is too old for this: update it." : "Connect to your PC to use your phone as its speaker and microphone."; return; }
+  try { st = await pcCall("/agent/phonelink/status", {}); } catch (e) { sec.innerHTML = '<small>Your phone as the PC\'s speaker and microphone</small><div class="note" style="margin:0"></div>'; sec.querySelector(".note").textContent = /Unknown|404/.test(e.message) ? "The Moonbase app on your PC is too old for this: update it." : "Connect to your PC to use your phone as its speaker and microphone."; return; }
   if (!sec.isConnected) return;
   const onPc = !!window.albatrossDesktop, i = st.install || {};
   const setup = !st.ready || !st.cable;
@@ -335,7 +335,7 @@ async function plPaint() {
     ${i.error ? `<small class="snd-note warn">${esc(i.error)}</small>` : ""}
     ${st.ready && !onPc ? `<label class="snd-row"><span>PC sound on this phone<small>Everything the PC plays: videos, music, calls. The PC's own speakers keep playing too; turn them down there if you like.</small></span><input type="checkbox" class="switch" id="plSpk"${PL.speaker ? " checked" : ""}></label>
     <label class="snd-row"><span>This phone as the PC's microphone<small>${st.cable ? "In the app on the PC, choose “CABLE Output (VB-Audio Virtual Cable)” as the microphone." : "Needs VB-CABLE: set it up above."}</small></span><input type="checkbox" class="switch" id="plMic"${PL.mic ? " checked" : ""}${st.cable ? "" : " disabled"}></label>` : ""}
-    ${st.ready && onPc ? `<div class="note" style="margin:0">Set up on this PC. Switch it on from your phone: Albatross there → Settings → Input & Output.${st.cable ? " Apps pick “CABLE Output (VB-Audio Virtual Cable)” as their microphone." : ""}</div>` : ""}
+    ${st.ready && onPc ? `<div class="note" style="margin:0">Set up on this PC. Switch it on from your phone: Moonbase there → Settings → Input & Output.${st.cable ? " Apps pick “CABLE Output (VB-Audio Virtual Cable)” as their microphone." : ""}</div>` : ""}
     <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="btn small" type="button" id="plCam">Phone as the PC's webcam…</button><small class="snd-note">Windows 11 does this itself (Phone Link, Android): this opens the page on the PC where you turn it on.</small></div>`;
   const g = $("#plGet"); if (g) g.onclick = async () => { g.disabled = true; try { await pcCall("/agent/phonelink/get", {}); toast("Setting up on your PC: confirm Windows' question there"); } catch (e) { toast(e.message); } plPaint(); };
   const s = $("#plSpk"); if (s) s.onchange = () => plSet({ speaker: s.checked });

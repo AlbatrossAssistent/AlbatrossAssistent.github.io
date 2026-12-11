@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Albatross</title>
+<title>Moonbase</title>
 <link rel="canonical" href="https://albatrossassistent.github.io/public/">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0A0A0A">
@@ -11,13 +11,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Albatross">
+<meta name="apple-mobile-web-app-title" content="Moonbase">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='o' cx='.36' cy='.3' r='.85'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.6' stop-color='%23e9ecf2'/%3E%3Cstop offset='1' stop-color='%23b4bccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='%230A0A0A'/%3E%3Cg transform='translate(3.92 3.92) scale(0.72)'%3E%3Ccircle cx='14' cy='14' r='12' fill='url(%23o)'/%3E%3Cpath d='M9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z' fill='%230A0A0A'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=2026-12-11.4">
-<link rel="stylesheet" href="whatsapp.css?v=2026-12-11.4">
-<link rel="stylesheet" href="beam.css?v=2026-12-11.4">
+<link rel="stylesheet" href="app.css?v=2026-12-11.5">
+<link rel="stylesheet" href="whatsapp.css?v=2026-12-11.5">
+<link rel="stylesheet" href="beam.css?v=2026-12-11.5">
 <link rel="stylesheet" href="button-feedback/tap.css?v=2">
-<link rel="stylesheet" href="glass.css?v=2026-12-11.4">
+<link rel="stylesheet" href="glass.css?v=2026-12-11.5">
 </head>
 <body class="intro">
 <canvas id="waves" aria-hidden="true"></canvas>
@@ -27,8 +27,8 @@
 <!-- ================= SIGN IN (needed before anything else) ================= -->
 <div id="gate" hidden role="dialog" aria-modal="true" aria-labelledby="gateTitle">
   <form class="gate-box" id="gateForm" autocomplete="on">
-    <span class="gate-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></span>
-    <h1 id="gateTitle">Sign in to Albatross</h1>
+    <span class="gate-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg></span>
+    <h1 id="gateTitle">Sign in to Moonbase</h1>
     <p class="gate-sub">Your chats, pictures and files are kept with your account.</p>
     <button class="gate-google" type="button" id="gateGoogle"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.1-4 1.1-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>Continue with Google</button>
     <div class="gate-or"><span>or with email</span></div>
@@ -59,7 +59,7 @@
 <aside id="sidebar">
   <button class="icon-btn rail-btn" id="railBtn" type="button" aria-label="Collapse the sidebar" title="Collapse the sidebar"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15.5 10l-2 2 2 2"/></svg></button>
   <div class="side-nav" id="sideNav">
-    <button class="brand-row" id="brandToggle" aria-expanded="true" title="Show or hide the menu"><span class="brand"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Albatross</span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="brand-row" id="brandToggle" aria-expanded="true" title="Show or hide the menu"><span class="brand"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>Moonbase</span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="nav-body">
       <button class="side-btn" id="goHome"><svg class="i" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</button>
       <div class="nav-label" aria-hidden="true">Tools</div>
@@ -117,7 +117,7 @@
       <div class="home-grid">
         <div class="home-card pc-host-card" id="pcHostCard" style="grid-column:1 / -1">
           <h3>Host</h3>
-          <p class="pc-note" style="margin-top:0">The Albatross host runs on your PC: it connects your devices, runs Ollama and does the work on the PC.</p>
+          <p class="pc-note" style="margin-top:0">The Moonbase host runs on your PC: it connects your devices, runs Ollama and does the work on the PC.</p>
           <label class="check"><span>Online<small id="hostOnlineSub">Checking…</small></span><input type="checkbox" class="switch" id="hostOnline" disabled></label>
           <label class="check"><span>Guests can connect<small>With the guest code (Guest mode tab). Guests can chat and make pictures, nothing private.</small></span><input type="checkbox" class="switch" id="hostGuest" disabled></label>
           <label class="check"><span>Start at boot<small id="hostBootSub">Starts with Windows, even before you sign in, so your phone can always reach the PC.</small></span><input type="checkbox" class="switch" id="hostBoot" disabled></label>
@@ -374,17 +374,17 @@
 
         <!-- Connection -->
         <section class="pane on" data-pane="connection">
-          <label class="check host-self" hidden><span>Host on this device<small id="hostSelfSub">This device runs Albatross for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.</small></span><input type="checkbox" class="switch" id="hostSelf"></label>
+          <label class="check host-self" hidden><span>Host on this device<small id="hostSelfSub">This device runs Moonbase for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.</small></span><input type="checkbox" class="switch" id="hostSelf"></label>
           <div class="mode-cards">
             <button class="mode-card" data-conn="local"><strong>This device</strong><small>Talk to Ollama directly on this computer or a URL you choose.</small></button>
-            <button class="mode-card" data-conn="remote"><strong>Remote code</strong><small>Use another computer's Ollama through your Albatross server with its code. End-to-end encrypted.</small></button>
+            <button class="mode-card" data-conn="remote"><strong>Remote code</strong><small>Use another computer's Ollama through your Moonbase server with its code. End-to-end encrypted.</small></button>
           </div>
           <div id="connLocal" class="pane on" style="padding:0">
             <div class="field"><label for="ollamaUrl">Ollama URL</label><input id="ollamaUrl" placeholder="http://localhost:11434"><small>Default is http://localhost:11434</small></div>
           </div>
           <div id="connRemote" class="pane" style="padding:0">
             <div class="field"><label for="codeInput">Device code</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="codeInput" class="code-input" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn" id="codeInputShow" type="button">Show</button><button class="btn" id="codeScan" type="button" title="Scan the QR code another device shows">Scan QR</button></div><small>Enter a guest code or admin code shown in the Control Center on the PC. The second half is the encryption key: it never leaves this device, so the server can't read your chats.</small></div>
-            <div class="field"><label for="relayUrl">Albatross server</label><input id="relayUrl" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="https://burrow-72h3.onrender.com"><small>Default: https://burrow-72h3.onrender.com</small></div>
+            <div class="field"><label for="relayUrl">Moonbase server</label><input id="relayUrl" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="https://burrow-72h3.onrender.com"><small>Default: https://burrow-72h3.onrender.com</small></div>
           </div>
           <div class="row"><button class="btn primary" id="connectBtn">Connect</button><span id="connResult" style="align-self:center;font-size:14px;color:var(--muted)"></span></div>
           <div class="note" id="connGuestOwnerBox" hidden>
@@ -422,7 +422,7 @@
           <div class="saved-conns" id="savedConns"></div>
           <div class="row"><input id="saveConnName" placeholder="Name, e.g. Home PC" autocomplete="off" style="flex:1 1 180px"><button class="btn" id="saveConnBtn" type="button">Save this connection</button></div>
           <h3>Turn your PC on and off</h3>
-          <div class="note" style="margin:0">Wake-on-LAN: the Albatross server sends a wake-up signal to your home, and your router starts the PC. Turn on uses what you type below and also the details detected from your PC while it's connected (shown under the fields). One-time setup on the router: see the tip under the fields.</div>
+          <div class="note" style="margin:0">Wake-on-LAN: the Moonbase server sends a wake-up signal to your home, and your router starts the PC. Turn on uses what you type below and also the details detected from your PC while it's connected (shown under the fields). One-time setup on the router: see the tip under the fields.</div>
           <div class="row">
             <div class="field" style="flex:2 1 220px"><label for="wakeHost">Home address</label><input id="wakeHost" autocomplete="off" spellcheck="false" placeholder="e.g. xyz123.myfritz.net or your public IP"></div>
             <div class="field" style="flex:2 1 220px"><label for="wakeHost2">Second address (optional)</label><input id="wakeHost2" autocomplete="off" spellcheck="false" placeholder="another home or router: tried as well"></div>
@@ -438,10 +438,10 @@
           <small id="schedNote" style="color:var(--muted);font-size:12.5px;margin-top:-6px">Connect to your PC to change its schedule.</small>
           <details class="note" style="margin:0"><summary style="cursor:pointer;color:var(--fg)">Advanced: smart plug link instead</summary>
           <div class="field" style="margin-top:10px"><label for="powerUrl">Turn-on link</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="powerUrl" class="masked" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" placeholder="https://… (your smart plug or Alexa routine link)" style="flex:1;min-width:0"><button class="btn" id="powerUrlShow" type="button">Show</button></div>
-            <small>Used when Wake-on-LAN isn't set up: the button opens this link, for example a Voice Monkey or smart-plug link that switches the PC's plug on. It never goes to the Albatross server.</small></div></details>
+            <small>Used when Wake-on-LAN isn't set up: the button opens this link, for example a Voice Monkey or smart-plug link that switches the PC's plug on. It never goes to the Moonbase server.</small></div></details>
           <div class="note">
             <strong style="color:var(--fg)">Share this PC's AI with another device</strong><br>
-            On this PC, with Ollama running, open a terminal in the Albatross folder and run<br>
+            On this PC, with Ollama running, open a terminal in the Moonbase folder and run<br>
             <code>node host/host.js <span id="serverHint">https://burrow-72h3.onrender.com</span></code><br>
             It shows a code like <code>K7QM-4XPT-9F2C-HW3D</code>. Enter that code on the other device. Anyone with the code can use this PC's AI, so only share it with people you trust. Run it with <code>--new</code> to get a fresh code.
           </div>
@@ -501,7 +501,7 @@
             <div class="row"><input id="pullName" placeholder="Name, e.g. qwen3:14b (see ollama.com/library)" autocomplete="off" spellcheck="false" style="flex:1 1 220px"><button class="btn primary" id="pullGo" type="button">Install</button></div>
             <div class="pull-sugg" id="pullSugg"></div>
             <div class="pull-list" id="pullList"></div>
-            <div class="note">Models are kept by Ollama on the PC (its own folder), not in the app: updating or reinstalling Albatross never removes them. Bigger models answer better but need more memory and disk space; a graphics card with as much memory as the model's size makes them fast.</div>
+            <div class="note">Models are kept by Ollama on the PC (its own folder), not in the app: updating or reinstalling Moonbase never removes them. Bigger models answer better but need more memory and disk space; a graphics card with as much memory as the model's size makes them fast.</div>
           </div>
         </section>
 
@@ -522,7 +522,7 @@
           <div class="docs-box" id="docsBox"></div>
           <div class="docs-box" id="addonsBox"></div>
           <label class="check"><span>Challenge<small>Attach a puzzle file with the paperclip and the AI digs for the hidden word.</small></span><input type="checkbox" class="switch" data-tool="challenge"></label>
-          <label class="check"><span>Work on your PC<small>The chat itself works with your files, mail, web pages and printer, and writes and runs programs, websites and games (saved in Code projects, run in the Code tab). It keeps whatever it needs in its own folder on the PC (Downloads → Albatross → AI). Sending mail, printing and risky clicks always ask you first. Needs a model that can use tools.</small></span><input type="checkbox" class="switch" data-tool="agent"></label>
+          <label class="check"><span>Work on your PC<small>The chat itself works with your files, mail, web pages and printer, and writes and runs programs, websites and games (saved in Code projects, run in the Code tab). It keeps whatever it needs in its own folder on the PC (Downloads → Moonbase → AI). Sending mail, printing and risky clicks always ask you first. Needs a model that can use tools.</small></span><input type="checkbox" class="switch" data-tool="agent"></label>
           <div class="pc-tools" id="pcToolsBox">
             <div class="pc-note">What it may use:</div>
             <div class="ag-tools" id="agTools" role="group" aria-label="What the AI may use on your PC">
@@ -574,7 +574,7 @@
               <div class="field"><label for="wallText">Text</label><select id="wallText"><option value="model">The model's name</option><option value="custom">My own text</option></select></div>
               <div class="field"><label for="wallLook">Letters</label><select id="wallLook"><option value="streaks">Light streaks (like MacBook Pro)</option><option value="plain">Plain</option></select></div>
               <div class="field"><label for="wallStyle">Name style</label><select id="wallStyle"><option value="tidy">Tidy (Gemma 3)</option><option value="asis">As written (gemma3)</option></select></div>
-              <div class="field full" id="wallCustomRow" hidden><label for="wallCustom">Own text</label><input id="wallCustom" maxlength="40" placeholder="Albatross" autocomplete="off"></div>
+              <div class="field full" id="wallCustomRow" hidden><label for="wallCustom">Own text</label><input id="wallCustom" maxlength="40" placeholder="Moonbase" autocomplete="off"></div>
               <div class="field"><label for="wallSize">Size</label><select id="wallSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
               <div class="field"><label for="wallPos">Position</label><select id="wallPos"><option value="center">Centre</option><option value="bottom">Bottom</option><option value="left">Lower left</option></select></div>
             </div>
@@ -587,7 +587,7 @@
           <label class="check"><span>Compact messages<small>Less space between messages.</small></span><input type="checkbox" class="switch" id="compact"></label>
           <div class="row"><button class="btn" id="replayIntro">Replay animation</button><button class="btn" id="fullBtn2">Full screen</button><button class="btn" id="installBtn" hidden>Install as app</button></div>
           <div class="note"><b>Windows app:</b> Albatross as its own program, with the host, Ollama and the control center built in, starting with Windows and updating itself. <a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest" target="_blank" rel="noopener">Download Albatross for Windows</a> (run “Albatross Setup.exe”; Windows may warn because it isn’t signed: More info → Run anyway).</div>
-          <div class="note" id="installNote">Tip: install Albatross as an app to open it in its own window without browser bars. In Chrome or Edge: menu ⋮ → Cast, save and share → Install page as app. On iPhone: Share → Add to Home Screen.</div>
+          <div class="note" id="installNote">Tip: install Moonbase as an app to open it in its own window without browser bars. In Chrome or Edge: menu ⋮ → Cast, save and share → Install page as app. On iPhone: Share → Add to Home Screen.</div>
         </section>
 
         <!-- Account (optional sign-in, settings sync) -->
@@ -616,7 +616,7 @@
 
         <!-- Input & Output -->
         <section class="pane" data-pane="sound">
-          <div class="note" style="margin:0">Which microphone and which speakers Albatross uses on this device, and which ones Jarvis uses on your PC.</div>
+          <div class="note" style="margin:0">Which microphone and which speakers Moonbase uses on this device, and which ones Jarvis uses on your PC.</div>
           <div class="docs-box" id="soundBox"></div>
         </section>
 
@@ -626,10 +626,10 @@
           <div id="phonePane"></div>
         </section>
         <section class="pane" data-pane="help">
-          <div class="note" style="margin:0">Pick something and Albatross shows you around: it opens the right page and points at each part, one at a time. Esc stops a tour.</div>
+          <div class="note" style="margin:0">Pick something and Moonbase shows you around: it opens the right page and points at each part, one at a time. Esc stops a tour.</div>
           <div class="help-topics" id="helpTopics"></div>
           <div class="row"><button class="btn" type="button" id="helpWhats">What's this? Click anything to see what it does</button></div>
-          <label class="check" id="healthRow"><span>Slowdown warnings<small id="healthNote">A small card in front of your other apps when something slows Albatross down or stops it: graphics memory full, the AI running on the processor instead of the graphics card, Ollama not answering, low disk space. In the Windows app.</small></span><input type="checkbox" class="switch" id="healthPopupOn"></label>
+          <label class="check" id="healthRow"><span>Slowdown warnings<small id="healthNote">A small card in front of your other apps when something slows Moonbase down or stops it: graphics memory full, the AI running on the processor instead of the graphics card, Ollama not answering, low disk space. In the Windows app.</small></span><input type="checkbox" class="switch" id="healthPopupOn"></label>
         </section>
 
         <section class="pane" data-pane="data">
@@ -678,7 +678,7 @@
   <div class="wa-shell">
     <header class="wa-head"><div><h2 id="waTitle">WhatsApp</h2><label class="wa-source">Source <select id="waSource"><option value="windows">Windows app</option><option value="web">Chrome tab</option></select></label></div><div><button class="btn small" id="waDisconnect" hidden>Disconnect</button> <button class="btn small" data-close>Close</button></div></header>
     <p id="waStatus" class="wa-status" role="status"></p>
-    <section id="waSetup"><div id="waWinHelp"><h3>Connect WhatsApp for Windows</h3><p>Open WhatsApp on your PC. Right-click the Albatross tray icon and choose <b>WhatsApp for Windows → Get link code</b>.</p></div><div id="waWebHelp" hidden><h3>Connect your WhatsApp Web tab</h3><p>Open WhatsApp Web in Chrome on your PC. In the paired Albatross extension, choose <b>Connect WhatsApp tab</b> and enter the code here.</p></div>
+    <section id="waSetup"><div id="waWinHelp"><h3>Connect WhatsApp for Windows</h3><p>Open WhatsApp on your PC. Right-click the Moonbase tray icon and choose <b>WhatsApp for Windows → Get link code</b>.</p></div><div id="waWebHelp" hidden><h3>Connect your WhatsApp Web tab</h3><p>Open WhatsApp Web in Chrome on your PC. In the paired Moonbase extension, choose <b>Connect WhatsApp tab</b> and enter the code here.</p></div>
       <form id="waPair"><label>Link code<input id="waCode" autocomplete="off" maxlength="20" required spellcheck="false"></label><button class="btn primary">Connect</button></form>
       <button id="waSettings" class="btn small">Chrome pairing settings</button></section>
     <div id="waWorkspace" hidden>
@@ -735,12 +735,12 @@
         <div class="beam-group">
           <div class="sub-head"><h3>Devices on your PC</h3><button class="link-btn" id="devRefresh">Refresh</button></div>
           <div class="dev-grid" id="devList"></div>
-          <p class="beam-hint">Choose a device, or drop files on it. If it's offline, the files wait on your PC and arrive the next time it opens Albatross.</p>
+          <p class="beam-hint">Choose a device, or drop files on it. If it's offline, the files wait on your PC and arrive the next time it opens Moonbase.</p>
           <div class="xfers" id="dropXfers"></div>
         </div>
         <div class="beam-group">
           <div class="sub-head"><h3>The PC itself</h3></div>
-          <label class="drop" id="pcDrop"><span class="drop-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span><b>Send files to the PC</b><span>Drop files here or click. They're saved in Downloads → Albatross.</span><input type="file" id="pcPick" multiple hidden></label>
+          <label class="drop" id="pcDrop"><span class="drop-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span><b>Send files to the PC</b><span>Drop files here or click. They're saved in Downloads → Moonbase.</span><input type="file" id="pcPick" multiple hidden></label>
           <div class="xfers" id="pcXfers"></div>
         </div>
         <div class="beam-group">
@@ -869,9 +869,9 @@
 
 <dialog id="termsDlg">
   <div class="modal">
-    <div class="modal-head"><h2>Welcome to Albatross</h2></div>
+    <div class="modal-head"><h2>Welcome to Moonbase</h2></div>
     <div class="body" style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px">
-      <p style="margin:0;line-height:1.55">Albatross runs AI on your own PC. Before you start, please read and accept how it may be used and what happens to your data.</p>
+      <p style="margin:0;line-height:1.55">Moonbase runs AI on your own PC. Before you start, please read and accept how it may be used and what happens to your data.</p>
       <label class="check" style="border:none;justify-content:flex-start;gap:12px"><input type="checkbox" class="switch" id="termsOk"><span>I agree to the <a href="https://albatrossassistent.github.io/terms.html" target="_blank" rel="noopener" style="color:var(--fg)">Terms of Use</a> and have read the <a href="https://albatrossassistent.github.io/privacy.html" target="_blank" rel="noopener" style="color:var(--fg)">Privacy Policy</a>.</span></label>
       <div class="row" style="justify-content:flex-end"><button class="btn primary" id="termsGo" disabled>Continue</button></div>
     </div>
@@ -909,7 +909,7 @@
         <ul class="lock-ways"><li><b>PIN or password</b> typed on the PC</li><li><b>Fingerprint or face</b> (Windows Hello) on the PC</li><li><b>Security key</b> plugged into the PC</li><li><b>From here, with Chrome Remote Desktop:</b> you see the PC's lock screen and type your PIN yourself</li></ul>
         <div class="row"><a class="btn primary" id="lockRemote" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Unlock with Chrome Remote Desktop</a></div>
         <p class="pc-note" style="margin:6px 0 0">Set up once on the PC: open remotedesktop.google.com/access in Chrome on the PC, choose “Set up remote access” and pick a PIN. On a phone, the Chrome Remote Desktop app opens.</p>
-        <div class="note" style="margin:12px 0">For your safety Windows doesn't let any program or website type your password into the lock screen, so Albatross can't do it for you and never asks for it. As soon as the PC is unlocked this continues by itself.</div>
+        <div class="note" style="margin:12px 0">For your safety Windows doesn't let any program or website type your password into the lock screen, so Moonbase can't do it for you and never asks for it. As soon as the PC is unlocked this continues by itself.</div>
         <div class="lock-wait"><span class="dot wait"></span> Waiting for the PC to be unlocked…</div>
         <div class="row" style="margin-top:12px"><button class="btn" id="lockCancel2">Cancel and go back</button></div>
       </div>
@@ -920,7 +920,7 @@
   <div class="modal">
     <div class="modal-head"><h2>Get the app</h2><button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="body" style="padding:18px 22px 22px;display:flex;flex-direction:column;gap:14px;overflow-y:auto">
-      <p style="margin:0;color:var(--muted);line-height:1.55">Albatross installs straight from this website: no app store, no price. It gets its own icon, opens full screen like an app, and works from anywhere with your PC's code.</p>
+      <p style="margin:0;color:var(--muted);line-height:1.55">Moonbase installs straight from this website: no app store, no price. It gets its own icon, opens full screen like an app, and works from anywhere with your PC's code.</p>
       <div class="seg" id="insTabs" role="tablist"><button data-os="ios">iPhone / iPad</button><button data-os="android">Android</button><button data-os="desktop">Windows / Mac</button></div>
       <ol class="ins-steps" id="insSteps"></ol>
       <div class="row"><button class="btn primary" id="insNow" hidden>Install now</button><button class="btn" id="insCopy">Copy the link</button><button class="btn" id="insShare" hidden>Share…</button></div>
@@ -949,39 +949,39 @@
   <div class="jvf-bottom"><div class="jvf-log" id="jvFullLog"></div>
     <form class="jvf-ask" id="jvFullAsk"><input id="jvFullInput" placeholder="Tell Jarvis what to do…" autocomplete="off"><button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form></div>
 </div>
-<script src="waves.js?v=2026-12-11.4"></script>
-<script src="space.js?v=2026-12-11.4"></script>
-<script src="starfield.js?v=2026-12-11.4"></script>
+<script src="waves.js?v=2026-12-11.5"></script>
+<script src="space.js?v=2026-12-11.5"></script>
+<script src="starfield.js?v=2026-12-11.5"></script>
 <script src="scenes.js"></script>
-<script src="liquid-glass.js?v=2026-12-11.4"></script>
-<script src="icons.js?v=2026-12-11.4"></script>
+<script src="liquid-glass.js?v=2026-12-11.5"></script>
+<script src="icons.js?v=2026-12-11.5"></script>
 <script src="network.js?v=2026-12-09.6"></script>
 <script src="notes.js"></script>
 <script src="mail.js"></script>
 <script src="sound.js?v=2026-11-14.17"></script>
 <script src="music.js"></script>
 <script src="tour.js"></script>
-<script src="hub.js?v=2026-12-11.4"></script>
+<script src="hub.js?v=2026-12-11.5"></script>
 <script src="monitor.js"></script>
 <script src="button-feedback/tap.js?v=2"></script>
-<script src="remote.js?v=2026-12-11.4"></script>
-<script src="shortcuts.js?v=2026-12-11.4"></script>
-<script src="aigames.js?v=2026-12-11.4"></script>
+<script src="remote.js?v=2026-12-11.5"></script>
+<script src="shortcuts.js?v=2026-12-11.5"></script>
+<script src="aigames.js?v=2026-12-11.5"></script>
 <script src="xfer.js"></script>
 <script src="puzzle.js"></script>
 <script src="qr.js"></script>
-<script src="app.js?v=2026-12-11.4"></script>
-<script src="beamfiles.js?v=2026-12-11.4"></script>
-<script src="beamchat.js?v=2026-12-11.4"></script>
-<script type="module" src="account.js?v=2026-12-11.4"></script>
-<script src="whatsapp.js?v=2026-12-11.4"></script>
-<script src="agent.js?v=2026-12-11.4"></script>
-<script src="voice.js?v=2026-12-11.4"></script>
+<script src="app.js?v=2026-12-11.5"></script>
+<script src="beamfiles.js?v=2026-12-11.5"></script>
+<script src="beamchat.js?v=2026-12-11.5"></script>
+<script type="module" src="account.js?v=2026-12-11.5"></script>
+<script src="whatsapp.js?v=2026-12-11.5"></script>
+<script src="agent.js?v=2026-12-11.5"></script>
+<script src="voice.js?v=2026-12-11.5"></script>
 <script src="glucobox.js"></script>
 <script src="glucoai.js?v=4"></script>
 <script src="hostupdate.js?v=1"></script>
-<script src="speechwave.js?v=2026-12-11.4"></script>
-<script src="browser.js?v=2026-12-11.4"></script>
+<script src="speechwave.js?v=2026-12-11.5"></script>
+<script src="browser.js?v=2026-12-11.5"></script>
 <script src="list.js"></script>
 </body>
 </html>

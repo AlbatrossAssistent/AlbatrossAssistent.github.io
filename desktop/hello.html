@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<!-- The hello after the PC starts (glucose.js): the Albatross dot rises from the bottom-right corner, opens into "Connected", and when
-     Albatross Gluco is sending readings a red part slides out beside it and says so too. Then both roll back and sink away. -->
+<!-- The hello after the PC starts (glucose.js): the Moonbase dot rises from the bottom-right corner, opens into "Connected", and when
+     Moonbase Gluco is sending readings a red part slides out beside it and says so too. Then both roll back and sink away. -->
 <style>
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
@@ -35,8 +35,8 @@
 <body>
 <div class="wrap">
   <div class="pill alb" id="alb" style="--h:56px">
-    <span class="logo"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>
-    <span class="txt"><b>Albatross is connected</b><small id="as">Your devices can reach this PC</small></span>
+    <span class="logo"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47ZM17.5,6.8a1.7,1.7 0,1 0,3.4 0a1.7,1.7 0,1 0,-3.4 0ZM6.05,19.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0ZM18.95,19.3a0.85,0.85 0,1 0,1.7 0a0.85,0.85 0,1 0,-1.7 0Z"/></svg></span>
+    <span class="txt"><b>Moonbase is connected</b><small id="as">Your devices can reach this PC</small></span>
   </div>
   <div class="pill glu" id="glu" style="--h:48px" hidden>
     <span class="logo"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" id="gface"/></svg></span>

@@ -158,7 +158,7 @@ window.whatsapp = (() => {
     const matches = r.chats.filter(c => c.name.toLocaleLowerCase() === requested.toLocaleLowerCase());
     if (matches.length > 1) throw Error("Several chats match. Open the intended conversation on the PC and ask about the current chat.");
     if (r.current?.name === requested && (r.current.identifiable || source() === "web")) return r.current;
-    if (matches.length !== 1) throw Error("Open that conversation on the PC or select it in Albatross → WhatsApp.");
+    if (matches.length !== 1) throw Error("Open that conversation on the PC or select it in Moonbase → WhatsApp.");
     return call("open",{key:matches[0].key},who);
   }
   async function checkRecipient(c,who) {

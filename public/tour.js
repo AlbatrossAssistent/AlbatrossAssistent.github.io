@@ -10,7 +10,7 @@ const has = (v) => `.check:has(${v})`;   // a settings row, found by the switch 
 
 // go: "view:<name>" opens that page, "settings:<tab>" opens that Settings tab. before/after: small actions (open a menu, close it).
 const TOPICS = [
-  { id: "start", name: "Quick tour", about: "The main parts of Albatross, in about a minute.", steps: [
+  { id: "start", name: "Quick tour", about: "The main parts of Moonbase, in about a minute.", steps: [
     { go: "view:home", t: "#sidebar", title: "Your chats and tools", text: "Your chats are listed here, newest first. The arrow at the top folds this bar into a thin strip." },
     { t: "#newChat", title: "A fresh chat", text: "Starts a new conversation. Ctrl+Shift+O does the same from anywhere." },
     { t: "#sideNav", title: "Pages", text: "Home. Jarvis, the orb that works your desktop. Notes. Mail. Hub. Monitor, how your PC is doing. Host, your PC and who may connect. List, a to-do list the AI can run for you." },
@@ -34,7 +34,7 @@ const TOPICS = [
     { t: "#deckPreset", title: "Your slide look", text: "Fix a design, fonts or animation for every new presentation, or leave it to the AI." },
     { t: has('[data-tool="graph"]'), title: "Graphs", text: "Draws a chart from your numbers or real data." },
     { t: has('[data-tool="chances"]'), title: "Chances & predictions", text: "Estimates how likely something is and how a number may develop." },
-    { t: has('[data-tool="music"]'), title: "Music", text: "Composes a piece. The AI decides the style, key, chords and melody idea; Albatross writes the notes so they stay in key. Play it, change the sounds, download MIDI or WAV." },
+    { t: has('[data-tool="music"]'), title: "Music", text: "Composes a piece. The AI decides the style, key, chords and melody idea; Moonbase writes the notes so they stay in key. Play it, change the sounds, download MIDI or WAV." },
     { t: has('[data-tool="song"]'), title: "AI songs", text: "Makes a real song, with singing, from style tags and lyrics. It runs on your PC and needs the download below." },
     { t: has('[data-tool="notes"]'), title: "Notes", text: "“Put milk on my shopping list”: the AI writes into your notes." },
     { t: "#docsBox", title: "Documents", text: "Pick folders on your PC; the AI reads them there and answers from your own files, naming the file." },
@@ -47,7 +47,7 @@ const TOPICS = [
     { t: has('[data-tool="song"]'), title: "Real songs", text: "“A summer pop song about the sea”: the AI writes lyrics and style tags and the song model sings it. It takes a minute or two and is saved on your PC." },
   ] },
   { id: "screen", name: "Help with my screen", about: "Let the AI look at your screen and point at what to do.", steps: [
-    { go: "view:chat", t: "#screenBtn", title: "One click", text: "Albatross looks at the app you were using before you came here (not at itself), reads what is on it, and answers: what it is, and what you can do." },
+    { go: "view:chat", t: "#screenBtn", title: "One click", text: "Moonbase looks at the app you were using before you came here (not at itself), reads what is on it, and answers: what it is, and what you can do." },
     { t: null, title: "Or just ask", text: "“What's on my screen?”, “Where do I click to export this?”, “Help me fill in this form.” The AI points at things with a glowing frame and a short label on your real screen. The frames fade by themselves, or use the tray icon's “Clear highlights”." },
     { t: null, title: "What it can read", text: "Buttons, links and fields that the app exposes to Windows, and, when an app exposes nothing (many games and web apps), the text on the screen itself. With a vision model it also looks at the picture." },
   ] },
@@ -57,11 +57,11 @@ const TOPICS = [
     { t: "#jvStop", title: "Stop", text: "Stops everything it is doing right now." },
   ] },
   { id: "host", name: "Your PC and connections", about: "The host, starting at boot, and connecting other devices.", steps: [
-    { go: "view:pc", t: "#pcPage", title: "The host", text: "The host is the part of Albatross that runs on your PC: it talks to your models, files and mail, and answers your phone and other devices. This page shows whether it is running, who may connect, whether it starts when the PC starts, and lets you turn the PC on, put it to sleep or shut it down." },
-    { t: "#pcTabs", title: "Switch between the views", text: "Your PC, its status and the connections. Connect Albatross to your PC first (Settings → Connection) and the cards for power and guests appear." },
+    { go: "view:pc", t: "#pcPage", title: "The host", text: "The host is the part of Moonbase that runs on your PC: it talks to your models, files and mail, and answers your phone and other devices. This page shows whether it is running, who may connect, whether it starts when the PC starts, and lets you turn the PC on, put it to sleep or shut it down." },
+    { t: "#pcTabs", title: "Switch between the views", text: "Your PC, its status and the connections. Connect Moonbase to your PC first (Settings → Connection) and the cards for power and guests appear." },
   ] },
   { id: "warnings", name: "Slowdown warnings", about: "The pop-up that appears in front of your apps.", steps: [
-    { go: "settings:help", t: "#healthRow", title: "A warning in front of everything", text: "When something slows Albatross down or stops it (graphics memory full, the AI model spilling onto the CPU, Ollama not answering, low disk space), a small card appears in the corner of your screen, in front of your other apps. It offers a fix when there is one, and you can snooze it or turn it off here." },
+    { go: "settings:help", t: "#healthRow", title: "A warning in front of everything", text: "When something slows Moonbase down or stops it (graphics memory full, the AI model spilling onto the CPU, Ollama not answering, low disk space), a small card appears in the corner of your screen, in front of your other apps. It offers a fix when there is one, and you can snooze it or turn it off here." },
   ] },
 ];
 const HELP = TOPICS.flatMap((t) => t.steps.filter((s) => s.t).map((s) => ({ sel: s.t, title: s.title, text: s.text })));
@@ -176,7 +176,7 @@ function whatsThis() {
   whats = { on: true }; top();
   root.dataset.mode = "whats";
   const c = root.querySelector(".tour-card"), h = root.querySelector(".tour-hole");
-  c.querySelector(".tour-step").textContent = "What's this?"; c.querySelector("h3").textContent = "Click anything"; c.querySelector("p").textContent = "Click any part of Albatross and it says what it does. Esc to stop.";
+  c.querySelector(".tour-step").textContent = "What's this?"; c.querySelector("h3").textContent = "Click anything"; c.querySelector("p").textContent = "Click any part of Moonbase and it says what it does. Esc to stop.";
   root.querySelector('[data-a="back"]').hidden = true; root.querySelector('[data-a="next"]').textContent = "Done";
   h.style.opacity = "0"; c.style.left = "50%"; c.style.top = "20px"; c.style.transform = "translateX(-50%)";
   const stopW = () => { document.removeEventListener("click", onClick, true); document.removeEventListener("keydown", onKey, true); c.style.transform = ""; stop(); };

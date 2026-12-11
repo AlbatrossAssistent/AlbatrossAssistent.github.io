@@ -2,7 +2,7 @@
 // Shortcuts: things your PC does by itself. host/shortcuts.js runs them (from boot, with no browser open); this page makes and
 // changes them: when (a time on chosen days, with or without holidays; a date; arriving at or leaving a place; Alexa; its own
 // link) and what (steps like the Hub's routines). Also here: holidays and your own days off, your places, the Alexa skill's setup.
-// With "Report where this device is" on, a device tells the PC where it is while Albatross is open on it (after moving 30 m, or
+// With "Report where this device is" on, a device tells the PC where it is while Moonbase is open on it (after moving 30 m, or
 // every 5 minutes), and the PC runs a place's shortcuts when the device arrives or leaves.
 // Uses the main page's helpers: $, esc, toast, pcCall, connected, guestMode.
 (() => {
@@ -16,7 +16,7 @@ const STEP = {
   bright: ["Set the brightness (%)", "70"], say: ["Say out loud", "Good morning!"], link: ["Call a link", "https://… (Voice Monkey for Alexa, a smart plug…)"],
   notify: ["Show a notification on the PC", "The washing machine is done"], cover: ["Disable screen", ""], shortcut: ["Run another shortcut", ""],
   jarvis: ["Tell Jarvis", "open my mail"], wait: ["Wait", "10s, 5m or 1h"], lock: ["Lock the PC", ""], sleep: ["Put the PC to sleep", ""], shutdown: ["Shut the PC down", ""],
-  // done by the Albatross Android app on the phone that arrived (or left); the PC skips them
+  // done by the Moonbase Android app on the phone that arrived (or left); the PC skips them
   pnotify: ["Phone: show a notification", "Don't forget the keys"], plist: ["Phone: show a list from Notes", ""], pshop: ["Phone: open a list full screen", ""], pring: ["Phone: ring mode", ""],
   pdnd: ["Phone: Do not disturb", ""], pvol: ["Phone: media volume (%)", "30"], pbright: ["Phone: screen brightness (%)", "50"],
 };
@@ -76,7 +76,7 @@ async function load() {
   if (!SC.data) page().innerHTML = `<div class="sc-wrap"><div class="sc-head"><h1>Shortcuts</h1></div><div class="empty-note">Loading your shortcuts from the PC…</div></div>`;
   try { SC.data = await fetchAll(); }
   catch (e) {
-    page().innerHTML = `<div class="sc-wrap"><div class="sc-head"><h1>Shortcuts</h1></div><div class="empty-note">${esc(/Unknown PC request|404/.test(e.message) ? "The Albatross on your PC is too old for shortcuts: update it (the app updates by itself; a host started by hand needs a restart)." : e.message)}</div></div>`;
+    page().innerHTML = `<div class="sc-wrap"><div class="sc-head"><h1>Shortcuts</h1></div><div class="empty-note">${esc(/Unknown PC request|404/.test(e.message) ? "The Moonbase on your PC is too old for shortcuts: update it (the app updates by itself; a host started by hand needs a restart)." : e.message)}</div></div>`;
     return;
   }
   render();
@@ -121,7 +121,7 @@ function holSec(d) {
 }
 const extraRow = (x) => `<div class="sc-x-row"><input type="date" class="hub-in" data-e="from" value="${esc(x.from || "")}" aria-label="From"><span>to</span><input type="date" class="hub-in" data-e="to" value="${esc(x.to || "")}" aria-label="To (optional)"><input class="hub-in" data-e="name" value="${esc(x.name || "")}" placeholder="Vacation" maxlength="40" aria-label="Name"><button class="sc-x" data-a="extra-del" type="button" aria-label="Remove">×</button></div>`;
 
-// ---------- the Albatross Android app ----------
+// ---------- the Moonbase Android app ----------
 // In the app (window.AlbatrossAndroid, android/): which permissions it has, and everything it needs to work on its own in the
 // background: the places and areas, the kinds of places your shortcuts use, the phone steps, the lists from Notes, and the links
 // that tell the PC (its own steps then run there). In a phone's browser: where to get the app.
@@ -131,12 +131,12 @@ function phoneSec() {
   const A = window.AlbatrossAndroid;
   if (!A) {
     if (!/Android/i.test(navigator.userAgent)) return "";
-    return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>get the Albatross app</small></summary><div class="sc-secb">
-      <p class="sc-tip">With the Albatross app for Android, this phone notices your places and areas, and kinds of places like any supermarket, even while Albatross is closed. Then it shows a list, a notification or changes a phone setting, and tells your PC.</p>
+    return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>get the Moonbase app</small></summary><div class="sc-secb">
+      <p class="sc-tip">With the Moonbase app for Android, this phone notices your places and areas, and kinds of places like any supermarket, even while Moonbase is closed. Then it shows a list, a notification or changes a phone setting, and tells your PC.</p>
       <p><a class="btn small primary" href="${APK}">Download the app</a></p>
       <p class="sc-tip">Open the downloaded file and allow installing from your browser when Android asks. The app isn't in the Play Store.</p></div></details>`;
   }
-  return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>Albatross app</small></summary><div class="sc-secb">
+  return `<details class="sc-sec" data-sec="phone"><summary>This phone <small>Moonbase app</small></summary><div class="sc-secb">
     <p class="sc-tip">This phone watches your places, areas and kinds of places in the background and runs the phone steps itself. Its permissions, updates and the diabetes alarm are in <button class="linkish" type="button" data-a="phone-settings">Settings → This phone</button> (they work without the PC too).</p></div></details>`;
 }
 // Settings → This phone (only in the Android app, works without a PC): permissions, the diabetes alarm, updates
@@ -248,7 +248,7 @@ function gluPreview(g, r) {
 function gluSeen(g) {
   const seen = (g.seen || []).slice().reverse(), t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const why = !g.listening ? "Notification access is off, so nothing from CamAPS FX arrives. Allow it below."
-    : !g.connectedAt ? "Notification access is on, but Android hasn't connected the reader yet. Switch Albatross off and on again in notification access, or restart the phone."
+    : !g.connectedAt ? "Notification access is on, but Android hasn't connected the reader yet. Switch Moonbase off and on again in notification access, or restart the phone."
     : !seen.length ? "Nothing from CamAPS FX has arrived since the reader connected. Is CamAPS FX running, with its notification showing?" : "";
   return `<details class="sc-glu-rules"${seen.length && seen[0].v == null ? " open" : ""}><summary>What it reads from CamAPS FX</summary>
     ${why ? `<p class="sc-tip">${esc(why)}</p>` : ""}
@@ -261,7 +261,7 @@ function gluSeen(g) {
 function gluLiveLine(A, g) {
   if (g.live === false || !g.on || !A.glucoseLive) return "";
   let L = {}; try { L = JSON.parse(A.glucoseLive()); } catch { return ""; }
-  const ask = g.via === "gluco" ? "glu-ask" : "phone-perm", app = g.via === "gluco" ? "Albatross Gluco" : "Albatross";
+  const ask = g.via === "gluco" ? "glu-ask" : "phone-perm", app = g.via === "gluco" ? "Moonbase Gluco" : "Moonbase";
   const fix = (perm, label) => `<button class="btn small" data-a="${ask}" data-perm="${perm}" type="button">${label}</button>`;
   const rows = [];
   if (!L.notifications) rows.push([`Notifications from ${app} are off.`, fix("notifications", "Allow")]);
@@ -273,26 +273,26 @@ function gluLiveLine(A, g) {
   const ok = L.shown && !rows.length;
   return `<div class="sc-perms">${ok ? '<div class="sc-perm"><span>✓ Showing on the lock screen. On the always-on display it is the small number icon; some phones (Samsung) need “Show notifications” turned on in the always-on display settings.</span></div>' : rows.map(([t, b]) => `<div class="sc-perm"><span>○ ${esc(t)}</span>${b}</div>`).join("")}</div>`;
 }
-// the big number on the always-on display: drawn by Albatross Gluco, a small companion app (android/gluco) that Albatross
+// the big number on the always-on display: drawn by Moonbase Gluco, a small companion app (android/gluco) that Moonbase
 // installs and updates and sends every reading (GlucoLink.kt). It is only mentioned here.
 const GLUCO_LOGO = '<span class="gluco-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill="#fff" fill-rule="evenodd" d="M14.00,1.85L14.53,1.97 15.02,2.29 15.48,2.75 15.90,3.22 16.31,3.60 16.73,3.81 17.20,3.84 17.75,3.71 18.34,3.51 18.97,3.35 19.56,3.32 20.07,3.48 20.47,3.84 20.74,4.37 20.91,5.00 21.04,5.61 21.20,6.14 21.46,6.54 21.86,6.80 22.39,6.96 23.00,7.09 23.63,7.26 24.16,7.53 24.52,7.92 24.68,8.44 24.65,9.03 24.49,9.66 24.29,10.25 24.16,10.80 24.19,11.27 24.40,11.69 24.78,12.10 25.25,12.52 25.71,12.98 26.03,13.47 26.15,14.00 26.03,14.53 25.71,15.02 25.25,15.48 24.78,15.90 24.40,16.31 24.19,16.73 24.16,17.20 24.29,17.75 24.49,18.34 24.65,18.97 24.68,19.56 24.52,20.07 24.16,20.47 23.63,20.74 23.00,20.91 22.39,21.04 21.86,21.20 21.46,21.46 21.20,21.86 21.04,22.39 20.91,23.00 20.74,23.63 20.47,24.16 20.07,24.52 19.56,24.68 18.97,24.65 18.34,24.49 17.75,24.29 17.20,24.16 16.73,24.19 16.31,24.40 15.90,24.78 15.48,25.25 15.02,25.71 14.53,26.03 14.00,26.15 13.47,26.03 12.98,25.71 12.52,25.25 12.10,24.78 11.69,24.40 11.27,24.19 10.80,24.16 10.25,24.29 9.66,24.49 9.03,24.65 8.44,24.68 7.92,24.52 7.53,24.16 7.26,23.63 7.09,23.00 6.96,22.39 6.80,21.86 6.54,21.46 6.14,21.20 5.61,21.04 5.00,20.91 4.37,20.74 3.84,20.47 3.48,20.08 3.32,19.56 3.35,18.97 3.51,18.34 3.71,17.75 3.84,17.20 3.81,16.73 3.60,16.31 3.22,15.90 2.75,15.48 2.29,15.02 1.97,14.53 1.85,14.00 1.97,13.47 2.29,12.98 2.75,12.52 3.22,12.10 3.60,11.69 3.81,11.27 3.84,10.80 3.71,10.25 3.51,9.66 3.35,9.03 3.32,8.44 3.48,7.92 3.84,7.53 4.37,7.26 5.00,7.09 5.61,6.96 6.14,6.80 6.54,6.54 6.80,6.14 6.96,5.61 7.09,5.00 7.26,4.37 7.53,3.84 7.92,3.48 8.44,3.32 9.03,3.35 9.66,3.51 10.25,3.71 10.80,3.84 11.27,3.81 11.69,3.60 12.10,3.22 12.52,2.75 12.98,2.29 13.47,1.97ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"/></svg></span>';
 let glucoChecked = false;
 function gluAod(A, g) {
   const G = g.gluco; if (!G || !A.glucoInstall) return "";
   if (!glucoChecked && A.glucoCheck) { glucoChecked = true; try { A.glucoCheck(); } catch {} setTimeout(() => $("#scGlu") && paintGlucose(), 3000); }
-  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Albatross Gluco</b><small>Runs the diabetes alarm and shows your glucose on the always-on display</small></div></div>`;
+  const head = `<div class="gluco-head">${GLUCO_LOGO}<div><b>Moonbase Gluco</b><small>Runs the diabetes alarm and shows your glucose on the always-on display</small></div></div>`;
   const busy = G.state === "downloading" ? `Downloading… ${G.progress >= 0 ? G.progress + "%" : ""}` : G.state === "installing" ? (G.note || "Installing…") : "";
   if (busy) { setTimeout(() => $("#scGlu") && paintGlucose(), 1000); return head + `<p class="sc-tip">${esc(busy)}</p>`; }
   const note = G.note ? `<p class="sc-tip">${esc(G.note)}</p>` : "";
-  if (!G.installed) return head + `<p class="sc-tip">A small companion app that runs the diabetes alarm on its own (reading CamAPS FX, ringing, the lock-screen value) and draws your glucose large on the always-on display. Albatross shows and changes everything here, as now. The always-on number needs an accessibility service, which is why it is its own app: it only draws, it can't read the screen.</p>${note}
-    <div class="sc-adds"><button class="btn small primary" data-a="glu-install" type="button">Install Albatross Gluco</button></div>`;
-  if (!G.engine) return head + `<div class="sc-perms"><div class="sc-perm"><span>○ This Albatross Gluco (${esc(G.version)}) only draws the number. Update it so it runs the alarm itself.</span><button class="btn small primary" data-a="glu-install" type="button">Update</button></div></div>${note}`;
+  if (!G.installed) return head + `<p class="sc-tip">A small companion app that runs the diabetes alarm on its own (reading CamAPS FX, ringing, the lock-screen value) and draws your glucose large on the always-on display. Moonbase shows and changes everything here, as now. The always-on number needs an accessibility service, which is why it is its own app: it only draws, it can't read the screen.</p>${note}
+    <div class="sc-adds"><button class="btn small primary" data-a="glu-install" type="button">Install Moonbase Gluco</button></div>`;
+  if (!G.engine) return head + `<div class="sc-perms"><div class="sc-perm"><span>○ This Moonbase Gluco (${esc(G.version)}) only draws the number. Update it so it runs the alarm itself.</span><button class="btn small primary" data-a="glu-install" type="button">Update</button></div></div>${note}`;
   const P = g.perms || {}, rows = [];
-  rows.push(G.ready ? ["✓ Albatross Gluco runs the alarm", '<button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button>']
+  rows.push(G.ready ? ["✓ Moonbase Gluco runs the alarm", '<button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">Open</button>']
     : !g.on ? ["○ The alarm is off (switch above)", ""]
-    : ["○ Albatross Gluco can't read CamAPS FX yet: allow its notification access. Until then Albatross keeps watching.", '<button class="btn small primary" data-a="glu-ask" data-perm="notifaccess" type="button">Allow</button>']);
-  rows.push(P.aod ? ["✓ Always-on display on", ""] : ["○ Always-on display: Accessibility → Downloaded apps → Albatross Gluco → on", '<button class="btn small" data-a="glu-ask" data-perm="aod" type="button">Turn on</button>']);
-  if (G.latest) rows.push([`○ Albatross Gluco ${esc(G.latest)} is ready (you have ${esc(G.version)})`, '<button class="btn small" data-a="glu-install" type="button">Update</button>']);
+    : ["○ Moonbase Gluco can't read CamAPS FX yet: allow its notification access. Until then Moonbase keeps watching.", '<button class="btn small primary" data-a="glu-ask" data-perm="notifaccess" type="button">Allow</button>']);
+  rows.push(P.aod ? ["✓ Always-on display on", ""] : ["○ Always-on display: Accessibility → Downloaded apps → Moonbase Gluco → on", '<button class="btn small" data-a="glu-ask" data-perm="aod" type="button">Turn on</button>']);
+  if (G.latest) rows.push([`○ Moonbase Gluco ${esc(G.latest)} is ready (you have ${esc(G.version)})`, '<button class="btn small" data-a="glu-install" type="button">Update</button>']);
   const L = (() => { try { return JSON.parse(A.glucoseLive()); } catch { return {}; } })();
   const sz = (v, l) => `<option value="${v}"${L.aodSize === v ? " selected" : ""}>${l}</option>`;
   const box = (id, on, label) => `<label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="${id}"${on !== false ? " checked" : ""}> ${label}</label>`;
@@ -301,7 +301,7 @@ function gluAod(A, g) {
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Size <select id="aodSize">${sz("small", "Small")}${sz("medium", "Medium")}${sz("large", "Large")}</select></label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center">Higher <input type="range" id="aodY" min="5" max="90" value="${L.aodY ?? 62}" style="flex:1"> Lower</label>
     ${box("aodColour", L.aodColour, "Red when low, orange when high (otherwise white)")}${box("aodArrow", L.aodArrow, "Trend arrow")}${box("aodTime", L.aodTime, "Minutes since the reading")}
-    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Albatross Gluco</button></div>` : ""}`;
+    <div class="sc-adds"><button class="btn small" id="aodPrev" type="button">Preview for 6 seconds</button><button class="btn small" data-a="phone-perm" data-perm="gluco" type="button">More options in Moonbase Gluco</button></div>` : ""}`;
 }
 function wireAod(A) {
   const set = (o) => { try { A.glucoseSet(JSON.stringify(o)); } catch {} };
@@ -314,7 +314,7 @@ function wireAod(A) {
 let gluTimer = 0;
 // "2 h", "1 h 30 min", "45 min", "0 min" = at once
 const gluDur = (m) => !m ? "any time (at once)" : m < 60 ? m + " minutes" : m % 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : (m / 60) + (m === 60 ? " hour" : " hours");
-// your own levels: they go to the alarm in Albatross and in Albatross Gluco (glucoseSet hands them on)
+// your own levels: they go to the alarm in Moonbase and in Moonbase Gluco (glucoseSet hands them on)
 function gluLevels(r, g) {
   const d = g.defaults || { high: 250, hold: 120, under: 70, underMin: 60, urgent: 55, nodata: 120 };
   const n = (id, v, min, max) => `<input type="number" inputmode="numeric" id="${id}" value="${v}" min="${min}" max="${max}" step="1" style="width:5.2em">`;
@@ -379,7 +379,7 @@ function paintGlucose() {
   const A = window.AlbatrossAndroid, box = $("#scGlu"); if (!A || !A.glucose || !box) return;
   let g = {}, st = {}; try { g = JSON.parse(A.glucose()); st = JSON.parse(A.permissions()); } catch {}
   gluLast = g;
-  const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Albatross Gluco runs it: its permissions
+  const viaG = g.via === "gluco"; if (viaG && g.perms) st = { ...st, ...g.perms };     // Moonbase Gluco runs it: its permissions
   const r = { under: 70, underMin: 60, ...(g.rules || { high: 250, hold: 120, drop: 27, dropMin: 30, quiet: 60, low: 180 }) };
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const mins = (ms) => Math.round((g.now - ms) / 60000);
@@ -403,8 +403,8 @@ function paintGlucose() {
       <p class="sc-tip">It reads the number in CamAPS FX's notification (keep that notification on), only from CamAPS: other apps' notifications are ignored, and nothing leaves the phone. <b>A backup only, not a medical device</b>: keep CamAPS FX's own high alert on.</p>
 
     </details>
-    ${viaG ? '<p class="sc-tip">These are Albatross Gluco’ permissions: it runs the alarm.</p>' : ""}<div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="${viaG ? "glu-ask" : "phone-perm"}" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
-    ${st.notifaccess || viaG ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Albatross’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
+    ${viaG ? '<p class="sc-tip">These are Moonbase Gluco’ permissions: it runs the alarm.</p>' : ""}<div class="sc-perms">${GLU_PERMS.map(([k, l]) => `<div class="sc-perm"><span>${st[k] ? "✓" : "○"} ${esc(l)}</span>${st[k] ? "" : `<button class="btn small" data-a="${viaG ? "glu-ask" : "phone-perm"}" data-perm="${k}" type="button">Allow</button>`}</div>`).join("")}</div>
+    ${st.notifaccess || viaG ? "" : '<p class="sc-tip">If Android says <b>Restricted setting</b>: open <button class="linkish" data-a="phone-perm" data-perm="appinfo" type="button">Moonbase’ app info</button>, tap ⋮ (top right) → <b>Allow restricted settings</b>, then allow notification access again. (Apps installed from a download are held back once; updates from inside the app aren’t.)</p>'}
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluDnd"${g.dnd !== false ? " checked" : ""}> Ring through Do not disturb (turns it off for the few seconds it rings)</label>
     <label class="sc-tip" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gluLive"${g.live !== false ? " checked" : ""}> Show glucose on the lock screen and always-on display (a silent notification with the number and trend)</label>
     ${gluLiveLine(A, g)}
@@ -469,9 +469,9 @@ function placeSec(d) {
     <div class="sc-adds"><input class="hub-in" id="scNewPlace" placeholder="${d.places.length ? "Name, e.g. Work" : "Name, e.g. Home"}" maxlength="40" autocomplete="off"><button class="btn small" data-a="place-pin" type="button" id="scPinAdd" disabled>+ Add at the red pin</button><button class="btn small" data-a="place-here" type="button">+ Add where I am now</button><button class="btn small" data-a="draw" type="button" id="scDraw">${SC.drawing ? "Cancel drawing" : "+ Draw an area"}</button><button class="btn small primary" data-a="draw-done" type="button" id="scDrawDone" ${SC.drawing && SC.drawing.length >= 3 ? "" : "hidden"}>Save the area</button></div>
     <p class="sc-tip" id="scDrawTip" ${SC.drawing ? "" : "hidden"}>Click the map at each corner of the area (at least 3), then <b>Save the area</b>. Its name comes from the box on the left.</p>
     <h4>How the PC knows where you are</h4>
-    <label class="sc-check"><input type="checkbox" class="switch" data-a="where" ${whereOn() ? "checked" : ""}> Report where this device is while Albatross is open on it</label>
+    <label class="sc-check"><input type="checkbox" class="switch" data-a="where" ${whereOn() ? "checked" : ""}> Report where this device is while Moonbase is open on it</label>
     <p class="sc-tip" id="scWhere"></p>
-    <p class="sc-tip">For the background (Albatross closed), let the phone open a place's link by itself. <b>iPhone:</b> the Shortcuts app → Automation → New Automation → Arrive (or Leave) → pick the place → Run Immediately → action “Get Contents of URL” → paste the Arrive (or Leave) link. <b>Android:</b> an automation app such as MacroDroid or Tasker: a location trigger with an HTTP request (GET) to the link.</p>
+    <p class="sc-tip">For the background (Moonbase closed), let the phone open a place's link by itself. <b>iPhone:</b> the Shortcuts app → Automation → New Automation → Arrive (or Leave) → pick the place → Run Immediately → action “Get Contents of URL” → paste the Arrive (or Leave) link. <b>Android:</b> an automation app such as MacroDroid or Tasker: a location trigger with an HTTP request (GET) to the link.</p>
   </div></details>`;
 }
 
@@ -485,13 +485,13 @@ function model(en) {
     { name: "AMAZON.NavigateHomeIntent", samples: [] }, { name: "AMAZON.FallbackIntent", samples: [] },
   ], types: [] } } }, null, 2);
 }
-// Albatross Gluco on the phone sends each glucose reading to this PC (the Windows app shows a dot when it is too low or high):
+// Moonbase Gluco on the phone sends each glucose reading to this PC (the Windows app shows a dot when it is too low or high):
 // it scans this code once. The code holds this PC's secret link, so it only shows after a tap.
 function glucoSec(d) {
   if (!d.hook) return "";
   const g = d.glucose, ago = g ? Math.round((Date.now() - g.got) / 60000) : 0;
-  return `<details class="sc-sec" data-sec="gluco"><summary>Albatross Gluco <small>${g ? `last reading ${g.v} · ${ago < 1 ? "just now" : ago + " min ago"}` : "not connected yet"}</small></summary><div class="sc-secb">
-    <p class="sc-tip">Albatross Gluco on your phone sends each glucose reading to this PC, and the Windows app shows a small red dot in the corner when it is too low or too high. In Albatross Gluco: <b>Connection → Your PC → Connect</b>, then scan this code.</p>
+  return `<details class="sc-sec" data-sec="gluco"><summary>Moonbase Gluco <small>${g ? `last reading ${g.v} · ${ago < 1 ? "just now" : ago + " min ago"}` : "not connected yet"}</small></summary><div class="sc-secb">
+    <p class="sc-tip">Moonbase Gluco on your phone sends each glucose reading to this PC, and the Windows app shows a small red dot in the corner when it is too low or too high. In Moonbase Gluco: <b>Connection → Your PC → Connect</b>, then scan this code.</p>
     <div class="sc-adds"><button class="btn small primary" data-a="gluco-qr" type="button">Show the code</button><button class="btn small" data-a="gluco-test" type="button">Test on this PC</button></div>
     <div id="glucoQr" class="gluco-qr" hidden></div>
     <p class="sc-tip">The code holds this PC's secret link: only show it to your own phone. Making new links (at the bottom of this page) disconnects it.</p>
@@ -501,21 +501,21 @@ function alexaSec(d) {
   const en = (SC.lang || (/^de/i.test(navigator.language || "") ? "de" : "en")) === "en";
   const ex = (d.items.find((x) => x.alexa && x.on) || {}).name || (en ? "Good morning" : "Guten Morgen");
   return `<details class="sc-sec" data-sec="alexa"><summary>Alexa <small>${d.alexa.linked ? "your skill is linked" : "not set up yet"}</small></summary><div class="sc-secb">
-    <p class="sc-tip">Your own Alexa skill, only for your Amazon account (free, nothing gets published). Then ${en ? `“Alexa, ask Albatross Home to start ${esc(ex)}”` : `„Alexa, sag Albatros Zuhause, starte ${esc(ex)}“`} runs that shortcut, and Alexa routines can start shortcuts too. Shortcuts with “Alexa can start it” are the ones it knows.</p>
+    <p class="sc-tip">Your own Alexa skill, only for your Amazon account (free, nothing gets published). Then ${en ? `“Alexa, ask Moonbase Home to start ${esc(ex)}”` : `„Alexa, sag Albatros Zuhause, starte ${esc(ex)}“`} runs that shortcut, and Alexa routines can start shortcuts too. Shortcuts with “Alexa can start it” are the ones it knows.</p>
     <div class="seg sc-lang" role="group" aria-label="Your Echo's language"><button type="button" data-lang="en" class="${en ? "on" : ""}">English Echo</button><button type="button" data-lang="de" class="${en ? "" : "on"}">German Echo</button></div>
     <ol class="sc-ol">
-      <li>Open the <a href="https://developer.amazon.com/alexa/console/ask" target="_blank" rel="noopener">Alexa Developer Console</a> with the Amazon account your Echo uses, and press <b>Create Skill</b>: name <b>Albatross</b>, language <b>${en ? "English (the one your Echo uses)" : "German"}</b>, experience <b>Other → Custom</b>, hosting <b>Provision your own</b>, then <b>Start from Scratch</b>.</li>
+      <li>Open the <a href="https://developer.amazon.com/alexa/console/ask" target="_blank" rel="noopener">Alexa Developer Console</a> with the Amazon account your Echo uses, and press <b>Create Skill</b>: name <b>Moonbase</b>, language <b>${en ? "English (the one your Echo uses)" : "German"}</b>, experience <b>Other → Custom</b>, hosting <b>Provision your own</b>, then <b>Start from Scratch</b>.</li>
       <li>On the left, <b>Interaction Model → JSON Editor</b>: replace everything with this, then <b>Save</b>. <button class="btn small" data-copy-model="${en ? "en" : "de"}" type="button">Copy</button><details><summary>Show it</summary><pre>${esc(model(en))}</pre></details></li>
       <li>On the left, <b>Endpoint → HTTPS</b>. Paste this into <b>Default Region</b> <button class="btn small" data-copy="${esc(d.alexa.endpoint)}" type="button">Copy endpoint</button> and pick <b>“My development endpoint has a certificate from a trusted certificate authority”</b>. <b>Save</b>, then <b>Build skill</b> at the top.</li>
       <li>In the <b>Test</b> tab, set “Skill testing is enabled in” to <b>Development</b>.</li>
-      <li>Say ${en ? `<b>“Alexa, ask Albatross Home to start ${esc(ex)}”</b>, or “Alexa, open Albatross Home” and then the name` : `<b>„Alexa, sag Albatros Zuhause, starte ${esc(ex)}“</b>, oder „Alexa, öffne Albatros Zuhause“ und dann den Namen`}. In an Alexa routine, add the action <b>Customised</b> and type that sentence.</li>
+      <li>Say ${en ? `<b>“Alexa, ask Moonbase Home to start ${esc(ex)}”</b>, or “Alexa, open Moonbase Home” and then the name` : `<b>„Alexa, sag Albatros Zuhause, starte ${esc(ex)}“</b>, oder „Alexa, öffne Albatros Zuhause“ und dann den Namen`}. In an Alexa routine, add the action <b>Customised</b> and type that sentence.</li>
     </ol>
     <p class="sc-tip">The first request links the skill to this PC; any other skill is refused after that. The endpoint has your secret key in it, so keep it to yourself.${d.alexa.linked ? ' <button class="btn small" data-a="alexa-unlink" type="button">Unlink the skill</button> (before setting up a new one)' : ""}</p>
     <p class="sc-tip">The other way round, so Alexa says something or runs an Alexa routine: a <b>Call a link</b> step with a link from <a href="https://voicemonkey.io" target="_blank" rel="noopener">Voice Monkey</a>.</p>
   </div></details>`;
 }
 const linkSec = () => `<details class="sc-sec" data-sec="links"><summary>Links</summary><div class="sc-secb">
-  <p class="sc-tip">Each shortcut has its own link (<b>Copy link</b> when you edit it), and each place has one for arriving and one for leaving. Opening a link runs it, from anything that can open a web address: a phone automation, a Stream Deck, IFTTT. Links reach your PC through the Albatross server with a secret key in them, so treat them like a password.</p>
+  <p class="sc-tip">Each shortcut has its own link (<b>Copy link</b> when you edit it), and each place has one for arriving and one for leaving. Opening a link runs it, from anything that can open a web address: a phone automation, a Stream Deck, IFTTT. Links reach your PC through the Moonbase server with a secret key in them, so treat them like a password.</p>
   <div class="sc-adds"><button class="btn small" data-a="newkey" type="button">Make new links</button><small class="sc-tip">All old links stop working, the Alexa endpoint too.</small></div>
 </div></details>`;
 
@@ -551,7 +551,7 @@ document.addEventListener("click", async (e) => {
       return savePlaces([...SC.data.places, { name, shape }]).then(() => toast(name + " added"));
     }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
-    if (a === "gluco-test") { try { await call({ action: "gluco-test" }); toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds"); } catch { toast("Update Albatross on your PC first"); } return; }
+    if (a === "gluco-test") { try { await call({ action: "gluco-test" }); toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds"); } catch { toast("Update Moonbase on your PC first"); } return; }
     if (a === "gluco-qr") { const q = document.getElementById("glucoQr"); if (q && window.qrSvg) { q.hidden = !q.hidden; q.innerHTML = q.hidden ? "" : window.qrSvg("albatross-gluco:" + SC.data.hook, { dark: "#000", light: "#fff" }); } return; }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {
@@ -677,9 +677,9 @@ function editor(it) {
       const x = `<button class="sc-x" data-wdel="${i}" type="button" aria-label="Remove">×</button>`;
       if (w.t === "time") return `<div class="sc-w" data-i="${i}"><input type="time" class="hub-in" data-k="at" value="${esc(w.at)}" aria-label="Time"><div class="sc-days" role="group" aria-label="Days">${DAYS.map(([n, l]) => `<button type="button" data-day="${n}" aria-pressed="${w.days.includes(n)}">${l}</button>`).join("")}</div><select class="hub-in" data-k="hol" aria-label="Holidays"><option value="also">also on holidays</option><option value="skip">not on holidays</option><option value="only">only on holidays</option></select>${x}</div>`;
       if (w.t === "date") return `<div class="sc-w" data-i="${i}"><input type="date" class="hub-in" data-k="date" value="${esc(w.date || "")}" aria-label="Date"><input type="time" class="hub-in" data-k="at" value="${esc(w.at)}" aria-label="Time"><label class="sc-check"><input type="checkbox" data-k="yearly" ${w.yearly ? "checked" : ""}> every year</label>${x}</div>`;
-      if (w.t === "start") return `<div class="sc-w" data-i="${i}"><span>When the PC starts</span><span class="sc-tip">(a minute after Albatross is up)</span>${x}</div>`;
+      if (w.t === "start") return `<div class="sc-w" data-i="${i}"><span>When the PC starts</span><span class="sc-tip">(a minute after Moonbase is up)</span>${x}</div>`;
       if (w.t === "every") return `<div class="sc-w" data-i="${i}"><span>Every</span><select class="hub-in" data-k="mins" aria-label="How often">${[5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].map((m) => `<option value="${m}">${m >= 60 ? m / 60 + " h" : m + " min"}</option>`).join("")}</select><span>between</span><input type="time" class="hub-in" data-k="from" value="${esc(w.from || "")}" aria-label="From"><span>and</span><input type="time" class="hub-in" data-k="to" value="${esc(w.to || "")}" aria-label="To"><span class="sc-tip">(empty: all day)</span>${x}</div>`;
-      if (w.t === "kind") return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="on" aria-label="Arrive or leave"><option value="arrive">Arriving at any</option><option value="leave">Leaving any</option></select><select class="hub-in" data-k="kind" aria-label="Kind of place">${Object.entries(SC.data.kinds || {}).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select><span class="sc-tip">(noticed by the Albatross Android app)</span>${x}</div>`;
+      if (w.t === "kind") return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="on" aria-label="Arrive or leave"><option value="arrive">Arriving at any</option><option value="leave">Leaving any</option></select><select class="hub-in" data-k="kind" aria-label="Kind of place">${Object.entries(SC.data.kinds || {}).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select><span class="sc-tip">(noticed by the Moonbase Android app)</span>${x}</div>`;
       if (!places.length) return `<div class="sc-w" data-i="${i}"><span class="sc-tip">Add a place first (<b>Places</b> on the Shortcuts page)${w.t === "sun" ? ": sunrise and sunset need to know where" : ""}.</span>${x}</div>`;
       if (w.t === "sun") return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="ev" aria-label="Sunrise or sunset"><option value="sunrise">At sunrise</option><option value="sunset">At sunset</option></select><select class="hub-in" data-k="off" aria-label="Before or after">${[-120, -60, -45, -30, -15, 0, 15, 30, 45, 60, 120].map((o) => `<option value="${o}">${o ? (o > 0 ? Math.abs(o) + " min after" : Math.abs(o) + " min before") : "exactly"}</option>`).join("")}</select>${places.length > 1 ? `<select class="hub-in" data-k="place" aria-label="Where">${places.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>` : ""}<div class="sc-days" role="group" aria-label="Days">${DAYS.map(([n, l]) => `<button type="button" data-day="${n}" aria-pressed="${w.days.includes(n)}">${l}</button>`).join("")}</div><select class="hub-in" data-k="hol" aria-label="Holidays"><option value="also">also on holidays</option><option value="skip">not on holidays</option><option value="only">only on holidays</option></select>${x}</div>`;
       return `<div class="sc-w" data-i="${i}"><select class="hub-in" data-k="on" aria-label="Arrive or leave"><option value="arrive">Arriving at</option><option value="leave">Leaving</option></select><select class="hub-in" data-k="place" aria-label="Place">${places.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>${x}</div>`;
@@ -701,7 +701,7 @@ function editor(it) {
   }
   function drawSteps() {
     $$(".sc-stepl").innerHTML = d.steps.map((s, i) => `<div class="sc-s" data-i="${i}"><select class="hub-in" data-k="kind" aria-label="What">${Object.entries(STEP).map(([k, [l]]) => `<option value="${k}" ${k === s.kind ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${
-      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "cover" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On: "Under operation of Albatross"</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off: the screen comes back</option></select>` : s.kind === "plist" || s.kind === "pshop" ? `<select class="hub-in" data-k="arg" aria-label="Which list">${lists().map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.title)}${x.kind === "shopping" ? " 🛒" : ""}</option>`).join("") || '<option value="">(no notes yet: make a shopping list in Notes)</option>'}</select>` : s.kind === "pring" ? `<select class="hub-in" data-k="arg" aria-label="Ring mode">${Object.entries(RING).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${l}</option>`).join("")}</select>` : s.kind === "pdnd" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off</option></select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
+      NOARG.has(s.kind) ? '<span class="sc-sp"></span>' : s.kind === "shortcut" ? `<select class="hub-in" data-k="arg" aria-label="Which shortcut">${SC.data.items.filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.name)}</option>`).join("") || '<option value="">(no other shortcut yet)</option>'}</select>` : s.kind === "cover" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On: "Under operation of Moonbase"</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off: the screen comes back</option></select>` : s.kind === "plist" || s.kind === "pshop" ? `<select class="hub-in" data-k="arg" aria-label="Which list">${lists().map((x) => `<option value="${esc(x.id)}" ${x.id === s.arg ? "selected" : ""}>${esc(x.title)}${x.kind === "shopping" ? " 🛒" : ""}</option>`).join("") || '<option value="">(no notes yet: make a shopping list in Notes)</option>'}</select>` : s.kind === "pring" ? `<select class="hub-in" data-k="arg" aria-label="Ring mode">${Object.entries(RING).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${l}</option>`).join("")}</select>` : s.kind === "pdnd" ? `<select class="hub-in" data-k="arg" aria-label="On or off"><option value="on" ${s.arg !== "off" ? "selected" : ""}>On</option><option value="off" ${s.arg === "off" ? "selected" : ""}>Off</option></select>` : s.kind === "key" ? `<select class="hub-in" data-k="arg" aria-label="Key">${Object.entries(KEYS).map(([k, l]) => `<option value="${k}" ${k === s.arg ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : `<input class="hub-in" data-k="arg" value="${esc(s.arg || "")}" placeholder="${esc(STEP[s.kind][1])}" autocomplete="off" aria-label="${esc(STEP[s.kind][0])}">`
     }<button class="sc-mv" data-up="${i}" type="button" aria-label="Up" ${i ? "" : "disabled"}>↑</button><button class="sc-mv" data-down="${i}" type="button" aria-label="Down" ${i < d.steps.length - 1 ? "" : "disabled"}>↓</button><button class="sc-x" data-sdel="${i}" type="button" aria-label="Remove">×</button></div>`).join("") || '<p class="sc-tip">No steps yet.</p>';
     box.querySelectorAll('.sc-s select[data-k="arg"]').forEach((s) => { d.steps[s.closest(".sc-s").dataset.i].arg = s.value; });
   }
@@ -729,7 +729,7 @@ function editor(it) {
     if (add === "time") { d.when.push({ t: "time", at: "08:00", days: [0, 1, 2, 3, 4, 5, 6], hol: "also" }); return drawWhen(); }
     if (add === "date") { const t = new Date(Date.now() + 864e5); d.when.push({ t: "date", date: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`, at: "09:00", yearly: false }); return drawWhen(); }
     if (add === "place") { d.when.push({ t: "place", place: places[0] ? places[0].id : "", on: "arrive" }); return drawWhen(); }
-    if (add === "kind") { if (!SC.data.kinds) return toast("Update Albatross on your PC first"); d.when.push({ t: "kind", kind: "supermarket", on: "arrive" }); return drawWhen(); }
+    if (add === "kind") { if (!SC.data.kinds) return toast("Update Moonbase on your PC first"); d.when.push({ t: "kind", kind: "supermarket", on: "arrive" }); return drawWhen(); }
     if (add === "sun") { d.when.push({ t: "sun", ev: "sunset", off: 0, place: places[0] ? places[0].id : "", days: [0, 1, 2, 3, 4, 5, 6], hol: "also" }); return drawWhen(); }
     if (add === "every") { d.when.push({ t: "every", mins: 60, from: "", to: "" }); return drawWhen(); }
     if (add === "start") { if (!d.when.some((w) => w.t === "start")) d.when.push({ t: "start" }); return drawWhen(); }
@@ -761,7 +761,7 @@ function editor(it) {
   setTimeout(() => $$('[data-f="name"]').focus(), 30);
 }
 
-// ---------- this device's location, while Albatross is open on it ----------
+// ---------- this device's location, while Moonbase is open on it ----------
 const whereOn = () => { try { return localStorage.getItem("burrow.scWhere") === "1"; } catch { return false; } };
 let watchId = null, lastSent = null, whereText = "";
 function devId() { try { let v = localStorage.getItem("burrow.scDev"); if (!v) { v = Math.random().toString(36).slice(2, 12); localStorage.setItem("burrow.scDev", v); } return v; } catch { return "device"; } }

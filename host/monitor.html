@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Albatross Monitor</title>
+<title>Moonbase Monitor</title>
 <style>
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font: 16px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: none; user-select: none; }
@@ -49,7 +49,7 @@ let S = null, srcV = -1, el = null, kind = "none", lastCmd = 0, yt = { time: 0, 
 const box = $("#box");
 
 function empty(text) {
-  box.innerHTML = `<div class="empty"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><span></span></div>`;
+  box.innerHTML = `<div class="empty"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg><span></span></div>`;
   box.querySelector("span").textContent = text;
   el = null;
 }
@@ -78,7 +78,7 @@ function load(src) {
     el.src = `https://www.youtube.com/embed/${src.id}?${q}`;
     el.onload = () => { ytSend("listening"); setTimeout(applyMedia, 600); };
     box.replaceChildren(el);
-  } else empty("Nothing to show yet. Pick a picture or video in Albatross → Monitor.");
+  } else empty("Nothing to show yet. Pick a picture or video in Moonbase → Monitor.");
 }
 // YouTube's player is controlled with messages (its IFrame API, without loading its script)
 function ytSend(func, args = []) {
@@ -176,7 +176,7 @@ function connect() {
     applyLayout(); applyMedia(); applyOverlays(); run(S.cmd);
     if (kind === "image" || kind === "none") report();
   };
-  es.onerror = () => { message("Lost contact with Albatross on this PC… reconnecting"); setTimeout(() => { if (es.readyState !== 2) message(""); }, 4000); };
+  es.onerror = () => { message("Lost contact with Moonbase on this PC… reconnecting"); setTimeout(() => { if (es.readyState !== 2) message(""); }, 4000); };
   es.onopen = () => message("");
 }
 empty("Connecting…");

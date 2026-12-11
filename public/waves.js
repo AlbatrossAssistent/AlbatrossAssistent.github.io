@@ -1,5 +1,5 @@
 /*
- * Albatross wallpaper: flowing glass waves, drawn live on #waves with a small WebGL shader.
+ * Moonbase wallpaper: flowing glass waves, drawn live on #waves with a small WebGL shader.
  * Five layers of colour, each with a wavy crest that drifts and swells over time, a bright rim of light along the crest,
  * depth inside the layer and a soft shadow on the layer behind. Light and dark palettes follow data-theme.
  * Cheap on purpose: drawn at a reduced resolution (the waves are soft, so the browser's upscaling is invisible) and at

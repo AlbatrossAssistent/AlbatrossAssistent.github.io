@@ -1,6 +1,6 @@
 "use strict";
 // Notes: yellow sticky notes on a page of their own, with many kinds of lists (bullets, numbers, a/b/c, I/II/III, checklist,
-// priorities, plain text). Pinned ones show on a yellow card when Albatross opens. The AI writes into them as a chat tool
+// priorities, plain text). Pinned ones show on a yellow card when Moonbase opens. The AI writes into them as a chat tool
 // ("put milk on my shopping list"). They live in the settings (S.notes), so a signed-in account carries them to other devices.
 // Uses the main page's helpers: $, esc, S, saveSettings, toast, setView, toolAnswer, current.
 (() => {
@@ -114,7 +114,7 @@ function noteEl(n, { edit = true, onChange } = {}) {
       if (n.kind !== "text" && was === "text") { n.items = n.text.split("\n").map((t) => t.replace(/^\s*([-*•]|\d+[.)]|[a-z][.)]|[ivxlc]+\.|\[[ x]\])\s*/i, "").trim()).filter(Boolean).map((t) => ({ t })); n.text = ""; }
       changed(); redrawNote(el, n, onChange);
     };
-    const pin = document.createElement("button"); pin.type = "button"; pin.className = "note-btn" + (n.pinned ? " on" : ""); pin.title = n.pinned ? "Pinned: shows when Albatross opens" : "Pin: show it when Albatross opens"; pin.setAttribute("aria-pressed", String(!!n.pinned));
+    const pin = document.createElement("button"); pin.type = "button"; pin.className = "note-btn" + (n.pinned ? " on" : ""); pin.title = n.pinned ? "Pinned: shows when Moonbase opens" : "Pin: show it when Moonbase opens"; pin.setAttribute("aria-pressed", String(!!n.pinned));
     pin.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg>';
     pin.onclick = () => { n.pinned = !n.pinned; changed(); redrawNote(el, n, onChange); };
     const paper = document.createElement("button"); paper.type = "button"; paper.className = "note-btn"; paper.title = "Paper colour";
@@ -189,7 +189,7 @@ function renderPage() {
   page.innerHTML = `<div class="home-inner notes-inner">
     <div class="home-hero notes-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8 9h8M8 13h5"/></svg><h1>Notes</h1><p>Lists and thoughts, kept with your settings. Ask the AI too: “put milk on my shopping list”.</p></div>
     <div class="notes-bar"><button class="btn primary" id="noteNew" type="button">+ New note</button><button class="btn" id="noteShop" type="button">🛒 Shopping list</button><span style="flex:1"></span>
-      <label class="notes-open">When Albatross opens: <select id="notesOnOpen" class="hub-in"><option value="notes">show my notes full screen</option><option value="shop">show only the shopping list full screen</option><option value="off">show nothing</option></select></label></div>
+      <label class="notes-open">When Moonbase opens: <select id="notesOnOpen" class="hub-in"><option value="notes">show my notes full screen</option><option value="shop">show only the shopping list full screen</option><option value="off">show nothing</option></select></label></div>
     <div class="notes-grid"></div></div>`;
   const grid = page.querySelector(".notes-grid");
   if (!list.length) grid.innerHTML = '<div class="empty-note">No notes yet. Make one with “New note”, or ask the AI to write one.</div>';
@@ -201,7 +201,7 @@ function renderPage() {
 }
 window.notesOpen = renderPage;
 
-// ---------- when Albatross opens: the notes fill the whole screen, on plain yellow, until you close them ----------
+// ---------- when Moonbase opens: the notes fill the whole screen, on plain yellow, until you close them ----------
 // The pinned notes, or all of them when none is pinned; you can write in them right there.
 window.notesOnStart = function () {
   const list = notes(), show = list.some((n) => n.pinned) ? list.filter((n) => n.pinned) : list;

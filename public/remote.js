@@ -1,6 +1,6 @@
 "use strict";
 // Remote desktop: the PC's screen, live, on this device, with its mouse and keyboard.
-// First choice, live video (like Chrome Remote Desktop): a WebRTC connection straight to the Albatross app on the PC (desktop/rtc.js),
+// First choice, live video (like Chrome Remote Desktop): a WebRTC connection straight to the Moonbase app on the PC (desktop/rtc.js),
 // set up once through /pc/rtc; the screen comes as video (only what changes travels) and the mouse and keyboard go back over a data
 // channel of the same connection, no server in between. If that can't connect (the app isn't open on the PC, or the two networks
 // can't reach each other directly), the pictures: JPEGs from the desktop helper (host/remotedesk.js → remotedesk.ps1) through
@@ -117,7 +117,7 @@ function send(o) {
     const body = events.length === 1 ? msg : { t: "batch", events };
     return pcCall("/pc/desk", body).catch((e) => {
       if (e.message?.includes("Windows could not deliver keyboard input")) keyboardError();
-      else if (/Unknown|404/.test(e.message)) toast("Update Albatross on the PC for remote desktop");
+      else if (/Unknown|404/.test(e.message)) toast("Update Moonbase on the PC for remote desktop");
     });
   });
   return R.queue;
@@ -178,7 +178,7 @@ function shell() {
   page().innerHTML = `
     <section id="rdLocked" hidden aria-labelledby="rdLockTitle"><article>
       <h2 id="rdLockTitle" tabindex="-1">Windows is locked</h2>
-      <p>To unlock the desktop shown here, open Chrome Remote Desktop and sign in on your PC. Albatross resumes when this Windows session is unlocked.</p>
+      <p>To unlock the desktop shown here, open Chrome Remote Desktop and sign in on your PC. Moonbase resumes when this Windows session is unlocked.</p>
       <div class="row"><a class="btn primary" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Open Chrome Remote Desktop</a>
       <button class="btn" type="button" id="rdLockBack">Back</button></div>
       <div id="rdNative" hidden><p>To work while the physical screen stays locked, connect to <code id="rdAddress"></code> in Microsoft Remote Desktop or Windows App. Use the same network or your VPN.</p>
@@ -288,7 +288,7 @@ function wireWindows() {
     generation++; panel.hidden = true; toggle.setAttribute("aria-expanded", "false");
     select.replaceChildren(); status.textContent = ""; bring.disabled = true;
   };
-  const errorText = e => /unknown|404/i.test(e.message) ? "Update Albatross on the PC to bring a window here." : e.message;
+  const errorText = e => /unknown|404/i.test(e.message) ? "Update Moonbase on the PC to bring a window here." : e.message;
   toggle.onclick = async () => {
     if (!panel.hidden) { R.closeWindows(); return; }
     const request = ++generation, peer = desktopPeer();
@@ -887,7 +887,7 @@ async function pictures(ctrl, preview) {
     try {
       const q = preview ? { fps: 2, max: 800, q: 35 } : settings();
       const res = await pcStream("/pc/deskstream", { screen: R.screen, display: viewedDisplay(), ...q }, ctrl.signal);
-      if (!res.ok) throw new Error(res.status === 404 ? "This PC's Albatross is too old for remote desktop: update it." : "HTTP " + res.status);
+      if (!res.ok) throw new Error(res.status === 404 ? "This PC's Moonbase is too old for remote desktop: update it." : "HTTP " + res.status);
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = ""; fails = 0;
       for (;;) {
         const { value, done } = await rd.read(); if (done) break;

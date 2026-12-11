@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Albatross panel</title>
+<title>Moonbase panel</title>
 <!-- The side panel ("monitor tool"). Explain: pick a part of the screen with a box or a freehand circle, and the AI explains it or answers
      your question about it. Control: the AI works the mouse and keyboard on your PC until the task is done. -->
 <style>
@@ -132,8 +132,8 @@
 </style>
 <body>
 <div class="top">
-  <div class="brand"><span class="logo"><svg viewBox="0 0 28 28" fill="currentColor"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></span><span>Albatross</span></div>
-  <button class="wbtn" id="wApp" title="Open the Albatross app"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg></button>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 28 28" fill="currentColor"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg></span><span>Moonbase</span></div>
+  <button class="wbtn" id="wApp" title="Open the Moonbase app"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg></button>
   <button class="wbtn" id="wSet" title="Panel settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <button class="wbtn" id="wMin" title="Minimize"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button class="wbtn x" id="wClose" title="Close the panel"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -240,7 +240,7 @@ $("#wApp").onclick = () => P.window("app");
 $("#wSet").onclick = () => { $("#settings").hidden = !$("#settings").hidden; };
 P.config().then((c) => {
   $("#optSide").value = c.side; $("#optReserve").checked = !!c.reserve; document.body.classList.toggle("left", c.side === "left");
-  if (!c.desktop) $("#cNote").textContent = "Controlling the PC needs the Albatross app for Windows.";
+  if (!c.desktop) $("#cNote").textContent = "Controlling the PC needs the Moonbase app for Windows.";
 });
 $("#optSide").onchange = (e) => { P.config({ side: e.target.value }); document.body.classList.toggle("left", e.target.value === "left"); };
 $("#optReserve").onchange = (e) => P.config({ reserve: e.target.checked });
@@ -295,7 +295,7 @@ const thinkOff = (m) => (m.caps.includes("thinking") ? { think: false } : {});
 // ======================================================================
 // Explain
 // ======================================================================
-const EXPLAIN_SYSTEM = () => `You are Albatross, a helpful assistant in a side panel on the user's Windows PC. The user picked a part of their screen.
+const EXPLAIN_SYSTEM = () => `You are Moonbase, a helpful assistant in a side panel on the user's Windows PC. The user picked a part of their screen.
 The first picture is the part they picked${""} (if they drew a circle, everything outside their red line is faded: what they mean is inside it).
 The second picture is their whole screen, small, with the same place marked in red, so you know where it is and in which app.
 If they asked a question, answer it about what they picked. Without a question, explain what it is and what it means in plain words: what it is, what it says or shows, and anything useful to know or do about it.
@@ -333,8 +333,8 @@ async function xAnswer() {
 async function xPick(mode) {
   if (xBusy) return;
   const m = modelInfo();
-  if (!m.name) return xError("There is no model on this PC yet. Add one in the Albatross app first.");
-  if (!sees(m)) return xError(`${m.name} can't see pictures. Pick a model marked "sees" above (for example qwen3-vl or gemma3), or add one in the Albatross app.`);
+  if (!m.name) return xError("There is no model on this PC yet. Add one in the Moonbase app first.");
+  if (!sees(m)) return xError(`${m.name} can't see pictures. Pick a model marked "sees" above (for example qwen3-vl or gemma3), or add one in the Moonbase app.`);
   const q = $("#xText").value.trim();
   const r = await P.select(mode);
   if (!r || r.cancelled) return;
@@ -395,7 +395,7 @@ const TOOLS = [
   fn("ask_user", "Ask the user something you need to know to go on (a choice, a detail, a password they must type themselves). Don't ask for permission for normal steps.", { question: { type: "string" } }, ["question"]),
   fn("done", "The task is finished (or can't be done). Say what you did, or why it can't be done.", { summary: { type: "string" }, success: { type: "boolean" } }, ["summary"]),
 ];
-const CONTROL_SYSTEM = (vision) => `You are Albatross, controlling the user's Windows PC with the mouse and keyboard to do the task they gave you.
+const CONTROL_SYSTEM = (vision) => `You are Moonbase, controlling the user's Windows PC with the mouse and keyboard to do the task they gave you.
 After each of your steps you get a fresh look at the window in front: its title, ${vision ? "a picture of it, and " : ""}a numbered list of the things in it you can click or type into (with their kind and name).
 Rules:
 - Do exactly one step per answer, by calling one tool. Then wait for the next look to see what happened.
@@ -403,7 +403,7 @@ Rules:
 - To type, first click the text field, then use type. Use keys for shortcuts (ctrl+l focuses a browser's address bar).
 - To start a program, use open. To switch to another open window, use switch_window (list_windows shows them).
 - You can do anything a person at the PC can: hover (move), drag, hold keys, use the clipboard, and see the whole screen (see_whole_screen) when the window in front isn't enough. run_command runs PowerShell and gives you its output; the user is asked first.
-- Never touch the Albatross panel. Never type passwords or payment details yourself: ask_user instead.
+- Never touch the Moonbase panel. Never type passwords or payment details yourself: ask_user instead.
 - Mark a step risky when it sends, posts, buys, pays or deletes something. The user is then asked first.
 - If something doesn't work twice, try another way. When the task is finished, or can't be done, call done with a short summary.
 - Write any text for the user in ${LANG} unless the user wrote in another language.`;
@@ -484,7 +484,7 @@ async function cRun() {
   if (controlRunning) return cStop();
   const task = $("#cText").value.trim(); if (!task) { $("#cText").focus(); return; }
   const m = modelInfo();
-  if (!m.name) { cStep("bad", "There is no model on this PC yet.", "Add one in the Albatross app first.", "bad"); return; }
+  if (!m.name) { cStep("bad", "There is no model on this PC yet.", "Add one in the Moonbase app first.", "bad"); return; }
   if (!acts(m)) { cStep("bad", `${m.name} can't use tools.`, "Pick a model marked \"tools\" above (qwen3-vl can also see the screen, which helps a lot).", "bad"); return; }
   const st = await P.control.start();
   if (st.error) { cStep("bad", st.error, "", "bad"); return; }

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Albatross",
+  "name": "Moonbase",
   "version": "1.11.0",
   "devtools_page": "devtools.html",
-  "description": "Albatross in a Chrome sidebar: chat with your own AI about the page you're on, and let it read, click and type there for you. Make your own tools for it.",
+  "description": "Moonbase in a Chrome sidebar: chat with your own AI about the page you're on, and let it read, click and type there for you. Make your own tools for it.",
   "permissions": [
     "debugger",
     "tabs",
@@ -47,7 +47,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "Albatross",
+    "default_title": "Moonbase",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icon16.png",

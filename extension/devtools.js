@@ -1,1 +1,1 @@
-chrome.devtools.panels.create("Albatross", "icon16.png", "console.html");
+chrome.devtools.panels.create("Moonbase", "icon16.png", "console.html");

@@ -1,6 +1,7 @@
 /*
- * Albatross space: the 3D solar system behind the welcome page (index.html / welcome.html), drawn by one WebGL shader.
- * Every pixel casts a ray from the camera into a small system: a blue home planet with oceans, land and clouds, a ringed
+ * Moonbase space: the 3D solar system behind the welcome page (index.html / welcome.html), drawn by one WebGL shader.
+ * Every pixel casts a ray from the camera into a small system: the moon with Moonbase on it (lit domes and windows), the
+ * blue Earth in the sky with oceans, land and clouds, a ringed
  * gas giant, an ice moon, a green planet inside a glowing shield of hexagons, and Jarvis as a white planet with eyes that
  * blink and look at you, with stars, a nebula and the sun behind them. No library: ray-sphere and ray-plane hits plus a
  * little noise. The page moves the camera (createSpace(...).draw({ cam, look, t, ... })).
@@ -17,7 +18,8 @@ uniform vec3 uCam, uFwd, uRight, uUp;
 uniform vec2 uLook;
 
 const vec3 SUN = vec3(-0.5735, 0.3650, 0.7342);
-const vec4 P0 = vec4(0.0, -64.0, -10.0, 60.0);     // home
+const vec4 P0 = vec4(0.0, -64.0, -10.0, 60.0);     // home: the moon, with Moonbase on it
+const vec4 P5 = vec4(60.0, 70.0, -240.0, 11.0);    // Earth, in the sky
 const vec4 P1 = vec4(34.0, 4.0, -130.0, 14.0);     // ringed giant
 const vec4 P2 = vec4(-30.0, -2.0, -235.0, 7.0);    // ice moon
 const vec4 P3 = vec4(26.0, 3.0, -335.0, 9.0);      // shield planet
@@ -85,6 +87,29 @@ vec3 shade(int id, vec3 pos, vec3 rd, vec4 s) {
   float amb = 0.035;
   vec3 col;
   if (id == 0) {
+    // the moon: grey dust, dark seas, craters with a lit rim, and Moonbase: lit domes and windows around one spot
+    float c = fbm(n * 4.0);
+    col = mix(vec3(0.3, 0.3, 0.32), vec3(0.62, 0.62, 0.64), smoothstep(0.3, 0.72, c));
+    col = mix(col, col * 0.55, smoothstep(0.55, 0.66, fbm(n * 1.6 + 3.0)));
+    float cr = fbm(n * 10.0 + 7.0);
+    col *= 1.0 - 0.38 * smoothstep(0.6, 0.66, cr) + 0.22 * smoothstep(0.55, 0.59, cr) * (1.0 - smoothstep(0.59, 0.61, cr));
+    col *= 0.9 + 0.2 * noise(n * 90.0);
+    col = col * (dif * 1.05 + amb);
+    vec3 B = normalize(vec3(-0.10, 0.985, 0.14));
+    float d = length(n - B);
+    if (d < 0.1) {
+      float k = 1.0 - d / 0.1;
+      float win = step(0.9, h31(floor(n * 900.0))) * k;                    // windows
+      col += vec3(1.0, 0.78, 0.45) * win * 1.4;
+      for (int i = 0; i < 5; i++) {                                         // the domes
+        float fi = float(i);
+        vec3 o = normalize(B + vec3(sin(fi * 2.4) * 0.035, 0.0, cos(fi * 2.4) * 0.035) * (0.4 + fi * 0.25));
+        float dd = length(n - o);
+        col += vec3(0.75, 0.88, 1.0) * smoothstep(0.012, 0.004, dd) * 1.2 + vec3(0.45, 0.65, 1.0) * exp(-dd * dd / 0.0004) * 0.5;
+      }
+      col += vec3(0.35, 0.55, 1.0) * k * k * 0.12;                           // light spilling on the dust
+    }
+  } else if (id == 5) {
     vec3 p = rotY(n, uT * 0.01);
     float land = fbm(p * 3.2);
     vec3 ocean = mix(vec3(0.01, 0.06, 0.2), vec3(0.02, 0.18, 0.42), smoothstep(0.3, 0.52, land));
@@ -143,9 +168,11 @@ void main() {
   k = sph(ro, rd, P2); if (k > 0.0 && k < t) { t = k; id = 2; S = P2; }
   k = sph(ro, rd, P3); if (k > 0.0 && k < t) { t = k; id = 3; S = P3; }
   k = sph(ro, rd, P4); if (k > 0.0 && k < t) { t = k; id = 4; S = P4; }
+  k = sph(ro, rd, P5); if (k > 0.0 && k < t) { t = k; id = 5; S = P5; }
   vec3 col = id < 0 ? background(rd) : shade(id, ro + rd * t, rd, S);
   // atmospheres
-  col += halo(ro, rd, P0, vec3(0.25, 0.55, 1.0), 0.025, t) * 0.9;
+  col += halo(ro, rd, P0, vec3(0.6, 0.7, 0.9), 0.012, t) * 0.25;
+  col += halo(ro, rd, P5, vec3(0.25, 0.55, 1.0), 0.06, t) * 0.9;
   col += halo(ro, rd, P1, vec3(0.7, 0.45, 1.0), 0.06, t) * 0.5;
   col += halo(ro, rd, P3, vec3(0.2, 1.0, 0.6), 0.05, t) * 0.4;
   col += halo(ro, rd, P4, vec3(0.6, 0.75, 1.0), 0.08, t) * 0.5;

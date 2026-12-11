@@ -1,5 +1,5 @@
 /*
- * Albatross icons: one family of filled glyphs on a 24-unit grid, drawn for Albatross in the spirit of Apple's SF Symbols
+ * Moonbase icons: one family of filled glyphs on a 24-unit grid, drawn for Moonbase in the spirit of Apple's SF Symbols
  * (solid shapes, round joins, cut-outs instead of outlines), in two tones like SF Symbols' hierarchical mode: the parts
  * with class="s" are drawn lighter (glass.css). Used on Home (the app icons and quick actions), in the
  * sidebar and in the Settings source list.

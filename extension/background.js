@@ -1,7 +1,7 @@
-// Albatross for Chrome: the sidebar (sidepanel.html: the Albatross app plus controls), and the link that lets the AI use this Chrome.
-// Connects this Chrome to the Albatross host on the same PC (ws://127.0.0.1:4749) and does what the Agent asks
-// in one tab of its own (the "Albatross Agent" tab group), through Chrome's debugger: open a page, read it, click, type, scroll.
-// Chrome shows a bar "Albatross Agent started debugging this browser" while it's attached; "Cancel" there pauses the Agent.
+// Moonbase for Chrome: the sidebar (sidepanel.html: the Moonbase app plus controls), and the link that lets the AI use this Chrome.
+// Connects this Chrome to the Moonbase host on the same PC (ws://127.0.0.1:4749) and does what the Agent asks
+// in one tab of its own (the "Moonbase Agent" tab group), through Chrome's debugger: open a page, read it, click, type, scroll.
+// Chrome shows a bar "Moonbase Agent started debugging this browser" while it's attached; "Cancel" there pauses the Agent.
 // Nothing leaves this PC: the host is on 127.0.0.1, and only after pairing with a code from the app.
 
 importScripts("whatsapp.js", "console-log.js");
@@ -27,8 +27,8 @@ async function tabInfo() {
 async function sendState() { out({ type: "state", paused: st.paused, tab: await tabInfo(), follow: st.follow }); badge(); }
 
 // ---------- the sidebar ----------
-// a click on the Albatross icon opens it
-// The icon opens a small menu (popup.html: the YouTube ad setting and "Open chat"), so Albatross stays out of the way when you only
+// a click on the Moonbase icon opens it
+// The icon opens a small menu (popup.html: the YouTube ad setting and "Open chat"), so Moonbase stays out of the way when you only
 // want the ad skipper; with "iconOpens" = "chat" (set in that menu) it opens the chat sidebar directly, as it used to.
 const panelOnClick = async () => {
   const { iconOpens } = await chrome.storage.local.get("iconOpens");
@@ -75,7 +75,7 @@ async function agentTab(create, url) {
   const t = await tabInfo();
   if (t || !create) return t;
   const n = await chrome.tabs.create({ url: url || "about:blank", active: false });
-  try { const g = await chrome.tabs.group({ tabIds: [n.id] }); await chrome.tabGroups.update(g, { title: "Albatross Agent", color: "blue" }); } catch {}
+  try { const g = await chrome.tabs.group({ tabIds: [n.id] }); await chrome.tabGroups.update(g, { title: "Moonbase Agent", color: "blue" }); } catch {}
   st.tab = n.id; save();
   return { id: n.id, title: "", url: url || "" };
 }
@@ -117,13 +117,13 @@ chrome.tabs.onUpdated.addListener((id, info) => {
   if (id === st.tab && info.title) sendState();
 });
 
-// a new tab for the AI (its web searches): in front, in the "Albatross Agent" group; the AI works there from now on
+// a new tab for the AI (its web searches): in front, in the "Moonbase Agent" group; the AI works there from now on
 let searchTab = null;
 async function intoGroup(tabId) {
   try {
-    const [g] = await chrome.tabGroups.query({ title: "Albatross Agent" });
+    const [g] = await chrome.tabGroups.query({ title: "Moonbase Agent" });
     if (g) await chrome.tabs.group({ tabIds: [tabId], groupId: g.id });
-    else { const id = await chrome.tabs.group({ tabIds: [tabId] }); await chrome.tabGroups.update(id, { title: "Albatross Agent", color: "blue" }); }
+    else { const id = await chrome.tabs.group({ tabIds: [tabId] }); await chrome.tabGroups.update(id, { title: "Moonbase Agent", color: "blue" }); }
   } catch {}
 }
 async function newTab(url) {
@@ -141,11 +141,11 @@ chrome.tabs.onRemoved.addListener((id) => { if (id === searchTab) searchTab = nu
 // ---------- what the PC asks for ----------
 async function run(m) {
   if (m.type === "whatsapp") {
-    if (st.paused && !["disconnect","status","cancel"].includes(m.request?.action)) throw Error("Resume the Albatross extension first.");
+    if (st.paused && !["disconnect","status","cancel"].includes(m.request?.action)) throw Error("Resume the Moonbase extension first.");
     return waBridge.remote(m.owner,m.request);
   }
   if (m.type === "control") return control(m.action);
-  if (st.paused) throw new Error("The Agent is paused in Chrome (Albatross extension). Resume it there or in the app.");
+  if (st.paused) throw new Error("The Agent is paused in Chrome (Moonbase extension). Resume it there or in the app.");
   if (m.type === "console") {
     if (readingConsole) throw Error("A console read is already in progress.");
     readingConsole = true;
@@ -222,7 +222,7 @@ async function runCustomTool({ name, args, draft }) {
     for (const [k, v] of Object.entries(args)) text = text.split("{{" + k + "}}").join(asText(v));
     return text.slice(0, CUSTOM_LIMIT);
   }
-  if (st.paused) throw new Error("The AI is paused in Chrome (Albatross extension), so tools can't run on the page. Resume it first.");
+  if (st.paused) throw new Error("The AI is paused in Chrome (Moonbase extension), so tools can't run on the page. Resume it first.");
   if (!(await tabInfo())) await followTab();
   const tab = await tabInfo();
   if (!tab) throw new Error("There is no page to run the tool on. Open a normal web page in this window first.");
@@ -327,7 +327,7 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.yt === "tick") { ytTick(msg, _s.tab).then(reply, () => reply({ role: "none" })); return true; }
   (async () => {
     if (msg.waLink) {
-      if (_s.id !== chrome.runtime.id || !["popup.html","sidepanel.html"].some(p => _s.url === chrome.runtime.getURL(p))) throw Error("Open the Albatross extension on your PC.");
+      if (_s.id !== chrome.runtime.id || !["popup.html","sidepanel.html"].some(p => _s.url === chrome.runtime.getURL(p))) throw Error("Open the Moonbase extension on your PC.");
       return waBridge.local(msg.waLink,msg.tabId);
     }
     if (msg.customTool) {
@@ -339,8 +339,8 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     if (msg.pair) {
       await connect();
       for (let i = 0; i < 20 && !(ws && ws.readyState === WebSocket.OPEN); i++) await sleep(150);
-      if (!(ws && ws.readyState === WebSocket.OPEN)) return { ok: false, error: "Albatross isn't running on this PC (the host is off)." };
-      const r = await new Promise((res) => { pairWait = res; out({ type: "pair", code: msg.pair }); setTimeout(() => { if (pairWait) { pairWait = null; res({ ok: false, error: "No answer from Albatross." }); } }, 5000); });
+      if (!(ws && ws.readyState === WebSocket.OPEN)) return { ok: false, error: "Moonbase isn't running on this PC (the host is off)." };
+      const r = await new Promise((res) => { pairWait = res; out({ type: "pair", code: msg.pair }); setTimeout(() => { if (pairWait) { pairWait = null; res({ ok: false, error: "No answer from Moonbase." }); } }, 5000); });
       await sleep(300);
       return r;
     }

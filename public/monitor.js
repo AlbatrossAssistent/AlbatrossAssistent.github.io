@@ -30,7 +30,7 @@ function render() {
       <button class="btn small primary" id="monOpen" type="button">Open on screen</button></div>
     <div class="mon-grid">
       <div class="home-card mon-now"><h3>Now showing</h3><div id="monNow"></div></div>
-      <div class="home-card mon-cover"><label class="check" style="margin:0"><span><strong style="color:var(--fg)">Disable screen</strong><small>The PC's monitors show "Under operation of Albatross" (white on black, drifting slowly). Ctrl+Alt+Shift+U on the PC closes it.</small></span><input type="checkbox" class="switch" id="monCover"></label></div>
+      <div class="home-card mon-cover"><label class="check" style="margin:0"><span><strong style="color:var(--fg)">Disable screen</strong><small>The PC's monitors show "Under operation of Moonbase" (white on black, drifting slowly). Ctrl+Alt+Shift+U on the PC closes it.</small></span><input type="checkbox" class="switch" id="monCover"></label></div>
       <div class="home-card mon-src"><h3>What to show</h3>
         <div class="seg mon-tabs" id="monTabs" role="tablist">
           <button data-t="files">PC files</button><button data-t="latest">Newest picture</button><button data-t="youtube">YouTube</button><button data-t="url">Link</button><button data-t="device">From this device</button></div>
@@ -44,8 +44,8 @@ function render() {
   $("#monRescan").onclick = () => act({ action: "screens" });
   // Disable screen: the cover on the PC's monitors (the Windows app shows it); its switch shows whether it's on now
   const cv = $("#monCover");
-  pcCall("/pc/cover", {}).then((r) => { cv.checked = !!r.on; }, () => { cv.disabled = true; cv.closest(".mon-cover").title = "Needs the Albatross app open on the PC"; });
-  cv.onchange = async () => { try { const r = await pcCall("/pc/cover", { on: cv.checked }); cv.checked = !!r.on; toast(r.on ? "The PC's screen shows “Under operation of Albatross”" : "The PC's screen is back"); } catch (e) { cv.checked = !cv.checked; toast(e.message); } };
+  pcCall("/pc/cover", {}).then((r) => { cv.checked = !!r.on; }, () => { cv.disabled = true; cv.closest(".mon-cover").title = "Needs the Moonbase app open on the PC"; });
+  cv.onchange = async () => { try { const r = await pcCall("/pc/cover", { on: cv.checked }); cv.checked = !!r.on; toast(r.on ? "The PC's screen shows “Under operation of Moonbase”" : "The PC's screen is back"); } catch (e) { cv.checked = !cv.checked; toast(e.message); } };
   for (const b of $$("#monTabs button")) b.onclick = () => { tab = b.dataset.t; drawSrc(); };
   drawSrc(); drawLayout(); drawOpts();
   refresh();
@@ -131,7 +131,7 @@ function drawSrc() {
   } else if (tab === "latest") {
     el.dataset.tab = "latest";
     const on = st && st.source.type === "latest";
-    el.innerHTML = `<p class="mon-p">The newest picture made with Albatross on the PC. While it shows, every new picture (from a chat or a list) replaces it by itself.</p>
+    el.innerHTML = `<p class="mon-p">The newest picture made with Moonbase on the PC. While it shows, every new picture (from a chat or a list) replaces it by itself.</p>
       <button class="btn primary" id="monLatest" type="button">${on ? "Showing the newest picture" : "Show the newest picture"}</button>`;
     $("#monLatest").onclick = () => act({ action: "show", source: { type: "latest" } });
   } else if (tab === "youtube") {
@@ -166,7 +166,7 @@ function drawFiles() {
   const l = $("#monFiles"); if (!l) return;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const list = files.filter((f) => words.every((w) => (f.name + " " + f.label).toLowerCase().includes(w))).slice(0, 200);
-  l.innerHTML = list.length ? "" : `<div class="empty-note">${files.length ? "Nothing matches." : "No pictures or videos found in Albatross pictures, received files, Pictures, Videos or Downloads."}</div>`;
+  l.innerHTML = list.length ? "" : `<div class="empty-note">${files.length ? "Nothing matches." : "No pictures or videos found in Moonbase pictures, received files, Pictures, Videos or Downloads."}</div>`;
   const cur = st && st.source;
   for (const f of list) {
     const b = document.createElement("button"); b.type = "button"; b.className = "mon-file" + (cur && cur.rel === f.rel && cur.root === f.root ? " on" : "");

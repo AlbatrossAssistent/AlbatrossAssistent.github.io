@@ -250,7 +250,7 @@
     try {
       const j = await api("list");
       if (owner !== beamUid || host !== currentPC()) return;
-      if (!Array.isArray(j.users)) throw Error("Update the Albatross host on this PC to use Beam chat.");
+      if (!Array.isArray(j.users)) throw Error("Update the Moonbase host on this PC to use Beam chat.");
       users = j.users; pcFeatures = j.features || []; pcStatus = "";
       for (const p of users) {
         if (p.unread && announced.get(p.id) !== p.updated && !(visible() && selected?.kind === "pc" && selected.id === p.id)) {
@@ -262,7 +262,7 @@
       if (visible() && selected?.kind === "pc") await pcThread(selected);
     } catch (e) {
       if (owner !== beamUid || host !== currentPC()) return;
-      pcStatus = /404|unknown|not allowed/i.test(e.message) ? "Update the Albatross host on this PC to use Beam chat." : e.message;
+      pcStatus = /404|unknown|not allowed/i.test(e.message) ? "Update the Moonbase host on this PC to use Beam chat." : e.message;
       if (selected?.kind === "pc") $("#beamStatus").textContent = pcStatus;
     } finally { polling = false; directory(); }
   }

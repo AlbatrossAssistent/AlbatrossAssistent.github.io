@@ -8,7 +8,7 @@
       const state = await chrome.runtime.sendMessage({waLink:"state"});
       button.disabled = state.linked || !tab?.url?.startsWith("https://web.whatsapp.com/");
       unlink.hidden = !state.linked && !state.pending;
-      status.textContent = state.linked ? "WhatsApp tab connected." : state.pending ? "Enter " + state.pending + " in Albatross → WhatsApp within five minutes." :
+      status.textContent = state.linked ? "WhatsApp tab connected." : state.pending ? "Enter " + state.pending + " in Moonbase → WhatsApp within five minutes." :
         button.disabled ? "Open WhatsApp Web on this PC to connect it." : "";
     } catch (e) { status.textContent = e.message; }
   }

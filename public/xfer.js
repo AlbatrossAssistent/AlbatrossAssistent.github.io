@@ -62,7 +62,7 @@
   // o = { key, signal, cancelled(), onProgress(got, size) }. Resolves with the saved file name.
   async function upload(rec, o = {}) {
     const key = o.key || await getKey(rec.route);
-    if (!key) throw new Error("The code isn't available here anymore. Open Albatross and send the file again.");
+    if (!key) throw new Error("The code isn't available here anymore. Open Moonbase and send the file again.");
     const gone = async () => o.cancelled?.() || (o.checkRecord !== false && !(await get(rec.tid).catch(() => rec)));
     // Ask the PC where it stopped (a retry after a break comes back here).
     const start = async () => {

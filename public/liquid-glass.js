@@ -1,5 +1,5 @@
 /*
- * Liquid glass for Albatross: a plain-JavaScript port of the glass engine from liqui (https://liqui.design),
+ * Liquid glass for Moonbase: a plain-JavaScript port of the glass engine from liqui (https://liqui.design),
  * the package @liqui-design/glass 0.4.0 by Fan Li, used under the MIT License:
  *
  *   MIT License
@@ -58,7 +58,7 @@
 
   // ---- the displacement map and the specular rim, drawn per size (cached) ----
   // Drawn at the screen's own resolution (devicePixelRatio, up to 2): a map at lower resolution is stretched over the
-  // screen's pixels, and the bent edge then shows steps (Albatross: it used to be half resolution for anything over
+  // screen's pixels, and the bent edge then shows steps (Moonbase: it used to be half resolution for anything over
   // 32 000 px, which looked pixelated). Only very large surfaces are drawn smaller, to keep the one-off drawing quick.
   const IMAGE_CACHE_MAX = 48, imageCache = new Map(), MAP_PIXELS_MAX = 1.6e6;
   function glassImages(fullW, fullH, fullRadius, fullBezel, profile) {
@@ -85,7 +85,7 @@
       const i = (y * w + x) * 4;
       data[i] = Math.round(128 - nx * mag * 127); data[i + 1] = 128; data[i + 2] = Math.round(128 - ny * mag * 127); data[i + 3] = 255;
       if (inRim) {
-        // a thin line of light right at the edge (Albatross: narrower than liqui's wide band, which read as smudges on dark glass)
+        // a thin line of light right at the edge (Moonbase: narrower than liqui's wide band, which read as smudges on dark glass)
         const theta = Math.atan2(py, px), band = Math.exp(-(((d - .04) / .09) ** 2));
         const c1 = Math.max(Math.cos(theta - THETA_KEY), 0), c2 = Math.max(Math.cos(theta - THETA_COUNTER), 0);
         spec[i] = spec[i + 1] = spec[i + 2] = 255; spec[i + 3] = Math.round(Math.min(band * (1.15 * c1 ** 3 + .75 * c2 ** 3.5), 1) * 255);

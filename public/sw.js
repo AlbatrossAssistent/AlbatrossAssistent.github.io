@@ -1,9 +1,9 @@
-// Albatross service worker:
+// Moonbase service worker:
 // - makes the app installable and lets it open without a connection (the page itself, never your chats or answers),
 // - keeps sending files to your PC after the page was closed (best effort: the browser decides how long a worker may run).
 importScripts("xfer.js");
 
-const CACHE = "albatross-shell-v16";
+const CACHE = "albatross-shell-v17";
 const SHELL = ["./", "index.html", "app.css", "beam.css", "glass.css", "wallpaper-light.svg", "wallpaper-dark.svg", "waves.js", "space.js", "liquid-glass.js", "icons.js", "app.js", "whatsapp.js", "whatsapp.css", "beamfiles.js", "beamchat.js", "account.js", "network.js", "notes.js", "mail.js", "music.js", "sound.js", "tour.js", "voice.js", "speechwave.js", "hub.js", "monitor.js", "remote.js", "button-feedback/tap.css", "button-feedback/tap.js", "shortcuts.js", "aigames.js", "qr.js", "list.js", "scenes.js", "starfield.js", "orb.js", "xfer.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

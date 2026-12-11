@@ -1,4 +1,4 @@
-// The link belongs to one signed-in Albatross account and one explicitly chosen Chrome tab.
+// The link belongs to one signed-in Moonbase account and one explicitly chosen Chrome tab.
 const waOrigin = url => { try { return new URL(url).origin === "https://web.whatsapp.com"; } catch { return false; } };
 const waBridge = (() => {
   const field = "whatsappTabLink";
@@ -16,7 +16,7 @@ const waBridge = (() => {
       const link = await get();
       if (action === "state") return { linked:!!link?.owner, pending:link?.until > Date.now() ? link.code : "", tab:link?.tab };
       if (action === "disconnect") { await forget(); return {}; }
-      if (action !== "offer" || !ready || !st.key) throw Error("Pair this extension in Albatross Settings → Tools → My Chrome first.");
+      if (action !== "offer" || !ready || !st.key) throw Error("Pair this extension in Moonbase Settings → Tools → My Chrome first.");
       if (link?.owner) throw Error("Disconnect the current link first.");
       const tab = await chrome.tabs.get(tabId);
       if (!tab.active || !waOrigin(tab.url) || tab.pendingUrl && !waOrigin(tab.pendingUrl)) throw Error("Open WhatsApp Web in the active tab first.");

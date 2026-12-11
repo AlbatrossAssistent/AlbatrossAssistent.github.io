@@ -1,4 +1,4 @@
-// Albatross: the app (was inline in index.html). Loaded as a classic script after the helper scripts.
+// Moonbase: the app (was inline in index.html). Loaded as a classic script after the helper scripts.
 "use strict";
 // ======================================================================
 // State
@@ -33,7 +33,7 @@ const store = {
 
 let S = deepMerge(structuredClone(DEFAULTS), store.get("settings", {}));
 const hasHostSwitch = !!(window.albatrossDesktop || window.AlbatrossAndroid || window.AlbatrossRemote);
-// Inside the Albatross sidebar in Chrome (extension/sidepanel.html): the AI browses in that Chrome, and knows the page you're on
+// Inside the Moonbase sidebar in Chrome (extension/sidepanel.html): the AI browses in that Chrome, and knows the page you're on
 window.EMBED_CHROME = new URLSearchParams(location.search).get("embed") === "chrome" && window.parent !== window;
 window.chromeTab = null;
 if (window.EMBED_CHROME) {
@@ -140,7 +140,7 @@ function setGuestMode(on) {
 
 function deepMerge(a, b) { for (const k in b) { if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k]) deepMerge(a[k], b[k]); else a[k] = b[k]; } return a; }
 function saveSettings() { store.set("settings", S); shareConn(); }
-// Albatross Remote (Android) borrows the Albatross app's connection to your PC: Albatross keeps it for it (LinkProvider.kt), only
+// Moonbase Remote (Android) borrows the Moonbase app's connection to your PC: Moonbase keeps it for it (LinkProvider.kt), only
 // when it changes; Remote takes it when it starts (and keeps its own copy after that)
 let connShared = "";
 function shareConn() {
@@ -191,8 +191,8 @@ async function syncChats() {
   try {
     const l = await pcCall("/chats/list", {});
     if (forUid !== acctUid) return;                 // signed in or out meanwhile: the next sync is for the other account
-    // an older Albatross on the PC doesn't keep chats per account: don't mix this account's chats with the shared ones
-    if (acctUid && l.account !== true) { if (!sync.oldHost) toast("Restart Albatross on your PC (restart-albatross.bat) so it keeps your chats per account. Until then they aren't synced."); sync.oldHost = true; return; }
+    // an older Moonbase on the PC doesn't keep chats per account: don't mix this account's chats with the shared ones
+    if (acctUid && l.account !== true) { if (!sync.oldHost) toast("Restart Moonbase on your PC (restart-albatross.bat) so it keeps your chats per account. Until then they aren't synced."); sync.oldHost = true; return; }
     sync.oldHost = false;
     const remote = new Map((l.chats || []).map(c => [c.id, c])), tomb = l.deleted || {};
     // deleted on this device since the last time -> delete on the PC
@@ -389,7 +389,7 @@ function ensureUnlocked(what) {
 // ======================================================================
 // The opening screen: this device pinging your PC and the PC pinging Ollama (paintNet), the name, and underneath what's happening
 // right now with a bar. It
-// leaves as soon as Albatross is ready (at least ~2.6 s for the animation, at most ~4 s), or when you click or press a key.
+// leaves as soon as Moonbase is ready (at least ~2.6 s for the animation, at most ~4 s), or when you click or press a key.
 // Light theme: a bright sky; dark: space. The glow is your accent colour. In the Windows app, which showed its own opening
 // screen while it started, it's already "steady" and just leaves. playIntro({ update: "version" }) is the updating screen.
 let introSky = null, introSpace = null;
@@ -401,13 +401,13 @@ const NET_IC = {
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9"/>',
 };
 // the network on the opening screen. Reached through the code: this device → your PC → Ollama; on the PC itself: this PC → Ollama;
-// updating: Albatross online → this device. set(hop, idle | wait | ok | bad): hop "pc" is the first line and node, "ollama" the second.
+// updating: Moonbase online → this device. set(hop, idle | wait | ok | bad): hop "pc" is the first line and node, "ollama" the second.
 function paintNet(mode, light) {
   const box = $("#splashNet");
   const phone = matchMedia("(pointer: coarse)").matches && innerWidth < 820;
   const remote = !mode.update && S.conn && S.conn.mode === "remote";
   const me = phone ? ["phone", "This phone"] : ["laptop", "This device"];
-  const nodes = mode.update ? [["web", "Albatross"], me] : remote ? [me, ["pc", guestMode ? "The PC" : "Your PC"], ["ollama", "Ollama"]] : [["pc", "This PC"], ["ollama", "Ollama"]];
+  const nodes = mode.update ? [["web", "Moonbase"], me] : remote ? [me, ["pc", guestMode ? "The PC" : "Your PC"], ["ollama", "Ollama"]] : [["pc", "This PC"], ["ollama", "Ollama"]];
   box.innerHTML = nodes.map(([ic, label], i) => (i ? '<div class="link"><i></i><i></i></div>' : "") + `<div class="node"><div class="ic"><svg viewBox="0 0 24 24">${NET_IC[ic]}</svg><b></b></div><div class="lbl">${label}</div></div>`).join("");
   const links = [...box.querySelectorAll(".link")], els = [...box.querySelectorAll(".node")];
   // which line and node a hop is: with three nodes "pc" is the first line, "ollama" the second; with two, both mean the one line
@@ -426,8 +426,8 @@ function playIntro(mode = {}) {
   sp.classList.toggle("light", light); sp.classList.toggle("steady", steady); sp.classList.toggle("updating", !!mode.update);
   sp.style.setProperty("--sp-accent", S.accent || (light ? "#007AFF" : "#0A84FF"));
   word.innerHTML = "";
-  [...(mode.update ? "Updating" : "Albatross")].forEach((ch, i) => { const s = document.createElement("span"); s.textContent = ch; s.style.animationDelay = (0.9 + i * 0.08) + "s"; word.appendChild(s); });
-  $("#splashTag").textContent = mode.update ? "To version " + mode.update : "Your AI · Your computer";
+  [...(mode.update ? "Updating" : "Moonbase")].forEach((ch, i) => { const s = document.createElement("span"); s.textContent = ch; s.style.animationDelay = (0.9 + i * 0.08) + "s"; word.appendChild(s); });
+  $("#splashTag").textContent = mode.update ? "To version " + mode.update : "Your AI's home base";
   const seen = store.get("seenVersion", "");
   // APP_VERSION is set further down this file: fill the version in once the script has run
   setTimeout(() => { $("#splashVer").textContent = mode.update ? "You have " + APP_VERSION : "Version " + APP_VERSION + (seen && seen !== APP_VERSION ? " · just updated" : ""); }, 0);
@@ -508,7 +508,7 @@ $("#splash").style.display = "none"; document.body.classList.remove("intro");   
 // ======================================================================
 // Connection
 // ======================================================================
-// "This device": if the Albatross host runs on this PC, go through it (127.0.0.1:4747/ollama), so ComfyUI image
+// "This device": if the Moonbase host runs on this PC, go through it (127.0.0.1:4747/ollama), so ComfyUI image
 // models, one-model-at-a-time and the loading percentage work here too. Otherwise talk to Ollama directly.
 const HOST_LOCAL = "http://127.0.0.1:4747/ollama";
 let viaHost = false;
@@ -530,7 +530,7 @@ async function api(path, opts = {}) {
 }
 
 // ---------- end-to-end encryption (remote code) ----------
-// A code looks like K7QM-4XPT-9F2C-HW3D. The first half finds the PC on the Albatross server; the second
+// A code looks like K7QM-4XPT-9F2C-HW3D. The first half finds the PC on the Moonbase server; the second
 // half is a key that never leaves this browser. Requests and answers are encrypted with it (AES-256-GCM),
 // so the server only passes along data it can't read or change. host/host.js does the same on the PC.
 const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -606,7 +606,7 @@ async function e2eFetch(path, opts = {}) {
 }
 // ---------- direct connection (peer to peer) ----------
 // With a remote code, this device and the PC talk straight to each other over WebRTC (a data channel) when they can, so the
-// Albatross server carries almost nothing: it only passes the one encrypted message that sets the channel up, and everything
+// Moonbase server carries almost nothing: it only passes the one encrypted message that sets the channel up, and everything
 // still goes through it when there's no direct way (the PC's Windows app isn't open, a strict network) or the channel drops.
 // The channel carries exactly what would go through the server: envelopes sealed with the code, and the PC's sealed answer
 // lines, so nothing changes about what can be read along the way (and WebRTC encrypts the channel on top of that).
@@ -618,7 +618,7 @@ function directMark() {
   const el = $("#statusText"); if (!el) return;
   const t = el.textContent.replace(/ · direct$/, "");
   el.textContent = directReady() && /connected/i.test(t) ? t + " · direct" : t;
-  el.title = directReady() ? "Connected straight to the PC (peer to peer), not through the Albatross server" : "";
+  el.title = directReady() ? "Connected straight to the PC (peer to peer), not through the Moonbase server" : "";
 }
 function directDrop(why, retryLater) {
   const { pc, calls } = p2p;
@@ -732,7 +732,7 @@ async function connect(quiet) {
       if (!CODE_RE.test(S.conn.code)) throw new Error(S.conn.code.length === 9
         ? "Codes now have 16 characters, like K7QM-4XPT-9F2C-HW3D. Get the full code from the control center on the PC."
         : "Enter the full 16-character code, like K7QM-4XPT-9F2C-HW3D");
-      if (!S.conn.relay) throw new Error("Enter your Albatross server address");
+      if (!S.conn.relay) throw new Error("Enter your Moonbase server address");
     }
     viaHost = false;
     if (S.conn.mode !== "remote") {
@@ -954,7 +954,7 @@ async function modelFiles(files) {
     watchDrops();
     if (!remotePC()) sendLocal(f, id).catch((e) => toast(f.name + ": " + e.message));
     else {
-      if (f.size > 2e9) toast("Big file over the internet: this takes long. Dropping it in Albatross on the PC itself is much quicker.");
+      if (f.size > 2e9) toast("Big file over the internet: this takes long. Dropping it in Moonbase on the PC itself is much quicker.");
       sendPieces(f, id).catch((e) => toast(f.name + ": " + e.message));
     }
   }
@@ -1075,7 +1075,7 @@ function applyFold() { $(".topbar").classList.toggle("folded", !!S.topFold); $("
 $("#topFold").onclick = () => { S.topFold = !S.topFold; saveSettings(); applyFold(); };
 // ---------- turning the remote PC on ----------
 // Your own turn-on link (Settings → Connection), e.g. a smart-plug or Alexa routine link. The browser opens it
-// directly, so the Albatross server never sees it. The button only shows while the remote PC is offline.
+// directly, so the Moonbase server never sees it. The button only shows while the remote PC is offline.
 let powerWait = null;
 const wake = () => ({ host: store.get("wakeHost", ""), host2: store.get("wakeHost2", ""), port: store.get("wakePort", "") || 9, mac: store.get("wakeMac", "") });
 const remotePC = () => S.conn.mode === "remote" && CODE_RE.test(S.conn.code);
@@ -1153,7 +1153,7 @@ function waitForPC(msg, how) {
   powerWait = setInterval(async () => {
     if (Date.now() - started > 6 * 60e3) {
       clearInterval(powerWait); powerWait = null;
-      msg.textContent = how === "wol" ? "The PC hasn't come online. Check the home address, the router's port sharing, and Wake-on-LAN in the PC's BIOS." : "The PC hasn't come online. Check the link, that the PC starts when it gets power (BIOS: Restore on AC power loss), and that Albatross starts at boot.";
+      msg.textContent = how === "wol" ? "The PC hasn't come online. Check the home address, the router's port sharing, and Wake-on-LAN in the PC's BIOS." : "The PC hasn't come online. Check the link, that the PC starts when it gets power (BIOS: Restore on AC power loss), and that Moonbase starts at boot.";
       return;
     }
     if (await connect(true)) checkSearch();
@@ -1228,7 +1228,7 @@ window.onAccountChange = (uid) => {
   chatSyncSoon(200);
   gateFollow(uid);
 };
-// ---------- Signing in is needed to use Albatross ----------
+// ---------- Signing in is needed to use Moonbase ----------
 // The sign-in screen covers the app until an account is signed in (Google, or email and password). Its buttons use the same
 // sign-in as Settings → Account (account.js), and it shows the same messages. A device that was signed in last time opens
 // straight away (Firebase confirms it in the background); signing out brings the screen back. If the sign-in service can't
@@ -1287,7 +1287,7 @@ const PC_SLOW = /^\/agent\/(docs\/(pull|index|convert)|upscale\/run|kokoro\/try|
 async function pcCall(path, body, method = "POST", shared = false) {
   if (ACCT_PATHS.test(path) && !shared) {
     const owner = acctUid, t = await acctToken();
-    if ((path === "/pc/whatsapp" || path === "/pc/whatsapp/windows") && (!t || owner !== acctUid || guestMode)) throw new Error("Sign in to your Albatross account to use WhatsApp.");
+    if ((path === "/pc/whatsapp" || path === "/pc/whatsapp/windows") && (!t || owner !== acctUid || guestMode)) throw new Error("Sign in to your Moonbase account to use WhatsApp.");
     if (path === "/pc/beamchat" && (!t || owner !== acctUid)) throw new Error("Sign in again to use Beam chat.");
     if (t) { method = "POST"; body = { ...(body || {}), _acct: t }; }
   }
@@ -1367,7 +1367,7 @@ $("#powerUrlShow").onclick = () => { const m = $("#powerUrl").classList.toggle("
 
 function showConnHelp(err) {
   const text = S.conn.mode === "remote"
-    ? `Couldn't reach the remote device (${err}).\n\n• Check the code is right and host.js is still running on the other PC.\n• Check the Albatross server address in Settings → Connection.`
+    ? `Couldn't reach the remote device (${err}).\n\n• Check the code is right and host.js is still running on the other PC.\n• Check the Moonbase server address in Settings → Connection.`
     : `Couldn't reach Ollama at ${baseUrl()} (${err}).\n\n${location.protocol === "https:" ? "0. Your browser may be blocking this website from reaching programs on this PC. Click the icon left of the address bar → Site settings → allow \"Local network access\", then reload.\n" : ""}1. Make sure Ollama is running on this computer.\n2. Allow websites to talk to it: set the environment variable OLLAMA_ORIGINS to *\n   Windows: run  setx OLLAMA_ORIGINS "*"  then quit Ollama from the tray and start it again.\n3. Or use another computer's AI: Settings → Connection → Remote code.`;
   if (!current.messages.length) { $("#inner").innerHTML = ""; }
   errorBubble(text, false);
@@ -1645,7 +1645,7 @@ function renderEmpty() {
 // Chrome when it follows the tab, else fetched by the PC), so it never has to guess or remember to look.
 async function sidebarContext() {
   const t = window.chromeTab;
-  let s = "You are Albatross, running in the sidebar of the user's Chrome browser, right next to the web page they're looking at. Help with that page and with browsing. Answer short (the sidebar is narrow) and in the language the user writes in.";
+  let s = "You are Moonbase, running in the sidebar of the user's Chrome browser, right next to the web page they're looking at. Help with that page and with browsing. Answer short (the sidebar is narrow) and in the language the user writes in.";
   if (!t || !t.url) return s + " Right now no page is known (the user may be on an empty tab).";
   s += `\nThe user is looking at: "${t.title}" (${t.url}). "This page", "here", "this" or "the site" mean that page.`;
   if (!/^https?:/i.test(t.url)) return s + " It is a browser page that can't be read (like chrome:// pages).";
@@ -1689,7 +1689,7 @@ const ICON = {
   speak: '<svg class="i" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
   trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
 };
-const LOGO = '<svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>';
+const LOGO = '<svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>';
 
 function userBubble(m, idx) {
   const d = document.createElement("div");
@@ -2924,9 +2924,9 @@ let deskWantsInstall = false;
 async function desktopUpdateNow() {
   const d = window.albatrossDesktop;
   const v = await d.version().catch(() => ({}));
-  if (v.update && v.update.ready) { toast("Installing Albatross " + v.update.version + "… it opens again by itself."); return d.installUpdate(); }
+  if (v.update && v.update.ready) { toast("Installing Moonbase " + v.update.version + "… it opens again by itself."); return d.installUpdate(); }
   deskWantsInstall = true;
-  toast("Downloading the new version of Albatross… it installs by itself when it's ready.");
+  toast("Downloading the new version of Moonbase… it installs by itself when it's ready.");
   const r = await d.checkUpdate().catch((e) => ({ error: e.message }));
   if (r.error) { deskWantsInstall = false; return toast("Couldn't update: " + r.error, { action: "OK" }); }
   if (!r.latest || r.latest === r.current) { deskWantsInstall = false; toast("The Windows app is on the newest version (" + r.current + ").", { action: "OK" }); }
@@ -2947,7 +2947,7 @@ function wireDeskCard(root) {
     up.disabled = false; up.textContent = "Check for updates";
     const found = !r.error && r.latest && r.latest !== r.current;
     if (found) deskWantsInstall = true;
-    toast(r.error ? "Couldn't check: " + r.error : found ? "Albatross " + r.latest + " is downloading: it installs by itself when it's ready" : "Albatross is up to date (" + r.current + ")");
+    toast(r.error ? "Couldn't check: " + r.error : found ? "Moonbase " + r.latest + " is downloading: it installs by itself when it's ready" : "Moonbase is up to date (" + r.current + ")");
     paintDeskVer();
   };
   paintDeskVer();
@@ -2955,12 +2955,12 @@ function wireDeskCard(root) {
 if (window.albatrossDesktop) window.albatrossDesktop.onUpdate((u) => {
   paintDeskVer();
   if (!u || !u.ready) return;
-  if (deskWantsInstall) { deskWantsInstall = false; toast("Installing Albatross " + u.version + "… it opens again by itself."); return window.albatrossDesktop.installUpdate(); }
-  const card = updatePop("A new version is ready", [], [["When I close it", null, false], ["Restart and update", () => window.albatrossDesktop.installUpdate(), true]], { kicker: "Albatross for Windows", from: "", to: u.version, note: "Downloaded. Updating takes a few seconds: the app restarts by itself. Or it updates the next time you close it." });
+  if (deskWantsInstall) { deskWantsInstall = false; toast("Installing Moonbase " + u.version + "… it opens again by itself."); return window.albatrossDesktop.installUpdate(); }
+  const card = updatePop("A new version is ready", [], [["When I close it", null, false], ["Restart and update", () => window.albatrossDesktop.installUpdate(), true]], { kicker: "Moonbase for Windows", from: "", to: u.version, note: "Downloaded. Updating takes a few seconds: the app restarts by itself. Or it updates the next time you close it." });
   window.albatrossDesktop.version().then((v) => { const f = card.el.querySelector(".up-from"); if (f && v && v.app) { f.textContent = v.app; f.hidden = false; } }).catch(() => {});
 });
 // an update that failed (the check, the download, or an install that never happened): the app says so instead of staying quiet
-if (window.albatrossDesktop && window.albatrossDesktop.onUpdateError) { const upErr = (e) => { if (e && e.message) toast("Albatross couldn't update: " + e.message, { action: "OK" }); }; window.albatrossDesktop.onUpdateError(upErr); setTimeout(() => window.albatrossDesktop.lastUpdateError().then(upErr).catch(() => {}), 9000); }
+if (window.albatrossDesktop && window.albatrossDesktop.onUpdateError) { const upErr = (e) => { if (e && e.message) toast("Moonbase couldn't update: " + e.message, { action: "OK" }); }; window.albatrossDesktop.onUpdateError(upErr); setTimeout(() => window.albatrossDesktop.lastUpdateError().then(upErr).catch(() => {}), 9000); }
 
 // ---------- pictures and files in answers ----------
 // Every picture in a chat has a number, oldest first: the ones the user attached and the ones made here. The model shows one in its
@@ -3201,7 +3201,7 @@ const TOOL_LIST = [
 function whatYouCanDo() {
   const avail = guestMode ? TOOL_LIST.filter(([k]) => !["agent", "notes", "docs"].includes(k)) : TOOL_LIST;
   const on = avail.filter(([k]) => toolOn(k)), off = avail.filter(([k]) => !toolOn(k));
-  return "You are the AI of Albatross, an app that runs AI models on the user's own PC. Answer in the language the user writes in." +
+  return "You are the AI of Moonbase, an app that runs AI models on the user's own PC. Answer in the language the user writes in." +
     (on.length ? "\nTools of the app (used automatically when a message asks for them):\n" + on.map(([, n, d]) => `- ${n}: ${d}`).join("\n") : "") +
     (off.length ? "\nSwitched off in Settings → Tools: " + off.map(([, n]) => n).join(", ") + "." : "");
 }
@@ -3244,8 +3244,8 @@ async function checkSearch() {
   const wb = $("#webBtn");
   wb.classList.toggle("off", !searchAvailable);
   wb.classList.toggle("on", searchAvailable && S.webSearch); wb.setAttribute("aria-pressed", String(searchAvailable && S.webSearch));
-  wb.title = !searchAvailable ? "Web search isn't set up on the Albatross server" : S.webSearch ? "Web search is on (tap to turn off)" : "Search the web (tap to turn on)";
-  $("#webNote").textContent = searchAvailable ? "The AI can look things up online (needs a model with tool support, e.g. qwen3)." : "Needs the Albatross server with OLLAMA_API_KEY set (see README).";
+  wb.title = !searchAvailable ? "Web search isn't set up on the Moonbase server" : S.webSearch ? "Web search is on (tap to turn off)" : "Search the web (tap to turn on)";
+  $("#webNote").textContent = searchAvailable ? "The AI can look things up online (needs a model with tool support, e.g. qwen3)." : "Needs the Moonbase server with OLLAMA_API_KEY set (see README).";
 }
 const TOOLS = [
   { type: "function", function: { name: "web_search", description: "Search the web for up-to-date information: news, recent events, prices, facts you are not sure about.", parameters: { type: "object", properties: { query: { type: "string", description: "The search query" } }, required: ["query"] } } },
@@ -3504,7 +3504,7 @@ const CHAT_TOOLS = (() => {
         finally { clearInterval(poll); Object.assign(block, { active: false, done: true, doneAt: Date.now() }); ctx.redraw(); }
         return { out: block.error ? "Error: " + block.error : `The song (${block.song.seconds} s, made in ${block.song.took} s) is playing in the chat with a download button. Answer in one or two sentences; don't repeat the lyrics.` };
       } },
-    { key: "screen", name: "look_at_screen", need: "screenOk", def: T("look_at_screen", "Look at the user's screen: the app they were using before this chat (never Albatross itself), or one by name. You get a numbered list of the things in it that can be clicked, typed into or read, with their names, and, if you can see pictures, a picture of the window. Use it when the user asks what is on their screen, what they are looking at, or needs help with something in another app. Then describe it in plain words and call show_on_screen to point at the parts that matter.", {
+    { key: "screen", name: "look_at_screen", need: "screenOk", def: T("look_at_screen", "Look at the user's screen: the app they were using before this chat (never Moonbase itself), or one by name. You get a numbered list of the things in it that can be clicked, typed into or read, with their names, and, if you can see pictures, a picture of the window. Use it when the user asks what is on their screen, what they are looking at, or needs help with something in another app. Then describe it in plain words and call show_on_screen to point at the parts that matter.", {
       window: { type: "string", description: "Optional: part of the window's title or the program's name, to look at a particular app instead of the one just used" } }),
       async run(args, ctx) {
         const r = await window.albatrossDesktop.screenLook({ window: args.window });
@@ -3686,7 +3686,7 @@ async function hostCustomTools() {
 }
 const CHAT_TOOLS_HINT = {
   custom: "The user made their own tools (names start with my_ or pc_; pc_ ones run on their PC). Use one when the user asks for what it does, or when it clearly helps with the page they're on; the tool's answer comes back to you, so tell the user the result in your own words.",
-  screen: "Screen help: when the user asks what is on their screen, what they are looking at, or needs help with something in another app, call look_at_screen first (you get the app they were using, not Albatross). Describe what you see in plain words, then call show_on_screen with the numbers of the few things that matter and a short label for each, so the user sees them lit up on their real screen. Never invent a number. You point; you do not click for them (Jarvis does that).",
+  screen: "Screen help: when the user asks what is on their screen, what they are looking at, or needs help with something in another app, call look_at_screen first (you get the app they were using, not Moonbase). Describe what you see in plain words, then call show_on_screen with the numbers of the few things that matter and a short label for each, so the user sees them lit up on their real screen. Never invent a number. You point; you do not click for them (Jarvis does that).",
   song: "Songs: when the user wants a real song (with singing) or an AI-made track, call make_song with style tags and lyrics with [verse]/[chorus] markers (or [instrumental]); it takes a minute or two. Quick editable music without singing is make_music.",
   graph: "Charts: when the user wants a graph or chart, call make_chart (look the numbers up first if you don't know them).",
   chances: "Chances: when the user asks how likely something is or wants a prediction, call estimate_chances.",
@@ -3702,7 +3702,7 @@ async function webTool(name, args, signal) {
   if (vis) { try { const j = await pcCall("/browser/search", { query: args.query, ...(vis === "ext" ? { via: "ext" } : {}) }); if (j.results && j.results.length) return j; } catch (e) { if (e.name === "AbortError") throw e; } }
   // SearXNG on your PC (Settings → Tools → Add-ons): many search engines at once, free, no captchas
   // then the PC itself (SearXNG there when it is installed, otherwise its own free search): from a home connection the search
-  // sites answer properly, and with a direct connection it doesn't go through the Albatross server at all. The server's search
+  // sites answer properly, and with a direct connection it doesn't go through the Moonbase server at all. The server's search
   // is for guests, for no PC, and for when the PC's fails.
   const pcFirst = connected && !guestMode;
   if (pcFirst && (name === "web_search" || name === "web_fetch")) {
@@ -3853,8 +3853,8 @@ async function chat(model, opts = {}) {
       let sys = [agentKit.system, maxPlan && MAX_WORKFLOW].filter(Boolean).join("\n");
       // in the Chrome sidebar: the page the user is looking at
       const t = window.EMBED_CHROME && window.chromeTab;
-      if (window.EMBED_CHROME) sys += "\nYou are Albatross in the user's Chrome sidebar: help with the web page they're on and with browsing. You can also use their files on the PC and your own folder (agent:): keep useful things there, like page summaries or notes, when they ask or it clearly helps. The sidebar is narrow: answer short.";
-      if (t && t.url && agentKit.groups.includes("browser")) sys += `\nThe user is chatting in the Albatross sidebar of their Chrome and is looking at this page right now: "${t.title}" (${t.url}). "This page", "this tab", "here" or "this" mean that page. ` +
+      if (window.EMBED_CHROME) sys += "\nYou are Moonbase in the user's Chrome sidebar: help with the web page they're on and with browsing. You can also use their files on the PC and your own folder (agent:): keep useful things there, like page summaries or notes, when they ask or it clearly helps. The sidebar is narrow: answer short.";
+      if (t && t.url && agentKit.groups.includes("browser")) sys += `\nThe user is chatting in the Moonbase sidebar of their Chrome and is looking at this page right now: "${t.title}" (${t.url}). "This page", "this tab", "here" or "this" mean that page. ` +
         (t.follow ? "Your browser tools work in exactly that tab: use browser_read to read it, browser_click / browser_type / browser_upload / browser_download / browser_key / browser_scroll to act there. Don't open another page unless asked." : "To read or interact with it, use browser_open with that address (your browser tools work in a tab of your own).");
       msgs[0]?.role === "system" ? (msgs[0].content += "\n\n" + sys) : msgs.unshift({ role: "system", content: sys });
     }
@@ -4776,7 +4776,7 @@ function openConvert(cf) {
   }[cf.status] || "";
   $("#convMsg").textContent = msg;
   if (cf.status === "convert") go.textContent = "Convert to text";
-  else if (cf.status === "scan") { go.textContent = "Read it on my PC"; if (!pcOk) { go.disabled = true; $("#convErr").textContent = "Connect to your PC first (with the Albatross host running): its text reader does this."; } }
+  else if (cf.status === "scan") { go.textContent = "Read it on my PC"; if (!pcOk) { go.disabled = true; $("#convErr").textContent = "Connect to your PC first (with the Moonbase host running): its text reader does this."; } }
   else go.hidden = true;
   if (!dlg.open) dlg.showModal();
 }
@@ -5592,7 +5592,7 @@ function wallText() {
   const w = wallCfg();
   if (w.name === "custom" && w.custom.trim()) return w.custom.trim();
   const sel = $("#model"), raw = (sel && sel.value) || S.model || "";
-  return prettyModel(raw, w.style !== "asis") || "Albatross";
+  return prettyModel(raw, w.style !== "asis") || "Moonbase";
 }
 // fit the name to the screen: as big as the Size says, never wider than about 90% of the width
 function paintWall() {
@@ -5910,7 +5910,7 @@ if ($("#codeScan")) $("#codeScan").onclick = async () => {
         await new Promise((ok) => setTimeout(ok, 800));
         close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); $("#connectBtn").click(); return;
       }
-      say(r ? "That QR code isn't an Albatross code" : "Point the camera at the QR code");
+      say(r ? "That QR code isn't an Moonbase code" : "Point the camera at the QR code");
       await new Promise((ok) => setTimeout(ok, 120));
     }
   } catch (e) { close(); toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
@@ -5985,10 +5985,10 @@ $("#saveConnBtn").onclick = () => {
   $("#saveConnName").value = ""; renderSavedConns(); toast(name + " saved");
 };
 // ---------- Host on this device ----------
-// On: this device is the host. It connects to Albatross on itself (the host at 127.0.0.1:4747, which the Windows app runs) and
+// On: this device is the host. It connects to Moonbase on itself (the host at 127.0.0.1:4747, which the Windows app runs) and
 // puts it online, so phones and other devices reach it with its code. Remembered: every start connects and goes online again.
 // Off: it stops hosting (goes offline). Connecting somewhere else with a code switches it off.
-const HOST_SELF_TEXT = "This device runs Albatross for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.";
+const HOST_SELF_TEXT = "This device runs Moonbase for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.";
 function hostSelfSay(t, bad) { const s = $("#hostSelfSub"); if (!s) return; s.textContent = t || HOST_SELF_TEXT; s.classList.toggle("bad", !!bad); }
 function hostSelfLocal() {
   if (S.conn.mode === "local" && isLocalOllama()) { setConnCards("local"); return false; }
@@ -6000,15 +6000,15 @@ let hostSelfBusy = false;
 async function hostSelfOnline() {
   if (!hasHostSwitch || !S.hostSelf || hostSelfBusy) return;
   if (S.conn.mode === "remote") return hostSelfOffIfRemote();     // opened with someone's code link: that wins
-  if (!viaHost) return hostSelfSay(window.albatrossDesktop ? "Albatross isn't running on this device right now. Restart the app (tray icon → Quit, then open it)." : "Albatross isn't running on this device. Install and open the Albatross app for Windows here, then switch this on again.", true);
+  if (!viaHost) return hostSelfSay(window.albatrossDesktop ? "Moonbase isn't running on this device right now. Restart the app (tray icon → Quit, then open it)." : "Moonbase isn't running on this device. Install and open the Moonbase app for Windows here, then switch this on again.", true);
   hostSelfBusy = true;
   try {
     let st = await pcCall("/pc/host", null, "GET");
     if (!st.online) st = await pcCall("/pc/host", { action: "online", on: true });
     for (let i = 0; i < 10 && st.connection !== "online"; i++) { hostSelfSay("Going online…"); await new Promise((r) => setTimeout(r, 1500)); st = await pcCall("/pc/host", null, "GET"); }
-    hostSelfSay(st.connection === "online" ? "Hosting: this device is online. Your other devices connect with its code (below, or PC → Codes)." : "Hosting, but the Albatross server isn't reachable yet: it keeps trying.", st.connection !== "online");
+    hostSelfSay(st.connection === "online" ? "Hosting: this device is online. Your other devices connect with its code (below, or PC → Codes)." : "Hosting, but the Moonbase server isn't reachable yet: it keeps trying.", st.connection !== "online");
     loadOwnerGuestInfo();
-  } catch (e) { hostSelfSay(/Unknown|404/.test(e.message) ? "Albatross on this device is too old for this: update it." : "Couldn't go online: " + e.message, true); }
+  } catch (e) { hostSelfSay(/Unknown|404/.test(e.message) ? "Moonbase on this device is too old for this: update it." : "Couldn't go online: " + e.message, true); }
   finally { hostSelfBusy = false; }
 }
 $("#hostSelf").closest("label").hidden = !hasHostSwitch;
@@ -6022,7 +6022,7 @@ $("#hostSelf").onchange = async (e) => {
     if (viaHost && S.conn.mode === "local") { try { await pcCall("/pc/host", { action: "online", on: false }); toast("Stopped hosting: other devices can't reach this one anymore"); } catch (err) { toast(err.message); } }
     return;
   }
-  hostSelfSay("Connecting to Albatross on this device…");
+  hostSelfSay("Connecting to Moonbase on this device…");
   if (hostSelfLocal() || !viaHost) { await connect(true); checkSearch(); }
   checkHost();
   await hostSelfOnline();
@@ -6091,7 +6091,7 @@ $("#importFile").onchange = async e => {
     if (!Array.isArray(data)) throw 0;
     const valid = data.filter(c => c && typeof c.title === "string" && Array.isArray(c.messages)).map(c => ({ ...c, id: uid() }));
     chats = [...valid, ...chats]; saveChats(); renderSidebar(); toast(`Imported ${valid.length} chat(s)`);
-  } catch { toast("That file isn't an Albatross export"); }
+  } catch { toast("That file isn't an Moonbase export"); }
   e.target.value = "";
 };
 let armed = {};
@@ -6135,7 +6135,7 @@ async function paintMusicSetup() {
   const box = $("#musicBox"); if (!box) return;
   let song, banks;
   try { [song, banks] = await Promise.all([pcCall("/agent/music/status", {}), pcCall("/agent/soundfont/status", {}).then((j) => j.banks || [])]); }
-  catch { box.innerHTML = '<div class="note" style="margin:0">Connect to your PC (with the Albatross host running) to set up songs and better sounds.</div>'; return; }
+  catch { box.innerHTML = '<div class="note" style="margin:0">Connect to your PC (with the Moonbase host running) to set up songs and better sounds.</div>'; return; }
   const gb = (n) => (n / 1073741824).toFixed(1) + " GB", mb = (n) => Math.round(n / 1048576) + " MB", pct = (d) => Math.round(d.got / Math.max(1, d.total) * 100);
   const items = [];
   const dl = song.download || {};
@@ -6157,7 +6157,7 @@ let docsPoll = 0;
 async function paintDocs() {
   const box = $("#docsBox"); if (!box) return;
   const j = await checkDocs();
-  if (!j) { box.innerHTML = '<div class="note" style="margin:0">Connect to your PC (with the Albatross host running) to pick folders.</div>'; return; }
+  if (!j) { box.innerHTML = '<div class="note" style="margin:0">Connect to your PC (with the Moonbase host running) to pick folders.</div>'; return; }
   const status = (j.running ? `Reading ${j.done} of ${j.total}${j.file ? ": " + j.file : ""}…` : j.error ? "⚠ " + j.error : j.files ? `${j.files} file${j.files === 1 ? "" : "s"} ready (${j.passages} passages${j.scanned ? `, ${j.scanned} read from scans` : ""})${j.failed ? `, ${j.failed} couldn't be read` : ""}` : j.folders.length ? "Not read yet: press Read now." : "No folders yet.") + (j.scans && !j.running && !j.error ? " Scans and photos of pages are read too." : "");
   box.innerHTML = `<div class="docs-folders"></div>
     <div class="row"><input id="docsNew" placeholder="${j.home}\\Documents\\School" autocomplete="off" style="flex:1 1 240px"><button class="btn small" id="docsAdd" type="button">Add folder</button></div>
@@ -6226,7 +6226,7 @@ $("#goTools").onclick = (e) => {
   pop.onkeydown = (ev) => { if (ev.key === "Escape") { pop.remove(); $("#goTools").focus(); } };
 };
 addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); toggleSide(); } });   // Ctrl+\
-// Closing the sidebar always leaves its icons (the rail). On wide screens the chevron next to "Albatross" does that too; only in the
+// Closing the sidebar always leaves its icons (the rail). On wide screens the chevron next to "Moonbase" does that too; only in the
 // phone's slide-out menu does it still fold the menu away.
 const wideSide = () => matchMedia("(min-width: 821px)").matches;
 function applyNavFold() { const fold = !!S.navFold && !wideSide(); $("#sideNav").classList.toggle("folded", fold); $("#brandToggle").setAttribute("aria-expanded", String(!fold)); }
@@ -6259,7 +6259,7 @@ loadImgFields();
 // Home
 // ======================================================================
 function setView(v, opt) {
-  if (window.AlbatrossRemote && v !== "remote" && v !== "home") v = "home";     // Albatross Remote: its own screen (remoteapp.js) over Home, or the desktop
+  if (window.AlbatrossRemote && v !== "remote" && v !== "home") v = "home";     // Moonbase Remote: its own screen (remoteapp.js) over Home, or the desktop
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
   if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "shortcuts"].includes(v)) {
@@ -6409,7 +6409,7 @@ function renderHome() {
   const gluOn = (() => { try { return !!(window.AlbatrossAndroid && window.AlbatrossAndroid.glucose && JSON.parse(window.AlbatrossAndroid.glucose()).on); } catch { return false; } })();
   home.innerHTML = `<div class="hm">
     <header class="hm-top">
-      <span class="hm-brand">${LOGO.replace("<svg ", '<svg aria-hidden="true" ')}<span>Albatross</span></span>
+      <span class="hm-brand">${LOGO.replace("<svg ", '<svg aria-hidden="true" ')}<span>Moonbase</span></span>
       <span class="hm-sp"></span>
       <span class="hm-pill" id="homePill"><i></i><span></span></span>
       <button class="hm-ib" type="button" data-go="search" aria-label="Search chats" title="Search chats"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
@@ -6419,7 +6419,7 @@ function renderHome() {
       <p class="hm-date"></p>
       <h1 class="hm-hello"></h1>
       <form class="hm-cmd" autocomplete="off" role="search">
-        <textarea rows="1" placeholder="${guestMode ? "Ask anything" : "Ask anything, or type a tool's name"}" aria-label="Ask Albatross or find a tool"></textarea>
+        <textarea rows="1" placeholder="${guestMode ? "Ask anything" : "Ask anything, or type a tool's name"}" aria-label="Ask Moonbase or find a tool"></textarea>
         <kbd class="hm-enter" aria-hidden="true">Enter</kbd>
         <button class="hm-go" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </form>
@@ -6519,12 +6519,12 @@ function renderHome() {
   if (!guestMode) paintHomeExt(); else $("#homeExt")?.remove();
   setTimeout(() => { if (isHome() && !matchMedia("(pointer: coarse)").matches) ta.focus({ preventScroll: true }); }, 60);
 }
-// ---------- Home → the extension apps, under the write bar: tabs for Albatross (the Android and Windows apps), Albatross Gluco and
-// Albatross Remote, with whether each reached this PC lately (the PC knows from each request which app sent it: deviceInfo().app;
-// Gluco from its last reading). In the Android app the Remote tab also installs or opens Albatross Remote.
-const EXT_FACE = {"circle":"M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","wavy":"M14.0,1.8L15.0,2.3 15.9,3.2 16.7,3.8 17.7,3.7 19.0,3.4 20.1,3.5 20.7,4.4 21.0,5.6 21.5,6.5 22.4,7.0 23.6,7.3 24.5,7.9 24.6,9.0 24.3,10.3 24.2,11.3 24.8,12.1 25.7,13.0 26.1,14.0 25.7,15.0 24.8,15.9 24.2,16.7 24.3,17.7 24.6,19.0 24.5,20.1 23.6,20.7 22.4,21.0 21.5,21.5 21.0,22.4 20.7,23.6 20.1,24.5 19.0,24.6 17.7,24.3 16.7,24.2 15.9,24.8 15.0,25.7 14.0,26.1 13.0,25.7 12.1,24.8 11.3,24.2 10.3,24.3 9.0,24.6 7.9,24.5 7.3,23.6 7.0,22.4 6.5,21.5 5.6,21.0 4.4,20.7 3.5,20.1 3.4,19.0 3.7,17.7 3.8,16.7 3.2,15.9 2.3,15.0 1.8,14.0 2.3,13.0 3.2,12.1 3.8,11.3 3.7,10.3 3.4,9.0 3.5,7.9 4.4,7.3 5.6,7.0 6.5,6.5 7.0,5.6 7.3,4.4 7.9,3.5 9.0,3.4 10.3,3.7 11.3,3.8 12.1,3.2 13.0,2.3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","square":"M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"};
+// ---------- Home → the extension apps, under the write bar: tabs for Moonbase (the Android and Windows apps), Moonbase Gluco and
+// Moonbase Remote, with whether each reached this PC lately (the PC knows from each request which app sent it: deviceInfo().app;
+// Gluco from its last reading). In the Android app the Remote tab also installs or opens Moonbase Remote.
+const EXT_FACE = {"circle":"M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47ZM17.5,6.8a1.7,1.7 0,1 0,3.4 0a1.7,1.7 0,1 0,-3.4 0ZM6.05,19.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0ZM18.95,19.3a0.85,0.85 0,1 0,1.7 0a0.85,0.85 0,1 0,-1.7 0Z","wavy":"M14.0,1.8L15.0,2.3 15.9,3.2 16.7,3.8 17.7,3.7 19.0,3.4 20.1,3.5 20.7,4.4 21.0,5.6 21.5,6.5 22.4,7.0 23.6,7.3 24.5,7.9 24.6,9.0 24.3,10.3 24.2,11.3 24.8,12.1 25.7,13.0 26.1,14.0 25.7,15.0 24.8,15.9 24.2,16.7 24.3,17.7 24.6,19.0 24.5,20.1 23.6,20.7 22.4,21.0 21.5,21.5 21.0,22.4 20.7,23.6 20.1,24.5 19.0,24.6 17.7,24.3 16.7,24.2 15.9,24.8 15.0,25.7 14.0,26.1 13.0,25.7 12.1,24.8 11.3,24.2 10.3,24.3 9.0,24.6 7.9,24.5 7.3,23.6 7.0,22.4 6.5,21.5 5.6,21.0 4.4,20.7 3.5,20.1 3.4,19.0 3.7,17.7 3.8,16.7 3.2,15.9 2.3,15.0 1.8,14.0 2.3,13.0 3.2,12.1 3.8,11.3 3.7,10.3 3.4,9.0 3.5,7.9 4.4,7.3 5.6,7.0 6.5,6.5 7.0,5.6 7.3,4.4 7.9,3.5 9.0,3.4 10.3,3.7 11.3,3.8 12.1,3.2 13.0,2.3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z","square":"M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z"};
 const EXT_CSS = ".hm-ext{width:100%;max-width:720px;margin:2px auto 18px;box-sizing:border-box}.hm-ext-tabs{display:flex;gap:6px;margin-bottom:8px}.hm-ext-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:13.5px;font-weight:600;padding:7px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}.hm-ext-tab.on{background:color-mix(in srgb,var(--fg) 9%,transparent);border-color:transparent}.hm-ext-tab .hm-ext-i{width:20px;height:20px}.hm-ext-tab .hm-ext-i svg{width:13px;height:13px}.hm-ext-r{display:flex;align-items:center;gap:10px;padding:7px 2px}.hm-ext-r+.hm-ext-r{border-top:1px solid var(--line)}.hm-ext-i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}.hm-ext-i svg{width:20px;height:20px}.hm-ext-t{flex:1;min-width:0;display:flex;flex-direction:column}.hm-ext-t b{font-size:14px;font-weight:600}.hm-ext-t small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-ext-d{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.45;flex:none}.hm-ext-d.on{background:#30D158;opacity:1}";
-const EXT_APPS = [["albatross", "Albatross", "#0A84FF", "circle"], ["gluco", "Gluco", "#E5484D", "wavy"], ["remote", "Remote", "#5E5CE6", "square"]];
+const EXT_APPS = [["albatross", "Moonbase", "#0A84FF", "circle"], ["gluco", "Gluco", "#E5484D", "wavy"], ["remote", "Remote", "#5E5CE6", "square"]];
 // a tab opens that app's own page, in its look (public/extapps.js, loaded the first time)
 function openExtPage(k) {
   if (window.extPage) return window.extPage(k);
@@ -6551,12 +6551,12 @@ async function paintHomeExt() {
     : `<button class="hm-link" type="button" data-ext="${rem.installed && !rem.latest ? "open" : "install"}">${rem.installed ? (rem.latest ? "Update" : "Open") : "Install"}</button>`;
   const alb = [...of("android"), ...of("windows")], rems = of("remote");
   const tabs = {
-    albatross: { on: alb.some((d) => fresh(d.last)), html: !j ? row("#0A84FF", "circle", "Albatross apps", off, false) : alb.length
+    albatross: { on: alb.some((d) => fresh(d.last)), html: !j ? row("#0A84FF", "circle", "Moonbase apps", off, false) : alb.length
       ? alb.slice(0, 4).map((d) => row("#0A84FF", "circle", (d.app === "windows" ? "Windows app · " : "Android app · ") + d.name, dev(d), fresh(d.last))).join("")
-      : row("#0A84FF", "circle", "Albatross for Android", "Not connected yet: open the Albatross app on your phone", false) },
-    gluco: { on: fresh(j && j.gluco) || !!(gb && fresh(gb.at)), html: gb && (!j || !j.gluco || gb.at > j.gluco) ? row("#E5484D", "wavy", "Albatross Gluco", gbText, fresh(gb.at)) : row("#E5484D", "wavy", "Albatross Gluco", !j ? off : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Albatross Gluco shows the code to scan", fresh(j && j.gluco)) },
-    remote: { on: rems.some((d) => fresh(d.last)), html: (rems.length && j ? rems.slice(0, 3).map((d, i) => row("#5E5CE6", "square", "Albatross Remote · " + d.name, dev(d), fresh(d.last), i ? "" : remBtn)).join("")
-      : row("#5E5CE6", "square", "Albatross Remote", !j ? off : A ? (rem && rem.installed ? "Installed: open it to connect" : "Not installed yet") : "Install it from the Albatross app on Android (Home → Remote)", false, remBtn)) },
+      : row("#0A84FF", "circle", "Moonbase for Android", "Not connected yet: open the Moonbase app on your phone", false) },
+    gluco: { on: fresh(j && j.gluco) || !!(gb && fresh(gb.at)), html: gb && (!j || !j.gluco || gb.at > j.gluco) ? row("#E5484D", "wavy", "Moonbase Gluco", gbText, fresh(gb.at)) : row("#E5484D", "wavy", "Moonbase Gluco", !j ? off : j.gluco ? (fresh(j.gluco) ? "Connected · last reading " + ago(j.gluco) : "Last reading " + ago(j.gluco)) : "Not connected: Shortcuts → Moonbase Gluco shows the code to scan", fresh(j && j.gluco)) },
+    remote: { on: rems.some((d) => fresh(d.last)), html: (rems.length && j ? rems.slice(0, 3).map((d, i) => row("#5E5CE6", "square", "Moonbase Remote · " + d.name, dev(d), fresh(d.last), i ? "" : remBtn)).join("")
+      : row("#5E5CE6", "square", "Moonbase Remote", !j ? off : A ? (rem && rem.installed ? "Installed: open it to connect" : "Not installed yet") : "Install it from the Moonbase app on Android (Home → Remote)", false, remBtn)) },
   };
   // only the apps in use show: each one's last sign of life (a device connecting, a reading) is kept on this device, so the tabs stay
   // while the PC isn't connected; an app not seen for 30 days goes away again. None in use: no section at all.
@@ -6571,7 +6571,7 @@ async function paintHomeExt() {
   const want = store.get("extTab", "albatross"), cur = shown.some(([k]) => k === want) ? want : shown[0][0];
   box.innerHTML = `<div class="hm-ext-tabs" role="tablist">${shown.map(([k, n, c, f]) => `<button class="hm-ext-tab${k === cur ? " on" : ""}" type="button" role="tab" aria-selected="${k === cur}" data-tab="${k}">${icon(c, f)}${esc(n)}<span class="hm-ext-d${tabs[k].on ? " on" : ""}"></span></button>`).join("")}</div><div role="tabpanel">${tabs[cur].html}</div>`;
   box.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => { store.set("extTab", b.dataset.tab); paintHomeExt(); openExtPage(b.dataset.tab); }; });
-  box.querySelectorAll("[data-ext]").forEach((b) => { b.onclick = () => { if (b.dataset.ext === "open") A.remoteOpen(); else { A.remoteInstall(); toast("Installing Albatross Remote: Android asks you to confirm"); } setTimeout(paintHomeExt, 800); }; });
+  box.querySelectorAll("[data-ext]").forEach((b) => { b.onclick = () => { if (b.dataset.ext === "open") A.remoteOpen(); else { A.remoteInstall(); toast("Installing Moonbase Remote: Android asks you to confirm"); } setTimeout(paintHomeExt, 800); }; });
   if (busy) setTimeout(() => { if (isHome()) paintHomeExt(); }, 1000);
 }
 function renderHomeStatus() {
@@ -6612,7 +6612,7 @@ function pcOpen(tab) {
   if (tab) $("#pcPage").dataset.pt = tab; else if (!$("#pcPage").dataset.pt) $("#pcPage").dataset.pt = "status";
   syncPcTabs();
   $("#pcSub").textContent = connected ? `${remotePC() ? "Remotely" : "Locally"} connected` : "Not connected";
-  $("#pcNote").textContent = remotePC() ? "" : "Sleep and shut down work for the PC that runs the Albatross host. Turn it on from another device with Wake-on-LAN.";
+  $("#pcNote").textContent = remotePC() ? "" : "Sleep and shut down work for the PC that runs the Moonbase host. Turn it on from another device with Wake-on-LAN.";
   pcStats(); loadOwnerGuestInfo(); loadHost(); clearInterval(pcv.timer); pcv.timer = setInterval(() => { pcStats(); if ($("#pcPage").dataset.pt === "guest") loadOwnerGuestInfo(); if ($("#pcPage").dataset.pt === "host") loadHost(); }, 3000);
 }
 // ---------- Host tab: online/offline, guests, start at boot, Ollama, activity (host.js /pc/host) ----------
@@ -6627,10 +6627,10 @@ function paintHost(st) {
   hostSt = st;
   const on = $("#hostOnline"); on.disabled = false; on.checked = !!st.online;
   $("#hostOnlineSub").textContent = !st.online ? "Offline: other devices can't reach this PC (this PC's own website still works)."
-    : st.connection === "online" ? `Online for ${hostAgo(st.connectionSince)}: your devices reach this PC with its code.` : "Connecting to the Albatross server…";
+    : st.connection === "online" ? `Online for ${hostAgo(st.connectionSince)}: your devices reach this PC with its code.` : "Connecting to the Moonbase server…";
   $("#hostGuest").disabled = !st.online; $("#hostGuest").checked = !!st.guestEnabled;
   const boot = $("#hostBoot"); boot.disabled = st.autostart === null; boot.checked = !!st.autostart;
-  $("#hostBootSub").textContent = st.autostart === null ? "Only on Windows." : st.autostart ? "On: starts when the PC boots, even before you sign in" + (st.background ? " (running that way now)." : ".") : "Off: runs only while Albatross is started.";
+  $("#hostBootSub").textContent = st.autostart === null ? "Only on Windows." : st.autostart ? "On: starts when the PC boots, even before you sign in" + (st.background ? " (running that way now)." : ".") : "Off: runs only while Moonbase is started.";
   const loaded = (st.ollama.loaded || []).map((m) => m.name).join(", ");
   $("#hostInfo").innerHTML = "";
   for (const [k, v] of [["Ollama", st.ollama.up ? "Running" + (st.ollama.version ? " · " + st.ollama.version : "") : "Not running"], ["In memory", loaded || "Nothing"], ["Running for", hostAgo(st.startedAt)], ["Working on", st.active ? st.active + " job" + (st.active > 1 ? "s" : "") : "Nothing"], ["Messages answered", String(st.totals.messages)], ["Errors", String(st.totals.errors)]]) {
@@ -6658,7 +6658,7 @@ $("#hostBoot").onchange = async (e) => {
 $("#hostFreeGpu").onclick = () => hostDo("free-gpu").then(() => toast("GPU memory freed"));
 $("#hostCodes").onclick = () => { $("#pcPage").dataset.pt = "guest"; syncPcTabs(); loadOwnerGuestInfo(); };
 $("#hostCC").onclick = () => (window.albatrossDesktop || window.openControlCenter && location.origin.includes(":4747") ? openControlCenter() : open("http://127.0.0.1:4747/", "_blank", "noopener"));
-$("#hostRestart").onclick = async () => { if (!confirm("Restart the Albatross host on your PC? Running answers stop; it's back in a few seconds.")) return; await hostDo("restart"); toast("The host restarts…"); setTimeout(loadHost, 8000); };
+$("#hostRestart").onclick = async () => { if (!confirm("Restart the Moonbase host on your PC? Running answers stop; it's back in a few seconds.")) return; await hostDo("restart"); toast("The host restarts…"); setTimeout(loadHost, 8000); };
 $("#goHost").onclick = () => { setView("pc", { tab: "host" }); $("#sidebar").classList.remove("open"); };
 function syncPcTabs() { for (const b of $$("#pcTabs button")) b.classList.toggle("on", b.dataset.pt === $("#pcPage").dataset.pt); }
 for (const b of $$("#pcTabs button")) b.onclick = () => { $("#pcPage").dataset.pt = b.dataset.pt; syncPcTabs(); if (b.dataset.pt === "guest") loadOwnerGuestInfo(); if (b.dataset.pt === "host") loadHost(); };
@@ -6935,7 +6935,7 @@ async function pcStats() {
   const rows = [];
   const row = (k, v, extra = "") => rows.push(`<div class="pc-row"><div class="top"><span>${esc(k)}</span><span>${v}</span></div>${extra}</div>`);
   row("Connection", `<span class="dot ${connected ? "ok" : "bad"}" style="display:inline-block;margin-right:7px"></span>${esc($("#statusText").textContent)}`);
-  if (!j) { row("PC", esc(connected ? "No live status. Restart the Albatross host on that PC to update it." : "Not connected")); }
+  if (!j) { row("PC", esc(connected ? "No live status. Restart the Moonbase host on that PC to update it." : "Not connected")); }
   else {
     row("PC", esc(j.name || "—"));
     const cores = j.coresPct || [], busy = cores.filter(c => c >= 15).length;
@@ -7066,8 +7066,8 @@ async function checkHost() {
     setHost("ok", "Connected to " + (st.name || "your PC"), "End-to-end encrypted with your code");
     renderOutbox(list.outbox || []);
   } catch (e) {
-    if (/not allowed/i.test(e.message)) setHost("bad", "Your PC runs an older Albatross host", "Restart the PC or burrow-host.bat to update it.");
-    else setHost("bad", "Your PC is offline", "Start it, or check that Albatross runs on it.");
+    if (/not allowed/i.test(e.message)) setHost("bad", "Your PC runs an older Moonbase host", "Restart the PC or burrow-host.bat to update it.");
+    else setHost("bad", "Your PC is offline", "Start it, or check that Moonbase runs on it.");
     renderOutbox([]);
   }
 }
@@ -7199,7 +7199,7 @@ wireDrop($("#pcDrop"), $("#pcPick"), sendToPc);
 $("#pcRefresh").onclick = checkHost;
 
 // ---------- devices that use your PC, and files between them (Beam -> My PC) ----------
-// A file for another device goes to the PC (host/drops.js) and waits there until that device opens Albatross. Every open page
+// A file for another device goes to the PC (host/drops.js) and waits there until that device opens Moonbase. Every open page
 // asks the PC every 20 seconds what's waiting for it, which also tells the PC this device is online.
 const DEV_ICON = { phone: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg>', tablet: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.4"/><path d="M11 18h2"/></svg>', computer: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.2"/><path d="M8 20h8M12 16v4"/></svg>' };
 const beam = { devices: [], inbox: [], sent: [], seen: new Set(store.get("dropSeen", [])), target: null, busy: false, timer: 0 };
@@ -7210,7 +7210,7 @@ async function loadDevices() {
   try {
     let j; try { j = await dropCall("/pc/devices"); } catch { j = await pcCall("/pc/devices", null, "GET"); }   // older hosts only know GET
     beam.devices = j.devices || []; renderDevices();
-  } catch (e) { el.innerHTML = `<div class="empty-note">Can't list devices: ${esc(/older|not allowed|Unknown/i.test(e.message) ? "your PC runs an older Albatross host (restart it to update)" : e.message)}</div>`; }
+  } catch (e) { el.innerHTML = `<div class="empty-note">Can't list devices: ${esc(/older|not allowed|Unknown/i.test(e.message) ? "your PC runs an older Moonbase host (restart it to update)" : e.message)}</div>`; }
 }
 // Old versions registered a different browser ID for each temporary profile. Keep the
 // individual destinations available, including real computers with the same default name.
@@ -7227,7 +7227,7 @@ function windowsConnections(devices, me) {
 function renderDevices() {
   const el = $("#devList"), me = deviceInfo().id; el.innerHTML = "";
   const list = [...beam.devices].sort((a, b) => (a.id === me) - (b.id === me) || b.online - a.online || b.last - a.last);
-  if (!list.filter(d => d.id !== me).length) el.innerHTML = '<div class="empty-note">No other device uses your PC yet. Open Albatross on your phone or laptop and connect it with the PC\'s code.</div>';
+  if (!list.filter(d => d.id !== me).length) el.innerHTML = '<div class="empty-note">No other device uses your PC yet. Open Moonbase on your phone or laptop and connect it with the PC\'s code.</div>';
   const groups = windowsConnections(list, me), earlier = new Set(groups.earlier);
   const old = document.createElement("details"), summary = document.createElement("summary");
   summary.textContent = "Earlier Windows connections (" + earlier.size + ")";
@@ -7285,7 +7285,7 @@ async function runDropQueue() {
       if (x.state === "cancelled") continue;
       const r = await dropCall("/pc/dropend", { id: x.id });
       x.state = "done";
-      toast(r.online ? `${x.name} is ready for ${x.to.name}` : `${x.name} is waiting on your PC until ${x.to.name} opens Albatross`);
+      toast(r.online ? `${x.name} is ready for ${x.to.name}` : `${x.name} is waiting on your PC until ${x.to.name} opens Moonbase`);
     } catch (e) { if (x.state !== "cancelled") { x.state = "error"; x.err = e.message; } }
     renderXfers();
   }
@@ -7297,7 +7297,7 @@ function dropRows() {
   const up = xfers.drop.filter(x => x.state !== "done").slice(-6);
   const rows = beam.sent.filter(s => !up.some(x => x.id === s.id)).slice(0, 8).map(s => ({
     name: s.name, state: s.state,
-    label: () => s.state === "taken" ? `To ${s.toName} · delivered ${ago(s.done)}` : s.state === "declined" ? `To ${s.toName} · declined` : s.state === "up" ? `To ${s.toName} · incomplete` : `To ${s.toName} · waiting on your PC` + (s.online ? " (they're online)" : " until they open Albatross"),
+    label: () => s.state === "taken" ? `To ${s.toName} · delivered ${ago(s.done)}` : s.state === "declined" ? `To ${s.toName} · declined` : s.state === "up" ? `To ${s.toName} · incomplete` : `To ${s.toName} · waiting on your PC` + (s.online ? " (they're online)" : " until they open Moonbase"),
     acts: s.state === "ready" || s.state === "up" ? smallBtn("Take back", async () => { try { await dropCall("/pc/dropcancel", { id: s.id }); pollDrops(); } catch (e) { toast(e.message); } }, "ghost") : null,
   }));
   return [...up, ...rows];
@@ -7685,7 +7685,7 @@ $("#pubName").onchange = e => {
 
 // ---------- Print, by hand: pick a file (from this device or the PC), pick a printer, check, print. No AI involved. ----------
 // The PC prints it (host/agent.js print(): Windows' own printing, no app opens). A file from this device is first copied to
-// the PC, into Downloads → Albatross → To print.
+// the PC, into Downloads → Moonbase → To print.
 const PRINTABLE_RE = /\.(txt|md|csv|log|json|pdf|png|jpe?g|bmp|gif|docx?|rtf|odt|html?|xlsx?|ods|pptx?|odp)$/i;
 const PR = { file: null, dir: "all:", printers: [], busy: false };
 function openPrint() {
@@ -7715,7 +7715,7 @@ async function prLoadPrinters() {
   } catch (e) { sel.innerHTML = `<option>${esc("Couldn't list printers: " + e.message)}</option>`; }
   prRender();
 }
-// the Albatross folder on the PC: folders open, files that can be printed are picked
+// the Moonbase folder on the PC: folders open, files that can be printed are picked
 async function prBrowse(spec) {
   const el = $("#prList"), crumb = $("#prCrumb");
   if (!connected) { el.innerHTML = '<div class="empty-note">Connect to your PC to choose one of its files.</div>'; crumb.textContent = ""; return; }
@@ -7726,7 +7726,7 @@ async function prBrowse(spec) {
     crumb.innerHTML = "";
     const parts = rel ? rel.split("/") : [];
     const link = (label, to) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => prBrowse(to); return b; };
-    crumb.append(link("Albatross", "all:"));
+    crumb.append(link("Moonbase", "all:"));
     parts.forEach((p, i) => { crumb.append(" / ", link(p, "all:" + parts.slice(0, i + 1).join("/"))); });
     el.innerHTML = "";
     const ents = j.entries.filter((e) => e.dir || PRINTABLE_RE.test(e.name));
@@ -7757,7 +7757,7 @@ function prRender() {
   const printer = PR.printers.find((p) => p.name === $("#prPrinter").value);
   const copies = Math.min(20, Math.max(1, parseInt($("#prCopies").value, 10) || 1));
   $("#prSummary").innerHTML = !f ? "Choose a file to print." : !printer ? "Choose a printer." :
-    `<b></b> on <b></b>${copies > 1 ? `, ${copies} copies` : ""}${printer.toFile ? " · saved as a file in Albatross → Printed" : ""}`;
+    `<b></b> on <b></b>${copies > 1 ? `, ${copies} copies` : ""}${printer.toFile ? " · saved as a file in Moonbase → Printed" : ""}`;
   if (f && printer) { const bs = $("#prSummary").querySelectorAll("b"); bs[0].textContent = f.name; bs[1].textContent = printer.name; }
   $("#prGo").disabled = !f || !printer || printer.offline || PR.busy || !connected;
 }
@@ -7823,18 +7823,18 @@ $("#fullBtn").onclick = toggleFull; $("#fullBtn2").onclick = toggleFull;
 document.addEventListener("fullscreenchange", syncFull); document.addEventListener("webkitfullscreenchange", syncFull);
 let installPrompt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; $("#installBtn").hidden = false; if (isHome()) renderHome(); });
-addEventListener("appinstalled", () => { $("#installDlg").open && $("#installDlg").close(); installPrompt = null; $("#installBtn").hidden = true; toast("Albatross is installed"); if (isHome()) renderHome(); });
+addEventListener("appinstalled", () => { $("#installDlg").open && $("#installDlg").close(); installPrompt = null; $("#installBtn").hidden = true; toast("Moonbase is installed"); if (isHome()) renderHome(); });
 const isAppWindow = () => matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
 const SITE_URL = location.origin + location.pathname.replace(/index\.html$/, "");
 const SHARE_ICON = '<svg class="i ic" viewBox="0 0 24 24" style="width:17px;height:17px"><path d="M12 15V3M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
 const MENU_ICON = '<svg class="i ic" viewBox="0 0 24 24" style="width:17px;height:17px"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg>';
 const INSTALL_STEPS = {
-  ios: [`Open <b>${esc(SITE_URL)}</b> in <b>Safari</b> on your iPhone or iPad. (Chrome or Firefox on iOS 16.4 or newer also work.)`, `Tap the <b>Share</b> button ${SHARE_ICON} (the square with the arrow, at the bottom or top of the screen).`, `Scroll down and tap <b>Add to Home Screen</b>.`, `Tap <b>Add</b>. Albatross is now on your home screen and opens full screen.`],
-  android: [`Open <b>${esc(SITE_URL)}</b> in <b>Chrome</b> on your Android phone.`, `Tap the menu ${MENU_ICON} (three dots) and choose <b>Install app</b> (or <b>Add to Home screen</b>). If you see an <b>Install now</b> button below, you can tap that instead.`, `Confirm with <b>Install</b>. Albatross appears in your app list and on your home screen.`],
-  desktop: [`In <b>Chrome</b> or <b>Edge</b>, open <b>${esc(SITE_URL)}</b>.`, `Click the install icon at the right end of the address bar, or open the menu ${MENU_ICON} and choose <b>Install Albatross</b> (Chrome: Cast, save and share → Install page as app).`, `On a Mac with Safari: <b>File → Add to Dock</b>.`],
+  ios: [`Open <b>${esc(SITE_URL)}</b> in <b>Safari</b> on your iPhone or iPad. (Chrome or Firefox on iOS 16.4 or newer also work.)`, `Tap the <b>Share</b> button ${SHARE_ICON} (the square with the arrow, at the bottom or top of the screen).`, `Scroll down and tap <b>Add to Home Screen</b>.`, `Tap <b>Add</b>. Moonbase is now on your home screen and opens full screen.`],
+  android: [`Open <b>${esc(SITE_URL)}</b> in <b>Chrome</b> on your Android phone.`, `Tap the menu ${MENU_ICON} (three dots) and choose <b>Install app</b> (or <b>Add to Home screen</b>). If you see an <b>Install now</b> button below, you can tap that instead.`, `Confirm with <b>Install</b>. Moonbase appears in your app list and on your home screen.`],
+  desktop: [`In <b>Chrome</b> or <b>Edge</b>, open <b>${esc(SITE_URL)}</b>.`, `Click the install icon at the right end of the address bar, or open the menu ${MENU_ICON} and choose <b>Install Moonbase</b> (Chrome: Cast, save and share → Install page as app).`, `On a Mac with Safari: <b>File → Add to Dock</b>.`],
 };
 const INSTALL_NOTES = {
-  ios: "iPhone and iPad only allow this through the Share menu: no website can show an Install button there. After installing, open Albatross from the home screen and use Connect with your PC's code once.",
+  ios: "iPhone and iPad only allow this through the Share menu: no website can show an Install button there. After installing, open Moonbase from the home screen and use Connect with your PC's code once.",
   android: "This installs a real app (a web app package), so it also shows up in the app drawer and can be removed like any other app.",
   desktop: "Opens in its own window without browser bars, and you can pin it to the taskbar or Start menu.",
 };
@@ -7853,13 +7853,13 @@ function openInstall() {
 $$("#insTabs button").forEach(b => (b.onclick = () => showInstallOs(b.dataset.os)));
 $("#insNow").onclick = async () => { await doInstall(); $("#installDlg").close(); };
 $("#insCopy").onclick = () => copy(SITE_URL);
-$("#insShare").onclick = () => navigator.share({ title: "Albatross", text: "Your own AI, on your own PC.", url: SITE_URL }).catch(() => {});
+$("#insShare").onclick = () => navigator.share({ title: "Moonbase", text: "Your own AI, on your own PC.", url: SITE_URL }).catch(() => {});
 async function doInstall() { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice.catch(() => {}); installPrompt = null; $("#installBtn").hidden = true; if (isHome()) renderHome(); }
 $("#installBtn").onclick = doInstall;
 if (matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) $("#installNote").hidden = true;
 
 // ======================================================================
-// Jarvis: the orb on the PC, driven from here (through the Albatross host)
+// Jarvis: the orb on the PC, driven from here (through the Moonbase host)
 // ======================================================================
 const jv = { open: false, state: null, seen: 0, poll: 0, live: false, shotBusy: false, raf: 0, orb: null, mouse: null, lastStart: 0 };
 // This PC: through the local host's doorway. Another device: end-to-end encrypted with the code.
@@ -7901,7 +7901,7 @@ async function jarvisPoll() {
     if (status === 200) { jv.state = j; renderJarvis(); }
     else jarvisOffline(j.error || "Jarvis isn't reachable.", j.canStart);
   } catch (e) {
-    jarvisOffline(/not allowed|unknown/i.test(e.message) ? "Your PC runs an older Albatross host. Restart it to use Jarvis." : "Your PC isn't connected. Check the connection in Settings.", false);
+    jarvisOffline(/not allowed|unknown/i.test(e.message) ? "Your PC runs an older Moonbase host. Restart it to use Jarvis." : "Your PC isn't connected. Check the connection in Settings.", false);
   }
   jv.poll = setTimeout(jarvisPoll, jv.state?.busy ? 700 : 1300);
 }
@@ -8143,12 +8143,12 @@ $("#model").onchange = e => {
 };
 $("#exportChat").onclick = () => {
   if (!current.messages.length) return toast("This chat is empty");
-  const mdText = `# ${current.title}\n\n` + current.messages.map(m => `**${m.role === "user" ? "You" : "Albatross" + (m.model ? " (" + m.model + ")" : "")}:**\n\n${m.genImage !== undefined ? "[generated image: " + (m.prompt || "") + "]" : m.content}`).join("\n\n---\n\n");
+  const mdText = `# ${current.title}\n\n` + current.messages.map(m => `**${m.role === "user" ? "You" : "Moonbase" + (m.model ? " (" + m.model + ")" : "")}:**\n\n${m.genImage !== undefined ? "[generated image: " + (m.prompt || "") + "]" : m.content}`).join("\n\n---\n\n");
   download(slug(current.title) + ".md", new Blob([mdText], { type: "text/markdown" }));
 };
 $("#webSearch").onchange = e => { S.webSearch = e.target.checked; saveSettings(); checkSearch(); };
 $("#webBtn").onclick = () => {
-  if (!searchAvailable) return toast("Web search needs the Albatross server with its search key (see the README)");
+  if (!searchAvailable) return toast("Web search needs the Moonbase server with its search key (see the README)");
   S.webSearch = !S.webSearch; saveSettings(); checkSearch(); toast(S.webSearch ? "Web search on: the AI can look things up" : "Web search off");
 };
 $("#imgBtn").onclick = () => { if (!imageModels().length) return toast("There's no picture model on the connected PC"); setForceImage(!forceImage); if (forceImage) { toast("The next message makes a picture with " + pickImageModel() + (guestMode ? " (saved on the host PC and visible to the owner)" : "")); $("#prompt").focus(); } };
@@ -8182,36 +8182,37 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.4";
+const APP_VERSION = "2026-12-11.5";
 const WHATS_NEW = [
-  ["2026-12-11.4", ["The opening screen is 3D too: you hang above your home planet while Albatross connects, with the ringed giant and the other planets ahead, and when it opens you fly off into the system."]],
+  ["2026-12-11.5", ["Albatross is now Moonbase. New name, new icon (a little moon with craters and the same two eyes), and the 3D intro now starts on the Moon, above the glowing domes of the base, with Earth in the sky. The 404 page drifts with satellites. Your chats, settings and PC link stay exactly as they were."]],
+  ["2026-12-11.4", ["The opening screen is 3D too: you hang above your home planet while Moonbase connects, with the ringed giant and the other planets ahead, and when it opens you fly off into the system."]],
   ["2026-12-11.3", ["The welcome intro is now a trip through space in 3D: scrolling flies you from your home planet past a ringed giant, an ice moon, a planet inside a glowing shield and Jarvis, whose eyes follow you, with one chapter at each stop, and ends on a view of the whole system."]],
   ["2026-12-11.2", ["Both intros are new. The opening screen is now one glass panel over the flowing waves, with the connection check shown as little app icons, and it fades open like an Apple app. The welcome page was rebuilt like an Apple product page: a big opening with Jarvis looking at you, three chapters that change as you scroll, and glass cards for everything else."]],
   ["2026-12-11.1", ["Better icons. Each one now has two tones, the way Apple's symbols do: the main shape solid and the rest lighter. The app icons on Home look glossier, and in dark mode they turn into dark tiles with a coloured symbol, like Apple's dark app icons.", "The intro has the same look now: the flowing waves behind it, a glass menu bar and chapter switcher, glass cards with little app icons, and the questions as one list."]],
-  ["2026-12-10.15", ["When you are connected to your PC, web searches and page reading go through the PC first (better results, and no load on the Albatross server). The server's search is the fallback."]],
+  ["2026-12-10.15", ["When you are connected to your PC, web searches and page reading go through the PC first (better results, and no load on the Moonbase server). The server's search is the fallback."]],
   ["2026-12-10.14", ["Web search without credits has two more free engines to fall back on (Bing, then Wikipedia) when DuckDuckGo turns the server away."]],
   ["2026-12-10.13", ["Every page now looks like an Apple app. Pages sit on a frosted window, so the waves only shine through softly and text is easy to read. Large titles at the top, plain rounded cards, and lists with chevrons. Mail looks like Apple Mail, with blue dots for unread mail and a blue selection. The Hub has Control Center tiles. Liquid Glass is kept for what floats above the content: the sidebar, the toolbar, the message box and menus."]],
   ["2026-12-10.12", ["Flowing waves are now the background everywhere, in light and dark; the old falling shapes and night sky are gone (Settings → Appearance → Background still offers your model's wallpaper or plain). New icons: one family of solid glyphs across Home, the sidebar and Settings. Home puts your widgets in a row on top and all your tools in one glass panel underneath."]],
   ["2026-12-10.11", ["The wallpaper is alive: layers of glassy waves flow slowly behind the app (still when your system asks for less motion). The layout is a Mac app window, with the sidebar on every page, Home included, listing all your tools, and Home is a dashboard of widgets.", "Liquid Glass is sharp now: the lens is drawn at your screen's full resolution and smoothed, instead of looking pixelated."]],
   ["2026-12-10.10", ["Clearer Liquid Glass that bends what is behind it, over a new wallpaper. The layout follows Apple's apps: the toolbar floats as separate glass buttons and the conversation scrolls on beneath it and the message box. Home has a large title and the tools as app icons, and Settings looks like System Settings."]],
-  ["2026-12-10.9", ["The Albatross server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
+  ["2026-12-10.9", ["The Moonbase server moved to burrow-72h3.onrender.com. Saved setups and the PC switch over by themselves."]],
   ["2026-12-10.8", ["A new look in the style of Apple's Liquid Glass: a soft wallpaper, floating glass panels, Apple's system font, iOS switches and segmented controls, and a coloured icon for every tool on Home. Switch Liquid glass off in Settings → Appearance for frosted glass instead."]],
-  ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Albatross server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Albatross Windows app open on the PC."]],
+  ["2026-12-10.7", ["With a remote code, this device now talks straight to your PC (peer to peer) when it can, instead of through the Moonbase server. The server only sets the connection up and takes over when there is no direct way. The status line shows “· direct” while it is on. This needs the Moonbase Windows app open on the PC."]],
   ["2026-12-10.6", ["The opening tour has a moving orbit, shorter chapters and a reduced-motion layout. Remote Desktop now shows sign-in options when Windows locks and reconnects after unlock."]],
   ["2026-12-10.5", ["The app looks as it did before the redesign: the earlier Home, chat, sign-in and Liquid Glass are back."]],
   ["2026-12-10.4", ["The intro is back to the original one with Jarvis, as it was before the redesigns."]],
-  ["2026-12-10.3", ["Open Console in the Browser to read tab errors, deployment logs or backend logs. In Chrome DevTools, the Albatross panel runs JavaScript you type."]],
+  ["2026-12-10.3", ["Open Console in the Browser to read tab errors, deployment logs or backend logs. In Chrome DevTools, the Moonbase panel runs JavaScript you type."]],
   ["2026-12-10.2", ["The intro is back to the original night-sky tour."]],
   ["2026-12-10.1", ["PC Health shows how much model memory is on the GPU and in RAM. A long-context model can be reloaded at 8,192 tokens. The intro twirl is back and follows your scroll."]],
-  ["2026-12-09.21", ["Rounded corners and Liquid Glass are back. Glass starts on after the flat redesign. You can switch it off instantly in Settings → Appearance.", "The intro shows Albatross, Chrome extension and Remote desktop side by side. Follow a message from your phone through the relay to the model on your PC."]],
+  ["2026-12-09.21", ["Rounded corners and Liquid Glass are back. Glass starts on after the flat redesign. You can switch it off instantly in Settings → Appearance.", "The intro shows Moonbase, Chrome extension and Remote desktop side by side. Follow a message from your phone through the relay to the model on your PC."]],
   ["2026-12-09.20", ["Home now has a searchable tool directory and category filters. Chat has editable starting prompts and a larger writing area. Navigation, settings and tool layouts have been rebuilt for desktop and phone."]],
-  ["2026-12-09.19", ["Albatross has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],
+  ["2026-12-09.19", ["Moonbase has a new flat interface in light and dark mode. Liquid glass starts off with this update. You can turn it back on in Settings → Appearance and reload the app."]],
   ["2026-12-09.18", ["In the intro, Jarvis now splits into a column at the side. Each part comes to the middle in turn and opens up while its name stays lit in the column."]],
   ["2026-12-09.17", ["The intro is now flat and typographic: the streams are lines of real requests that turn into ciphertext at PROTECTED, the shield is written in words, and the three parts are small copies of Jarvis's face."]],
   ["2026-12-09.16", ["Intro: the name bends into a ring and unrolls into PROTECTED, each part opens into a little working preview of itself, there is a Skip intro link, and pressing play fades into the app."]],
   ["2026-12-09.15", ["Remote Desktop pauses streaming while the viewer is in the background and reconnects when you return."]],
   ["2026-12-09.14", ["The intro is calmer and cleaner: no glows or bursts, and the twirl is made of real data streams, bits and hex flowing into Jarvis."]],
-  ["2026-12-09.13", ["A new intro: the logo swells and vanishes, the letters scramble into a twirl, lock on PROTECTED, fold into Jarvis, and Jarvis splits into Albatross, the Chrome extension and remote desktop before a play button starts the app."]],
+  ["2026-12-09.13", ["A new intro: the logo swells and vanishes, the letters scramble into a twirl, lock on PROTECTED, fold into Jarvis, and Jarvis splits into Moonbase, the Chrome extension and remote desktop before a play button starts the app."]],
   ["2026-12-09.12", ["The intro is a film now: Welcome to ALBATROSS, Jarvis rising like a planet, the symbols popping onto it chapter by chapter, and the albatross taking off at the end."]],
   ["2026-12-09.11", ["A new intro, made from scratch: smooth scrolling, an albatross gliding through the stars, and the way from your phone to your PC drawn as you scroll. The opening screen got the same look."]],
   ["2026-12-09.10", ["Explore the longer night-sky film, or open a chapter to follow the signal, watch the model reply, or see the star trails."]],
@@ -8222,8 +8223,8 @@ const WHATS_NEW = [
   ["2026-12-09.4", ["Remote Desktop keeps windows in view when fitting the screen. In Options, use Bring a window here to recover an app from another screen."]],
   ["2026-12-09.3", ["WhatsApp for Windows loads conversations faster and displays message times separately."]],
   ["2026-12-09.2", ["WhatsApp for Windows now opens chats through contact-card updates, keeps your draft while you type, and supports reviewed group replies."]],
-  ["2026-12-09.1", ["Connect WhatsApp for Windows from the Albatross tray. Browse chats from another device and review replies for verified recipients."]],
-  ["2026-12-08.5", ["Connect a WhatsApp Web tab from your PC to Albatross. Read chats and review the exact recipient and message before sending an AI-drafted reply."]],
+  ["2026-12-09.1", ["Connect WhatsApp for Windows from the Moonbase tray. Browse chats from another device and review replies for verified recipients."]],
+  ["2026-12-08.5", ["Connect a WhatsApp Web tab from your PC to Moonbase. Read chats and review the exact recipient and message before sending an AI-drafted reply."]],
   ["2026-12-08.4", ["Beam adds conversation search, delivery and read receipts, shared files, and message deletion.", "Tap a word in a speech recording to play from that word. Voice playback handles interruptions without restarting the answer."]],
   ["2026-12-08.3", ["Beam now opens to chats with other users of your PC and your contacts.", "Older Windows connections are grouped. App update notifications are more reliable."]],
   ["2026-12-08.2", ["Wake-on-LAN keeps what you typed and also uses the address and network card detected from your PC. Turn on sends to all of them"]],
@@ -8249,12 +8250,12 @@ const WHATS_NEW = [
   ["2026-12-06.31", ["Remote desktop: typing follows your own keyboard layout (Z stays Z on a German keyboard, AltGr characters work)", "Diabetes alarm: set your own levels (This phone → Diabetes alarm → When it rings); the alarm banner shows the number large"]],
   ["2026-12-06.30", ["The check on a tapped button stays a little longer"]],
   ["2026-12-06.29", ["Voice models: a spoken message gets a card with moving bars while the voice loads and speaks, then plays as a recording; the words light up in your colour as they are spoken"]],
-  ["2026-12-06.25", ["Home: Albatross, Gluco and Remote open their own pages, in each app's look"]],
-  ["2026-12-06.24", ["Albatross Remote: its own screen with the PC, the ping and the desktop's options"]],
-  ["2026-12-06.23", ["Home: Albatross, Gluco and Remote as tabs under the write bar"]],
-  ["2026-12-06.22", ["Home: Extension apps shows Albatross Gluco, Albatross Remote and the Android app, and when each last connected"]],
+  ["2026-12-06.25", ["Home: Moonbase, Gluco and Remote open their own pages, in each app's look"]],
+  ["2026-12-06.24", ["Moonbase Remote: its own screen with the PC, the ping and the desktop's options"]],
+  ["2026-12-06.23", ["Home: Moonbase, Gluco and Remote as tabs under the write bar"]],
+  ["2026-12-06.22", ["Home: Extension apps shows Moonbase Gluco, Moonbase Remote and the Android app, and when each last connected"]],
   ["2026-12-06.21", ["A tick shows on the phone buttons you tap, like Look for updates"]],
-  ["2026-12-06.20", ["Shortcuts: test the PC's glucose dot from the Albatross Gluco section"]],
+  ["2026-12-06.20", ["Shortcuts: test the PC's glucose dot from the Moonbase Gluco section"]],
   ["2026-12-06.19", ["Phone: tap next to the open sidebar to go back to the page"]],
   ["2026-12-06.18", ["Shortcuts: a code that connects the phone's glucose readings to this PC"]],
   ["2026-12-06.17", ["Android: diabetes alarm improvements|Windows: a glucose dot when readings from the phone are too low or too high"]],
@@ -8275,12 +8276,12 @@ const WHATS_NEW = [
   ["2026-12-06.2", ["One shopping list, full screen on blue; app keeps clear of the status bar; faster alarm steps"]],
   ["2026-12-06.1", ["Settings → This phone (works without the PC); CamAPS reader opens CamAPS' own layout"]],
   ["2026-12-05.14", ["Designed voice add-on (Qwen3-TTS through qwentts.cpp)"]],
-  ["2026-12-05.13", ["Shopping list full screen when Albatross opens; Shortcuts step to open a list full screen"]],
+  ["2026-12-05.13", ["Shopping list full screen when Moonbase opens; Shortcuts step to open a list full screen"]],
   ["2026-12-05.12", ["Diabetes alarm: live glucose preview"]],
   ["2026-12-05.11", ["Android: camera for QR codes, Google sign-in through the browser"]],
   ["2026-12-05.10", ["Shopping lists plain blue and full screen; Android diabetes alarm (CamAPS FX)"]],
   ["2026-12-05.9", ["Voice cloning add-on (your own voice) with recording help; Android app updates itself"]],
-  ["2026-12-05.8", ["Shopping lists in Notes, sorted by aisle. Shortcuts: areas of any shape drawn on the map, triggers for any supermarket, pharmacy, gym and more, and phone steps (a list or notification, ring mode, Do not disturb, volume, brightness), done by the new Albatross app for Android."]],
+  ["2026-12-05.8", ["Shopping lists in Notes, sorted by aisle. Shortcuts: areas of any shape drawn on the map, triggers for any supermarket, pharmacy, gym and more, and phone steps (a list or notification, ring mode, Do not disturb, volume, brightness), done by the new Moonbase app for Android."]],
   ["2026-12-05.7", ["Settings → Installed models: drop a model file in (or paste a Hugging Face link) and the PC sets it up by itself. GGUF chat models go into Ollama; picture models (FLUX, Z-Image, Stable Diffusion) and Wan video models go into the picture engine, with the extra files they need downloaded. A video model makes a short clip for each message."]],
   ["2026-12-05.6", ["PC files: a recycle bin in the app. What you delete, and pictures from chats you deleted, go there and aren't shown anywhere else; put them back or delete them for good. Pictures open full screen, and the arrows go through them."]],
   ["2026-12-05.5", ["Shortcuts: a Disable screen step (on or off)","Disable screen always fills the whole monitor, also after a resolution change or with several monitors"]],
@@ -8304,7 +8305,7 @@ const WHATS_NEW = [
   ["2026-11-27.3", ["Remote desktop: the live video no longer quietly falls back to the slow pictures when its link between host and app gets lost"]],
   ["2026-11-27.2", ["Remote desktop live video: H.264 on the graphics card (decoded in hardware on phones), no waiting before a frame is shown, mouse and keyboard straight to the PC without detours; the bar shows codec and delay"]],
   ["2026-11-27.1", ["Remote desktop as live video, like Chrome Remote Desktop: about 30 fps straight from the PC's Windows app to your device, mouse and keyboard over the same direct connection (falls back to the pictures when needed)"]],
-  ["2026-11-26.8", ["Chrome extension: the icon opens a small menu (YouTube ads, Open chat) instead of the whole chat; a skipped ad shows 'Ad skipped' with the Albatross face"]],
+  ["2026-11-26.8", ["Chrome extension: the icon opens a small menu (YouTube ads, Open chat) instead of the whole chat; a skipped ad shows 'Ad skipped' with the Moonbase face"]],
   ["2026-11-26.7", ["Chrome extension: after 'Jump to the next ad', the sidebar says whether an ad really came there and what the setting did with it"]],
   ["2026-11-26.6", ["Chrome extension: 'Jump to the next ad' in the sidebar, to try the YouTube ad settings"]],
   ["2026-11-26.5", ["Chrome extension, YouTube ads: new setting 'watch ahead, swap': a hidden copy watches the ads ahead and you're switched to it, past the ad"]],
@@ -8312,15 +8313,15 @@ const WHATS_NEW = [
   ["2026-11-26.3", ["Remote desktop is faster: the screen is captured in about half the time, the pointer no longer trails behind, and the picture stays current on slow connections"]],
   ["2026-11-26.2", ["The Windows app looks for new versions every 10 minutes and when you come back to it, so updates arrive within minutes"]],
   ["2026-11-26.1", ["Remote desktop and the PC controls work in the Windows app (they said the helper didn't start, 'is someone signed in on the PC?')"]],
-  ["2026-11-25.6", ["Remote desktop works from your other devices again (it said the PC's Albatross was too old)","Ollama is started again by itself when it stops, and app updates no longer stop it"]],
+  ["2026-11-25.6", ["Remote desktop works from your other devices again (it said the PC's Moonbase was too old)","Ollama is started again by itself when it stops, and app updates no longer stop it"]],
   ["2026-11-25.5", ["Settings → Connection → Host on this device: this device connects to itself and goes online by itself, every start","In the Windows app, Update now installs the new app version (it closes, installs and opens again) instead of reloading the old pages"]],
   ["2026-11-25.4", ["Signing in is needed now: the app opens on a sign-in screen (Google or email) instead of the opening animation","Guests who are signed in get their own folder for their pictures","The Windows app now updates by itself after every new version (releases are built automatically)"]],
   ["2026-11-25.3", ["Your files are kept per account now: pictures, the AI's folder, code and files sent with Beam go into the account's own folder; guests get theirs","Guest chat summaries look at the pictures the PC made, with a model that can see them","QR codes to connect: next to every connect link in Settings, on the PC page and in the control center"]],
   ["2026-11-25.2", ["Home is a plain launcher now: one box to ask the AI or find a tool (type its name, press Enter), the tools as a list, your recent chats next to it","The side panel looks plainer, and updates of the Windows app no longer fail with 'Failed to uninstall old application files'"]],
   ["2026-11-25.1", ["Remote desktop: see your PC's screen live on any device and use its mouse and keyboard (Home → Your PC)","Side panel: the AI can now do everything at the PC: hover, drag, hold keys, switch windows, use the clipboard, see the whole screen, and run commands (each one waits for your Allow)"]],
-  ["2026-11-24.2", ["The Windows app no longer pops up on its own while Albatross is being updated or tested"]],
+  ["2026-11-24.2", ["The Windows app no longer pops up on its own while Moonbase is being updated or tested"]],
   ["2026-11-24.1", ["Website: guides, a contact page, share image and search data"]],
-  ["2026-11-19.1", ["Home is now a hub: no sidebars, a box to ask the AI right away, and every tool in groups","Albatross opens where you left it instead of on Home every time","Windows app: a side panel next to your apps that explains anything you box or circle on the screen, or controls the PC for you (Ctrl+Alt+Space)","The slowdown warning no longer says graphics memory is full when it's only Albatross's own loaded model"]],
+  ["2026-11-19.1", ["Home is now a hub: no sidebars, a box to ask the AI right away, and every tool in groups","Moonbase opens where you left it instead of on Home every time","Windows app: a side panel next to your apps that explains anything you box or circle on the screen, or controls the PC for you (Ctrl+Alt+Space)","The slowdown warning no longer says graphics memory is full when it's only Moonbase's own loaded model"]],
   ["2026-11-18.1", ["The AI can now upload and download files in the browser, choose from dropdowns, and press keys"]],
   ["2026-11-17.3", ["Z-Image Turbo is installed and becomes the model for new pictures (it fits the graphics card whole, so it's much quicker); edits still use Qwen Image. Change it in Settings → Image."]],
   ["2026-11-17.2", ["Pictures work again in the Windows app: it couldn't find the picture engine (ComfyUI) from its install folder, so your image model didn't show."]],
@@ -8343,15 +8344,15 @@ const WHATS_NEW = [
   ["2026-11-15.3", ["Redstone circuits work in every chat now, even without your PC connected, and always show the clickable diagram."]],
   ["2026-11-15.2", ["Redstone circuits now come with a picture: click the levers and watch the signal light up the wires, torches and lamp tick by tick; torch clocks tick (and burn out) on screen."]],
   ["2026-11-15.1", ["The AI can now design Minecraft redstone circuits: logic gates with a truth table, and torch clocks with a burnout check."]],
-  ["2026-11-14.17", ["Settings → Input & Output: pick the microphone and speakers Albatross uses (with a live level meter and a test sound), and the ones Jarvis uses on your PC"]],
+  ["2026-11-14.17", ["Settings → Input & Output: pick the microphone and speakers Moonbase uses (with a live level meter and a test sound), and the ones Jarvis uses on your PC"]],
   ["2026-11-14.16", ["Add-ons in Settings → Tools, open source and on your PC, one click each: a Sharper button on pictures (Real-ESRGAN), a natural voice for answers read aloud (Kokoro), and better web search that asks many search engines at once (SearXNG)","Documents: scanned PDFs and photos of pages are read too, with the text reader built into Windows"]],
   ["2026-11-14.15", ["Thinking no longer shows up as the answer: reasoning a model writes into its reply (<think> tags and similar) goes into the thinking box, and Max's final check can't replace your answer with a remark"]],
-  ["2026-11-14.14", ["Help tab in Settings: guided tours of Albatross and a What's this? mode that explains whatever you click","Help with my screen: the AI looks at the app you were using, describes it, and points at the important parts with glowing frames on your real screen (Windows app)","A warning card in front of your other apps when something slows Albatross down or stops it, with a fix when there is one"]],
+  ["2026-11-14.14", ["Help tab in Settings: guided tours of Moonbase and a What's this? mode that explains whatever you click","Help with my screen: the AI looks at the app you were using, describes it, and points at the important parts with glowing frames on your real screen (Windows app)","A warning card in front of your other apps when something slows Moonbase down or stops it, with a fix when there is one"]],
   ["2026-11-14.13", ["Settings → Tools → Music: download the AI song model and the better sound banks with one click on any PC (a download that stops carries on where it left off)"]],
   ["2026-11-14.12", ["Music: choose between the classic sounds and better SoundFont banks (MuseScore General, GeneralUser GS) with a recorded drum kit, and compare them side by side; ask for a real AI song with singing (ACE-Step, runs on your PC)","Image models: only Qwen Image remains"]],
   ["2026-11-14.11", ["Music has more character: better instrument recordings (violin, cello, sax, horn, vibraphone, guitars...), a balanced mix where the instruments are no longer drowned out by the drums, phrased melodies, and the AI can write the whole tune"]],
   ["2026-11-14.10", ["Music sounds better: accents and soft/loud notes, a human feel, a room reverb, a balanced mix, a proper drum kit sound, and no more falling back to the plain synth when one note is missing"]],
-  ["2026-11-14.9", ["Slides are built step by step by the AI itself: it plans, researches, picks photos, writes each slide, checks them and can add a sources slide","Better music: the AI picks style, key, chords and a motif and Albatross writes in-key melodies, basslines and drums","Max effort plans, checks its work and asks questions; charts, chances, notes and music are tools the AI picks itself; 6 new slide designs; after every update the app checks itself"]],
+  ["2026-11-14.9", ["Slides are built step by step by the AI itself: it plans, researches, picks photos, writes each slide, checks them and can add a sources slide","Better music: the AI picks style, key, chords and a motif and Moonbase writes in-key melodies, basslines and drums","Max effort plans, checks its work and asks questions; charts, chances, notes and music are tools the AI picks itself; 6 new slide designs; after every update the app checks itself"]],
   ["2026-11-14.8", ["Jarvis is the new logo: in the sidebar, on the home page, the app icon, the Windows app and the Chrome extension"]],
   ["2026-11-14.7", ["The opening screen shows your device pinging your PC and the PC pinging Ollama, live, instead of the rocket"]],
   ["2026-11-14.6", ["Google sign-in no longer hangs after you pick your account"]],
@@ -8363,27 +8364,27 @@ const WHATS_NEW = [
   ["2026-11-13.20", ["Web searches can be watched: the AI searches in a tab of its own in your Chrome or the PC browser (your page stays)"]],
   ["2026-11-13.19", ["Nothing keeps loading forever when the PC doesn't answer; the Browser view mirrors your own Chrome when the AI uses it; collapsed sidebar shows Home, Chat, Tools and Settings"]],
   ["2026-11-13.18", ["Windows app: control center inside the app (Home → This PC), start at boot from the app, automatic updates; download link in Settings → Appearance"]],
-  ["2026-11-13.17", ["Albatross as a Windows app: an installer (desktop/) that starts everything by itself"]],
+  ["2026-11-13.17", ["Moonbase as a Windows app: an installer (desktop/) that starts everything by itself"]],
   ["2026-11-13.16", ["Install and remove AI models right in the app (Settings → Installed models): suggestions, progress bar, keeps going on the PC; models stay with Ollama, not in the app"]],
   ["2026-11-13.15", ["Chrome sidebar works without extra permissions (the app comes from your PC); the AI can show your pictures in its answer and attach PC files; Appearance: background, accent colour, and each device keeps its own look; answers in German when you write German"]],
   ["2026-11-13.14", ["Chrome sidebar answers in your language"]],
   ["2026-11-13.13", ["Web search works without Ollama credits (a free search, from your PC when needed); in the Chrome sidebar the AI always knows it's in your browser and sees the page you're on"]],
   ["2026-11-13.12", ["Chrome sidebar is a browser assistant now: one chat about the page you're on, with your PC files, its AI folder, documents and notes (no pictures, music, slides or other pages); it follows your tab by default"]],
   ["2026-11-13.11", ["Chrome sidebar: the app inside it may reach your PC (Chrome asks once to allow local network access)"]],
-  ["2026-11-13.10", ["No more Agent mode: the normal chat has all the PC tools (files, mail, browser, code, printing) and its own folder (Downloads → Albatross → AI), set up in Settings → Tools → Work on your PC; Albatross opens as a sidebar in Chrome and can work in the tab you're on; light-mode shapes grow with the chat"]],
-  ["2026-11-13.9", ["Agent → Browser: choose the PC's hidden browser or your own Chrome (new Albatross Agent extension in the extension folder): pair it with a code, then pause, resume, show or close the Agent's tab from the app or the extension"]],
+  ["2026-11-13.10", ["No more Agent mode: the normal chat has all the PC tools (files, mail, browser, code, printing) and its own folder (Downloads → Moonbase → AI), set up in Settings → Tools → Work on your PC; Moonbase opens as a sidebar in Chrome and can work in the tab you're on; light-mode shapes grow with the chat"]],
+  ["2026-11-13.9", ["Agent → Browser: choose the PC's hidden browser or your own Chrome (new Moonbase Agent extension in the extension folder): pair it with a code, then pause, resume, show or close the Agent's tab from the app or the extension"]],
   ["2026-11-13.8", ["Pictures keep being made on the PC when your device loses the connection or the page closes, and arrive in their chat as soon as you're back (also in guest mode)"]],
   ["2026-11-13.7", ["Guest chats are saved on your PC; in PC → Guest mode press Describe to have your selected model check one (it runs on the PC, also after the guest left); the guest chat list is styled properly"]],
   ["2026-11-13.6", ["Settings → Connection: switch off the server's 10-minute block for your own PC's codes, so your devices aren't locked out while the PC is asleep or restarting"]],
-  ["2026-11-13.5", ["Agent action drawings are solid again (they showed as outlines over each other); the tab title is just Albatross"]],
+  ["2026-11-13.5", ["Agent action drawings are solid again (they showed as outlines over each other); the tab title is just Moonbase"]],
   ["2026-11-13.4", ["The chat uses the PC tools itself only when a message is clearly about mail, files, printing, a website or a program, and no longer gets stuck sending every follow-up to the Agent; shapes always draw filled"]],
   ["2026-11-13.3", ["The chat AI can now use the Agent's tools itself (mail, files, printing, websites, programs) right in the chat, without starting the Agent, and only for messages about those things"]],
   ["2026-11-13.2", ["Your Beam name and this device's name now stay on the device: they are no longer shared through your account, so your own devices can send files to each other"]],
   ["2026-11-13.1", ["Light mode shapes on iPhone and iPad: gravity now follows the tilt correctly instead of piling up on the left edge"]],
-  ["2026-11-12.4", ["The version is shown under Settings (click it to see what changed); it turns orange when a newer one is out","If the site you're on is older than the newest version, Albatross tells you and offers to reload"]],
+  ["2026-11-12.4", ["The version is shown under Settings (click it to see what changed); it turns orange when a newer one is out","If the site you're on is older than the newest version, Moonbase tells you and offers to reload"]],
   ["2026-11-12.3", ["Home: the Agent sits right next to the Do-it-yourself tools; ask it, or do it yourself","Mail: the Mail Agent next to your inbox reads, writes and sends mail for you (you OK every send); manual Reply, Reply all and Forward stay","The AI knows tools can fail now and then, and tries again or another way","Dark mode: a quieter, darker starfield with a faint blue horizon; Max thinking: gold sparks","A closed sidebar now shows just its icons"]],
   ["2026-11-12.2", ["Removed the WhatsApp section from the home page","Print is now fully manual: choose a file from this device or your PC, pick a printer and copies, then press Print","Mail is manual: Reply, Reply all and Forward, written by you, without the AI panel"]],
-  ["2026-11-12.1", ["A calmer, cleaner design: flat sidebar, quieter glass, notifications that slide in from the top","Beam → My PC: send files to the other devices on your PC; if one is offline they wait on the PC until it opens Albatross","Beam → People is private now: add someone by their exact name or code, and nothing connects until they accept","Light mode: new shapes with real physics that stack, tumble and can be thrown, and on phones they follow the tilt"]],
+  ["2026-11-12.1", ["A calmer, cleaner design: flat sidebar, quieter glass, notifications that slide in from the top","Beam → My PC: send files to the other devices on your PC; if one is offline they wait on the PC until it opens Moonbase","Beam → People is private now: add someone by their exact name or code, and nothing connects until they accept","Light mode: new shapes with real physics that stack, tumble and can be thrown, and on phones they follow the tilt"]],
   ["2026-11-11.8", ["Appearance themes are clearly named White and Black", "In light mode, geometric shapes fall, settle, and can be picked up and moved with the mouse"]],
   ["2026-11-11.7", ["Pure black and white backgrounds; Jarvis matches the selected background theme"]],
   ["2026-11-11.1", ["A clearer Home screen brings AI chat, Beam, mail, notes and printing together","WhatsApp handoff: ask the AI for a draft, then review and send it yourself in WhatsApp"]],
@@ -8407,7 +8408,7 @@ const WHATS_NEW = [
   ["2026-10-26.17", ["Follow-ups keep using the tool: “make it faster”, “add bread too”, “another one” no longer fall back to a plain answer"]],
   ["2026-10-26.16", ["Jarvis: watch the live view full screen, with a small red Stop button and the chat at the bottom"]],
   ["2026-10-26.15", ["Choose the look of new presentations yourself: Settings → Tools → Slides (design, fonts, transition, animation), or “Use this look for new presentations” in a deck's Design panel"]],
-  ["2026-10-26.14", ["Your notes open full screen on yellow when Albatross starts (pinned ones, or all of them); write in them right there, then Continue"]],
+  ["2026-10-26.14", ["Your notes open full screen on yellow when Moonbase starts (pinned ones, or all of them); write in them right there, then Continue"]],
   ["2026-10-26.13", ["Fast music sounds fast now: quick notes, driving bass and busy drums", "Answers stay in the language you write in", "Chats only on this device: for one chat (its settings) or for all new ones (Settings → Chat)"]],
   ["2026-10-26.12", ["Music answers in the language you asked in"]],
   ["2026-10-26.11", ["Music: ask for a song, beat or melody; it plays right in the chat (mute instruments one by one) and downloads as MIDI for GarageBand or as WAV"]],
@@ -8416,9 +8417,9 @@ const WHATS_NEW = [
   ["2026-10-26.8", ["Save several connections (PCs, codes, their power settings) in Settings → Connection and switch with one click; signed in, they come with your account (codes only inside your encrypted vault)"]],
   ["2026-10-26.7", ["Now and then a nebula drifts through the night sky (dark mode)", "Jarvis' live screen can be 1080p (the picture-size menu next to Live)", "When the PC is locked: unlock it from here with Chrome Remote Desktop", "The AI gets a plain list of the app's tools"]],
   ["2026-10-26.6", ["Mail tab: your inbox and sent mail, with an AI that explains a mail, sums it up, says what to do, translates or drafts the reply", "Several mail accounts: add more in Mail → Accounts and pick which one sends", "The Agent can use every account, and look in sent mail"]],
-  ["2026-10-26.5", ["Notes: yellow sticky notes in their own tab, with bullets, numbers, checklists, a/b/c, Roman numerals, priorities or plain text", "Pinned notes show when Albatross opens", "Ask the AI: “put milk on my shopping list”, “what is on my to-do list?”"]],
+  ["2026-10-26.5", ["Notes: yellow sticky notes in their own tab, with bullets, numbers, checklists, a/b/c, Roman numerals, priorities or plain text", "Pinned notes show when Moonbase opens", "Ask the AI: “put milk on my shopping list”, “what is on my to-do list?”"]],
   ["2026-10-26.4", ["Light mode has a moving background too: soft blue lights that move away from your pointer", "Thinking at Max turns the background red, with glowing embers, in light and dark"]],
-  ["2026-10-26.3", ["Pop-ups like this one when Albatross was updated, and when a newer version is ready while it's open"]],
+  ["2026-10-26.3", ["Pop-ups like this one when Moonbase was updated, and when a newer version is ready while it's open"]],
   ["2026-10-26.2", ["Arrows, maths and emoji in answers show properly (→, x², π, ✅)", "Arrows and maths written by the AI are drawn like in a textbook"]],
   ["2026-10-26.1", ["Games and pages in the Code tab no longer stay white", "A Bigger button gives a game the whole Code tab"]],
 ];
@@ -8438,7 +8439,7 @@ function updatePop(title, items, actions, opts = {}) {
     <div class="up-acts"></div>`;
   const q = (s) => p.querySelector(s);
   q("b").textContent = title;
-  q(".up-k").textContent = opts.kicker || "Albatross";
+  q(".up-k").textContent = opts.kicker || "Moonbase";
   if (opts.to) { q(".up-ver").hidden = false; const from = opts.from === undefined ? APP_VERSION : opts.from; q(".up-from").textContent = from || ""; q(".up-from").hidden = !from; q(".up-to").textContent = opts.to; }
   if (opts.badge) { q(".up-badge").hidden = false; q(".up-badge").textContent = opts.badge; }
   if (opts.note) { q(".up-note").hidden = false; q(".up-note").textContent = opts.note; }
@@ -8470,13 +8471,13 @@ window.albatrossAndroidUpdate = (j) => {
     if (u.state === "downloading") card.progress(u.progress >= 0 ? u.progress : null, u.progress >= 0 ? `Downloading… ${u.progress}%` : "Downloading…");
     else if (u.state === "installing") card.progress(100, u.note || "Installing: confirm it in Android's window");
     else if (u.state === "error") return card.fail(u.note || "The update didn't go through.", go);
-    else if (u.state === "available" && u.note) return card.fail(u.note, go);      // e.g. "allow Albatross to install updates"
+    else if (u.state === "available" && u.note) return card.fail(u.note, go);      // e.g. "allow Moonbase to install updates"
     setTimeout(watch, 500);
   };
   const go = () => { try { A.installUpdate(); } catch {} card.progress(0, "Starting the download…"); setTimeout(watch, 400); };
   card = updatePop(j.important ? "Important update" : "A new version is ready", j.important ? ["It changes how the app keeps you safe, so please install it now."] : [],
     [...(j.important ? [] : [["Skip this version", () => { try { A.skipUpdate(); } catch {} }, false]]), ["Later", null, false], ["Update", () => { go(); return false; }, true]],
-    { kicker: "Albatross for Android", from: j.current, to: j.latest, badge: j.important ? "Safety" : "", note: "Downloads in the background. Android asks you to confirm once, then the app opens again." });
+    { kicker: "Moonbase for Android", from: j.current, to: j.latest, badge: j.important ? "Safety" : "", note: "Downloads in the background. Android asks you to confirm once, then the app opens again." });
   return true;
 };
 function showWhatsNew() {
@@ -8519,7 +8520,7 @@ async function checkLive() {
   paintVersion();
   // a message for everyone, shown once per text
   if (typeof cfg.notice === "string" && cfg.notice.trim() && store.get("liveNotice", "") !== cfg.notice) {
-    store.set("liveNotice", cfg.notice); updatePop("A message from Albatross", [], [["OK", null, true]], { kicker: "Notice", note: cfg.notice.trim() });
+    store.set("liveNotice", cfg.notice); updatePop("A message from Moonbase", [], [["OK", null, true]], { kicker: "Notice", note: cfg.notice.trim() });
   }
   if (window.albatrossDesktop) return;                 // the Windows app tells about its own new versions (onUpdate above)
   const tooOld = typeof cfg.minVersion === "string" && newerVersion(cfg.minVersion, APP_VERSION);
@@ -8527,7 +8528,7 @@ async function checkLive() {
   const offered = tooOld && (!behind || newerVersion(cfg.minVersion, j.version)) ? cfg.minVersion : j.version;
   if ((tooOld || behind) && newerVersion(offered, updateOffered || APP_VERSION)) {
     updateOffered = offered;
-    updatePop(tooOld ? "Please update Albatross" : "A new version is ready", [],
+    updatePop(tooOld ? "Please update Moonbase" : "A new version is ready", [],
       [["Later", null, false], ["Reload page", updateNow, true]], { kicker: tooOld ? "Update needed" : "Update available", to: offered, badge: tooOld ? "Required" : "" });
   }
 }
@@ -8566,7 +8567,7 @@ if (window.LiquidGlass) {
   ]);
 }
 // Liquid Glass layout: the conversation scrolls on under the floating top bar and message box, as in Apple's apps.
-// glass.css reads their heights (0 while hidden, e.g. on Home or in Albatross Remote) from --tb-h and --cmp-h.
+// glass.css reads their heights (0 while hidden, e.g. on Home or in Moonbase Remote) from --tb-h and --cmp-h.
 { const main = $("main"), bar = $("main > .topbar"), cmp = $("main > .composer");
   if (main && bar && cmp && window.ResizeObserver) {
     const size = () => { main.style.setProperty("--tb-h", bar.offsetHeight + "px"); main.style.setProperty("--cmp-h", cmp.offsetHeight + "px"); };
@@ -8585,7 +8586,7 @@ if (!(store.get("termsAccepted", "") >= TERMS_VERSION)) {   // ISO dates: accept
   $("#termsGo").onclick = () => { store.set("termsAccepted", TERMS_VERSION); store.set("termsAcceptedAt", new Date().toISOString()); d.close(); };
   setTimeout(() => d.showModal(), S.intro ? 3400 : 300);
 }
-// Albatross opens where you left it (the chat you were in, Notes, Mail ...), not on Home every time; Home is one click away.
+// Moonbase opens where you left it (the chat you were in, Notes, Mail ...), not on Home every time; Home is one click away.
 // Only the very first start, or when there's nothing to come back to, shows Home.
 { const last = store.get("lastView", "home");
   if (last === "chat" && !(current && current.messages && current.messages.length) && !chats.some((c) => c.messages.length)) setView("home", { restoring: true });
@@ -8596,8 +8597,8 @@ if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat
   if (go === "remote" && !window.AlbatrossRemote) setView("remote");
   else if (go === "chat") { newChat("chat", "", false); setView("chat"); } else if (go === "pc") setView("pc", { tab: "status" }); else if (go === "jarvis") setView("jarvis"); }
 if (S.files.name) peerConnect();
-// ---------- Albatross Remote (an app of its own): nothing but the remote desktop; not connected yet, a page to connect it ----------
-// (the code from the PC's QR code, scanned, or typed; with Albatross on the phone and connected, its connection is used by itself)
+// ---------- Moonbase Remote (an app of its own): nothing but the remote desktop; not connected yet, a page to connect it ----------
+// (the code from the PC's QR code, scanned, or typed; with Moonbase on the phone and connected, its connection is used by itself)
 if (window.AlbatrossRemote) {
   const st = document.createElement("style");
   st.textContent = "#sidebar,.topbar,#menuBtn{display:none!important}.rc-page{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}.rc-box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}.rc-logo{width:72px;height:72px;border-radius:50%;background:#5E5CE6;display:grid;place-items:center;margin:0 auto 4px}.rc-logo svg{width:44px;height:44px}.rc-box h1{font-size:22px;margin:0}.rc-box p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}.rc-box input{font:inherit;font-size:18px;letter-spacing:.08em;text-align:center;padding:12px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}";
@@ -8609,11 +8610,11 @@ function remoteConnectPage() {
   const d = document.createElement("div"); d.className = "rc-page";
   d.innerHTML = `<div class="rc-box"><span class="rc-logo"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="${EXT_FACE.square}"/></svg></span>
     <h1>Connect to your PC</h1>
-    <p>On your PC, open Albatross → Settings → Connection → Admin code → QR code, and scan it here. Or type the remote code.</p>
+    <p>On your PC, open Moonbase → Settings → Connection → Admin code → QR code, and scan it here. Or type the remote code.</p>
     <button class="btn primary" type="button" data-scan>Scan the PC's code</button>
     <input placeholder="XXXX-XXXX-XXXX-XXXX" maxlength="19" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Remote code">
     <button class="btn" type="button" data-go>Connect</button>
-    ${window.AlbatrossRemote.hasAlbatross() ? "<p>Or connect the Albatross app on this phone to your PC: Albatross Remote then uses the same connection.</p>" : ""}</div>`;
+    ${window.AlbatrossRemote.hasAlbatross() ? "<p>Or connect the Moonbase app on this phone to your PC: Moonbase Remote then uses the same connection.</p>" : ""}</div>`;
   document.body.appendChild(d);
   const inp = d.querySelector("input");
   inp.oninput = () => { inp.value = formatCode(inp.value); };
@@ -8640,7 +8641,7 @@ const desktopApi = () => window.albatrossDesktop || null;
 async function refreshScreenOk() { try { window.screenOk = !!(desktopApi() && desktopApi().screenLook && await desktopApi().screenAvailable()); } catch { window.screenOk = false; } }
 refreshScreenOk();
 $("#screenBtn").onclick = async () => {
-  if (!desktopApi() || !desktopApi().screenLook) return toast("Screen help needs the Albatross app for Windows.");
+  if (!desktopApi() || !desktopApi().screenLook) return toast("Screen help needs the Moonbase app for Windows.");
   await refreshScreenOk();
   if (!window.screenOk) return toast("Screen help isn't available on this PC.");
   const model = chatModelPick() || S.model;
@@ -8677,7 +8678,7 @@ async function refreshAddons(force) {
 setTimeout(() => refreshAddons(true), 4000);
 setInterval(() => refreshAddons(), 60e3);
 // the Sharper button: Real-ESRGAN draws the picture 4× with real detail, then it's scaled to 2×. The sharper one replaces the picture
-// in the chat (and is saved on the PC in Downloads → Albatross → Pictures); a very large one stays on the PC only, to spare the chat.
+// in the chat (and is saved on the PC in Downloads → Moonbase → Pictures); a very large one stays on the PC only, to spare the chat.
 async function sharpen(m, btn) {
   if (btn) { btn.disabled = true; btn.classList.add("busy"); }
   toast("Making it sharper… (the first time takes about half a minute)");
@@ -8686,14 +8687,14 @@ async function sharpen(m, btn) {
     m.sharper = { width: r.width, height: r.height, file: r.pcFile ? r.pcFile.rel : "" };
     if (r.image.length < 12e6) { m.genImage = r.image; m.genAt = Date.now(); }
     saveChats(); renderMessages();
-    toast(`Sharper: ${r.width}×${r.height}` + (r.pcFile ? " · saved in Downloads → Albatross → " + r.pcFile.rel : ""));
+    toast(`Sharper: ${r.width}×${r.height}` + (r.pcFile ? " · saved in Downloads → Moonbase → " + r.pcFile.rel : ""));
   } catch (e) { toast("Couldn't make it sharper: " + e.message); if (btn) { btn.disabled = false; btn.classList.remove("busy"); } }
 }
 // ---------- Speech "models": a voice in the model list, and every message is spoken in it ----------
 // The designed voices (host/qwentts.js) and your own voices (host/clone.js) kept on the PC show up in the model list under
 // "Speech". With one picked, a message isn't answered: it is read out in that voice, as a player with a download. The sound
 // stays in this browser tab only (a chat doesn't carry megabytes of WAV); Make it again speaks it once more. The list
-// also offers "Make a voice from my recording": read a few lines, see what Albatross heard, keep it as your own voice.
+// also offers "Make a voice from my recording": read a few lines, see what Moonbase heard, keep it as your own voice.
 // (var, not let: the model list is filled while connecting, which can run before this part of the file has)
 // the chat model the list stands for (a picked voice isn't one: then the last chat model)
 function chatModelPick() { const v = ($("#model") && $("#model").value) || ""; return v.startsWith("speech:") ? S.model : v; }
@@ -8887,7 +8888,7 @@ function openAddon(id) {
 // little different; "Other lines" picks again.
 const VREC_POOL = {
   en: [
-    ["Hello! This is my voice, and I'm recording it for Albatross.", "Hi there, it's me. I'm just checking how my voice sounds today.",
+    ["Hello! This is my voice, and I'm recording it for Moonbase.", "Hi there, it's me. I'm just checking how my voice sounds today.",
       "Good morning! Thanks for calling, I'll be with you in a minute.", "Hey, nice to meet you. My friends say I talk a little too fast.",
       "Hello again! I hope your week has been going well so far.", "Hi, this is a quick message to say I'm running ten minutes late.",
       "Good evening, and welcome. Please make yourself comfortable.", "Hey! I just wanted to tell you that dinner is almost ready."],
@@ -8905,7 +8906,7 @@ const VREC_POOL = {
       "Honestly... I think we should wait and see what happens.", "Give me a second... yes, I remember now, it was a Tuesday."],
   ],
   de: [
-    ["Hallo! Das ist meine Stimme, und ich nehme sie für Albatross auf.", "Hallo, ich bin's. Ich probiere nur aus, wie meine Stimme heute klingt.",
+    ["Hallo! Das ist meine Stimme, und ich nehme sie für Moonbase auf.", "Hallo, ich bin's. Ich probiere nur aus, wie meine Stimme heute klingt.",
       "Guten Morgen! Danke für deinen Anruf, ich bin gleich für dich da.", "Hey, schön dich kennenzulernen. Meine Freunde sagen, ich rede etwas zu schnell.",
       "Hallo nochmal! Ich hoffe, deine Woche war bisher gut.", "Hallo, nur kurz: Ich komme etwa zehn Minuten später.",
       "Guten Abend und herzlich willkommen. Mach es dir bequem.", "Hey! Ich wollte nur sagen, dass das Essen gleich fertig ist."],
@@ -8943,7 +8944,7 @@ function openVoiceRecorder(opts = {}) {
   const d = document.createElement("dialog"); d.id = "vrecDlg"; d.className = "vrec";
   d.innerHTML = `<div class="vr-top"><h3>Add your voice</h3><select class="vr-lang" aria-label="Language of the lines"><option value="en">English</option><option value="de">Deutsch</option></select></div>
     <div class="vr-read">
-      <p class="muted vr-intro">Read the lines out one by one, at your normal pace, in a quiet room. Albatross keeps the exact words with your voice, and how you say them.</p>
+      <p class="muted vr-intro">Read the lines out one by one, at your normal pace, in a quiet room. Moonbase keeps the exact words with your voice, and how you say them.</p>
       <div class="vr-step muted"></div>
       <p class="vr-line"></p>
       <p class="vr-how muted"></p>
@@ -8952,7 +8953,7 @@ function openVoiceRecorder(opts = {}) {
     </div>
     <div class="vr-after" hidden>
       <audio class="vr-play" controls></audio>
-      <p class="muted" style="margin:10px 0 2px">What Albatross heard:</p><p class="vr-heard">…</p>
+      <p class="muted" style="margin:10px 0 2px">What Moonbase heard:</p><p class="vr-heard">…</p>
       <p class="vr-score"></p>
       <div class="field"><input class="vr-name" placeholder="Name, e.g. My voice" maxlength="40"></div>
       <label class="check"><span>This is my voice, or its owner agreed that I copy it.</span><input type="checkbox" class="switch vr-ok"></label>
@@ -9189,7 +9190,7 @@ async function paintAddons() {
   if (guestMode) { box.innerHTML = ""; return; }
   let up, kk, sx, docs, cl, qt;
   try { [up, kk, sx, docs, cl, qt] = await Promise.all([pcCall("/agent/upscale/status", {}), pcCall("/agent/kokoro/status", {}), pcCall("/agent/searxng/status", {}), pcCall("/agent/docs/status", {}).catch(() => ({})), pcCall("/agent/clone/status", {}).catch(() => ({ old: true })), pcCall("/agent/qwentts/status", {}).catch(() => ({ old: true }))]); }
-  catch { box.innerHTML = '<small>Add-ons</small><div class="note" style="margin:0">Connect to your PC (with the Albatross host running, updated) to add open-source tools.</div>'; return; }
+  catch { box.innerHTML = '<small>Add-ons</small><div class="note" style="margin:0">Connect to your PC (with the Moonbase host running, updated) to add open-source tools.</div>'; return; }
   window.upscaleOk = !!up.installed; window.searxOk = !!sx.installed;
   const mb = (n) => n >= 1e9 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB", pct = (d) => Math.round((d.got || 0) / Math.max(1, d.total || 1) * 100);
   const items = [

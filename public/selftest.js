@@ -626,7 +626,7 @@ window.albatrossSelfTest = async function (w) {
     if (o.missing !== undefined) return "the Jarvis microphone list never appeared; the pane said: " + o.missing;
     const bad = [];
     if (o.sinks.join() !== "el:spk1,ctx:spk1" || !o.isAudio) bad.push("speakers hook " + JSON.stringify([o.sinks, o.isAudio]));
-    if (!o.hasIn || !o.hasOut || !/Here, in Albatross/.test(o.text) || !/Jarvis on your PC/.test(o.text)) bad.push("page " + o.text.slice(0, 160));
+    if (!o.hasIn || !o.hasOut || !/Here, in Moonbase/.test(o.text) || !/Jarvis on your PC/.test(o.text)) bad.push("page " + o.text.slice(0, 160));
     if (o.jvOut !== "Lautsprecher (Realtek)" || o.jvInOpts.join("|") !== "|Mikrofon (USB Audio)|Kopfhörer (Deine Airpods - Find My)") bad.push("jarvis lists " + JSON.stringify([o.jvOut, o.jvInOpts]));
     if (!/Bluetooth headset/.test(o.btNote)) bad.push("headset warning " + o.btNote);
     if (!o.sameShown || JSON.stringify(o.sent) !== JSON.stringify([{ input: "Kopfhörer (Deine Airpods - Find My)" }, { input: "Mikrofon (USB Audio)" }])) bad.push("sent " + JSON.stringify([o.sameShown, o.sent]));

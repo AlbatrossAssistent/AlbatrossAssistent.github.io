@@ -48,7 +48,7 @@ async function open() {
     paint(state);
     queueResize();
   }
-  catch (e) { msg.textContent = "Couldn't start the browser: " + e.message + (/Unknown|404/.test(e.message) ? " (restart the Albatross host on your PC to update it)" : ""); return; }
+  catch (e) { msg.textContent = "Couldn't start the browser: " + e.message + (/Unknown|404/.test(e.message) ? " (restart the Moonbase host on your PC to update it)" : ""); return; }
   watch();
 }
 function close() { $("#bvConsoleDlg").close(); BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
@@ -153,7 +153,7 @@ async function refreshConsole() {
   output.textContent = "Reading…";
   link.hidden = true;
   $("#bvConsoleHint").textContent = source !== "tab" ? "" : mine()
-    ? "To run JavaScript you type, open DevTools (F12) on the Chrome tab and select Albatross."
+    ? "To run JavaScript you type, open DevTools (F12) on the Chrome tab and select Moonbase."
     : "On the host PC, open chrome://inspect/#devices, configure localhost:9339 (or your custom browser port), and select Inspect to use the Console.";
   try {
     const data = await (source === "tab" ? call("/browser/console") : pcCall("/browser/website-logs", { source }));

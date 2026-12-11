@@ -1,5 +1,5 @@
-// Albatross for Windows: its own app (Electron), not a browser tab.
-//  - starts the Albatross host if it isn't running yet (the part that talks to Ollama, your files, mail, the browser ...), using
+// Moonbase for Windows: its own app (Electron), not a browser tab.
+//  - starts the Moonbase host if it isn't running yet (the part that talks to Ollama, your files, mail, the browser ...), using
 //    the Node.js that is built into this app, so nothing else has to be installed
 //  - installs Ollama by itself the first time if it's missing (models are Ollama's and stay in its folder; you pick them in the app)
 //  - shows the app from the host on this PC (http://localhost:4747/app/): works offline, and needs no browser permissions
@@ -40,7 +40,7 @@ ipcMain.on("beam-device-id", (event, previous) => {
 const PANEL = "http://localhost:4747";
 const APP_URL = PANEL + "/app/";
 const FILES = app.isPackaged ? path.join(process.resourcesPath, "albatross") : path.resolve(__dirname, "..");
-const DATA = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Albatross", "host");
+const DATA = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Moonbase", "host");
 const ICON = path.join(__dirname, "icon.png");
 // hidden: started with Windows (or came back from a quiet update in the tray): no window, only the tray
 const HIDDEN_MARK = path.join(DATA, ".relaunch-hidden");
@@ -51,14 +51,14 @@ let screenHelp = null, health = null, sidePanel = null;     // screen help (look
 
 // "Albatross.exe --selftest": only runs the self-check against the host on this PC, prints the result and exits (1 = problems)
 const SELFTEST_ONLY = process.argv.includes("--selftest");
-// quiet mode (tools/quiet.js): while Albatross is being worked on (tests, builds, host restarts), the app stays out of sight: no
+// quiet mode (tools/quiet.js): while Moonbase is being worked on (tests, builds, host restarts), the app stays out of sight: no
 // window from a second start, no slowdown warning, no notifications
 const QUIET_FILE = path.join(DATA, ".quiet-until");
 const quiet = () => { try { return Number(fs.readFileSync(QUIET_FILE, "utf8")) > Date.now(); } catch { return false; } };
 // a copy started from the source folder (development, tests) has its own profile, so it never collides with the installed app
 if (!app.isPackaged) app.setPath("userData", path.join(app.getPath("appData"), "Albatross-dev"));
 if (!SELFTEST_ONLY && !app.requestSingleInstanceLock({ hidden })) { app.quit(); }
-// another start while Albatross runs opens the window, but only when you started it: not a hidden start (Windows sign-in, the
+// another start while Moonbase runs opens the window, but only when you started it: not a hidden start (Windows sign-in, the
 // relaunch after a quiet update), not a self-check, not during quiet mode
 app.on("second-instance", (_e, argv, _cwd, data) => {
   if ((data && data.hidden) || argv.includes("--hidden") || argv.includes("--selftest") || quiet()) return;
@@ -102,7 +102,7 @@ async function ensureOllama() {
   await new Promise((resolve) => { const p = spawn(file, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], { windowsHide: true }); p.on("exit", resolve); p.on("error", resolve); });
   // Ollama's installer starts its own tray app; the host takes over from here
   for (let i = 0; i < 30 && !ollamaExe(); i++) await sleep(1000);
-  if (!ollamaExe()) throw new Error("Ollama couldn't be installed. Install it from ollama.com, then open Albatross again.");
+  if (!ollamaExe()) throw new Error("Ollama couldn't be installed. Install it from ollama.com, then open Moonbase again.");
 }
 
 // ---------- the host ----------
@@ -131,7 +131,7 @@ async function setBootStart(on) {
 }
 async function ensureHost() {
   if (await reachable(PANEL + "/")) return;            // already running (started at boot, or by an older install)
-  status("Starting Albatross on this PC…", null);
+  status("Starting Moonbase on this PC…", null);
   fs.mkdirSync(DATA, { recursive: true });
   // the host runs on the Node.js inside this app, on its own: closing the window doesn't stop it
   const child = spawn(process.execPath, [path.join(FILES, "host", "background.js")], {
@@ -140,7 +140,7 @@ async function ensureHost() {
   });
   child.unref();
   for (let i = 0; i < 90; i++) { if (await reachable(PANEL + "/")) return; await sleep(1000); }
-  throw new Error("Albatross didn't start on this PC. Its log is in " + DATA);
+  throw new Error("Moonbase didn't start on this PC. Its log is in " + DATA);
 }
 
 // ---------- windows ----------
@@ -150,7 +150,7 @@ function show() {
 }
 function openMain() {
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 380, minHeight: 520, title: "Albatross", icon: ICON, show: false, backgroundColor: "#ffffff", autoHideMenuBar: true,
+    width: 1280, height: 860, minWidth: 380, minHeight: 520, title: "Moonbase", icon: ICON, show: false, backgroundColor: "#ffffff", autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true, preload: path.join(__dirname, "preload.js") },
   });
   win.removeMenu();
@@ -164,7 +164,7 @@ function openMain() {
   win.on("hide", () => { if (update && update.ready && !quitting) setTimeout(() => { if (update && update.ready && !quitting && win && !win.isDestroyed() && !win.isVisible()) installUpdate({ hidden: true }); }, 60e3); });
 }
 function openSplash() {
-  splash = new BrowserWindow({ width: 480, height: 340, frame: false, resizable: false, maximizable: false, show: true, center: true, icon: ICON, title: "Albatross", backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#ffffff", webPreferences: { contextIsolation: true, sandbox: true } });
+  splash = new BrowserWindow({ width: 480, height: 340, frame: false, resizable: false, maximizable: false, show: true, center: true, icon: ICON, title: "Moonbase", backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#ffffff", webPreferences: { contextIsolation: true, sandbox: true } });
   splashReady = new Promise((r) => splash.webContents.once("did-finish-load", r));
   splash.loadFile(path.join(__dirname, "splash.html"));
   // the version at the bottom; "just updated" the first time a new version starts
@@ -184,9 +184,9 @@ function paintUpdate(title, percent, detail, speed) {
 }
 function makeTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
-  tray.setToolTip("Albatross");
+  tray.setToolTip("Moonbase");
   const menu = () => Menu.buildFromTemplate([
-    { label: "Open Albatross", click: () => show() },
+    { label: "Open Moonbase", click: () => show() },
     { label: "Side panel (explain, control my PC)", accelerator: "CommandOrControl+Alt+Space", registerAccelerator: false, click: () => sidePanel && sidePanel.toggle() },
     { type: "separator" },
     { label: "WhatsApp for Windows", submenu: [
@@ -194,7 +194,7 @@ function makeTray() {
         try {
           const code = require(path.join(FILES, "host", "whatsapp-windows")).offer();
           await dialog.showMessageBox({type:"info",title:"Link WhatsApp for Windows",message:code.match(/.{4}/g).join("-"),
-            detail:"Open WhatsApp in Albatross, select Windows app and enter this code within five minutes. Getting a new code replaces the previous link."});
+            detail:"Open WhatsApp in Moonbase, select Windows app and enter this code within five minutes. Getting a new code replaces the previous link."});
         } catch { dialog.showErrorBox("WhatsApp for Windows","The link code could not be created."); }
       }},
       { label: "Disconnect", click: () => { try { require(path.join(FILES,"host","whatsapp-windows")).revoke(); }
@@ -207,7 +207,7 @@ function makeTray() {
     { label: "Control center", click: () => { show(); setTimeout(() => win && win.webContents.executeJavaScript("window.openControlCenter && openControlCenter()").catch(() => {}), 400); } },
     ...(update && update.ready ? [{ label: "Restart to update (" + update.version + ")", click: () => installUpdate() }] : []),
     { type: "separator" },
-    { label: "Quit Albatross", click: () => { quitting = true; app.quit(); } },
+    { label: "Quit Moonbase", click: () => { quitting = true; app.quit(); } },
   ]);
   tray.setContextMenu(menu());
   tray.on("click", () => show());
@@ -215,7 +215,7 @@ function makeTray() {
 }
 
 // ---------- updates (GitHub releases of AlbatrossAssistent.github.io) ----------
-// - at every start Albatross first looks for a new version (a few seconds at most); if there is one, it downloads and installs right
+// - at every start Moonbase first looks for a new version (a few seconds at most); if there is one, it downloads and installs right
 //   there on the updating screen, and opens again by itself
 // - while it runs, it looks every 4 hours; a new version downloads in the background. In the tray it installs quietly (and comes back
 //   in the tray); with the window open it waits for "Restart to update", or until the window is closed to the tray
@@ -234,7 +234,7 @@ function noteUpdateError(err, version) {
   if (win && !win.isDestroyed()) win.webContents.send("update-error", updateError);
   makeTray.refresh && makeTray.refresh();
   if (!same && Notification.isSupported()) {
-    const n = new Notification({ title: "Albatross couldn't update", body: message + " You are on version " + app.getVersion() + ". Click for the details." });
+    const n = new Notification({ title: "Moonbase couldn't update", body: message + " You are on version " + app.getVersion() + ". Click for the details." });
     n.on("click", () => { try { shell.openPath(UPDATE_LOG); } catch {} }); n.show();
   }
 }
@@ -244,7 +244,7 @@ function installUpdate(opts = {}) {
   installUpdate.busy = true; quitting = true;
   try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(UPDATE_TARGET, update.version); } catch {}     // checked at the next start: did it really install?
   if (opts.hidden) { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(HIDDEN_MARK, "1"); } catch {} }
-  else showUpdating("Installing update", null, "Albatross will reopen automatically.");
+  else showUpdating("Installing update", null, "Moonbase will reopen automatically.");
   // the host started at boot runs with admin rights and holds the install folder; the installer can't end it, ending its task
   // can (this app runs as you, which is enough). The new version starts the host again right after.
   const go = () => autoUpdater.quitAndInstall(true, true);
@@ -286,7 +286,7 @@ function startUpdates() {
     update = { version: i.version, ready: true }; tell();
     if (starting) return;                                   // the start takes care of it (updating screen)
     if (!win || win.isDestroyed() || !win.isVisible()) return installUpdate({ hidden: true });    // in the tray: right away, quietly
-    if (!quiet() && Notification.isSupported()) { const n = new Notification({ title: "Albatross " + i.version + " is ready", body: "Click to update now (takes a few seconds), or it updates when you close the window." }); n.on("click", () => installUpdate()); n.show(); }
+    if (!quiet() && Notification.isSupported()) { const n = new Notification({ title: "Moonbase " + i.version + " is ready", body: "Click to update now (takes a few seconds), or it updates when you close the window." }); n.on("click", () => installUpdate()); n.show(); }
   });
   autoUpdater.on("error", (e) => noteUpdateError(e));
   autoUpdater.on("update-not-available", () => clearUpdateError());
@@ -298,7 +298,7 @@ function startUpdates() {
   app.on("browser-window-focus", () => { if (Date.now() - lastLook > 2 * 60e3) look(); });
 }
 // ---------- the self-check after every update ----------
-// The first time a new version starts, Albatross runs its self-check (public/selftest.js, the same checks as the developer smoke
+// The first time a new version starts, Moonbase runs its self-check (public/selftest.js, the same checks as the developer smoke
 // test) in a hidden window with a throwaway in-memory profile: the user's chats, settings and connection are never touched.
 // The result goes into selftest.log next to the host's data; if something is broken, a notification says so (click: the log).
 // The tray menu can run it any time.
@@ -331,7 +331,7 @@ async function runSelfTest(reason) {
     fs.writeFileSync(SELFTEST_LOG, (old + lines.join("\r\n") + "\r\n").slice(-200e3));   // keeps the newest runs
   } catch {}
   if ((bad || reason === "tray") && (reason === "tray" || !quiet()) && Notification.isSupported()) {
-    const n = new Notification({ title: bad ? `Albatross ${app.getVersion()}: the self-check found ${bad} problem${bad > 1 ? "s" : ""}` : "Albatross self-check: all good",
+    const n = new Notification({ title: bad ? `Moonbase ${app.getVersion()}: the self-check found ${bad} problem${bad > 1 ? "s" : ""}` : "Moonbase self-check: all good",
       body: bad ? "Something may not work right. Click to see what failed." : `All ${r.checks.length} checks passed.` });
     n.on("click", () => shell.openPath(SELFTEST_LOG));
     n.show();
@@ -374,7 +374,7 @@ function setUpHelpers() {
 app.whenReady().then(async () => {
   if (SELFTEST_ONLY) {
     const r = (await reachable(PANEL + "/")) ? await runSelfTest("command line") : null;
-    if (!r) console.log("selftest: Albatross isn't running on this PC (" + PANEL + ")");
+    if (!r) console.log("selftest: Moonbase isn't running on this PC (" + PANEL + ")");
     else { try { console.log(fs.readFileSync(SELFTEST_LOG, "utf8").split(/\r?\n=== /).pop()); } catch {} }
     return app.exit(r && !r.bad ? 0 : 1);
   }
@@ -405,7 +405,7 @@ app.whenReady().then(async () => {
   try {
     step("ollama", "active"); status("Checking Ollama…");
     await ensureOllama();
-    step("ollama", "done"); step("host", "active"); status("Connecting to Albatross on this PC…");
+    step("ollama", "done"); step("host", "active"); status("Connecting to Moonbase on this PC…");
     await ensureHost();
     step("host", "done");
     if (!hidden) { step("open", "active"); status("Opening…"); openMain(); }
@@ -415,7 +415,7 @@ app.whenReady().then(async () => {
       function announceInstalled() {
         if (quiet()) { setTimeout(announceInstalled, 60000).unref(); return; }
         if (!Notification.isSupported()) return;
-        const n = new Notification({ title: "Albatross updated to " + app.getVersion(), body: "Click to open Albatross." });
+        const n = new Notification({ title: "Moonbase updated to " + app.getVersion(), body: "Click to open Moonbase." });
         n.on("click", show); n.show();
       }
       announceInstalled();
@@ -423,7 +423,7 @@ app.whenReady().then(async () => {
     }
   } catch (e) {
     if (splash && !splash.isDestroyed()) splash.close();
-    dialog.showErrorBox("Albatross", e.message || String(e));
+    dialog.showErrorBox("Moonbase", e.message || String(e));
   }
 });
 app.on("window-all-closed", (e) => { /* keep running in the tray */ });

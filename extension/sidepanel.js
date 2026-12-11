@@ -1,6 +1,6 @@
-// The Albatross sidebar: the Albatross app (chat and all) in Chrome's side panel, plus the controls for the AI in this Chrome.
+// The Moonbase sidebar: the Moonbase app (chat and all) in Chrome's side panel, plus the controls for the AI in this Chrome.
 // The app gets told which tab you're looking at, and with "Follow my tab" on, the AI's browser tools work in that tab.
-// the app comes from the Albatross host on this PC: a page from 127.0.0.1 may reach Ollama and the host there without Chrome's
+// the app comes from the Moonbase host on this PC: a page from 127.0.0.1 may reach Ollama and the host there without Chrome's
 // "local network access" permission, which a sidebar can't ask for
 const APP_ORIGIN = "http://127.0.0.1:4747", APP = APP_ORIGIN + "/app/?embed=chrome";
 let appReady = false;
@@ -16,7 +16,7 @@ function paint(s) {
   state = s;
   if (!s || s.error) { $("#st").textContent = (s && s.error) || "Something went wrong"; return; }
   $("#dot").className = "dot" + (s.connected ? (s.paused ? " warn" : " ok") : "");
-  $("#st").textContent = !s.hostUp ? "Albatross isn't running on this PC" : !s.paired ? "Not connected yet" : !s.connected ? "Connecting…"
+  $("#st").textContent = !s.hostUp ? "Moonbase isn't running on this PC" : !s.paired ? "Not connected yet" : !s.connected ? "Connecting…"
     : s.paused ? "Paused: the AI can't use Chrome" : s.follow ? "The AI works in the tab you're on" : s.tab ? "The AI's tab: " + (s.tab.title || s.tab.url) : "Connected";
   $("#pause").hidden = !s.connected;
   $("#pause").textContent = s.paused ? "Resume" : "Pause";
@@ -53,7 +53,7 @@ $("#show").onclick = () => refresh({ action: "show" });
 $("#closeTab").onclick = () => refresh({ action: "closetab" });
 $("#reload").onclick = () => { appReady = false; frame.src = APP; };
 // YouTube ads (youtube.js): skip them, have a hidden second copy watch them ahead and swap, or leave them; each click goes on
-const YT = { skip: ["skip", "Ads are muted, sped through and skipped"], swap: ["watch ahead, swap", "A hidden, muted copy of the video watches the ads ahead; when yours gets to one, you're switched to that copy, past the ad (the ad at the very start stays)"], off: ["leave them", "Albatross does nothing on YouTube"] };
+const YT = { skip: ["skip", "Ads are muted, sped through and skipped"], swap: ["watch ahead, swap", "A hidden, muted copy of the video watches the ads ahead; when yours gets to one, you're switched to that copy, past the ad (the ad at the very start stays)"], off: ["leave them", "Moonbase does nothing on YouTube"] };
 const ytNow = (v) => v.ytMode || (v.ytAds === false ? "off" : "skip");
 const paintYt = (m) => { $("#ytAds").textContent = "YouTube ads: " + YT[m][0]; $("#ytAds").title = YT[m][1]; $("#ytAds").className = m === "off" ? "" : "primary"; };
 chrome.storage.local.get(["ytMode", "ytAds"], (v) => paintYt(ytNow(v)));

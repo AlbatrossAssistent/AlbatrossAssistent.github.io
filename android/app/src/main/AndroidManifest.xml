@@ -29,7 +29,7 @@
     <queries><package android:name="io.github.albatrossassistent.gluco" /><package android:name="io.github.albatrossassistent.remote" /></queries>
 
     <application
-        android:label="Albatross"
+        android:label="Moonbase"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme"
@@ -94,7 +94,7 @@
         <service
             android:name=".GlucoseListener"
             android:exported="true"
-            android:label="Albatross diabetes alarm (reads CamAPS FX)"
+            android:label="Moonbase diabetes alarm (reads CamAPS FX)"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

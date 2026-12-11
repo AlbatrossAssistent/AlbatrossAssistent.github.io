@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Albatross Control Center</title>
+<title>Moonbase Control Center</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='o' cx='.36' cy='.3' r='.85'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.6' stop-color='%23e9ecf2'/%3E%3Cstop offset='1' stop-color='%23b4bccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='%230A0A0A'/%3E%3Cg transform='translate(3.92 3.92) scale(0.72)'%3E%3Ccircle cx='14' cy='14' r='12' fill='url(%23o)'/%3E%3Cpath d='M9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z' fill='%230A0A0A'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root {
@@ -151,15 +151,15 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 <div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="wrap">
   <header>
-    <svg class="logo" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>
-    <h1>Albatross Control Center</h1>
+    <svg class="logo" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47ZM17.5 6.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM6.05 19.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0ZM18.95 19.3a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0Z"/></svg>
+    <h1>Moonbase Control Center</h1>
     <span class="sub" id="pcName"></span>
     <span class="spacer"></span>
     <span class="sub" id="uptime"></span>
   </header>
   <nav class="section-links" aria-label="Control center sections"><a href="#hero">Overview</a><a href="#access">Access</a><a href="#transfers">Transfers</a><a href="#activity">Activity</a></nav>
 
-  <div class="banner" id="lost" hidden>Lost contact with the Albatross host. Is it still running? Double-click burrow-host.bat to start it.</div>
+  <div class="banner" id="lost" hidden>Lost contact with the Moonbase host. Is it still running? Double-click burrow-host.bat to start it.</div>
 
   <section class="card hero" id="hero">
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap">
@@ -217,7 +217,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
   <section class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <div class="card">
       <h2 id="transfers">Send to your devices</h2>
-      <div class="drop" id="drop"><b>Drop files here or click to choose</b>Devices with your code can download them in Albatross → Files.</div>
+      <div class="drop" id="drop"><b>Drop files here or click to choose</b>Devices with your code can download them in Moonbase → Files.</div>
       <input type="file" id="pick" multiple hidden>
       <div class="flist" id="outbox"></div>
     </div>
@@ -327,7 +327,7 @@ function render() {
   setTile("oll", o.up ? "ok" : "bad", o.up ? "Running" : "Not running",
     o.up ? `v${o.version} · ${o.models.length} model${o.models.length === 1 ? "" : "s"} loaded` : "Start Ollama on this PC");
   setTile("slp", S.awake ? "ok" : "warn", S.awake ? "Blocked" : "Allowed",
-    S.awake ? "PC stays awake while Albatross runs" : "Couldn't block sleep");
+    S.awake ? "PC stays awake while Moonbase runs" : "Couldn't block sleep");
   const live = S.log.filter((e) => e.active && e.kind === "chat");
   setTile("act", S.active ? "warn" : "ok", S.active ? `${S.active} request${S.active === 1 ? "" : "s"}` : "Idle",
     live.length ? `Answering with ${live[0].model}…` : "Waiting for messages");
@@ -340,7 +340,7 @@ function render() {
   $("#bootText").textContent = S.autostart === null ? "Not available" : boot.checked ? "On" : "Off";
   $("#bootSub").textContent = bootError || (bootPending
     ? (bootPending.want ? "Confirm in the window that opened: allow admin, then enter your Windows password" : "Confirm in the window that opened (allow admin)")
-    : S.autostart ? "Ollama and Albatross start when the PC boots, even before you sign in" + (S.background ? " (running that way now)" : "")
+    : S.autostart ? "Ollama and Moonbase start when the PC boots, even before you sign in" + (S.background ? " (running that way now)" : "")
     : S.autostart === false ? "Only runs when you start burrow-host.bat" : "Needs Windows");
 
   $("#nMsg").textContent = fmt(S.totals.messages);
@@ -425,7 +425,7 @@ function render() {
     ob.appendChild(fileRow(f, b));
   }
   const rc = $("#received"); rc.innerHTML = "";
-  if (!F.received.length) rc.innerHTML = '<div class="empty">Nothing yet. Send files from Albatross → Files → Your PC.</div>';
+  if (!F.received.length) rc.innerHTML = '<div class="empty">Nothing yet. Send files from Moonbase → Files → Your PC.</div>';
   for (const f of F.received) {
     const a = document.createElement("a"); a.href = "/received/" + encodeURIComponent(f.name); a.textContent = "Save"; a.download = f.name;
     rc.appendChild(fileRow(f, a));
@@ -561,7 +561,7 @@ $("#boot").onchange = async (e) => {
   bootPending = { want, at: Date.now() };
   render();
   try {
-    // inside the Albatross Windows app: the app sets the boot task up itself (Windows asks for admin rights and your password)
+    // inside the Moonbase Windows app: the app sets the boot task up itself (Windows asks for admin rights and your password)
     const desk = window.albatrossDesktop || (window.parent !== window && window.parent.albatrossDesktop);
     if (desk) { const j = await desk.setBootStart(want); if (j && j.error) throw new Error(j.error); }
     else {

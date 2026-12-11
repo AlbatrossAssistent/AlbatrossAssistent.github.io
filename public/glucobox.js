@@ -1,5 +1,5 @@
-// Albatross Gluco's mailbox (server.js /box): besides sending each reading to the PC, Gluco leaves the newest reading and the last
-// 3 hours on the Albatross server, so the website can show them while the PC is off. Gluco encrypts it (AES-GCM) with a key made from
+// Moonbase Gluco's mailbox (server.js /box): besides sending each reading to the PC, Gluco leaves the newest reading and the last
+// 3 hours on the Moonbase server, so the website can show them while the PC is off. Gluco encrypts it (AES-GCM) with a key made from
 // the PC's secret Gluco link, and names the mailbox with a hash of that link; the server never sees the link, so it only holds data
 // it can't read (in memory, for 2 days).
 // This page learns the link from the PC while it is connected (/pc/devices, /pc/shortcuts) and keeps it on this device.

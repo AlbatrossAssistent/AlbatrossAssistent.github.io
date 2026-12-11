@@ -139,7 +139,7 @@ async function googleViaBrowser() {
   const run = ++signinRun;
   const state = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const start = await fetch("/signin/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state }) }).catch(() => null);
-  if (!start || !start.ok) return msg("Albatross on this PC needs a restart for Google sign-in (Control center → Restart), or use email.", true);
+  if (!start || !start.ok) return msg("Moonbase on this PC needs a restart for Google sign-in (Control center → Restart), or use email.", true);
   // the 127.0.0.1 address: the Windows app opens it in the normal browser, which then lands on the localhost sign-in page
   window.open("http://127.0.0.1:" + location.port + "/signin?s=" + state, "_blank");
   msg("Continue in your browser: a page \"Sign in to Albatross\" opened there. Sign in with Google, then come back here.");
@@ -168,9 +168,9 @@ window.albatrossAndroidSignin = async (c) => {
 if (window.__albSignin) window.albatrossAndroidSignin(window.__albSignin);
 $("#accGoogle").onclick = () => {
   if (androidApp()) {
-    if (!window.AlbatrossAndroid.googleSignIn) return msg("Update the Albatross app (Shortcuts → This phone → Look for updates) to sign in with Google, or use email.", true);
+    if (!window.AlbatrossAndroid.googleSignIn) return msg("Update the Moonbase app (Shortcuts → This phone → Look for updates) to sign in with Google, or use email.", true);
     window.AlbatrossAndroid.googleSignIn();
-    return msg("Continue in your browser: sign in with Google there, then tap Back to Albatross.");
+    return msg("Continue in your browser: sign in with Google there, then tap Back to Moonbase.");
   }
   return viaBrowser() ? googleViaBrowser() : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => msg(nice(e), true));
 };

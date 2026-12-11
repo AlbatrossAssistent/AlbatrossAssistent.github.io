@@ -1,9 +1,9 @@
 "use strict";
-// The extension apps' own pages, in each app's look (black or white, flat lists, like Albatross Gluco on the phone):
+// The extension apps' own pages, in each app's look (black or white, flat lists, like Moonbase Gluco on the phone):
 //   remote: host availability, the last live desktop round trip, and desktop options.
-//           The Albatross Remote app (Android) shows only this page; Back from the desktop comes back to it.
-//   gluco:  the newest reading Albatross Gluco sent this PC, the last 3 hours, the PC's glucose dot (test it) and the code to pair.
-//   albatross: the Albatross apps that reach this PC (Android, Windows, browsers), when each last did, and where to get them.
+//           The Moonbase Remote app (Android) shows only this page; Back from the desktop comes back to it.
+//   gluco:  the newest reading Moonbase Gluco sent this PC, the last 3 hours, the PC's glucose dot (test it) and the code to pair.
+//   albatross: the Moonbase apps that reach this PC (Android, Windows, browsers), when each last did, and where to get them.
 // On the website and the Windows app, Home's tabs open them (extPage(kind)); × or Escape closes them.
 // Uses the main page's helpers: $, esc, toast, pcCall, setView, S, saveSettings, connected, remotePC, ago.
 (() => {
@@ -11,9 +11,9 @@ const A = window.AlbatrossRemote || null, AND = window.AlbatrossAndroid || null;
 const EYES = "M9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z";
 const wavy = (() => { const p = []; for (let i = 0; i < 96; i++) { const a = (i / 96) * 2 * Math.PI - Math.PI / 2, r = 11.35 + 0.8 * Math.cos(12 * (a + Math.PI / 2)); p.push((14 + r * Math.cos(a)).toFixed(2) + "," + (14 + r * Math.sin(a)).toFixed(2)); } return "M" + p[0] + "L" + p.slice(1).join(" ") + "Z"; })();
 const APPS = {
-  remote: { name: "Albatross Remote", colour: "#5E5CE6", face: "M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3Z" + EYES },
-  gluco: { name: "Albatross Gluco", colour: "#E5484D", face: wavy + EYES },
-  albatross: { name: "Albatross", colour: "#0A84FF", face: "M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24Z" + EYES },
+  remote: { name: "Moonbase Remote", colour: "#5E5CE6", face: "M9,3H19A6,6 0,0 1,25 9V19A6,6 0,0 1,19 25H9A6,6 0,0 1,3 19V9A6,6 0,0 1,9 3Z" + EYES },
+  gluco: { name: "Moonbase Gluco", colour: "#E5484D", face: wavy + EYES },
+  albatross: { name: "Moonbase", colour: "#0A84FF", face: "M14,2a12,12 0,1 0,0 24a12,12 0,1 0,0 -24Z" + EYES },
 };
 const CSS = `
 #extPage { --bg: #000; --fg: #F5F5F7; --muted: #8E8E93; --line: rgba(255,255,255,.1); --soft: rgba(255,255,255,.06); --green: #30D158; --amber: #FF9F0A; --red: #FF453A;
@@ -131,7 +131,7 @@ function remoteHtml() {
   <section><h2>Desktop</h2>
     <div class="row col"><div>Picture<small>Auto adapts to the connection; Sharp for text, Fast for movement</small></div>
       <div class="seg">${[["auto", "Auto"], ["sharp", "Sharp"], ["normal", "Normal"], ["fast", "Fast"]].map(([v, l]) => `<button type="button" data-q="${v}" class="${v === q ? "on" : ""}">${l}</button>`).join("")}</div></div>
-    <div class="row"><div>Turn the PC's screen off<small>While you control it, the PC shows “Under operation of Albatross”</small></div><label class="sw"><input type="checkbox" data-k="burrow.rdCover"${ls("burrow.rdCover", false) ? " checked" : ""}><i></i></label></div>
+    <div class="row"><div>Turn the PC's screen off<small>While you control it, the PC shows “Under operation of Moonbase”</small></div><label class="sw"><input type="checkbox" data-k="burrow.rdCover"${ls("burrow.rdCover", false) ? " checked" : ""}><i></i></label></div>
     <div class="row"><div>Fit to this screen<small>The PC's desktop takes this screen's shape</small></div><label class="sw"><input type="checkbox" data-k="burrow.rdFit"${ls("burrow.rdFit", false) ? " checked" : ""}><i></i></label></div>
   </section>
   ${A ? `<section><h2>PC</h2>
@@ -140,8 +140,8 @@ function remoteHtml() {
   <section><h2>App</h2>
     <div class="row"><div>Version ${esc(up.current || A.version())}<small>${up.state === "downloading" ? "Downloading " + (up.progress >= 0 ? up.progress + "%" : "…") : up.state === "installing" ? "Installing…" : up.note ? esc(up.note) : up.latest ? "Version " + esc(up.latest) + " is ready" : "Up to date"}</small></div>
       ${up.latest && up.state !== "downloading" && up.state !== "installing" ? '<button class="btn solid" type="button" data-a="update">Update</button>' : '<button class="btn" type="button" data-a="check">Check for updates</button>'}</div>
-    ${A.hasAlbatross() ? '<div class="row"><div>Albatross<small>The main app, on this phone</small></div><button class="btn" type="button" data-a="albatross">Open</button></div>' : ""}
-  </section>` : `<section><h2>On your phone</h2><div class="row"><div>Albatross Remote for Android<small>The same, as an app of its own: install it from the Albatross app (Home → Remote)</small></div></div></section>`}`;
+    ${A.hasAlbatross() ? '<div class="row"><div>Moonbase<small>The main app, on this phone</small></div><button class="btn" type="button" data-a="albatross">Open</button></div>' : ""}
+  </section>` : `<section><h2>On your phone</h2><div class="row"><div>Moonbase Remote for Android<small>The same, as an app of its own: install it from the Moonbase app (Home → Remote)</small></div></div></section>`}`;
 }
 
 // ---------- Gluco ----------
@@ -159,7 +159,7 @@ async function loadGluco(force) {
 function glucoHtml() {
   const d = P.gl;
   if (!d) return head("Loading", "") + '<div class="hero"><div class="sub">Asking your PC…</div></div>';
-  if (d.err) return head("No PC", "bad") + `<div class="hero"><div class="sub">${esc(connected ? d.err : "Connect to your PC first: Albatross Gluco sends its readings there.")}</div></div>`;
+  if (d.err) return head("No PC", "bad") + `<div class="hero"><div class="sub">${esc(connected ? d.err : "Connect to your PC first: Moonbase Gluco sends its readings there.")}</div></div>`;
   const g = d.g, fresh = g && Date.now() - g.got < 15 * 60e3, mmol = g && g.unit === "mmol", f = (v) => mmol ? (v / 18).toFixed(1) : String(Math.round(v));
   const kind = !g ? "" : g.v < g.urgent ? "low" : g.v < g.low ? "low" : g.v > g.high ? "high" : "";
   const label = !g ? "" : g.v < g.urgent ? "Urgent low" : g.v < g.low ? "Low" : g.v > g.high ? "High" : "In range";
@@ -168,19 +168,19 @@ function glucoHtml() {
     ${g ? `<div class="val ${kind}"><b>${f(g.v)}</b><span>${esc(g.arrow || "")}</span></div>
       <div class="sub"><em>${label}</em> · ${mmol ? "mmol/L" : "mg/dL"} · ${esc(ago(g.at))}${d.pcOff ? " · your PC is off: straight from the phone" : ""}</div>
       ${lineChart(d.hist, 3 * 3600e3, 200, [g.low, g.high], f, "-3 h")}`
-      : `<div class="sub">No reading has reached this PC yet. Pair Albatross Gluco with it below; then every reading comes here.</div>`}
+      : `<div class="sub">No reading has reached this PC yet. Pair Moonbase Gluco with it below; then every reading comes here.</div>`}
   </div>
   ${d.pcOff ? "" : `<section><h2>This PC</h2>
     <div class="row"><div>Glucose dot<small>When a reading is too low or too high, a small red dot opens in the bottom-right corner of this PC's screen, with the value</small></div><button class="btn" type="button" data-a="gtest">Test</button></div>
   </section>`}
   <section><h2>Your phone</h2>
-    <div class="row col"><div>Pair Albatross Gluco<small>In Albatross Gluco: Your PC → Connect, then scan this code. It holds this PC's secret link: only show it to your own phone.</small></div>
+    <div class="row col"><div>Pair Moonbase Gluco<small>In Moonbase Gluco: Your PC → Connect, then scan this code. It holds this PC's secret link: only show it to your own phone.</small></div>
       ${d.hook ? `<div><button class="btn" type="button" data-a="gqr">${P.qr ? "Hide the code" : "Show the code"}</button></div>${P.qr && window.qrSvg ? `<div class="qr">${window.qrSvg("albatross-gluco:" + d.hook, { dark: "#000", light: "#fff" })}</div>` : ""}` : "<small>Open Shortcuts once on this PC to make its links.</small>"}</div>
     <div class="row"><div>A backup only<small>Not a medical device: keep CamAPS FX's own alerts on</small></div></div>
   </section>`;
 }
 
-// ---------- Albatross ----------
+// ---------- Moonbase ----------
 async function loadDevs(force) {
   if (!force && P.devs && Date.now() - P.devs.at < 20000) return;
   try { const j = await pcCall("/pc/devices", null, "GET"); P.devs = { at: Date.now(), list: j.devices || [] }; } catch (e) { P.devs = { at: Date.now(), err: e.message }; }
@@ -190,17 +190,17 @@ function albatrossHtml() {
   const d = P.devs;
   if (!d) return head("Loading", "") + '<div class="hero"><div class="sub">Asking your PC…</div></div>';
   if (d.err) return head("No PC", "bad") + `<div class="hero"><div class="sub">${esc(connected ? d.err : "Connect to your PC to see its apps.")}</div></div>`;
-  const groups = [["android", "Android app"], ["windows", "Windows app"], ["remote", "Albatross Remote"], ["web", "Browsers"]];
+  const groups = [["android", "Android app"], ["windows", "Windows app"], ["remote", "Moonbase Remote"], ["web", "Browsers"]];
   const { current, earlier } = windowsConnections(d.list, deviceInfo().id);
   const on = current.filter(x => x.online).length;
   const rows = (app) => current.filter((x) => (x.app || "web") === app).sort((a, b) => b.last - a.last).slice(0, 6)
     .map((x) => `<div class="row"><div>${esc(x.name)}<small>${x.online ? "Connected now" : "Last connected " + esc(ago(x.last))}</small></div><span class="dot ${x.online ? "ok" : ""}"></span></div>`).join("");
   return head(on ? on + " connected now" : "None connected now", on ? "ok" : "") + `
-  <div class="hero"><div class="val"><b>${current.length}</b><span>device${current.length === 1 ? "" : "s"}</span></div><div class="sub">have used Albatross on this PC${earlier.length ? ' · Earlier Windows connections are in Beam' : ''}</div></div>
+  <div class="hero"><div class="val"><b>${current.length}</b><span>device${current.length === 1 ? "" : "s"}</span></div><div class="sub">have used Moonbase on this PC${earlier.length ? ' · Earlier Windows connections are in Beam' : ''}</div></div>
   ${groups.map(([k, n]) => { const r = rows(k); return r ? `<section><h2>${n}</h2>${r}</section>` : ""; }).join("")}
   <section><h2>Get the apps</h2>
-    <div class="row"><div>Albatross for Android<small>Open it on the phone to install (Android asks to allow it once)</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/albatross.apk" target="_blank" rel="noopener">Download</a></div>
-    <div class="row"><div>Albatross for Windows<small>The app on your PC: it runs the AI, and updates itself</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest" target="_blank" rel="noopener">Download</a></div>
+    <div class="row"><div>Moonbase for Android<small>Open it on the phone to install (Android asks to allow it once)</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/albatross.apk" target="_blank" rel="noopener">Download</a></div>
+    <div class="row"><div>Moonbase for Windows<small>The app on your PC: it runs the AI, and updates itself</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest" target="_blank" rel="noopener">Download</a></div>
   </section>`;
 }
 
@@ -220,7 +220,7 @@ function onClick(e) {
   if (a === "check") { A.checkUpdate(); toast("Looking for updates…"); setTimeout(paint, 2500); return; }
   if (a === "update") { A.installUpdate(); setTimeout(paint, 500); return; }
   if (a === "albatross") return A.openAlbatross();
-  if (a === "gtest") { pcCall("/pc/shortcuts", { action: "gluco-test" }).then(() => toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds")).catch(() => toast("Update Albatross on your PC first")); return; }
+  if (a === "gtest") { pcCall("/pc/shortcuts", { action: "gluco-test" }).then(() => toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds")).catch(() => toast("Update Moonbase on your PC first")); return; }
   if (a === "gqr") { P.qr = !P.qr; return paint(); }
   if (a === "forget") {
     if (Date.now() - P.armed > 4000) { P.armed = Date.now(); paint(); setTimeout(paint, 4100); return; }
@@ -244,6 +244,6 @@ window.extPage = function (kind) {
   if (kind === "gluco") { loadGluco(true); P.timers.push(setInterval(() => loadGluco(false), 30000)); }
   if (kind === "albatross") { loadDevs(true); P.timers.push(setInterval(() => loadDevs(false), 30000)); }
 };
-// the Albatross Remote app: this is its only screen
+// the Moonbase Remote app: this is its only screen
 if (A) window.extPage("remote");
 })();
