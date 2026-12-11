@@ -43,6 +43,7 @@ class CamapsScreen : AccessibilityService() {
                         inspect(root)
                         visible = true
                         companionCycle()
+                        passiveGraph(root)
                     } else {
                         root?.recycle()
                         if (lastWindow >= 0) windowRoot(lastWindow)?.let {
@@ -66,18 +67,25 @@ class CamapsScreen : AccessibilityService() {
     private var infoAt = 0L
     private var menuAt = 0L
     private var chartAt = 0L
+    private var backAt = 0L
     private var cycling = false
     private fun companionCycle() {
         if (cycling || !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) return
         val now = SystemClock.elapsedRealtime()
         val root = rootInActiveWindow ?: return
         val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
-        if (!home) return
-        if (Build.VERSION.SDK_INT >= 30 && now - chartAt >= 15 * 60_000L && now - infoAt >= 20_000L && now - menuAt >= 20_000L &&
-            find(root, ROTATE) != null) { chartAt = now; chartCycle(); return }
+        if (!home) {
+            // left in the landscape graph (a turn-back that did not take): on a companion phone, go back to the main screen
+            val b = Rect().also(root::getBoundsInScreen)
+            if (!charting && b.width() > b.height() && now - backAt >= 8_000L && root.packageName?.toString() in packages) { backAt = now; forcePortrait(4000L); press(root, ROTATE) }
+            return
+        }
+        // the graph every 30 s; the Information panel (5 min) and menu (15 min) go first when they are due
         val (open, close) = when {
             now - infoAt >= 5 * 60_000L -> { infoAt = now; OPEN_INFO to CLOSE_INFO }
             now - menuAt >= 15 * 60_000L -> { menuAt = now; OPEN_MENU to CLOSE_MENU }
+            Build.VERSION.SDK_INT >= 30 && now - chartAt >= 30_000L && now - infoAt >= 20_000L && now - menuAt >= 20_000L &&
+                find(root, ROTATE) != null -> { chartAt = now; chartCycle(); return }
             else -> return
         }
         if (!press(root, open)) return
@@ -93,6 +101,16 @@ class CamapsScreen : AccessibilityService() {
     // rotate button's wide view when the phone may turn), press "Bildschirm drehen", take a screenshot, read it, press the
     // button again and let the phone turn back. Anything that does not go to plan ends it within 20 seconds.
     private var charting = false
+    // holds the phone upright for a few seconds: after CamAPS's graph the sensor alone may leave it lying in landscape
+    private fun forcePortrait(ms: Long) {
+        val wm = getSystemService(WindowManager::class.java)
+        val v = View(this)
+        val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.TOP or Gravity.START; screenOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        try { wm.addView(v, lp) } catch (_: RuntimeException) { return }
+        handler.postDelayed({ try { wm.removeView(v) } catch (_: RuntimeException) {} }, ms)
+    }
     @android.annotation.TargetApi(30)
     private fun chartCycle() {
         cycling = true; charting = true; blackout()
@@ -113,6 +131,7 @@ class CamapsScreen : AccessibilityService() {
             // CamAPS's graph keeps the phone in landscape until its rotate button is pressed again
             handler.postDelayed({
                 try {
+                    forcePortrait(4000L)
                     rootInActiveWindow?.let { r -> if (r.packageName?.toString() in packages && find(r, setOf("Auto mode")) == null) press(r, ROTATE) }
                 } catch (_: IllegalStateException) {}
                 handler.postDelayed({ cycling = false; charting = false; blackout() }, 1500L)
@@ -131,23 +150,46 @@ class CamapsScreen : AccessibilityService() {
             }
             handler.postDelayed({
                 if (finished) return@postDelayed
-                val takenAt = System.currentTimeMillis()
-                try {
-                    takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-                        override fun onSuccess(result: ScreenshotResult) {
-                            val bitmap = result.hardwareBuffer.use { buffer ->
-                                val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-                                hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
-                            }
-                            // the picture is read after CamAPS has been turned back: nothing waits for the text recognition
-                            if (bitmap == null) finish("Android gave no picture.")
-                            else { finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }
-                        }
-                        override fun onFailure(errorCode: Int) { finish("Android could not take the screenshot (code $errorCode).") }
-                    })
-                } catch (e: RuntimeException) { finish("Android blocked the screenshot.") }
+                // the picture is read after CamAPS has been turned back: nothing waits for the text recognition
+                shoot({ bitmap, takenAt -> finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }, { finish(it) })
             }, if (graphShown) 1500L else 3000L)
         }, 2000L)
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun shoot(onBitmap: (Bitmap, Long) -> Unit, onFail: (String) -> Unit) {
+        val takenAt = System.currentTimeMillis()
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val bitmap = result.hardwareBuffer.use { buffer ->
+                        val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                        hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
+                    }
+                    if (bitmap == null) onFail("Android gave no picture.") else onBitmap(bitmap, takenAt)
+                }
+                override fun onFailure(errorCode: Int) { onFail("Android could not take the screenshot (code $errorCode).") }
+            })
+        } catch (e: RuntimeException) { onFail("Android blocked the screenshot.") }
+    }
+
+    // The patient's phone (companion switch off): nothing is ever pressed or turned. When the person opens the landscape
+    // graph themselves, it is read every 2 seconds for 3 minutes, then not again until they leave and reopen it.
+    private var passiveUntil = 0L
+    private var passiveSeen = false
+    private var passiveBusy = false
+    private fun passiveGraph(root: AccessibilityNodeInfo) {
+        if (Build.VERSION.SDK_INT < 30 || charting || getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) return
+        val b = Rect().also(root::getBoundsInScreen)
+        val graph = b.width() > b.height() && find(root, setOf("Auto mode")) == null
+        val now = SystemClock.elapsedRealtime()
+        if (!graph) { passiveSeen = false; return }
+        if (!passiveSeen) { passiveSeen = true; passiveUntil = now + 3 * 60_000L }
+        if (now >= passiveUntil || passiveBusy) return
+        passiveBusy = true
+        shoot({ bitmap, takenAt -> CamapsWide.read(this, bitmap, takenAt) { CamapsWide.status(this, it); passiveBusy = false } },
+            { CamapsWide.status(this, it); passiveBusy = false })
+        handler.postDelayed({ passiveBusy = false }, 10_000L)
     }
 
     // Burn-in guard: a pitch-black window over CamAPS that keeps the screen on. Tap it to look for a minute. It steps
