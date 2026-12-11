@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Moonbase</title>
+<link rel="canonical" href="https://albatrossassistent.github.io/public/">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Moonbase">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='o' cx='.36' cy='.3' r='.85'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.6' stop-color='%23e9ecf2'/%3E%3Cstop offset='1' stop-color='%23b4bccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='28' height='28' rx='7' fill='%230A0A0A'/%3E%3Cg transform='translate(3.92 3.92) scale(0.72)'%3E%3Ccircle cx='14' cy='14' r='12' fill='url(%23o)'/%3E%3Cpath d='M9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z' fill='%230A0A0A'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?v=2026-12-11.8">
+<link rel="stylesheet" href="whatsapp.css?v=2026-12-11.8">
+<link rel="stylesheet" href="beam.css?v=2026-12-11.8">
+<link rel="stylesheet" href="button-feedback/tap.css?v=2">
+<link rel="stylesheet" href="glass.css?v=2026-12-11.8">
+</head>
+<body class="intro">
+<canvas id="waves" aria-hidden="true"></canvas>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="wall" aria-hidden="true"><canvas id="wallArt"></canvas><span id="wallName"></span></div>
+
+<!-- ================= SIGN IN (needed before anything else) ================= -->
+<div id="gate" hidden role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <form class="gate-box" id="gateForm" autocomplete="on">
+    <span class="gate-logo" aria-hidden="true"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg></span>
+    <h1 id="gateTitle">Sign in to Moonbase</h1>
+    <p class="gate-sub">Your chats, pictures and files are kept with your account.</p>
+    <button class="gate-google" type="button" id="gateGoogle"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.1-4 1.1-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>Continue with Google</button>
+    <div class="gate-or"><span>or with email</span></div>
+    <label class="sr" for="gateEmail">Email</label>
+    <input id="gateEmail" type="email" autocomplete="email" placeholder="Email" required>
+    <label class="sr" for="gatePass">Password</label>
+    <input id="gatePass" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)" required minlength="6">
+    <div class="gate-row"><button class="btn primary" type="submit" id="gateSignIn">Sign in</button><button class="btn" type="button" id="gateSignUp">Create account</button></div>
+    <button class="gate-link" type="button" id="gateReset">Forgot your password?</button>
+    <p class="gate-msg" id="gateMsg" role="status" hidden></p>
+  </form>
+</div>
+
+<!-- ================= INTRO ================= -->
+<div id="paintwave" aria-hidden="true"></div>
+<div id="splash" aria-hidden="true">
+  <canvas id="stars"></canvas>
+  <div class="sver" id="splashVer"></div>
+  <div class="wrap">
+    <div class="net" id="splashNet" aria-hidden="true"></div>
+    <div class="word" id="splashWord"></div>
+    <div class="tag" id="splashTag">Your AI &middot; Your computer</div>
+    <div class="sload"><div class="sbar"><i id="splashBar"></i></div><div class="sstat" id="splashStat"></div></div>
+  </div>
+</div>
+
+<!-- ================= SIDEBAR ================= -->
+<aside id="sidebar">
+  <button class="icon-btn rail-btn" id="railBtn" type="button" aria-label="Collapse the sidebar" title="Collapse the sidebar"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></button>
+  <div class="side-nav" id="sideNav">
+    <button class="brand-row" id="brandToggle" aria-expanded="true" title="Show or hide the menu"><span class="brand"><svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>Moonbase</span><svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="nav-body">
+      <button class="side-btn" id="goHome"><svg class="i" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</button>
+      <div class="nav-label" aria-hidden="true">Tools</div>
+      <button class="side-btn" id="goJarvis"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10.5v2M15 10.5v2" stroke-width="2.4"/></svg>Jarvis</button>
+      <button class="side-btn" id="goNotes"><svg class="i" viewBox="0 0 24 24"><path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/></svg>Notes</button>
+      <button class="side-btn" id="goMail"><svg class="i" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>Mail</button>
+      <button class="side-btn" id="goHub"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Hub</button>
+      <button class="side-btn" id="goMonitor"><svg class="i" viewBox="0 0 24 24"><path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z"/><path d="M12 17v4"/><path d="M8 21h8"/><rect x="2" y="3" width="20" height="14" rx="2"/></svg>Monitor</button>
+      <button class="side-btn" id="goShortcuts"><svg class="i" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></svg>Shortcuts</button>
+      <button class="side-btn" id="goAigames"><svg class="i" viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/></svg>AI games</button>
+      <button class="side-btn" id="goRemote"><svg class="i" viewBox="0 0 24 24"><path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m17 8 5-5"/><path d="M17 3h5v5"/></svg>Remote desktop</button>
+      <button class="side-btn" id="goHost"><svg class="i" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>Host</button>
+      <button class="side-btn" id="goList"><svg class="i" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg>List<span class="live" aria-hidden="true"></span></button>
+      <button class="side-btn" id="goTools" type="button" aria-haspopup="menu" aria-expanded="false" title="Tools"><svg class="i" viewBox="0 0 24 24"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg>Tools</button>
+      <button class="side-btn" id="newChat"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>New chat<span class="kbd">Ctrl+Shift+O</span></button>
+      <div class="search"><svg class="i" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><label for="search" class="sr">Search chats</label><input id="search" type="search" placeholder="Search chats" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></div>
+    </div>
+  </div>
+  <div class="chat-list" id="chatList"></div>
+  <div class="conn-card">
+    <div class="conn-line"><span class="dot" id="dot"></span><span id="statusText">Connecting…</span></div>
+    <button class="side-btn" id="openSettings"><svg class="i" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
+    <button class="app-ver" id="appVer" type="button" title="What changed lately">Version</button>
+  </div>
+</aside>
+
+<!-- ================= MAIN ================= -->
+<main>
+  <div class="topbar">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open chats"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button>
+    <span class="badge guest-badge" id="guestBadge" hidden title="Connected with a guest code: PC controls and private items are off">Guest</span>
+    <span class="badge type-badge" id="typeBadge" title="The chat type is chosen when the chat starts">Chat</span>
+    <div class="tb-group tb-model">
+    <label for="model" class="sr">Model</label>
+    <select id="model" class="model-sel"><option>Loading…</option></select>
+    <button class="badge loaded" id="loadedPill" title="Model currently loaded in memory (click to manage)"><span class="ld"></span><span id="loadedText">Nothing loaded</span></button>
+    </div>
+    <div class="spacer"></div>
+    <div class="tb-group tb-win">
+    <button class="icon-btn" id="topFold" aria-label="Fold the top bar" title="Fold the top bar"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
+    <button class="icon-btn" id="sideBtn" type="button" aria-label="Side panel: browser, code and list" title="Side panel: browser, code and list"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+    <button class="icon-btn" id="fullBtn" aria-label="Full screen" title="Full screen (F11)"><svg class="i" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+    </div>
+    
+  </div>
+  <div class="guest-banner" id="guestBanner" hidden role="status">
+    <span><b>Guest mode</b> &middot; PC controls and private items are off. After each chat, the AI makes a recap for the PC's owner (including files made by the PC, not files you attach). <b>Warning:</b> Pictures you generate are saved on the PC and can be seen by the owner.</span>
+  </div>
+
+  <div id="home"></div>
+  <div id="pcPage">
+    <div class="home-inner">
+      <div class="home-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.2"/><path d="M8 20h8M12 16v4"/></svg><h1>Your PC</h1><p id="pcSub">Power, status and guest recaps</p>
+        <div class="seg pc-tabs" id="pcTabs" role="tablist"><button data-pt="host">Host</button><button data-pt="status" class="on">Status</button><button data-pt="power">Power</button><button data-pt="guest">Guest mode</button></div></div>
+      <div class="home-grid">
+        <div class="home-card pc-host-card" id="pcHostCard" style="grid-column:1 / -1">
+          <h3>Host</h3>
+          <p class="pc-note" style="margin-top:0">The Moonbase host runs on your PC: it connects your devices, runs Ollama and does the work on the PC.</p>
+          <label class="check"><span>Online<small id="hostOnlineSub">Checking…</small></span><input type="checkbox" class="switch" id="hostOnline" disabled></label>
+          <label class="check"><span>Guests can connect<small>With the guest code (Guest mode tab). Guests can chat and make pictures, nothing private.</small></span><input type="checkbox" class="switch" id="hostGuest" disabled></label>
+          <label class="check"><span>Start at boot<small id="hostBootSub">Starts with Windows, even before you sign in, so your phone can always reach the PC.</small></span><input type="checkbox" class="switch" id="hostBoot" disabled></label>
+          <div class="host-info" id="hostInfo"></div>
+          <div class="row">
+            <button class="btn small" id="hostFreeGpu" type="button">Free GPU memory</button>
+            <button class="btn small" id="hostCodes" type="button">Codes &amp; guests</button>
+            <button class="btn small" id="hostCC" type="button">Control center</button>
+            <button class="btn small" id="hostRestart" type="button">Restart host</button>
+          </div>
+          <h3 style="margin:16px 0 6px">Live activity</h3>
+          <div class="host-log" id="hostLog"><div class="empty-note">Loading…</div></div>
+        </div>
+        <div class="home-card pc-card">
+          <h3>Power</h3>
+          <div id="powerBox" class="power-box" hidden>
+            <button class="side-btn" id="powerBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Turn on PC</button>
+            <small id="powerMsg" role="status"></small>
+          </div>
+          <div class="pc-btns" id="pcBtns" hidden>
+            <button class="side-btn" id="sleepBtn"><svg class="i" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span id="sleepText">Sleep</span></button>
+            <button class="side-btn" id="offBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span id="offText">Shut down</span></button>
+          </div>
+          <p class="pc-note" id="pcNote"></p>
+          <div class="row"><button class="btn small" id="pcSetup">Wake-on-LAN and schedule…</button></div>
+        </div>
+        <div class="home-card" id="pcStatusCard"><h3>Live status</h3><div id="pcStats"><div class="empty-note">Loading…</div></div></div>
+        <div class="home-card pc-guest-card" id="pcGuestCard" style="grid-column:1 / -1">
+          <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:6px">
+            <h3 style="margin:0">Guest code (main code)</h3>
+            <label class="pub-toggle" style="font-size:13.5px"><input type="checkbox" class="switch" id="pcGuestOn" checked>Allow guests</label>
+          </div>
+          <p class="pc-note" style="margin-top:0">Share this connection code with guests. Guests can chat and make pictures, but cannot use PC controls, files, mail, notes, Jarvis, Browser or private items. They are warned that generated pictures can be seen by you, and after each chat the AI writes a recap below with every file made by the PC (never files inserted by the guest).</p>
+          <div class="pc-guest-code-row">
+            <code class="pc-guest-code" id="pcGuestCode">····-····-····-····</code>
+            <div class="row" style="margin:0">
+              <button class="btn small" id="pcCopyGuestCode" type="button">Copy guest code</button>
+              <button class="btn small" id="pcCopyGuestLink" type="button">Copy guest link</button><button class="btn small" id="pcQrGuest" type="button">QR code</button>
+              <button class="btn small" id="pcNewGuestCode" type="button">Reset guest code</button>
+            </div>
+          </div>
+          <div class="pc-guest-code-row" style="margin-top:10px">
+            <div>
+              <small style="display:block;font-size:12px;color:var(--muted);margin-bottom:2px">Admin code (full PC access)</small>
+              <code class="pc-guest-code" id="pcAdminCode" style="font-size:17px">••••-••••-••••-••••</code>
+            </div>
+            <div class="row" style="margin:0">
+              <button class="btn small" id="pcShowAdminCode" type="button">Show</button>
+              <button class="btn small" id="pcCopyAdminCode" type="button">Copy admin code</button>
+              <button class="btn small" id="pcCopyAdminLink" type="button">Copy admin link</button><button class="btn small" id="pcQrAdmin" type="button">QR code</button>
+              <button class="btn small" id="pcResetAdminCode" type="button">Reset admin code</button>
+            </div>
+          </div>
+          <div class="row" style="align-items:center;justify-content:space-between;margin-top:16px;margin-bottom:8px">
+            <h3 style="margin:0">Guest chat recaps</h3>
+            <button class="btn small" id="pcClearRecaps" type="button" hidden>Clear all recaps</button>
+          </div>
+          <div id="pcGuestRecaps" class="pc-recap-list"><div class="empty-note">No guest chats yet.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="browserPage">
+    <div class="bv-bar">
+      <button class="icon-btn" id="bvBack" type="button" title="Back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="icon-btn" id="bvFwd" type="button" title="Forward" aria-label="Forward"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button class="icon-btn" id="bvReload" type="button" title="Reload" aria-label="Reload"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      <form id="bvForm" class="bv-addr" autocomplete="off"><input id="bvUrl" type="text" inputmode="url" autocomplete="off" name="albatross-address" placeholder="Search or type a web address" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go"></form>
+      <button class="icon-btn" id="bvPriv" type="button" title="Private: nothing is saved (no history, cookies or logins)" aria-label="Private browsing" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M18 11c-1.5 0-2.5.5-3 2"/><path d="M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z"/><path d="M6 11c1.5 0 2.5.5 3 2"/></svg></button>
+      <button class="icon-btn" id="bvConsoleBtn" type="button" title="Console" aria-label="Console"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg></button>
+      <button class="bv-count" id="bvTabsBtn" type="button" title="Tabs" aria-label="Tabs">1</button>
+      <button class="icon-btn" id="bvFull" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      <button class="icon-btn" id="bvKbd" type="button" title="Keyboard" aria-label="Show the keyboard"><svg class="i" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg></button>
+    </div>
+    <dialog id="bvConsoleDlg" aria-labelledby="bvConsoleTitle">
+      <h2 id="bvConsoleTitle">Console</h2>
+      <div class="row"><select id="bvConsoleSource" aria-label="Console source"><option value="tab">Selected tab</option><option value="deployment">Website deployment</option><option value="backend">Render backend</option></select>
+      <button class="btn small" id="bvConsoleRefresh" type="button">Refresh</button>
+      <button class="btn small" id="bvConsoleClose" type="button">Close</button></div>
+      <pre id="bvConsoleOutput" role="status"></pre>
+      <a id="bvConsoleRun" hidden target="_blank" rel="noopener noreferrer">Open deployment on GitHub</a>
+      <p class="muted" id="bvConsoleHint"></p>
+    </dialog>
+    <div class="bv-tabs" id="bvTabs" hidden></div>
+    <div class="bv-load" id="bvLoad"></div>
+    <div class="bv-screen" id="bvScreen" tabindex="0">
+      <img id="bvImg" alt="The web page" draggable="false">
+      <div class="bv-msg" id="bvMsg">Starting Chrome on your PC…</div>
+      <textarea id="bvType" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type into the page"></textarea>
+      <div class="bv-dialog" id="bvDialog" hidden><div class="bv-dbox"><p id="bvDMsg"></p><input id="bvDIn" type="text" hidden><div class="row"><button class="btn small primary" id="bvDOk" type="button">OK</button><button class="btn small" id="bvDNo" type="button">Cancel</button></div></div></div>
+    </div>
+    <div class="bv-foot" id="bvFoot" hidden></div>
+  </div>
+  <div id="notesPage"></div>
+  <div id="hubPage"></div>
+  <div id="monitorPage"></div>
+  <div id="remotePage"></div>
+  <div id="shortcutsPage"></div>
+  <div id="aigamesPage"></div>
+  <div id="mailPage"></div>
+  <div id="agentPage">
+    <div class="home-inner">
+      <div class="home-hero"><svg class="pc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><h1>Agent</h1><p>Give it a goal. It makes a plan, then works on your PC.</p></div>
+      <div class="ag-wrap">
+        <div class="home-card ag-top">
+          <label class="field"><span>Model</span><select id="agModel"></select></label>
+          <div class="pc-note" id="agNote"></div>
+          <div id="agMailForm" class="ag-form" hidden>
+            <input id="agMailUser" type="email" placeholder="Your email address" autocomplete="off">
+            <input id="agMailPw" type="password" placeholder="App password" autocomplete="new-password">
+            <div class="ag-two"><input id="agImap" placeholder="Incoming (IMAP) server"><input id="agImapPort" placeholder="993" inputmode="numeric"></div>
+            <div class="ag-two"><input id="agSmtp" placeholder="Outgoing (SMTP) server"><input id="agSmtpPort" placeholder="465" inputmode="numeric"></div>
+            <div class="pc-note">Use an app password (made in your mail account's security settings), not your normal password. It's stored on your PC only, encrypted by Windows, and the AI never sees it. Sending always asks you first.</div>
+            <div class="row"><button class="btn primary small" id="agMailGo" type="button">Save</button><span class="tool-err" id="agMailMsg"></span></div>
+          </div>
+          <textarea id="agGoal" rows="3" placeholder="What should the Agent do?"></textarea>
+          <div class="ag-ideas" id="agIdeas"><button type="button" data-g="Summarize my unread mail and list what needs an answer.">Summarize my mail</button><button type="button" data-g="Look at the files I sent to the PC and sort them into folders in your workspace.">Sort my files</button><button type="button" data-g="Build a small HTML game and run it in the code player.">Build a mini game</button></div>
+          <div class="row"><button class="btn primary" id="agRun" type="button">Run</button><button class="btn small" id="agSend" type="button">Send files to the PC</button><button class="btn small" id="agAddFiles" type="button">PC files</button><input type="file" id="agPick" multiple hidden></div>
+        </div>
+        <div class="home-card ag-plan" id="agPlan" hidden></div>
+        <div class="home-card"><h3>Activity</h3><div id="agLog"><div class="empty-note">Nothing yet. Describe a goal and press Run.</div></div></div>
+        <div class="home-card" id="agFinal" hidden></div>
+        <div class="home-card" id="agCodeCard" hidden><h3>Code player</h3>
+          <div class="row"><select id="agCodeLang"><option value="html">HTML</option><option value="js">JavaScript</option></select><button class="btn small primary" id="agCodeRun" type="button">Run</button></div>
+          <textarea id="agCodeSrc" rows="7" spellcheck="false"></textarea>
+          <iframe id="agFrame" sandbox="allow-scripts" title="Code player"></iframe>
+          <pre id="agConsole"></pre>
+        </div>
+        <div class="home-card" id="agBrowseCard" hidden><h3>Browser</h3>
+          <div class="add-contact"><input id="agBrowseAddr" placeholder="Web address, e.g. example.com" autocomplete="off" spellcheck="false" style="text-transform:none"><button class="btn small primary" id="agBrowseGo" type="button">Open</button></div>
+          <div class="pc-note">A reading view: the page's text and links, opened by your PC. Pages inside your own network are blocked.</div>
+          <b id="agBrowseTitle"></b><a id="agBrowseUrl" target="_blank" rel="noopener noreferrer"></a><pre id="agBrowseText"></pre><div class="ag-links" id="agBrowseLinks"></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="jarvis">
+    <div class="jv">
+      <div class="jv-card">
+        <div class="jv-orb"><canvas id="jvOrb" aria-hidden="true"></canvas></div>
+        <div class="jv-status" id="jvStatus">Connecting to Jarvis…</div>
+        <button class="jv-stop" id="jvStop" title="Stops whatever Jarvis is doing, at once"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>STOP</button>
+        <div class="jv-confirm" id="jvConfirm" hidden><b>Jarvis asks:</b><span id="jvConfirmText"></span><div class="row"><button class="btn small" id="jvDeny">Deny</button><button class="btn small primary" id="jvAllow">Allow</button></div></div>
+        <form class="jv-ask" id="jvAsk"><input id="jvInput" placeholder="Tell Jarvis what to do…" autocomplete="off"><button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form>
+        <div class="jv-log" id="jvLog"></div>
+        <div class="jv-offline" id="jvOffline" hidden><span id="jvOfflineText">Jarvis isn't running on your PC.</span><button class="btn primary" id="jvStart">Start Jarvis</button></div>
+      </div>
+      <div class="jv-card">
+        <div class="jv-head"><h3>Your PC's screen</h3><select id="jvRes" class="jv-res" aria-label="Picture size" title="Picture size: 1080p is sharpest but needs a fast connection"><option value="auto">Auto</option><option value="720">720p</option><option value="1080">1080p</option></select><label class="pub-toggle"><input type="checkbox" class="switch" id="jvLive">Live</label><button class="btn small" id="jvFullBtn" type="button" title="Watch Jarvis full screen, with a stop button and the chat at the bottom">Full screen</button></div>
+        <div class="jv-screen" id="jvScreen"><div class="ph" id="jvScreenPh">Switch on <b>Live</b> to watch what Jarvis does on your PC.</div></div>
+        <div class="jv-head"><h3>Settings</h3></div>
+        <div class="jv-settings">
+          <label class="check"><span>Control the computer<small>Open apps, type and click.</small></span><input type="checkbox" class="switch" data-jv="control"></label>
+          <label class="check"><span>Speak out loud<small>On the PC's speakers.</small></span><input type="checkbox" class="switch" data-jv="voice"></label>
+          <label class="check"><span>Internet access<small>Search the web, read pages.</small></span><input type="checkbox" class="switch" data-jv="internet"></label>
+          <label class="check"><span>"Hey Jarvis"<small>Listen for the wake word.</small></span><input type="checkbox" class="switch" data-jv="wake_word"></label>
+          <label class="check"><span>Show click targets<small>Red boxes on the PC's screen.</small></span><input type="checkbox" class="switch" data-jv="targets"></label>
+          <label class="check"><span>Follow the cursor<small>Its eyes follow the mouse.</small></span><input type="checkbox" class="switch" data-jv="follow"></label>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="messages" id="messages"><div class="inner" id="inner"></div></div>
+
+  <div class="composer">
+    <div class="composer-inner">
+<div class="attachments" id="attachments"></div>
+      <div class="effort-row" id="effortRow">
+        <button class="effort-btn" id="effortBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="How much the AI should think before it answers"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>Thinking <b id="effortName">Medium</b></button>
+        <div class="effort-menu" id="effortMenu" role="menu" hidden></div>
+      </div>
+      <div class="queue-box" id="queueBox" hidden></div>
+      <div class="guest-img-warn" id="guestImgWarn" hidden role="alert">
+        <svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px;flex:none"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span><b>Warning:</b> Pictures you generate are saved on the host PC and can be seen by the PC's owner.</span>
+      </div>
+      <div class="box" id="box">
+        <input type="file" id="fileInput" multiple hidden>
+        <button class="attach-btn globe-btn" id="webBtn" type="button" aria-pressed="false" title="Search the web"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></button>
+        <button class="attach-btn img-btn" id="imgBtn" type="button" aria-pressed="false" title="Make a picture from the next message"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></button>
+        <button class="attach-btn" id="screenBtn" type="button" title="Help with my screen: the AI looks at the app you were using and points at what matters"><svg class="i" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></button>
+        <button class="attach-btn" id="attachBtn" aria-label="Attach a picture or a file" title="Attach a picture, or a file for the AI to investigate"><svg class="i" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg></button>
+        <label for="prompt" class="sr">Message</label>
+        <textarea id="prompt" rows="1" placeholder="Message your local AI…"></textarea>
+        <button class="send" id="send" aria-label="Send"><svg class="i" id="sendIcon" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button>
+      </div>
+      <div class="hint" id="hint">Runs on your own computer through Ollama · Enter to send · Shift+Enter for a new line</div>
+    </div>
+  </div>
+</main>
+<section class="deck-side side-panel" id="sidePanel" hidden aria-label="Side panel: browser, code and list" data-tab="browser">
+  <div class="sp-head">
+    <div class="seg" id="spTabs" role="tablist"><button data-sp="browser" class="on" type="button">Browser</button><button data-sp="code" type="button">Code</button><button data-sp="list" type="button">List</button></div>
+    <span style="flex:1"></span>
+    <button class="icon-btn" id="spFull" type="button" title="Open full size" aria-label="Open full size"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></svg></button>
+    <button class="icon-btn" id="spClose" type="button" title="Close the side panel" aria-label="Close the side panel"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="sp-pane" id="spBrowser"></div>
+  <div class="sp-pane" id="spCode" hidden>
+    <div class="cp-bar">
+      <select id="cpLang" aria-label="Language"><option value="html">HTML</option><option value="css">CSS</option><option value="js">JavaScript</option><option value="python">Python</option><option value="text">Other</option></select>
+      <input id="cpName" placeholder="file name" spellcheck="false" autocomplete="off">
+      <button class="btn small primary" id="cpRun" type="button">Run</button>
+      <button class="btn small" id="cpBig" type="button" title="Hide the code and give the result the whole panel" aria-pressed="false">Bigger</button>
+      <button class="btn small" id="cpCopy" type="button">Copy</button>
+      <button class="btn small" id="cpSave" type="button" title="Save into PC files → Code projects (one file: snippets, several: a folder of their own)">Save to PC</button>
+      <button class="btn small" id="cpDl" type="button" title="Download the file (several files: one .zip)">Download</button>
+    </div>
+    <div class="cp-files" id="cpFiles" aria-label="Files of this project"></div>
+    <textarea id="cpSrc" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Code from a chat answer opens here (the Open button on any code block). Or type your own."></textarea>
+    <div class="pc-note" id="cpNote"></div>
+    <iframe id="cpFrame" sandbox="allow-scripts allow-modals allow-forms" title="Result" hidden></iframe>
+    <pre id="cpLog"></pre>
+  </div>
+  <div class="sp-pane" id="spList" hidden></div>
+  <div class="sp-pane" id="spAgent" hidden><div class="empty-note">When the AI works on a job (files, mail, web, code, print), its plan and every step show up here while you keep chatting.</div></div>
+</section>
+<section class="deck-side" id="deckSide" hidden aria-label="Presentation">
+  <div class="ds-head"><div><small id="dsKicker">Presentation</small><h3 id="dsTitle"></h3></div><button class="icon-btn" id="dsClose" aria-label="Close" title="Close">✕</button></div>
+  <div class="stage16" id="dsStage"></div>
+  <div class="ds-actions" id="dsActions" hidden><button class="btn small" id="dsPresent">Present</button><button class="btn small primary" id="dsPptx">Download (PowerPoint / Keynote)</button></div>
+  <ol class="ds-steps" id="dsSteps"></ol>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<dialog id="settings">
+  <div class="modal">
+    <div class="modal-head"><h2>Settings</h2><button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body">
+      <select id="settingsSection" aria-label="Settings section"></select>
+      <div class="tabs" role="tablist" aria-label="Settings sections">
+        <div class="settings-group" data-group="Connection">
+          <span aria-hidden="true">Connection</span>
+          <button data-tab="connection" class="on">Connection</button>
+          <button data-tab="phone" id="phoneTab" hidden>This phone</button>
+          <button data-tab="account">Account</button>
+        </div>
+        <div class="settings-group" data-group="AI workspace">
+          <span aria-hidden="true">AI workspace</span>
+          <button data-tab="chat">Chat</button>
+          <button data-tab="image">Pictures</button>
+          <button data-tab="tools">Tools</button>
+          <button data-tab="model">Model</button>
+          <button data-tab="models">Installed models</button>
+        </div>
+        <div class="settings-group" data-group="App preferences">
+          <span aria-hidden="true">App preferences</span>
+          <button data-tab="appearance">Appearance</button>
+          <button data-tab="sound">Input &amp; Output</button>
+          <button data-tab="data">Data</button>
+          <button data-tab="help">Help</button>
+        </div>
+      </div>
+      <div class="panes">
+
+        <!-- Connection -->
+        <section class="pane on" data-pane="connection">
+          <label class="check host-self" hidden><span>Host on this device<small id="hostSelfSub">This device runs Moonbase for your other devices: it connects to itself and goes online, so your phone reaches it with its code. It does this by itself every time it starts.</small></span><input type="checkbox" class="switch" id="hostSelf"></label>
+          <div class="mode-cards">
+            <button class="mode-card" data-conn="local"><strong>This device</strong><small>Talk to Ollama directly on this computer or a URL you choose.</small></button>
+            <button class="mode-card" data-conn="remote"><strong>Remote code</strong><small>Use another computer's Ollama through your Moonbase server with its code. End-to-end encrypted.</small></button>
+          </div>
+          <div id="connLocal" class="pane on" style="padding:0">
+            <div class="field"><label for="ollamaUrl">Ollama URL</label><input id="ollamaUrl" placeholder="http://localhost:11434"><small>Default is http://localhost:11434</small></div>
+          </div>
+          <div id="connRemote" class="pane" style="padding:0">
+            <div class="field"><label for="codeInput">Device code</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="codeInput" class="code-input" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn" id="codeInputShow" type="button">Show</button><button class="btn" id="codeScan" type="button" title="Scan the QR code another device shows">Scan QR</button></div><small>Enter a guest code or admin code shown in the Control Center on the PC. The second half is the encryption key: it never leaves this device, so the server can't read your chats.</small></div>
+            <div class="field"><label for="relayUrl">Moonbase server</label><input id="relayUrl" autocomplete="off" data-1p-ignore data-lpignore="true" spellcheck="false" placeholder="https://burrow-72h3.onrender.com"><small>Default: https://burrow-72h3.onrender.com</small></div>
+          </div>
+          <div class="row"><button class="btn primary" id="connectBtn">Connect</button><span id="connResult" style="align-self:center;font-size:14px;color:var(--muted)"></span></div>
+          <div class="note" id="connGuestOwnerBox" hidden>
+            <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:4px">
+              <strong style="color:var(--fg)">Guest code (main code)</strong>
+              <button class="btn small" id="connOpenGuestPage" type="button">View guest recaps</button>
+            </div>
+            <div>Share this guest code with others (PC controls and private items are off; generated pictures warn the guest that you can see them, and every chat makes an AI recap for you):</div>
+            <div class="row" style="align-items:center;margin-top:8px">
+              <code id="connGuestCodeDisplay" style="font-size:16px;font-weight:800;letter-spacing:.06em;color:var(--fg)">····-····-····-····</code>
+              <button class="btn small" id="connCopyGuestCode" type="button">Copy guest code</button>
+              <button class="btn small" id="connCopyGuestLink" type="button">Copy guest link</button><button class="btn small" id="connQrGuest" type="button">QR code</button>
+              <button class="btn small" id="connResetGuestCode" type="button">Reset guest code</button>
+            </div>
+            <div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px">
+              <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px"><strong style="color:var(--fg)">Admin code</strong> (full access to PC, files &amp; private items — hidden by default):</div>
+              <div class="row" style="align-items:center">
+                <code id="connAdminCodeDisplay" style="font-size:15px;font-weight:700;letter-spacing:.06em">••••-••••-••••-••••</code>
+                <button class="btn small" id="connShowAdminCode" type="button">Show</button>
+                <button class="btn small" id="connCopyAdminCode" type="button">Copy admin code</button>
+                <button class="btn small" id="connCopyAdminLink" type="button">Copy admin link</button><button class="btn small" id="connQrAdmin" type="button">QR code</button>
+                <button class="btn small" id="connResetAdminCode" type="button">Reset admin code</button>
+              </div>
+            </div>
+          </div>
+          <div class="note" id="notifyBox" style="margin:10px 0 0">
+            <label class="check" style="margin:0"><span><strong style="color:var(--fg)">E-mail me when a new device connects</strong><small>A short message from your own mail account (the Mail page) the first time a device connects with the admin code, or as a guest.</small></span><input type="checkbox" class="switch" id="notifyOn"></label>
+            <div class="row" style="gap:8px;margin-top:8px;align-items:center"><input id="notifyTo" type="email" placeholder="To (your own address if empty)" autocomplete="off" style="flex:1 1 200px;min-width:0"><label class="check" style="margin:0;gap:6px"><input type="checkbox" id="notifyGuests" checked> also guests</label><button class="btn small" id="notifyTest" type="button">Send a test</button></div>
+            <small id="notifyNote" style="color:var(--muted);font-size:12.5px"></small>
+          </div>
+          <div class="pc-PowerAndSaved" id="connOwnerOnly">
+          <label class="check"><span>No 10-minute block for my PC's codes<small>The server blocks a device for 10 minutes after 30 tries to reach a code with no PC online (so nobody can guess codes). Your own devices can trip it while this PC is asleep or restarting. On: tries to this PC's codes are never blocked, but guessing other codes still is. Saved on your PC.</small></span><input type="checkbox" class="switch" id="noBanOn" disabled></label>
+          <h3>Saved connections</h3>
+          <div class="note" style="margin:0">Several PCs or ways to reach them, each with its own power settings. Signed in, they travel with your account; the codes and power details only inside your passphrase vault, encrypted.</div>
+          <div class="saved-conns" id="savedConns"></div>
+          <div class="row"><input id="saveConnName" placeholder="Name, e.g. Home PC" autocomplete="off" style="flex:1 1 180px"><button class="btn" id="saveConnBtn" type="button">Save this connection</button></div>
+          <h3>Turn your PC on and off</h3>
+          <div class="note" style="margin:0">Wake-on-LAN: the Moonbase server sends a wake-up signal to your home, and your router starts the PC. Turn on uses what you type below and also the details detected from your PC while it's connected (shown under the fields). One-time setup on the router: see the tip under the fields.</div>
+          <div class="row">
+            <div class="field" style="flex:2 1 220px"><label for="wakeHost">Home address</label><input id="wakeHost" autocomplete="off" spellcheck="false" placeholder="e.g. xyz123.myfritz.net or your public IP"></div>
+            <div class="field" style="flex:2 1 220px"><label for="wakeHost2">Second address (optional)</label><input id="wakeHost2" autocomplete="off" spellcheck="false" placeholder="another home or router: tried as well"></div>
+            <div class="field" style="flex:1 1 90px"><label for="wakePort">Port</label><input id="wakePort" type="number" min="1" max="65535" placeholder="9"></div>
+            <div class="field" style="flex:1 1 170px"><label for="wakeMac">PC network card (MAC)</label><input id="wakeMac" autocomplete="off" spellcheck="false" placeholder="AA-BB-CC-DD-EE-FF"></div>
+          </div>
+          <small id="wakeDetected" style="color:var(--muted);font-size:12.5px;margin-top:-8px"></small>
+          <small style="color:var(--muted);font-size:12.5px;margin-top:-4px">FRITZ!Box: Internet → Permit Access → Port Sharing → your PC → add a sharing for this port, and tick <b>"Start this computer automatically when it is accessed from the internet"</b>. In the PC's BIOS, switch on Wake-on-LAN ("Power On By PCI-E"). Saved on this device, and in your account encrypted if you're signed in.</small>
+          <h3>Schedule</h3>
+          <div class="sched"><input type="checkbox" class="switch" id="schedIdleOn"><span>When nobody uses the PC for</span><input id="schedIdleHours" type="number" min="0.25" max="24" step="0.25"><span>hours:</span><select id="schedIdleAction"><option value="sleep">sleep</option><option value="shutdown">shut down</option></select></div>
+          <div class="sched"><input type="checkbox" class="switch" id="schedDailyOn"><span>Every day at</span><input id="schedDailyTime" type="time"><span>:</span><select id="schedDailyAction"><option value="sleep">sleep</option><option value="shutdown">shut down</option></select></div>
+          <div class="sched"><input type="checkbox" class="switch" id="schedWakeOn"><span>Wake up every day at</span><input id="schedWakeTime" type="time"><small style="color:var(--muted)">(from sleep; a PC that is fully off needs Turn on PC)</small></div>
+          <small id="schedNote" style="color:var(--muted);font-size:12.5px;margin-top:-6px">Connect to your PC to change its schedule.</small>
+          <details class="note" style="margin:0"><summary style="cursor:pointer;color:var(--fg)">Advanced: smart plug link instead</summary>
+          <div class="field" style="margin-top:10px"><label for="powerUrl">Turn-on link</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="powerUrl" class="masked" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" placeholder="https://… (your smart plug or Alexa routine link)" style="flex:1;min-width:0"><button class="btn" id="powerUrlShow" type="button">Show</button></div>
+            <small>Used when Wake-on-LAN isn't set up: the button opens this link, for example a Voice Monkey or smart-plug link that switches the PC's plug on. It never goes to the Moonbase server.</small></div></details>
+          <div class="note">
+            <strong style="color:var(--fg)">Share this PC's AI with another device</strong><br>
+            On this PC, with Ollama running, open a terminal in the Moonbase folder and run<br>
+            <code>node host/host.js <span id="serverHint">https://burrow-72h3.onrender.com</span></code><br>
+            It shows a code like <code>K7QM-4XPT-9F2C-HW3D</code>. Enter that code on the other device. Anyone with the code can use this PC's AI, so only share it with people you trust. Run it with <code>--new</code> to get a fresh code.
+          </div>
+          </div>
+        </section>
+
+        <!-- Model parameters -->
+        <section class="pane" data-pane="model">
+          <div class="row">
+            <div class="field"><label for="preset">Preset</label><select id="preset"><option value="">Custom</option><option value="precise">Precise</option><option value="balanced">Balanced</option><option value="creative">Creative</option></select></div>
+          </div>
+          <div class="field"><label>Temperature</label><div class="range-row"><input type="range" id="p_temperature" min="0" max="2" step="0.05"><output></output></div><small>Lower = more focused, higher = more creative.</small></div>
+          <div class="field"><label>Top P</label><div class="range-row"><input type="range" id="p_top_p" min="0" max="1" step="0.01"><output></output></div></div>
+          <div class="field"><label>Top K</label><div class="range-row"><input type="range" id="p_top_k" min="1" max="100" step="1"><output></output></div></div>
+          <div class="field"><label>Repeat penalty</label><div class="range-row"><input type="range" id="p_repeat_penalty" min="0.8" max="2" step="0.05"><output></output></div></div>
+          <div class="row">
+            <div class="field"><label for="p_num_ctx">Context length</label><select id="p_num_ctx"><option value="">Model default</option><option>2048</option><option>4096</option><option>8192</option><option>16384</option><option>32768</option></select><small>Longer remembers more but uses more memory.</small></div>
+            <div class="field"><label for="p_num_predict">Max answer length</label><input id="p_num_predict" type="number" placeholder="unlimited"><small>In tokens.</small></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="p_seed">Seed</label><input id="p_seed" type="number" placeholder="random"><small>Same seed + prompt = same answer.</small></div>
+            <div class="field"><label for="keepAlive">Keep model loaded</label><select id="keepAlive"><option value="">Default (5 min)</option><option value="1m">1 minute</option><option value="30m">30 minutes</option><option value="2h">2 hours</option><option value="-1">Forever</option><option value="0">Unload right away</option></select></div>
+          </div>
+          <div class="row"><button class="btn" id="resetParams">Reset to defaults</button></div>
+        </section>
+
+        <!-- Image -->
+        <section class="pane" data-pane="image">
+          <div class="row">
+            <div class="field" style="flex:2 1 280px"><label for="imgModel">Picture model</label><select id="imgModel"></select><small>The one the AI uses when you ask for a picture, by itself, you don't pick it in the model list. It stays loaded for the time set under Keep loaded. Z-Image Turbo is the fast one; Qwen-Image 2.1 and OmniGen2 also edit photos you attach.</small></div>
+            <div class="field"><label for="imgSize">Size</label><select id="imgSize"><option value="512x512">512²</option><option value="768x768">768²</option><option value="1024x1024">1024²</option><option value="1024x768">1024×768</option><option value="768x1024">768×1024</option><option value="1280x720">1280×720</option></select></div>
+            <div class="field"><label for="imgSteps">Steps</label><input id="imgSteps" type="number" min="1" max="100" placeholder="auto"></div>
+            <div class="field"><label for="imgSeed">Seed</label><input id="imgSeed" type="number" placeholder="random"></div>
+          </div>
+          <div class="field"><label for="imgKeep">Keep loaded</label><select id="imgKeep"><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="720">12 hours</option></select><small>Pictures within this time after the last one reuse the loaded model and start drawing right away. A chat model in between only moves it off the graphics card for a moment. After this time without pictures, ComfyUI is unloaded completely (graphics memory and RAM are free again) and the next picture loads it fresh.</small></div>
+          <div class="field"><label for="imgStyle">Context for the image AI</label><textarea id="imgStyle" placeholder="e.g. Watercolor style, soft light. The main character is a small red fox called Remy."></textarea><small>Added to every image prompt in every image chat: your style, characters, setting, anything it should always keep in mind.</small></div>
+          <label class="check"><span>Use this chat as context<small>Earlier requests in the same chat carry over, so "make it night" or "now with a hat" works.</small></span><input type="checkbox" class="switch" id="imgHistory"></label>
+          <div class="field"><label for="imgCtxModel">Prompt writer</label><select id="imgCtxModel"></select><small>A text model that merges the chat and your context into one clear image prompt, then unloads so the image model gets the memory. "Auto" uses your smallest installed text model, except for ComfyUI image models (it would push them out of memory).</small></div>
+        </section>
+
+        <!-- Installed models -->
+        <section class="pane" data-pane="models">
+          <div class="row" style="justify-content:space-between;align-items:center"><h3>On the connected device</h3><div class="row"><button class="btn" id="unloadAll">Free GPU memory</button><button class="btn" id="refreshModels">Refresh</button></div></div>
+          <div style="overflow-x:auto"><table class="model-table"><thead><tr><th>Model</th><th>On disk</th><th>Type</th><th>Status</th></tr></thead><tbody id="modelRows"></tbody></table></div>
+          <div class="model-get" id="modelDropBox">
+            <h3>Add a model file</h3>
+            <div class="model-drop" id="modelDrop">
+              <b>Drop a model file here</b>
+              <small>A <b>.gguf</b> chat model goes into Ollama. A picture or video model (<b>.safetensors</b>, or .gguf) goes into the picture engine, and the PC downloads what else it needs. Known: FLUX.1, FLUX.2 klein, Z-Image, Stable Diffusion 1.5 / XL, Wan 2.1 / 2.2 video.</small>
+              <div class="row"><button class="btn small" id="mdPick" type="button">Choose a file</button><input id="mdLink" placeholder="…or paste a Hugging Face link to the file" autocomplete="off" spellcheck="false" style="flex:1 1 200px"><button class="btn small" id="mdLinkGo" type="button">Add</button></div>
+              <input type="file" id="mdFile" hidden multiple accept=".gguf,.safetensors,.sft">
+            </div>
+            <div class="pull-list" id="mdJobs"></div>
+          </div>
+          <div class="model-get" id="modelGet">
+            <h3>Install a model</h3>
+            <div class="row"><input id="pullName" placeholder="Name, e.g. qwen3:14b (see ollama.com/library)" autocomplete="off" spellcheck="false" style="flex:1 1 220px"><button class="btn primary" id="pullGo" type="button">Install</button></div>
+            <div class="pull-sugg" id="pullSugg"></div>
+            <div class="pull-list" id="pullList"></div>
+            <div class="note">Models are kept by Ollama on the PC (its own folder), not in the app: updating or reinstalling Moonbase never removes them. Bigger models answer better but need more memory and disk space; a graphics card with as much memory as the model's size makes them fast.</div>
+          </div>
+        </section>
+
+        <!-- Tools -->
+        <section class="pane" data-pane="tools">
+          <div class="note" style="margin:0">The AI decides by itself when a tool is needed, you don't have to pick one. Switch off the ones you don't want it to use. Web search is the globe next to the message box.</div>
+          <label class="check"><span>Web search<small id="webNote">The AI can look things up online.</small></span><input type="checkbox" class="switch" id="webSearch"></label>
+          <label class="check"><span>Pictures<small>Draws a picture when you ask for one, and edits a photo you attach.</small></span><input type="checkbox" class="switch" data-tool="image"></label>
+          <label class="check"><span>Slides<small>Builds a presentation slide by slide when you ask for one.</small></span><input type="checkbox" class="switch" data-tool="slides"></label>
+          <div class="deck-preset" id="deckPreset"></div>
+          <label class="check"><span>Graphs<small>Draws a chart from your numbers or real data.</small></span><input type="checkbox" class="switch" data-tool="graph"></label>
+          <label class="check"><span>Chances &amp; predictions<small>Estimates how likely something is and how it may develop.</small></span><input type="checkbox" class="switch" data-tool="chances"></label>
+          <label class="check"><span>Music<small>Composes a piece when you ask (“make a calm lo-fi beat”): play it here, or download it as MIDI for GarageBand or as a WAV.</small></span><input type="checkbox" class="switch" data-tool="music"></label>
+          <label class="check"><span>AI songs<small>Makes a real song with singing (“a summer pop song about the sea”) with the song model on your PC. Needs the download below.</small></span><input type="checkbox" class="switch" data-tool="song"></label>
+          <div class="docs-box" id="musicBox"></div>
+          <label class="check"><span>Notes<small>Writes into your notes when you ask (“put milk on my shopping list”, “what is on my to-do list?”).</small></span><input type="checkbox" class="switch" data-tool="notes"></label>
+          <label class="check"><span>Documents<small>Ask about your own files (“what does my biology worksheet say about enzymes?”). Pick folders on your PC; they are read there, and answers name the file. Reads PDF, Word, PowerPoint, Excel, text and web pages; never changes them.</small></span><input type="checkbox" class="switch" data-tool="docs"></label>
+          <div class="docs-box" id="docsBox"></div>
+          <div class="docs-box" id="addonsBox"></div>
+          <label class="check"><span>Challenge<small>Attach a puzzle file with the paperclip and the AI digs for the hidden word.</small></span><input type="checkbox" class="switch" data-tool="challenge"></label>
+          <label class="check"><span>Work on your PC<small>The chat itself works with your files, mail, web pages and printer, and writes and runs programs, websites and games (saved in Code projects, run in the Code tab). It keeps whatever it needs in its own folder on the PC (Downloads → Moonbase → AI). Sending mail, printing and risky clicks always ask you first. Needs a model that can use tools.</small></span><input type="checkbox" class="switch" data-tool="agent"></label>
+          <div class="pc-tools" id="pcToolsBox">
+            <div class="pc-note">What it may use:</div>
+            <div class="ag-tools" id="agTools" role="group" aria-label="What the AI may use on your PC">
+              <button type="button" data-tg="files">Files</button><button type="button" data-tg="browser">Browser</button><button type="button" data-tg="mail">Mail</button><button type="button" data-tg="whatsapp">WhatsApp</button><button type="button" data-tg="code">Code</button><button type="button" data-tg="print" data-needs-pc>Print</button>
+            </div>
+            <div class="ag-mail ag-browser"><span class="pc-note">Browser</span><div class="seg" id="agVia" role="group" aria-label="Which browser the AI uses"><button type="button" data-via="pc">PC browser</button><button type="button" data-via="ext">My Chrome</button></div><span id="agExtState" class="pc-note"></span></div>
+            <div id="agExtBox" class="ag-form ag-ext" hidden></div>
+            <div class="ag-mail"><span id="agMailState" class="pc-note"></span><button class="btn small" id="agMailSetup" type="button">Mail accounts…</button><button class="btn small" id="agMailForget" type="button" hidden>Remove</button></div>
+          </div>
+          <div class="docs-box" id="ptRow"><div class="ag-mail"><span class="pc-note">Your own tools on the PC: connect a web service, add a text for the AI, or an open-source MCP tool server. They show up here whenever you're connected.</span><button class="btn small" id="ptOpen" type="button">Your tools…</button></div></div>
+        </section>
+
+        <!-- Chat -->
+        <section class="pane" data-pane="chat">
+          <h3 style="margin:0">This chat</h3>
+          <div class="note" id="chatTypeLine" style="margin-top:0"></div>
+          <div class="field" id="ctxFieldChat" hidden><label for="chatContext">Context for the image AI (this chat)</label><textarea id="chatContext" placeholder="e.g. Watercolor style. The main character is a small red fox called Remy."></textarea><small>Every picture in this chat is drawn with this in mind.</small></div>
+          <div class="field"><label for="chatTitle">Title</label><input id="chatTitle"></div>
+          <label class="check"><span>Only on this device<small>This chat isn't saved on your PC and doesn't show up on your other devices. Switching it on removes it from the PC.</small></span><input type="checkbox" class="switch" id="chatDeviceOnly"></label>
+          <div class="field"><label for="chatSystem">System prompt for this chat</label><textarea id="chatSystem" placeholder="Leave empty to use the default"></textarea></div>
+          <h3 style="margin:10px 0 0">All chats</h3>
+          <div class="field"><label for="defaultSystem">Default system prompt</label><textarea id="defaultSystem" placeholder="e.g. You are a helpful assistant. Answer briefly."></textarea><small>Used for new chats. Each chat can override it (sliders icon in the top bar).</small></div>
+          <label class="check"><span>Enter sends the message<small>Off: Ctrl+Enter sends, Enter makes a new line.</small></span><input type="checkbox" class="switch" id="enterSends"></label>
+          <label class="check"><span>Show speed & token stats<small>Tokens per second under each answer.</small></span><input type="checkbox" class="switch" id="showStats"></label>
+          <label class="check"><span>Show thinking<small>Live "Thinking…" for models that support it (qwen3, deepseek-r1, gpt-oss…). Others answer normally.</small></span><input type="checkbox" class="switch" id="think"></label>
+          <label class="check"><span>Auto-name chats<small>Uses the first message as the chat title.</small></span><input type="checkbox" class="switch" id="autoTitle"></label>
+          <label class="check"><span>Save chats in this browser<small>Off: chats vanish when you close the page.</small></span><input type="checkbox" class="switch" id="persist"></label>
+          <label class="check"><span>Keep chats on my PC<small>Chats are saved on the PC you connect to, so every device you connect with sees the same chats. Only devices with your code can read them.</small></span><input type="checkbox" class="switch" id="chatsOnPC"></label>
+          <label class="check"><span>New chats only on this device<small>Every new chat stays on this device: not saved on your PC, not shown on your other devices. Change it for one chat in its settings (the sliders icon).</small></span><input type="checkbox" class="switch" id="chatsDeviceOnly"></label>
+          <label class="check"><span>Also keep a copy on this device<small>Off: chats stay only on the PC and appear here while it is online.</small></span><input type="checkbox" class="switch" id="keepLocal"></label>
+          <label class="check"><span>Let the AI ask me questions<small>When it needs a choice or a detail, it stops and asks with buttons you can tap, instead of guessing.</small></span><input type="checkbox" class="switch" id="askMid"></label>
+          <label class="check"><span>Memory<small>The AI offers to remember lasting things you tell it (your class, your printer, what you like); you decide with Save or No. Saved facts go with every chat. Signed in, they sync with your account.</small></span><input type="checkbox" class="switch" id="memoryOn"></label>
+          <div class="mem-list" id="memList"></div>
+          <div class="row mem-add"><input id="memNew" placeholder="Add something to remember, e.g. I'm in 10th grade" autocomplete="off" style="flex:1 1 220px"><button class="btn small" id="memAdd" type="button">Add</button></div>
+          <label class="check"><span>Keep answers running on the PC<small>If the app goes to the background or the screen locks, the PC finishes the answer and the app picks it up when you come back.</small></span><input type="checkbox" class="switch" id="bgJobs"></label>
+          <label class="field"><span>This device's name<small>Shown in Beam → Devices on your PC.</small></span><input type="text" id="deviceName" maxlength="40" placeholder="e.g. My phone"></label>
+        </section>
+
+        <!-- Appearance -->
+        <section class="pane" data-pane="appearance">
+          <div class="field"><label for="theme">Theme</label><select id="theme"><option value="light">White (light mode)</option><option value="dark">Black (dark mode)</option><option value="aurora">Aurora accents (black)</option><option value="lagoon">Lagoon accents (white)</option><option value="system">Match system</option></select></div>
+          <div class="field"><label>Text size</label><div class="range-row"><input type="range" id="fontSize" min="13" max="20" step="1"><output></output></div></div>
+          <label class="check"><span>Liquid glass<small>Panels bend what is behind their edge like glass (from liqui.design). Needs a Chromium browser like Chrome, Edge or Opera for the bending; others get frosted glass.</small></span><input type="checkbox" class="switch" id="glassOn"></label>
+          <div class="field"><label for="bgStyle">Background</label><select id="bgStyle"><option value="waves">Flowing waves</option><option value="wall">Model wallpaper</option><option value="plain">Plain</option></select></div>
+          <div class="field" id="wallBox" hidden>
+            <label>Wallpaper</label>
+            <div class="wp-grid" id="wallGrid" role="radiogroup" aria-label="Wallpaper"></div>
+            <div class="wp-opts">
+              <div class="field"><label for="wallText">Text</label><select id="wallText"><option value="model">The model's name</option><option value="custom">My own text</option></select></div>
+              <div class="field"><label for="wallLook">Letters</label><select id="wallLook"><option value="streaks">Light streaks (like MacBook Pro)</option><option value="plain">Plain</option></select></div>
+              <div class="field"><label for="wallStyle">Name style</label><select id="wallStyle"><option value="tidy">Tidy (Gemma 3)</option><option value="asis">As written (gemma3)</option></select></div>
+              <div class="field full" id="wallCustomRow" hidden><label for="wallCustom">Own text</label><input id="wallCustom" maxlength="40" placeholder="Moonbase" autocomplete="off"></div>
+              <div class="field"><label for="wallSize">Size</label><select id="wallSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
+              <div class="field"><label for="wallPos">Position</label><select id="wallPos"><option value="center">Centre</option><option value="bottom">Bottom</option><option value="left">Lower left</option></select></div>
+            </div>
+            <small>The name follows the model you pick, without tags like :12b. It sits behind everything and fits the screen by itself.</small>
+          </div>
+          <div class="field"><label>Accent colour</label><div class="accent-row" id="accentRow" role="radiogroup" aria-label="Accent colour"></div></div>
+          <label class="check"><span>Same look on all my devices<small>Off: this device keeps its own appearance (theme, background, colour, text size and the rest here), even when you're signed in.</small></span><input type="checkbox" class="switch" id="lookSync"></label>
+          <label class="check" hidden><span>Opening animation<small>Plays when the site loads.</small></span><input type="checkbox" class="switch" id="intro"></label>
+          <label class="check"><span>Collapse the sidebar to icons<small>Off: collapsing hides the sidebar completely; the menu button at the top left brings it back (or Ctrl+\).</small></span><input type="checkbox" class="switch" id="sideIcons"></label>
+          <label class="check"><span>Compact messages<small>Less space between messages.</small></span><input type="checkbox" class="switch" id="compact"></label>
+          <div class="row"><button class="btn" id="replayIntro">Replay animation</button><button class="btn" id="fullBtn2">Full screen</button><button class="btn" id="installBtn" hidden>Install as app</button></div>
+          <div class="note"><b>Windows app:</b> Albatross as its own program, with the host, Ollama and the control center built in, starting with Windows and updating itself. <a href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest" target="_blank" rel="noopener">Download Albatross for Windows</a> (run “Albatross Setup.exe”; Windows may warn because it isn’t signed: More info → Run anyway).</div>
+          <div class="note" id="installNote">Tip: install Moonbase as an app to open it in its own window without browser bars. In Chrome or Edge: menu ⋮ → Cast, save and share → Install page as app. On iPhone: Share → Add to Home Screen.</div>
+        </section>
+
+        <!-- Account (optional sign-in, settings sync) -->
+        <section class="pane" data-pane="account">
+          <div id="accOut">
+            <p style="margin:0;color:var(--muted);font-size:14px;line-height:1.55">Optional. Sign in to keep your settings, your PC's code and your turn-on link on every device. Your code and link are encrypted with a passphrase only you know before they're saved, so nobody else can read them, not even Google.</p>
+            <div class="row" style="margin-top:14px"><button class="btn primary" id="accGoogle"><svg class="i" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.1a4.4 4.4 0 0 1-1.9 2.9v2.4h3.1c1.7-1.6 2.7-4 2.7-7z"/><path d="M12 21c2.6 0 4.7-.9 6.3-2.3l-3.1-2.4c-.9.6-2 .9-3.2.9-2.5 0-4.6-1.7-5.3-3.9H3.5v2.5A9 9 0 0 0 12 21z"/><path d="M6.7 13.3a5.4 5.4 0 0 1 0-3.5V7.3H3.5a9 9 0 0 0 0 8.1z"/><path d="M12 6.6c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9 9 0 0 0 3.5 7.3l3.2 2.5C7.4 8.3 9.5 6.6 12 6.6z"/></svg>Continue with Google</button></div>
+            <div class="note" style="margin-top:14px">
+              <div class="field"><label for="accEmail">Or with email</label><input id="accEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+              <div class="field" style="margin-top:8px"><label for="accPass" class="sr">Password</label><input id="accPass" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)"></div>
+              <div class="row" style="margin-top:10px"><button class="btn primary" id="accSignIn">Sign in</button><button class="btn" id="accSignUp">Create account</button><button class="btn" id="accReset">Forgot password</button></div>
+            </div>
+          </div>
+          <div id="accIn" hidden>
+            <div class="conn-status"><span class="dot ok"></span><span class="t"><span id="accWho"></span><small id="accSync">Settings sync is on</small></span><button class="btn small" id="accSignOut">Sign out</button></div>
+            <h3>Passphrase for your code and turn-on link</h3>
+            <p style="margin:0;color:var(--muted);font-size:14px;line-height:1.55" id="vaultText"></p>
+            <div class="row"><div class="field" style="flex:1"><label for="vaultPass" class="sr">Passphrase</label><input id="vaultPass" type="password" autocomplete="new-password" placeholder="Passphrase"></div><button class="btn primary" id="vaultBtn" style="align-self:flex-end">Unlock</button></div>
+            <h3>Chats and lists</h3>
+            <p style="margin:0;color:var(--muted);font-size:14px;line-height:1.55">While you're signed in, your chats and lists are kept on your PC for this account only. Other accounts, and devices that aren't signed in, don't see them.</p>
+            <div class="row"><button class="btn" id="accMove" type="button">Move the shared chats into my account</button></div>
+            <div class="row"><button class="btn danger" id="accDelete">Delete my cloud data</button></div>
+          </div>
+          <div class="note" id="accMsg" hidden></div>
+        </section>
+
+        <!-- Input & Output -->
+        <section class="pane" data-pane="sound">
+          <div class="note" style="margin:0">Which microphone and which speakers Moonbase uses on this device, and which ones Jarvis uses on your PC.</div>
+          <div class="docs-box" id="soundBox"></div>
+        </section>
+
+        <!-- Data -->
+        <!-- Help -->
+        <section class="pane" data-pane="phone">
+          <div id="phonePane"></div>
+        </section>
+        <section class="pane" data-pane="help">
+          <div class="note" style="margin:0">Pick something and Moonbase shows you around: it opens the right page and points at each part, one at a time. Esc stops a tour.</div>
+          <div class="help-topics" id="helpTopics"></div>
+          <div class="row"><button class="btn" type="button" id="helpWhats">What's this? Click anything to see what it does</button></div>
+          <label class="check" id="healthRow"><span>Slowdown warnings<small id="healthNote">A small card in front of your other apps when something slows Moonbase down or stops it: graphics memory full, the AI running on the processor instead of the graphics card, Ollama not answering, low disk space. In the Windows app.</small></span><input type="checkbox" class="switch" id="healthPopupOn"></label>
+        </section>
+
+        <section class="pane" data-pane="data">
+          <div class="row">
+            <button class="btn" id="exportChat">Download this chat (Markdown)</button>
+            <button class="btn" id="exportAll">Export all chats (JSON)</button>
+            <button class="btn" id="importBtn">Import chats</button><input type="file" id="importFile" accept="application/json" hidden>
+          </div>
+          <div class="row"><button class="btn danger" id="deleteAll">Delete all chats</button><button class="btn danger" id="resetAll">Reset all settings</button></div>
+          <div class="note">Chats are stored only in this browser — never on the server. <a href="https://albatrossassistent.github.io/terms.html" target="_blank" rel="noopener" style="color:var(--fg)">Terms of Use</a> · <a href="https://albatrossassistent.github.io/privacy.html" target="_blank" rel="noopener" style="color:var(--fg)">Privacy Policy</a></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- new chat: pick the type first -->
+<dialog id="newChatDlg">
+  <div class="modal">
+    <div class="modal-head"><h2 id="ncTitle">New chat</h2><button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="body">
+      <p class="lead">What do you want to do? Pick one. You can't switch once the chat starts.</p>
+      <div class="type-grid" role="radiogroup" aria-label="Chat type">
+        <button class="type-card" data-nc="chat" role="radio">
+          <span class="kb">1</span>
+          <span class="tick"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <span class="art"><svg viewBox="0 0 150 100"><rect class="soft" x="14" y="14" width="88" height="40" rx="18"/><path d="M32 29h52M32 40h32"/><rect class="fill" x="50" y="56" width="86" height="32" rx="16"/><path d="M66 72h54" style="stroke:var(--bg)"/></svg></span>
+          <strong>Chat</strong>
+          <small>Ask, write, plan and code. Vision models can read images you attach.</small>
+        </button>
+        <button class="type-card" data-nc="image" role="radio">
+          <span class="kb">2</span>
+          <span class="tick"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <span class="art"><svg viewBox="0 0 150 100"><rect class="soft" x="30" y="14" width="90" height="72" rx="14"/><circle cx="56" cy="38" r="8"/><path d="M30 74l26-24 18 16 14-12 32 26"/><path class="fill" d="M124 10l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path class="fill" d="M22 70l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg></span>
+          <strong>Image</strong>
+          <small>Describe a picture and an image AI draws it. Keeps the chat as context.</small>
+        </button>
+      </div>
+      <div class="field" id="ncCtxField" hidden><label for="ncContext">Context for the image AI <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="ncContext" placeholder="e.g. Watercolor style. The main character is a small red fox called Remy. Keep the same look in every picture."></textarea><small>Every picture in this chat is drawn with this in mind. You can change it later in Settings → Chat.</small></div>
+      <div class="nc-foot"><small>Tip: press 1 or 2, then Enter. Double-click a card to start right away.</small><button class="btn primary" id="ncStart">Start chat</button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="whatsappDlg" aria-labelledby="waTitle">
+  <div class="wa-shell">
+    <header class="wa-head"><div><h2 id="waTitle">WhatsApp</h2><label class="wa-source">Source <select id="waSource"><option value="windows">Windows app</option><option value="web">Chrome tab</option></select></label></div><div><button class="btn small" id="waDisconnect" hidden>Disconnect</button> <button class="btn small" data-close>Close</button></div></header>
+    <p id="waStatus" class="wa-status" role="status"></p>
+    <section id="waSetup"><div id="waWinHelp"><h3>Connect WhatsApp for Windows</h3><p>Open WhatsApp on your PC. Right-click the Moonbase tray icon and choose <b>WhatsApp for Windows → Get link code</b>.</p></div><div id="waWebHelp" hidden><h3>Connect your WhatsApp Web tab</h3><p>Open WhatsApp Web in Chrome on your PC. In the paired Moonbase extension, choose <b>Connect WhatsApp tab</b> and enter the code here.</p></div>
+      <form id="waPair"><label>Link code<input id="waCode" autocomplete="off" maxlength="20" required spellcheck="false"></label><button class="btn primary">Connect</button></form>
+      <button id="waSettings" class="btn small">Chrome pairing settings</button></section>
+    <div id="waWorkspace" hidden>
+      <nav class="wa-list" aria-label="WhatsApp chats"><label>Chats<input id="waFilter" type="search" placeholder="Filter visible chats"></label><div id="waChats"></div>
+        <div class="wa-nav"><button class="btn small" data-wa-scroll="up">Previous chats</button><button class="btn small" data-wa-scroll="down">More chats</button></div></nav>
+      <section class="wa-thread"><header><button class="btn small" id="waBack">Chats</button><h3 id="waName">Choose a chat</h3><button class="btn small" id="waAsk">Ask AI</button></header>
+        <div id="waHistory" class="wa-nav" hidden><button class="btn small" id="waEarlier">Earlier messages</button><button class="btn small" id="waLatest" hidden>Latest</button></div>
+        <p id="waIdentity" class="wa-status" hidden>For AI reads, check this chat’s contact details. <button class="btn small" id="waVerify" type="button">Check current recipient</button></p>
+        <div id="waMessages" role="log" aria-label="Loaded messages"></div>
+        <form id="waCompose"><textarea id="waText" rows="2" maxlength="4000" aria-label="Reply" placeholder="Write a reply"></textarea><button class="btn primary">Review reply</button></form>
+      </section>
+    </div>
+    <section id="waAssistant" hidden><button class="btn small" id="waReturn">Back to chats</button><div id="waAgent" class="aip"></div></section>
+  </div>
+</dialog>
+<dialog id="waReview" aria-labelledby="waReviewHeading">
+  <div class="wa-review"><h2 id="waReviewHeading">Review WhatsApp reply</h2><p id="waRecipient"></p><p id="waContext" hidden dir="auto"></p><p id="waExact" dir="auto"></p>
+    <textarea id="waEditText" rows="5" maxlength="4000" aria-label="Edit reply" hidden></textarea><p id="waReviewStatus" role="status"></p>
+    <div><button id="waCancel" class="btn">Cancel</button><button id="waEdit" class="btn">Edit</button><button id="waConfirm" class="btn primary">Send once</button></div>
+  </div>
+</dialog>
+
+<!-- Beam: files between the devices on your PC, to the PC itself, and to your contacts -->
+<dialog id="filesDlg" class="beam-dlg">
+  <div class="modal">
+    <div class="modal-head beam-head">
+      <div class="beam-title"><span class="beam-mark"><svg class="i" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/></svg></span><div><h2>Beam</h2><small>Messages and files</small></div></div>
+      <button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="beam-tabs"><div class="seg files-tabs" role="tablist"><button data-ft="chats" class="on">Chats <span class="tab-badge" id="beamUnread" hidden></span></button><button data-ft="pc">My PC <span class="tab-badge" id="pcBadge" hidden></span></button><button data-ft="people">People <span class="tab-badge" id="peopleBadge" hidden></span></button></div></div>
+    <div class="body beam-body">
+      <section class="fpane" data-fp="chats">
+        <nav id="beamDirectory" aria-label="Conversation list">
+          <div class="bm-directory-head"><h3>Chats</h3><button type="button" class="bm-icon" id="beamAdd" aria-label="Add contact" title="Add contact"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg></button></div>
+          <label class="bm-search"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input type="search" id="beamSearch" aria-label="Search conversations" placeholder="Search conversations"></label>
+          <div class="bm-roster"><h4>Users of this PC</h4><div id="beamUsers"></div><h4>Contacts</h4><div id="beamContacts"></div></div>
+        </nav>
+        <div id="beamWelcome"><span class="bm-welcome-icon"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M7 11h10"/><path d="M7 15h6"/><path d="M7 7h8"/></svg></span><h3>Choose a conversation</h3><p>Message someone on this PC or one of your contacts.</p></div>
+        <section id="beamThread" aria-label="Conversation" hidden>
+          <header class="bm-thread-head"><button type="button" class="bm-icon" id="beamBack" aria-label="Back to chats" title="Back to chats"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span id="beamAvatar" class="pav"></span><div class="bm-who"><h3 id="beamTitle"></h3><small id="beamPresence"></small></div>
+            <button type="button" class="bm-tool" id="beamFilesOnly" aria-pressed="false" title="Show shared files"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span>Files</span></button></header>
+          <div id="beamLog" role="log" aria-label="Messages"></div>
+          <footer class="bm-compose-wrap"><p id="beamStatus" role="status"></p><div id="beamAttachment" hidden><span></span><button type="button" class="bm-icon" id="beamDetach" aria-label="Remove attachment">×</button></div>
+            <form id="beamCompose"><input id="beamFile" type="file" hidden><button type="button" class="bm-icon" id="beamAttach" aria-label="Attach a file" title="Attach a file up to 25 MB"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg></button>
+              <textarea rows="1" id="beamText" maxlength="2000" aria-label="Message" placeholder="Write a message"></textarea><button type="submit" class="bm-send" id="beamSend" aria-label="Send message" title="Send message"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></footer>
+        </section>
+      </section>
+      <section class="fpane" data-fp="pc" hidden>
+        <div class="conn-status" id="hostLine"><span class="dot"></span><span class="t">Checking…</span></div>
+        <div id="dropInWrap" class="beam-group" hidden>
+          <div class="sub-head"><h3>Waiting for you</h3></div>
+          <div class="flist" id="dropInList"></div>
+        </div>
+        <div class="beam-group">
+          <div class="sub-head"><h3>Devices on your PC</h3><button class="link-btn" id="devRefresh">Refresh</button></div>
+          <div class="dev-grid" id="devList"></div>
+          <p class="beam-hint">Choose a device, or drop files on it. If it's offline, the files wait on your PC and arrive the next time it opens Moonbase.</p>
+          <div class="xfers" id="dropXfers"></div>
+        </div>
+        <div class="beam-group">
+          <div class="sub-head"><h3>The PC itself</h3></div>
+          <label class="drop" id="pcDrop"><span class="drop-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg></span><b>Send files to the PC</b><span>Drop files here or click. They're saved in Downloads → Moonbase.</span><input type="file" id="pcPick" multiple hidden></label>
+          <div class="xfers" id="pcXfers"></div>
+        </div>
+        <div class="beam-group">
+          <div class="sub-head"><h3>From your PC</h3><button class="link-btn" id="pcRefresh">Refresh</button></div>
+          <div class="flist" id="pcOutbox"></div>
+        </div>
+      </section>
+
+      <section class="fpane" data-fp="people" hidden>
+        <div class="me-card">
+          <span class="pav pav-lg" id="meAvatar">?</span>
+          <div class="me-main">
+            <label class="sr" for="pubName">Your name</label>
+            <input id="pubName" maxlength="32" placeholder="Choose your name" autocomplete="off" spellcheck="false">
+            <div class="me-status" id="pubLine"><span class="dot"></span><span class="t">Choose a name to start</span></div>
+          </div>
+          <button class="code-chip" id="copyCid" title="Copy your contact code"><small>Your code</small><code id="myCid">…</code></button>
+        </div>
+        <form class="add-contact" id="addForm" autocomplete="off">
+          <input id="cidInput" placeholder="Name or contact code" maxlength="40" spellcheck="false" aria-label="Their name or contact code">
+          <button class="btn primary" id="cidAdd" type="submit">Send request</button>
+        </form>
+        <p class="beam-hint">You're not listed anywhere. People add you by your exact name or your code, and nothing connects until you accept.</p>
+        <div id="reqWrap" class="beam-group" hidden>
+          <div class="sub-head"><h3>Requests</h3></div>
+          <div class="flist" id="reqList"></div>
+        </div>
+        <div class="beam-group">
+          <div class="sub-head"><h3>Contacts</h3></div>
+          <div class="flist" id="contactList"></div>
+        </div>
+        <label class="drop disabled" id="peerDrop"><span class="drop-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg></span><b id="peerDropTitle">Pick a contact who is online</b><span>Each file waits until they accept it. End-to-end encrypted.</span><input type="file" id="peerPick" multiple hidden></label>
+        <div class="xfers" id="peerXfers"></div>
+      </section>
+    </div>
+  </div>
+</dialog>
+<input type="file" id="devPick" multiple hidden>
+<!-- Print, by hand: choose a file and a printer, check, print. No AI involved. -->
+<dialog id="convDlg" class="tool-dlg">
+  <div class="modal">
+    <div class="modal-head beam-head">
+      <div class="beam-title"><div><h2>The AI can't read this file yet</h2><small id="convName"></small></div></div>
+      <button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="body tool-body">
+      <p class="note" id="convMsg" style="margin:0"></p>
+      <pre class="pt-out" id="convOut" hidden></pre>
+      <div class="note" id="convErr" style="color:#ff3b30;margin:0"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn primary" id="convGo" type="button">Convert to text</button>
+        <button class="btn primary" id="convUse" type="button" hidden>Use this text</button>
+        <button class="btn" id="convSave" type="button" hidden>Download as .txt</button>
+        <button class="btn" id="convKeep" type="button">Keep it as it is</button>
+        <button class="btn" id="convDrop" type="button">Remove the file</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="ptDlg" class="tool-dlg">
+  <div class="modal">
+    <div class="modal-head beam-head">
+      <div class="beam-title"><div><h2>Your tools on the PC</h2><small>The AI uses them in any chat while this device is connected to your PC (as pc_name).</small></div></div>
+      <button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="body tool-body">
+      <div class="conn-status" id="ptConn" hidden><span class="dot bad"></span><span class="t"><span>Your PC isn't connected</span><small>Your tools live on your PC. Connect to it first.</small></span></div>
+      <section class="beam-group" id="ptListView">
+        <div class="sub-head"><h3>Tools</h3><select class="hub-in" id="ptStarter" aria-label="Start from a workflow" disabled><option value="">Start from a workflow…</option></select><button class="btn small" id="ptNew" type="button">New tool</button></div>
+        <div id="ptList" class="pt-list"></div>
+        <div class="note" id="ptServers"></div>
+        <div class="note" id="ptFolder"></div>
+        <div class="sub-head" style="margin-top:14px"><h3>Open-source tool servers</h3></div>
+        <div class="note">Ready-made tool collections (MCP). Press Copy, paste it into <b>mcp.json</b> in the tools folder on the PC (add it inside "servers" if the file exists), and the tools appear here by themselves. They run on your PC with your rights, so read what they do first. More at the <a href="https://registry.modelcontextprotocol.io" target="_blank" rel="noopener">MCP Registry</a>.</div>
+        <div id="ptCat" class="pt-list"></div>
+      </section>
+      <section class="beam-group" id="ptEdit" hidden>
+        <div class="sub-head"><h3 id="ptEditTitle">New tool</h3></div>
+        <div class="field"><label for="ptName">Name</label><input id="ptName" maxlength="34" placeholder="weather" autocomplete="off" spellcheck="false"><small id="ptNameHint"></small></div>
+        <div class="field"><label for="ptDesc">What it does</label><textarea id="ptDesc" rows="2" maxlength="600" placeholder="Gets the weather for a city. The AI reads this to decide when to use the tool."></textarea></div>
+        <div class="field"><label for="ptKind">Kind</label><select id="ptKind"><option value="http">Call a web address (a service or API)</option><option value="prompt">Give the AI a text to follow</option></select></div>
+        <div class="field"><label>Inputs the AI fills in</label><div id="ptIns"></div><button class="btn small" id="ptAddIn" type="button">Add input</button></div>
+        <div class="field" data-k="http"><label for="ptUrl">Web address</label><input id="ptUrl" maxlength="1000" placeholder="https://wttr.in/{{city}}?format=3" spellcheck="false" autocomplete="off"><small>Put {{input}} where an input goes. Only https addresses on the internet; tools made here can't reach this PC or your home network.</small></div>
+        <div class="field" data-k="http"><label for="ptMethod">Method</label><select id="ptMethod"><option value="GET">GET (ask)</option><option value="POST">POST (send the inputs as JSON)</option></select></div>
+        <div class="field" data-k="http"><label for="ptHeaders">Headers (one per line, like Authorization: Bearer abc)</label><textarea id="ptHeaders" rows="2" spellcheck="false" placeholder="X-Api-Key: …"></textarea><small>Saved on your PC only. Values aren't shown again after saving.</small></div>
+        <div class="field" data-k="prompt"><label for="ptText">Text</label><textarea id="ptText" rows="6" maxlength="20000" placeholder="Review this code for bugs: {{code}}"></textarea><small>Goes back to the AI to follow. Put {{input}} where an input goes.</small></div>
+        <div class="field"><label for="ptTestArgs">Try it with (JSON)</label><input id="ptTestArgs" placeholder='{"city": "Berlin"}' spellcheck="false" autocomplete="off"><pre class="pt-out" id="ptTestOut" hidden></pre></div>
+        <div class="row" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="ptSave" type="button">Save</button><button class="btn" id="ptTest" type="button">Test</button><button class="btn" id="ptCancel" type="button">Cancel</button><button class="btn" id="ptDelete" type="button" hidden>Delete</button></div>
+        <div class="note" id="ptErr" style="color:#ff3b30"></div>
+      </section>
+    </div>
+  </div>
+</dialog>
+<dialog id="printDlg" class="tool-dlg">
+  <div class="modal">
+    <div class="modal-head beam-head">
+      <div class="beam-title"><span class="beam-mark"><svg class="i" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg></span><div><h2>Print</h2><small>Choose a file and a printer. Nothing prints until you press Print.</small></div></div>
+      <button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="body tool-body">
+      <div class="conn-status" id="prConn" hidden><span class="dot bad"></span><span class="t"><span>Your PC isn't connected</span><small>Printing goes through your PC. Connect to it first.</small></span></div>
+      <section class="beam-group">
+        <div class="sub-head"><h3>1 · File</h3></div>
+        <div class="pr-chosen" id="prChosen" hidden></div>
+        <div class="pr-src" id="prSrc">
+          <label class="drop" id="prDrop"><span class="drop-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg></span><b>From this device</b><span>Drop a file here or click. PDF, pictures, text and Office files.</span><input type="file" id="prPick" hidden accept=".pdf,.png,.jpg,.jpeg,.bmp,.gif,.txt,.md,.csv,.log,.json,.doc,.docx,.rtf,.odt,.html,.htm,.xls,.xlsx,.ods,.ppt,.pptx,.odp"></label>
+          <div class="pr-pc">
+            <div class="pr-pc-head"><b>From your PC</b><span class="pf-crumb" id="prCrumb"></span></div>
+            <div class="flist pr-list" id="prList"></div>
+          </div>
+        </div>
+      </section>
+      <section class="beam-group">
+        <div class="sub-head"><h3>2 · Printer</h3><button class="link-btn" id="prReload" type="button">Refresh</button></div>
+        <div class="pr-opts">
+          <label class="field"><span class="sr">Printer</span><select id="prPrinter"><option>Looking for printers…</option></select></label>
+          <label class="pr-copies">Copies <input id="prCopies" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
+        </div>
+      </section>
+      <div class="pr-summary" id="prSummary">Choose a file to print.</div>
+      <div class="pr-foot"><span class="pr-status" id="prStatus" role="status"></span><button class="btn" data-close type="button">Cancel</button><button class="btn primary" id="prGo" type="button" disabled>Print</button></div>
+    </div>
+  </div>
+</dialog>
+<div class="offers" id="offers" aria-live="polite" popover="manual"></div>
+
+<dialog id="termsDlg">
+  <div class="modal">
+    <div class="modal-head"><h2>Welcome to Moonbase</h2></div>
+    <div class="body" style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px">
+      <p style="margin:0;line-height:1.55">Moonbase runs AI on your own PC. Before you start, please read and accept how it may be used and what happens to your data.</p>
+      <label class="check" style="border:none;justify-content:flex-start;gap:12px"><input type="checkbox" class="switch" id="termsOk"><span>I agree to the <a href="https://albatrossassistent.github.io/terms.html" target="_blank" rel="noopener" style="color:var(--fg)">Terms of Use</a> and have read the <a href="https://albatrossassistent.github.io/privacy.html" target="_blank" rel="noopener" style="color:var(--fg)">Privacy Policy</a>.</span></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" id="termsGo" disabled>Continue</button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="pcFilesDlg">
+  <div class="modal">
+    <div class="modal-head"><h2 id="pfTitle">PC files</h2><button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="body" style="padding:14px 18px 20px;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
+      <div class="seg" id="pfRoots" role="tablist"></div>
+      <div class="pf-crumb" id="pfCrumb"></div>
+      <div class="flist" id="pfList"></div>
+      <div class="pf-prev" id="pfPrev" hidden></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="picView" class="picview" aria-label="Picture">
+  <div class="pv-top"><div class="pv-cap"><b id="pvName"></b><small id="pvSub"></small></div><span class="pv-count" id="pvCount"></span><div class="pv-acts" id="pvActs"></div><button class="icon-btn" id="pvClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="pv-stage"><img id="pvImg" alt=""><div class="pv-msg" id="pvMsg"></div></div>
+  <button class="pv-nav prev" id="pvPrev" aria-label="Previous picture"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+  <button class="pv-nav next" id="pvNext" aria-label="Next picture"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+</dialog>
+<div class="attach-menu" id="attachMenu" hidden role="menu"><button id="attDevice" role="menuitem"><b>From this device</b><small>A picture, or a file to investigate</small></button><button id="attPc" role="menuitem"><b>From my PC's files</b><small>Code projects, pictures, received files</small></button></div>
+<dialog id="lockDlg">
+  <div class="modal">
+    <div class="modal-head"><h2>Your PC is locked</h2></div>
+    <div class="body" style="padding:18px 22px 22px;display:flex;flex-direction:column;gap:14px">
+      <div id="lockStep1">
+        <p style="margin:0 0 14px;line-height:1.55">The PC is locked, but <b id="lockWhat">this</b> needs the PC to be accessible (unlocked). Continue?</p>
+        <div class="row"><button class="btn primary" id="lockGo">Continue</button><button class="btn" id="lockCancel">Cancel</button></div>
+      </div>
+      <div id="lockStep2" hidden>
+        <p style="margin:0 0 10px;line-height:1.55">Unlock your PC the way you normally sign in:</p>
+        <ul class="lock-ways"><li><b>PIN or password</b> typed on the PC</li><li><b>Fingerprint or face</b> (Windows Hello) on the PC</li><li><b>Security key</b> plugged into the PC</li><li><b>From here, with Chrome Remote Desktop:</b> you see the PC's lock screen and type your PIN yourself</li></ul>
+        <div class="row"><a class="btn primary" id="lockRemote" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Unlock with Chrome Remote Desktop</a></div>
+        <p class="pc-note" style="margin:6px 0 0">Set up once on the PC: open remotedesktop.google.com/access in Chrome on the PC, choose “Set up remote access” and pick a PIN. On a phone, the Chrome Remote Desktop app opens.</p>
+        <div class="note" style="margin:12px 0">For your safety Windows doesn't let any program or website type your password into the lock screen, so Moonbase can't do it for you and never asks for it. As soon as the PC is unlocked this continues by itself.</div>
+        <div class="lock-wait"><span class="dot wait"></span> Waiting for the PC to be unlocked…</div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="lockCancel2">Cancel and go back</button></div>
+      </div>
+    </div>
+  </div>
+</dialog>
+<dialog id="installDlg">
+  <div class="modal">
+    <div class="modal-head"><h2>Get the app</h2><button class="icon-btn" data-close aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="body" style="padding:18px 22px 22px;display:flex;flex-direction:column;gap:14px;overflow-y:auto">
+      <p style="margin:0;color:var(--muted);line-height:1.55">Moonbase installs straight from this website: no app store, no price. It gets its own icon, opens full screen like an app, and works from anywhere with your PC's code.</p>
+      <div class="seg" id="insTabs" role="tablist"><button data-os="ios">iPhone / iPad</button><button data-os="android">Android</button><button data-os="desktop">Windows / Mac</button></div>
+      <ol class="ins-steps" id="insSteps"></ol>
+      <div class="row"><button class="btn primary" id="insNow" hidden>Install now</button><button class="btn" id="insCopy">Copy the link</button><button class="btn" id="insShare" hidden>Share…</button></div>
+      <div class="note" id="insNote"></div>
+    </div>
+  </div>
+</dialog>
+<div id="jvPop" hidden role="status" aria-live="polite">
+  <div class="jvp-orb"><canvas id="jvPopOrb" aria-hidden="true"></canvas></div>
+  <div class="jvp-text"><b>Jarvis</b><span id="jvPopStatus">Working…</span><small id="jvPopTask"></small></div>
+  <div class="jvp-acts">
+    <button class="btn small" id="jvPopAllow" hidden>Allow</button><button class="btn small" id="jvPopDeny" hidden>Deny</button>
+    <button class="btn small danger" id="jvPopStop">Stop</button>
+    <button class="icon-btn" id="jvPopClose" aria-label="Hide">×</button>
+  </div>
+</div>
+<div class="toast" id="toast" popover="manual"></div>
+
+<script src="orb.js"></script>
+<div class="jv-full" id="jvFull" hidden role="dialog" aria-label="Jarvis, full screen">
+  <img id="jvFullImg" alt="Your PC's screen">
+  <div class="jvf-ph" id="jvFullPh">Connecting to the screen…</div>
+  <div class="jvf-top"><span class="live">LIVE</span><span class="jvf-state" id="jvFullState"></span><span style="flex:1"></span>
+    <button class="jvf-stop" id="jvFullStop" type="button" title="Stop Jarvis at once"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>Stop</button>
+    <button class="jvf-x" id="jvFullX" type="button" aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button></div>
+  <div class="jvf-bottom"><div class="jvf-log" id="jvFullLog"></div>
+    <form class="jvf-ask" id="jvFullAsk"><input id="jvFullInput" placeholder="Tell Jarvis what to do…" autocomplete="off"><button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></form></div>
+</div>
+<script src="waves.js?v=2026-12-11.8"></script>
+<script src="moon.js?v=2026-12-11.8"></script>
+<script src="starfield.js?v=2026-12-11.8"></script>
+<script src="scenes.js"></script>
+<script src="liquid-glass.js?v=2026-12-11.8"></script>
+<script src="icons.js?v=2026-12-11.8"></script>
+<script src="network.js?v=2026-12-09.6"></script>
+<script src="notes.js"></script>
+<script src="mail.js"></script>
+<script src="sound.js?v=2026-11-14.17"></script>
+<script src="music.js"></script>
+<script src="tour.js"></script>
+<script src="hub.js?v=2026-12-11.8"></script>
+<script src="monitor.js"></script>
+<script src="button-feedback/tap.js?v=2"></script>
+<script src="remote.js?v=2026-12-11.8"></script>
+<script src="shortcuts.js?v=2026-12-11.8"></script>
+<script src="aigames.js?v=2026-12-11.8"></script>
+<script src="xfer.js"></script>
+<script src="puzzle.js"></script>
+<script src="qr.js"></script>
+<script src="app.js?v=2026-12-11.8"></script>
+<script src="beamfiles.js?v=2026-12-11.8"></script>
+<script src="beamchat.js?v=2026-12-11.8"></script>
+<script type="module" src="account.js?v=2026-12-11.8"></script>
+<script src="whatsapp.js?v=2026-12-11.8"></script>
+<script src="agent.js?v=2026-12-11.8"></script>
+<script src="voice.js?v=2026-12-11.8"></script>
+<script src="glucobox.js"></script>
+<script src="glucoai.js?v=6"></script>
+<script src="hostupdate.js?v=1"></script>
+<script src="speechwave.js?v=2026-12-11.8"></script>
+<script src="browser.js?v=2026-12-11.8"></script>
+<script src="list.js"></script>
+</body>
+</html>
