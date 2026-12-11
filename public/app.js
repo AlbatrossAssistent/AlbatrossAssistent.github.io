@@ -8168,8 +8168,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-10.15";
+const APP_VERSION = "2026-12-11.1";
 const WHATS_NEW = [
+  ["2026-12-11.1", ["Better icons. Each one now has two tones, the way Apple's symbols do: the main shape solid and the rest lighter. The app icons on Home look glossier, and in dark mode they turn into dark tiles with a coloured symbol, like Apple's dark app icons.", "The intro has the same look now: the flowing waves behind it, a glass menu bar and chapter switcher, glass cards with little app icons, and the questions as one list."]],
   ["2026-12-10.15", ["When you are connected to your PC, web searches and page reading go through the PC first (better results, and no load on the Albatross server). The server's search is the fallback."]],
   ["2026-12-10.14", ["Web search without credits has two more free engines to fall back on (Bing, then Wikipedia) when DuckDuckGo turns the server away."]],
   ["2026-12-10.13", ["Every page now looks like an Apple app. Pages sit on a frosted window, so the waves only shine through softly and text is easy to read. Large titles at the top, plain rounded cards, and lists with chevrons. Mail looks like Apple Mail, with blue dots for unread mail and a blue selection. The Hub has Control Center tiles. Liquid Glass is kept for what floats above the content: the sidebar, the toolbar, the message box and menus."]],

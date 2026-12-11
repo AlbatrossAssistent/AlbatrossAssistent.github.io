@@ -336,8 +336,8 @@ html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) .nav-label { d
 
 /* ---------- icons: one family of filled glyphs (icons.js) in the sidebar, Settings and on Home ---------- */
 svg.i.gi { fill: currentColor; stroke: none; }
-.hm-ti svg.gi { width: 30px; height: 30px; }
-.hm-qi svg.gi { width: 24px; height: 24px; }
+.hm-ti svg.gi { width: 33px; height: 33px; }
+.hm-qi svg.gi { width: 26px; height: 26px; }
 #sidebar .side-btn svg.gi, #sidebar .search svg.gi { width: 18px; height: 18px; }
 #sidebar .side-btn:not(.on) svg.gi { color: var(--accent); }
 #sidebar .search svg.gi { color: var(--muted); width: 15px; height: 15px; }
@@ -447,3 +447,22 @@ html[data-bg="plain"] body:not(.home-view) main::before { -webkit-backdrop-filte
 /* Hub as Control Center: solid round modules, the colour only in the icon (states like ok/clash/dragging keep their own rings) */
 .hub-tile { background-color: var(--card); background-image: none; box-shadow: var(--card-shadow); border-radius: 26px; }
 .hub-tile:hover { background-color: var(--card-hover); }
+
+/* ---------- icons, round 2: two tones and app-icon tiles with depth (2026-12-11) ---------- */
+svg.gi .s { opacity: .42; }
+.tabs .tab-ic svg.gi .s { opacity: .55; }
+/* the tile: a brighter top, a soft gloss from the top-left, a fine light edge; the glyph lifts off it with a small shadow */
+.hm-ti, .hm-qi { position: relative; overflow: hidden; isolation: isolate; }
+.hm-ti::after, .hm-qi::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.38), rgba(255,255,255,0) 58%); }
+.hm-ti, .hm-qi { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 4px rgba(0,0,0,.1),
+  0 3px 8px -2px color-mix(in srgb, var(--c, var(--accent)) 50%, transparent) !important; }
+.hm-ti svg.gi, .hm-qi svg.gi { filter: drop-shadow(0 1px 1.2px rgba(0,0,0,.18)); }
+.hm-ti svg.gi .s, .hm-qi svg.gi .s { opacity: .55; }
+/* dark mode, as Apple's dark app icons: a dark tile and the glyph in the tool's colour */
+[data-theme="dark"] .hm-ti, [data-theme="dark"] .hm-qi {
+  background: linear-gradient(180deg, #3b3b40, #1d1d21) !important; color: color-mix(in srgb, var(--c, var(--accent)) 82%, #fff) !important;
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12), inset 0 1px 0 rgba(255,255,255,.14), 0 4px 10px -3px rgba(0,0,0,.7) !important; }
+[data-theme="dark"] .hm-ti::after, [data-theme="dark"] .hm-qi::after { background: radial-gradient(120% 75% at 28% 0%, rgba(255,255,255,.1), transparent 58%); }
+[data-theme="dark"] .hm-ti svg.gi, [data-theme="dark"] .hm-qi svg.gi { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c, var(--accent)) 35%, transparent)); }
+[data-theme="dark"] .hm-ti svg.gi .s, [data-theme="dark"] .hm-qi svg.gi .s { opacity: .5; }
