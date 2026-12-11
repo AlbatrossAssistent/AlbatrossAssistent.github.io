@@ -21,6 +21,9 @@ float vnoise(vec3 p) {
 }
 float fbm(vec3 p) { float s = 0.0, a = .5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 1.7; a *= .5; } return s; }
 
+// a line of half-width w at distance d, antialiased; thinner than a pixel it fades instead of flickering
+float lineAA(float d, float w, float px) { float W = max(w, px * .6); return min(1.0, w / (px * .6)) * (1.0 - smoothstep(W, W + px, d)); }
+
 // craters of one size: returns the slope (pushes the surface normal) in xyz and how much crater floor is here in w.
 // Also real shadows: inside a bowl, the rim on the sun's side hides the sun when it stands low (s3: the sun's direction
 // along the ground, tanE: how high it stands), so near the day/night line the craters fill with long shadows.
@@ -108,26 +111,41 @@ void main() {
     vec3 dark = vec3(.10, .13, .19) * alb * .07 * (.5 + .5 * n.z);
     col = day + dark * night;
 
-    // Moonbase: warm windows and glowing domes, only in the dark
+    // Moonbase, seen from orbit at night: a planned settlement. A bright hub in the middle, six lit corridors running out to
+    // six domes on a ring road, a landing pad off to one side with a blinking beacon. Lines are drawn about a pixel wide
+    // at any size, and fade (rather than flicker) when they get thinner than that.
     vec3 B = normalize(vec3(.05, .28, 1.0));
-    float bd = acos(clamp(dot(p, B), -1.0, 1.0));
-    if (bd < .14 && uLights > 0.0) {
-      // windows: little round points; finer when the moon is big on screen, so they never turn into squares
-      float wf = uMoon.z > 700.0 ? 900.0 : 260.0;
-      vec3 wq = p * wf, cg = floor(wq);
-      float pt = uMoon.z > 700.0 ? 1.0 - smoothstep(.12, .42, length(fract(wq) - .5)) : 1.0;
-      float on = pt * step(.9, h31(cg)) * (1.0 - smoothstep(.02, .13, bd)) * smoothstep(.35, .6, vnoise(p * 90.0));
-      float tw = .8 + .2 * sin(uT * 2.0 + h31(cg + 3.0) * 30.0);
-      vec3 lc = mix(vec3(1.0, .72, .42), vec3(.75, .88, 1.0), step(.93, h31(cg + 9.0)));
-      float lgt = on * tw;
-      // a few domes, softly glowing
-      for (int i = 0; i < 5; i++) {
-        vec3 o = normalize(B + (h33(vec3(float(i), 4.0, 9.0)) - .5) * .09);
-        float dd = acos(clamp(dot(p, o), -1.0, 1.0));
-        lgt += exp(-dd * dd * 40000.0) * 1.6 + exp(-dd * dd * 3000.0) * .12;
+    vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), B)), e2 = cross(B, e1);
+    vec2 q = vec2(dot(p - B, e1), dot(p - B, e2));
+    float rq = length(q);
+    if (rq < .115 && dot(p, B) > 0.0 && uLights > 0.0) {
+      float px = 1.15 / uMoon.z;                       // one pixel, in these units
+      float Rr = .06;                                   // the ring road
+      vec3 warm = vec3(1.0, .8, .56), cool = vec3(.86, .93, 1.0);
+      vec3 lt = vec3(0.0);
+      // hub
+      lt += warm * (lineAA(rq, .0065, px) * 1.6 + exp(-rq * rq / (.016 * .016)) * .35 * (1.0 - smoothstep(.06, .1, rq)));
+      // ring road, with a faint dash of windows along it
+      float ang = atan(q.y, q.x);
+      lt += warm * lineAA(abs(rq - Rr), .0012, px) * (.55 + .25 * step(.5, fract(ang * 9.55)));
+      for (int k = 0; k < 6; k++) {
+        float a = float(k) * 1.0472 + .26;
+        vec2 dir = vec2(cos(a), sin(a));
+        float along = dot(q, dir), perp = abs(dot(q, vec2(-dir.y, dir.x)));
+        // corridor, lit windows every few metres
+        if (along > .006 && along < Rr) lt += warm * lineAA(perp, .0012, px) * (.6 + .4 * step(.45, fract(along * 520.0)));
+        // dome at the end
+        float dd = length(q - dir * Rr);
+        lt += cool * (lineAA(dd, .006, px) * 1.25 + exp(-dd * dd / (.012 * .012)) * .22);
       }
-      float halo = exp(-bd * bd * 300.0) * .025;
-      col += (lc * lgt + vec3(.45, .65, 1.0) * halo) * uLights * (.15 + .85 * night);
+      // landing pad: a thin ring with a beacon in the middle that blinks red
+      vec2 pc = vec2(cos(-.7), sin(-.7)) * .092;
+      float dl = length(q - pc);
+      lt += cool * lineAA(abs(dl - .008), .0009, px) * .8;
+      lt += vec3(1.0, .25, .2) * (lineAA(dl, .0018, px) * 2.0 + exp(-dl * dl / (.006 * .006)) * .5) * step(.55, fract(uT * .7));
+      // a soft wash of light over the whole base
+      lt += vec3(.5, .62, .85) * exp(-rq * rq / (.045 * .045)) * .04 * (1.0 - smoothstep(.07, .11, rq));
+      col += lt * uLights * (.15 + .85 * night);
     }
     // a hair of darkening right at the edge, the way a real sphere reads
     col *= .9 + .1 * smoothstep(0.0, .25, n.z);

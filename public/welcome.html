@@ -187,6 +187,17 @@ main, footer { position: relative; z-index: 1; }
   .ai { max-width: 100%; }
 }
 
+/* ---------- the window and the phone, pinned while the chat builds up ---------- */
+.show-scroll { position: relative; height: 330vh; }
+.show { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; justify-content: center; }
+.devices { width: min(100%, calc((100svh - 250px) * 1.6)); margin: 0 auto; }
+.plat { margin-top: 64px; }
+#show [data-at] { opacity: 0; transform: translateY(10px); transition: opacity .5s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+#show [data-at].on { opacity: 1; transform: none; }
+.phone { transition: opacity .3s; }
+@media (max-width: 760px) { .phone { width: 50%; margin-top: -130px; } .plat { margin-top: 26px; } .devices { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .show-scroll { height: auto; } .show { position: relative; height: auto; } #show [data-at] { opacity: 1; transform: none; } }
+
 /* ---------- 3. a few numbers ---------- */
 .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .num { padding: 36px 20px; text-align: center; }
@@ -387,6 +398,7 @@ footer a:hover { color: var(--fg); }
   <section class="sec" id="app">
     <div class="sec-head rv"><p class="eyebrow c">Meet Moonbase</p><h2 class="h-l silver">One calm place for everything you ask.</h2><p class="lead">Chats, pictures, notes and your PC's own assistant, on the web, on Windows and on Android.</p></div>
   </section>
+  <div class="show-scroll" id="showScroll">
   <div class="show" id="show">
     <div class="devices" id="devices">
       <div class="win" aria-label="The Moonbase app on a computer, with a chat" role="img">
@@ -409,17 +421,17 @@ footer a:hover { color: var(--fg); }
           <div class="chat">
             <div class="top">Three days in Lisbon <small>qwen3:14b</small></div>
             <div class="msgs">
-              <div class="me">Plan three easy days in Lisbon for two of us, on a budget.</div>
-              <div class="ai"><svg class="av" viewBox="0 0 28 28" aria-hidden="true"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><div><span class="think"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>Thought for 4 seconds<svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
-                <p>Here's a relaxed plan that keeps costs low and walking short:</p>
-                <h4>Day 1 · Alfama and the river</h4>
-                <ul><li>Tram 28 up to the castle viewpoint in the morning</li><li>Lunch at a tasca, the dish of the day is about €10</li><li>Sunset at Miradouro de Santa Luzia</li></ul>
-                <h4>Day 2 · Belém</h4>
-                <ul><li>Pastéis de nata at the source, then the riverside walk</li><li>The monastery is free on Sunday mornings</li></ul>
-                <h4>Day 3 · Sintra</h4>
-                <ul><li>Early train from Rossio, €2.40 each way</li></ul>
+              <div class="me" data-at=".1">Plan three easy days in Lisbon for two of us, on a budget.</div>
+              <div class="ai" data-at=".2"><svg class="av" viewBox="0 0 28 28" aria-hidden="true"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg><div><span class="think"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg><span class="tt">Thought for 4 seconds</span><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+                <p data-at=".3">Here's a relaxed plan that keeps costs low and walking short:</p>
+                <h4 data-at=".35">Day 1 · Alfama and the river</h4>
+                <ul data-at=".39"><li>Tram 28 up to the castle viewpoint in the morning</li><li>Lunch at a tasca, the dish of the day is about €10</li><li>Sunset at Miradouro de Santa Luzia</li></ul>
+                <h4 data-at=".45">Day 2 · Belém</h4>
+                <ul data-at=".49"><li>Pastéis de nata at the source, then the riverside walk</li><li>The monastery is free on Sunday mornings</li></ul>
+                <h4 data-at=".55">Day 3 · Sintra</h4>
+                <ul data-at=".58"><li>Early train from Rossio, €2.40 each way</li></ul>
               </div></div>
-              <div class="me">Perfect. Add one evening with fado?</div>
+              <div class="me" data-at=".64">Perfect. Add one evening with fado?</div>
             </div>
             <div class="comp"><svg class="lu cp" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span class="ph-t">Ask anything</span><span class="chip"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>On your PC</span><svg class="lu cp" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg><span class="go"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></span></div>
           </div>
@@ -428,17 +440,18 @@ footer a:hover { color: var(--fg); }
       <div class="phone" id="phone" aria-label="The Moonbase app on a phone, with a picture it made" role="img">
         <div class="scr"><span class="isl"></span>
           <div class="ph"><svg class="lu cp" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Lighthouse at dusk<span class="dot"></span></div>
-          <div class="pm"><div class="me">A lighthouse at dusk, watercolour</div><div class="pic"><i></i></div><div class="pcap">Made on your PC in 6 seconds</div></div>
+          <div class="pm"><div class="me" data-at=".76">A lighthouse at dusk, watercolour</div><div class="pic"><i></i></div><div class="pcap" data-at=".92">Made on your PC in 6 seconds</div></div>
           <div class="comp"><svg class="lu cp" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span class="ph-t">Now make it night</span><span class="go"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></span></div>
         </div>
       </div>
     </div>
-    <div class="plat rv">
+    <div class="plat" data-at=".9">
       <span><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>Web</span>
       <span><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>Windows</span>
       <span><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></svg>Android</span>
       <span><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>Voice</span>
     </div>
+  </div>
   </div>
 
   <!-- 3: numbers -->
@@ -531,8 +544,8 @@ footer a:hover { color: var(--fg); }
   <a href="./" data-continue>Open app</a>
 </footer>
 
-<script src="./moon.js?v=2026-12-11.7"></script>
-<script src="./liquid-glass.js?v=2026-12-11.7"></script>
+<script src="./moon.js?v=2026-12-11.8"></script>
+<script src="./liquid-glass.js?v=2026-12-11.8"></script>
 <script>
 "use strict";
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -585,13 +598,25 @@ function placeCaps(p) {
 }
 
 // ---------- the window and phone tilt up into view ----------
-const show = $("#show"), devices = $("#devices"), phone = $("#phone");
+const devices = $("#devices"), phone = $("#phone");
+const showScroll = $("#showScroll"), steps = $$("#show [data-at]"), thinkText = $(".think .tt"), pic = $(".pic");
 function placeDevices() {
-  if (reduced.matches) return;
-  const r = show.getBoundingClientRect(), H = innerHeight;
-  const u = smooth(clamp((H - r.top) / (H * .9)));
+  if (reduced.matches) { steps.forEach((s) => s.classList.add("on")); return; }
+  const r = showScroll.getBoundingClientRect(), H = innerHeight;
+  if (r.bottom < -50 || r.top > H + 50) return;
+  const u = smooth(clamp((H - r.top) / (H * .9)));               // rising into view
+  const q = clamp(-r.top / Math.max(1, r.height - H));           // through the pinned scene
   devices.style.transform = `rotateX(${(1 - u) * 26}deg) scale(${lerp(.86, 1, u)}) translateY(${(1 - u) * 40}px)`;
-  phone.style.transform = `translate(${(1 - u) * 60}px, ${(1 - u) * 90}px)`;
+  // the conversation builds up, one message after another
+  for (const s of steps) s.classList.toggle("on", q >= +s.dataset.at);
+  thinkText.textContent = q < .3 ? "Thinking…" : "Thought for 4 seconds";
+  // then the phone slides in, and its picture comes into focus as if it were being made
+  const ph = smooth(clamp((q - .66) / .14));
+  phone.style.opacity = ph;
+  phone.style.transform = `translate(${(1 - ph) * 120}px, ${(1 - ph) * 160}px) rotate(${(1 - ph) * 7}deg)`;
+  const dev = smooth(clamp((q - .8) / .12));
+  pic.style.filter = `blur(${((1 - dev) * 16).toFixed(1)}px) saturate(${dev.toFixed(2)})`;
+  pic.style.opacity = (.3 + .7 * dev).toFixed(2);
 }
 
 // ---------- turning the moon: drag it (or swipe sideways), it keeps spinning a little, then settles back; it also leans
@@ -611,8 +636,9 @@ stage.addEventListener("pointermove", (e) => {
   const dx = e.clientX - spin.x, dy = e.pointerType === "mouse" ? e.clientY - spin.y : 0;
   spin.x = e.clientX; spin.y = e.clientY;
   const k = 1.15 / Math.max(160, Math.min(poseR, 900));            // a drag across the moon's face turns it about a radian
-  spin.rot += dx * k; spin.tilt = clamp(spin.tilt + dy * k, -.6, .6);
-  spin.vr = dx * k; spin.vt = dy * k; spin.last = performance.now();
+  // the surface follows the pointer: drag right and the near side moves right
+  spin.rot -= dx * k; spin.tilt = clamp(spin.tilt - dy * k, -.6, .6);
+  spin.vr = -dx * k; spin.vt = -dy * k; spin.last = performance.now();
   if (!spin.used && Math.abs(dx) > 2) { spin.used = true; dragHint.style.opacity = 0; }
 });
 const letGo = () => { if (!spin.down) return; spin.down = false; stage.classList.remove("dragging"); spin.last = performance.now(); };
@@ -620,7 +646,7 @@ stage.addEventListener("pointerup", letGo); stage.addEventListener("pointercance
 stage.addEventListener("pointerleave", () => { lean.tx = lean.ty = 0; });
 addEventListener("keydown", (e) => {
   if (!inStory || still() || e.target.closest?.("input, textarea") || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-  spin.vr += e.key === "ArrowLeft" ? -.035 : .035; spin.last = performance.now(); kick();
+  spin.vr += e.key === "ArrowLeft" ? .035 : -.035; spin.last = performance.now(); kick();
 });
 function stepSpin(now) {
   if (!spin.down) {
@@ -651,7 +677,7 @@ function frame(t) {
       const pose = poseAt(p, W, H);
       stepSpin(t);
       poseR = pose.r;
-      pose.rot += s * .004 + spin.rot + lean.x * .1; pose.tilt += spin.tilt - lean.y * .06;
+      pose.rot += s * .004 + spin.rot - lean.x * .1; pose.tilt += spin.tilt - lean.y * .06;
       // the base glows on the horizon at the start, goes dark while the sun is on it, and lights up again on the night side
       const lights = Math.max(1 - smooth(clamp(p / .16)), smooth(clamp((p - .42) / .2)));
       moon.draw({ ...pose, lights, t: s, stars: [-lean.x * 16, -lean.y * 10] });

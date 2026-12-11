@@ -455,7 +455,7 @@ function playIntro(mode = {}) {
       const s = (now - t0) / 1000, k = 1 - Math.pow(1 - Math.min(1, s / 6), 2), e = sp._exitAt ? Math.min(1, (now - sp._exitAt) / 1100) : 0, ee = e * e * e;
       const W = cv.clientWidth || innerWidth, H = cv.clientHeight || innerHeight, R = Math.max(W * 1.1, H * 1.25);
       lean.x += (lean.tx - lean.x) * .05; lean.y += (lean.ty - lean.y) * .05;
-      introSpace.draw({ x: W / 2, y: H * (.86 - .08 * k + .4 * ee) + R, r: R, sun: [.25, .22, -.94], rot: -.05 + s * .006 + lean.x * .06, tilt: .93 - lean.y * .03, lights: Math.min(1, s / 1.5), t: s, stars: [-lean.x * 14, -lean.y * 9] });
+      introSpace.draw({ x: W / 2, y: H * (.86 - .08 * k + .4 * ee) + R, r: R, sun: [.25, .22, -.94], rot: -.05 + s * .006 - lean.x * .06, tilt: .93 - lean.y * .03, lights: Math.min(1, s / 1.5), t: s, stars: [-lean.x * 14, -lean.y * 9] });
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -1457,8 +1457,8 @@ function confirmInline(c) {
   return false;
 }
 const TYPE_ICON = {
-  chat: '<svg class="i" viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4 4v-4h-.5A2.5 2.5 0 0 1 5 12.5z"/><path d="M9 8.6h.01M12 8.6h.01M15 8.6h.01" stroke-width="2.4"/></svg>',
-  image: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  chat: '<svg class="i" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg>',
+  image: '<svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
 };
 function ago(t) {
   const m = Math.round((Date.now() - t) / 6e4);
@@ -1483,9 +1483,9 @@ function renderSidebar() {
       const row = document.createElement("div");
       row.className = "chat-row" + (c === current ? " active" : "");
       row.innerHTML = `<button class="open"></button>
-        <button class="mini" data-act="pin" title="${c.pinned ? "Unpin" : "Pin"}" aria-label="${c.pinned ? "Unpin" : "Pin"} chat"><svg class="i" viewBox="0 0 24 24"><path d="M12 17v5M5 17h14l-2-4V5h1V3H6v2h1v8z"/></svg></button>
-        <button class="mini" data-act="rename" title="Rename" aria-label="Rename chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>
-        <button class="mini" data-act="del" title="Delete" aria-label="Delete chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`;
+        <button class="mini" data-act="pin" title="${c.pinned ? "Unpin" : "Pin"}" aria-label="${c.pinned ? "Unpin" : "Pin"} chat"><svg class="i" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button class="mini" data-act="rename" title="Rename" aria-label="Rename chat"><svg class="i" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></button>
+        <button class="mini" data-act="del" title="Delete" aria-label="Delete chat"><svg class="i" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`;
       const op = row.querySelector(".open");
       op.innerHTML = `<span class="ti">${chatType(c) === "image" ? TYPE_ICON.image : TYPE_ICON.chat}</span><span class="tt"><b></b><small></small></span>`;
       op.querySelector("b").textContent = c.title;
@@ -1527,7 +1527,7 @@ function renderMessages() {
 }
 // Notes the chat writes about itself: when it started, a pause, which model took over, a stopped answer.
 // They are part of the chat on screen and on the PC, but never part of what the model is given.
-const EV_ICON = { time: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', model: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2"/></svg>', stop: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>', info: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>' };
+const EV_ICON = { time: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>', model: '<svg class="i" viewBox="0 0 24 24"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>', stop: '<svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>', info: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>' };
 function whenText(t) {
   const d = new Date(t), now = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 864e5);
@@ -1690,12 +1690,12 @@ function renderEmptySidebar() {
 
 // ---------- bubbles ----------
 const ICON = {
-  copy: '<svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>',
-  redo: '<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
-  edit: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
-  dl: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>',
-  speak: '<svg class="i" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
-  trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  copy: '<svg class="i" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+  redo: '<svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>',
+  edit: '<svg class="i" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>',
+  dl: '<svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>',
+  speak: '<svg class="i" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>',
+  trash: '<svg class="i" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
 };
 const LOGO = '<svg viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 2a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM9.91 10.47H10.85A1.88 1.88 0 0 1 12.73 12.35V15.12A1.88 1.88 0 0 1 10.85 17H9.91A1.88 1.88 0 0 1 8.02 15.12V12.35A1.88 1.88 0 0 1 9.91 10.47ZM17.15 10.47H18.09A1.88 1.88 0 0 1 19.98 12.35V15.12A1.88 1.88 0 0 1 18.09 17H17.15A1.88 1.88 0 0 1 15.27 15.12V12.35A1.88 1.88 0 0 1 17.15 10.47Z"/></svg>';
 
@@ -1827,7 +1827,7 @@ function rememberCard(m, facts) {
   for (const f of facts) {
     const known = memory().some((x) => sameFact(x.text, f)), state = m.remembered[f] || (known ? "saved" : "");
     const row = document.createElement("div"); row.className = "mem-row" + (state ? " " + state : "");
-    row.innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.4 2 4.3.6.7 1 1.4 1 2.2V17h6v-1.5c0-.8.4-1.5 1-2.2.8-.9 2-2.1 2-4.3a6 6 0 0 0-6-6zM10 20h4"/></svg><span class="mem-tx"><small></small><b></b></span>`;
+    row.innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg><span class="mem-tx"><small></small><b></b></span>`;
     row.querySelector("small").textContent = state === "saved" ? "Remembered" : state === "no" ? "Not remembered" : "Remember this about you?";
     row.querySelector("b").textContent = f;
     if (!state) {
@@ -2089,7 +2089,7 @@ function updateThink(e, b, active) {
 }
 // Every circuit the AI makes in one reply is a draft of its own and works on its own (levers, 3D build, schematic). They sit under the
 // thoughts; the newest is open, the older ones fold away, so you can compare how the circuit changed.
-const DRAFT_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg>';
+const DRAFT_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
 function myToolCard(b) {
   const wrap = document.createElement("div"); wrap.className = "tool-block";
   if (b.active) { wrap.innerHTML = '<div class="search-bar active"><span class="spin"></span><span class="q"></span></div>'; wrap.querySelector(".q").textContent = b.status || "Working…"; return wrap; }
@@ -2121,7 +2121,7 @@ function thinkLabel(b, active) {
 }
 const BRAIN = '<svg class="i brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg>';
 const CHEV = '<svg class="i chev" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M6 9l6 6 6-6"/></svg>';
-const MAG = '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+const MAG = '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>';
 function domainOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u || ""; } }
 function safeHref(u) { return /^https?:\/\//i.test(u || "") ? u : "#"; }
 
@@ -2166,7 +2166,7 @@ function renderBlock(b, active) {
   if (b.type === "docs") {
     const wrap = document.createElement("div"); wrap.className = "search-card docs-card";
     const n = (b.results || []).length, files = [...new Set((b.results || []).map((r) => r.file))];
-    wrap.innerHTML = `<div class="search-bar ${b.active ? "active" : ""}"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6"/></svg><span class="q"></span>${b.active ? '<span class="spin"></span><span class="meta">Searching your documents…</span>' : `<span class="meta">${b.error ? "failed" : n ? files.length + " file" + (files.length === 1 ? "" : "s") : "nothing found"}</span>`}</div>`;
+    wrap.innerHTML = `<div class="search-bar ${b.active ? "active" : ""}"><svg class="i" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg><span class="q"></span>${b.active ? '<span class="spin"></span><span class="meta">Searching your documents…</span>' : `<span class="meta">${b.error ? "failed" : n ? files.length + " file" + (files.length === 1 ? "" : "s") : "nothing found"}</span>`}</div>`;
     wrap.querySelector(".q").textContent = b.query;
     if (b.error) { const e = document.createElement("div"); e.className = "tool-err"; e.textContent = b.error; wrap.appendChild(e); }
     if (n) {
@@ -2208,7 +2208,7 @@ function renderBlock(b, active) {
   if (b.type === "fetch") {
     const d = document.createElement("div");
     d.className = "fetch-line";
-    d.innerHTML = `${b.active ? '<span class="spin"></span>Reading ' : '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6"/></svg>Read '}<a target="_blank" rel="noopener noreferrer"></a>`;
+    d.innerHTML = `${b.active ? '<span class="spin"></span>Reading ' : '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>Read '}<a target="_blank" rel="noopener noreferrer"></a>`;
     const a = d.querySelector("a"); a.href = safeHref(b.url); a.textContent = b.title || domainOf(b.url);
     if (b.error) { const e = document.createElement("span"); e.className = "tool-err"; e.textContent = " — " + b.error; d.appendChild(e); }
     return d;
@@ -2891,7 +2891,7 @@ function md(src) {
       if (!file && /^[\w-][\w.-]*\.(html?|css|m?js|jsx|tsx?|json|py|txt|md|svg|xml|csv)$/i.test(lang)) { file = lang; lang = lang.split(".").pop(); }
       const code = (head ? part.slice(head[0].length) : part).replace(/\n$/, "");
       const lines = code ? code.split("\n").length : 0;
-      out += `<div class="code"${file ? ` data-file="${esc(file)}"` : ""}><div class="code-head"><button class="cc-toggle" aria-expanded="true" title="Show or hide the code"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>${esc(lang) || "code"}</span><span class="meta">${file ? esc(file) + " · " : ""}${lines} line${lines === 1 ? "" : "s"}</span></button><button class="open-code" title="Open in the side panel: edit, run, save" aria-label="Open in the side panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M14 4v16"/></svg>Open</button>${/^(html?|js|javascript)$/i.test(lang) ? '<button class="run-code" title="Run it here, in the built-in code player" aria-label="Run the code"><svg class="i" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Run</button>' : ""}<button class="copy-code" title="Copy the code" aria-label="Copy the code">${ICON.copy}</button></div><pre><code>${esc(code)}</code></pre></div>`;
+      out += `<div class="code"${file ? ` data-file="${esc(file)}"` : ""}><div class="code-head"><button class="cc-toggle" aria-expanded="true" title="Show or hide the code"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span>${esc(lang) || "code"}</span><span class="meta">${file ? esc(file) + " · " : ""}${lines} line${lines === 1 ? "" : "s"}</span></button><button class="open-code" title="Open in the side panel: edit, run, save" aria-label="Open in the side panel"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>Open</button>${/^(html?|js|javascript)$/i.test(lang) ? '<button class="run-code" title="Run it here, in the built-in code player" aria-label="Run the code"><svg class="i" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>Run</button>' : ""}<button class="copy-code" title="Copy the code" aria-label="Copy the code">${ICON.copy}</button></div><pre><code>${esc(code)}</code></pre></div>`;
       return;
     }
     const maths = [];
@@ -2987,7 +2987,7 @@ function picTokens(html) {
   if (!/\[\[(?:pic|bild|image|file|datei):/i.test(html)) return html;
   const pics = typeof current !== "undefined" && current ? chatPics(current) : [];
   html = html.replace(/\[\[(?:pic|bild|image):\s*#?(\d+)\]\]/gi, (m, n) => { const p = pics[Number(n) - 1]; return p ? `<span class="ans-pic"><img src="${p.src}" alt="Picture ${n}" loading="lazy"><span class="ans-pic-n">#${n}</span></span>` : m; });
-  html = html.replace(/\[\[(?:file|datei):\s*([^\]<>"]{1,300}?)\s*\]\]/gi, (m, spec) => `<span class="ans-file" data-spec="${spec}"><svg class="i" viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg><span>${spec.split(/[\/:]/).pop()}</span></span>`);
+  html = html.replace(/\[\[(?:file|datei):\s*([^\]<>"]{1,300}?)\s*\]\]/gi, (m, spec) => `<span class="ans-file" data-spec="${spec}"><svg class="i" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg><span>${spec.split(/[\/:]/).pop()}</span></span>`);
   return html;
 }
 // a file the AI attached: pictures show inline, anything else becomes a download (read from the PC)
@@ -4599,8 +4599,8 @@ async function buildChances(model, text) {
 }
 // ---------- Code tool: the AI plans a project, writes it file by file and saves it in a folder on your PC ----------
 // ---------- Challenge tool: you give it a puzzle file, the AI digs through it with a toolbox (puzzle.js) to find a hidden word ----------
-const ICON_CODE = '<svg class="i" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>';
-const ICON_PUZZLE = '<svg class="i" viewBox="0 0 24 24"><circle cx="9.5" cy="14.5" r="4.5"/><path d="M13 11l7-7M17 7l3 3M15 9l2 2"/></svg>';
+const ICON_CODE = '<svg class="i" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>';
+const ICON_PUZZLE = '<svg class="i" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>';
 const byteLen = (s) => new TextEncoder().encode(s).length;
 
 // One streamed answer as plain text (the JSON helper is askJSON).
@@ -4970,7 +4970,7 @@ function songCard(b) {
 function screenCard(b) {
   const w = document.createElement("div"); w.className = "tool-block";
   if (b.error) { w.innerHTML = '<div class="tool-err"></div>'; w.firstChild.textContent = "Couldn't look at the screen: " + b.error; return w; }
-  w.innerHTML = '<div class="fetch-line"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span></span></div>';
+  w.innerHTML = '<div class="fetch-line"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg><span></span></div>';
   w.querySelector("span").textContent = `Looked at ${b.title ? "“" + b.title.slice(0, 70) + "”" : "your screen"}${b.proc ? " (" + b.proc + ")" : ""}: ${b.count} thing${b.count === 1 ? "" : "s"} it can point at`;
   return w;
 }
@@ -6966,8 +6966,8 @@ async function pcStats() {
 // ======================================================================
 // Files
 // ======================================================================
-const ICON_FILES = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3 3 3-3"/></svg>';
-const FILE_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+const ICON_FILES = '<svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="m15 13-3 3-3-3"/></svg>';
+const FILE_ICON = '<svg class="i" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>';
 const fsize = b => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? Math.round(b / 1e3) + " KB" : b + " B";
 const b64ToU8 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 function openFiles(tab) {
@@ -7019,14 +7019,14 @@ function setBadge(sel, n) { const b = $(sel); if (!b) return; b.hidden = !n; b.t
 
 // ---------- notifications: cards that slide in at the top (offers, requests, files waiting) ----------
 // notify(key, { who | icon, title, text, actions: [[label, fn, primary]], ttl }); notify(key, null) takes it away
-const BELL = '<svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+const BELL = '<svg class="i" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>';
 function notify(key, o) {
   let card = $(`#offers [data-key="${CSS.escape(key)}"]`);
   if (!o) { if (card) dismissCard(card); return; }
   const fresh = !card;
   if (fresh) { card = document.createElement("div"); card.className = "offer"; card.dataset.key = key; $("#offers").prepend(card); raiseTop($("#offers")); }
   card.classList.remove("out");
-  card.innerHTML = `<div class="top"><span class="ic"></span><span class="tx"><b></b><small></small></span><button class="x" type="button" aria-label="Dismiss"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+  card.innerHTML = `<div class="top"><span class="ic"></span><span class="tx"><b></b><small></small></span><button class="x" type="button" aria-label="Dismiss"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>`;
   if (o.who) card.querySelector(".ic").replaceWith(pav(o.who)); else card.querySelector(".ic").innerHTML = o.icon || BELL;
   card.querySelector("b").textContent = o.title; card.querySelector("small").textContent = o.text || "";
   card.querySelector(".x").onclick = () => dismissCard(card);
@@ -7209,7 +7209,7 @@ $("#pcRefresh").onclick = checkHost;
 // ---------- devices that use your PC, and files between them (Beam -> My PC) ----------
 // A file for another device goes to the PC (host/drops.js) and waits there until that device opens Moonbase. Every open page
 // asks the PC every 20 seconds what's waiting for it, which also tells the PC this device is online.
-const DEV_ICON = { phone: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg>', tablet: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.4"/><path d="M11 18h2"/></svg>', computer: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.2"/><path d="M8 20h8M12 16v4"/></svg>' };
+const DEV_ICON = { phone: '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/></svg>', tablet: '<svg class="i" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg>', computer: '<svg class="i" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>' };
 const beam = { devices: [], inbox: [], sent: [], seen: new Set(store.get("dropSeen", [])), target: null, busy: false, timer: 0 };
 const dropCall = (path, body) => store.get("testNoSignIn", false) ? Promise.reject(new Error("Device registration is disabled in self-checks")) : pcCall(path, { ...(body || {}), me: deviceInfo() });
 async function loadDevices() {
@@ -7251,7 +7251,7 @@ function renderDevices() {
     card.querySelector("small").textContent = self ? "This device" : d.online ? "Online now" : "Last seen " + ago(d.last);
     if (!self) {
       card.title = "Send files to " + d.name;
-      card.insertAdjacentHTML("beforeend", '<span class="dev-go"><svg class="i" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-8-8-4z"/></svg></span>');
+      card.insertAdjacentHTML("beforeend", '<span class="dev-go"><svg class="i" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/></svg></span>');
       card.onclick = () => { beam.target = d; $("#devPick").click(); };
       wireDrop(card, null, files => sendToDevice(d, files));
       if (!d.online && Date.now() - d.last > 14 * 864e5) {
@@ -7741,7 +7741,7 @@ async function prBrowse(spec) {
     if (!ents.length) el.innerHTML = '<div class="empty-note">No printable files here. Files you send to the PC with Beam land in this folder.</div>';
     for (const e of ents) {
       const row = fileRow(e.name, e.dir ? "Folder" : fsize(e.size) + " · " + ago(e.mtime), null, "pick" + (e.dir ? " folder" : ""));
-      if (e.dir) row.querySelector(".ic").innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>';
+      if (e.dir) row.querySelector(".ic").innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
       row.tabIndex = 0; row.setAttribute("role", "button");
       const go = () => (e.dir ? prBrowse((j.spec.endsWith(":") ? j.spec : j.spec + "/") + e.name) : prChoose({ name: e.name, size: e.size, spec: (j.spec.endsWith(":") ? j.spec : j.spec + "/") + e.name, from: "Your PC" }));
       row.onclick = go; row.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
@@ -8190,8 +8190,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-11.7";
+const APP_VERSION = "2026-12-11.8";
 const WHATS_NEW = [
+  ["2026-12-11.8", ["New icons everywhere in the app, from Lucide, an open-source icon set: the sidebar, Home, Settings, the chat box and the menus. On the welcome page the moon now turns the way you drag it, the base is redesigned (a hub with lit corridors out to six domes, a ring road and a landing pad with a blinking beacon), and the computer and phone are a scroll animation: the chat writes itself as you scroll, then the phone slides in and its picture comes into focus."]],
   ["2026-12-11.7", ["The Jarvis logo is back: the round face with its two eyes, without the craters. On the welcome page you can now turn the moon yourself (drag it, or swipe sideways on a phone), it leans towards your pointer, a little label follows the base as it turns, and the craters cast real shadows near the day/night line. The page's icons now come from Lucide, an open-source icon set."]],
   ["2026-12-11.6", ["A calmer, more polished intro. The welcome page and the opening screen now show one realistic moon: you look across its horizon at night, with the lights of the base glowing on it. On the welcome page it rises and turns as you scroll, and the app is shown in a window and a phone."]],
   ["2026-12-11.5", ["Albatross is now Moonbase. New name, new icon (a little moon with craters and the same two eyes), and the 3D intro now starts on the Moon, above the glowing domes of the base, with Earth in the sky. The 404 page drifts with satellites. Your chats, settings and PC link stay exactly as they were."]],
@@ -8675,7 +8676,7 @@ paintHealthToggle();
 // Sharper pictures (Real-ESRGAN, BSD-3), a natural voice (Kokoro, Apache-2.0), better web search (SearXNG, AGPL-3.0). Each is one
 // click to download and lives in its own folder on the PC (host/comfy.js, host/kokoro.js, host/searxng.js). Reading scans needs no
 // download: Windows has a text reader built in (host/ocr.ps1).
-const ICON_SHARP = '<svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/><path d="M14 4h6v6M10 20H4v-6"/></svg>';
+const ICON_SHARP = '<svg class="i" viewBox="0 0 24 24"><path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/></svg>';
 let addonsChecked = 0, addonsPoll = 0;
 async function refreshAddons(force) {
   if (!connected || guestMode || (!force && Date.now() - addonsChecked < 60e3)) return;

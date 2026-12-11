@@ -335,7 +335,8 @@ html:not(.embed-chrome) body:not(.guest-mode) #sidebar:not(.rail) .nav-label { d
 @media (min-width: 821px) { body:not(.side-gone) .hm-brand { visibility: hidden; } }
 
 /* ---------- icons: one family of filled glyphs (icons.js) in the sidebar, Settings and on Home ---------- */
-svg.i.gi { fill: currentColor; stroke: none; }
+svg.i.gi { fill: none; stroke: currentColor; stroke-width: 2; }
+.hm-ti svg.gi, .hm-qi svg.gi { stroke-width: 1.9; }
 .hm-ti svg.gi { width: 33px; height: 33px; }
 .hm-qi svg.gi { width: 26px; height: 26px; }
 #sidebar .side-btn svg.gi, #sidebar .search svg.gi { width: 18px; height: 18px; }
