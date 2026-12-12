@@ -73,7 +73,6 @@ class MainActivity : Activity() {
     inner class Bridge {
         private val c get() = this@MainActivity
         @JavascriptInterface fun state(): String = Gluco.state(c).put("update", GlucoUpdate.json(c))
-            .put("forecastHistory", Forecast.history(c))
             .put("albatross", try { c.packageManager.getPackageInfo("io.github.albatrossassistent.app", 0); true } catch (_: Exception) { false }).toString()
         @JavascriptInterface fun set(json: String) { try { Glucose.set(c, JSONObject(json)); Glucose.resume(c) } catch (_: Exception) {} }
         @JavascriptInterface fun ask(what: String) { runOnUiThread { startActivity(Intent(c, AskActivity::class.java).putExtra("what", what)) } }

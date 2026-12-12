@@ -30,7 +30,8 @@
   .sub em { font-style: normal; color: var(--fg); }
   .hero.low .sub em, .hero.urgent .sub em { color: var(--red); } .hero.high .sub em { color: var(--amber); }
   .chart { margin-top: 18px; color: var(--fg); position: relative; }
-  .chart .fsbtn { position: absolute; top: 0; right: 0; width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--soft); color: var(--fg); font-size: 16px; }
+  .legend { align-items: center; }
+  .fsbtn { width: 34px; height: 34px; flex: none; border-radius: 10px; border: 0; background: var(--soft); color: var(--fg); font-size: 16px; }
   .fcard { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--soft); cursor: pointer; }
   .fcard .fr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .fcard .fr > span { font-size: 13px; color: var(--muted); }
@@ -445,7 +446,7 @@ function chart(rs, r) {
   const ins = fc ? "" : iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
   const rates = (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length;
   const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
-  return `<div class="chart" id="smallChart">${svg}<button class="fsbtn" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="legend">${key}</div>${forecastLine()}${ins}${basalBlock()}${traceControl(false)}`;
+  return `<div class="chart" id="smallChart">${svg}</div><div class="legend">${key}<button class="fsbtn" style="margin-left:auto" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>${forecastLine()}${ins}${basalBlock()}${traceControl(false)}`;
 }
 // the forecast as one card: three numbers, a warning if any, and one line of what it rests on; tap for why
 function forecastLine() {
@@ -586,7 +587,7 @@ function lookEditor() {
     <div>Stops with ${pick("lkStopMode", l.stopMode, [["tap", "a tap"], ["hold", "holding it (no stopping by accident)"]])}</div>
     <div>Vibration ${pick("lkVib", l.vib, [["default", "Three long"], ["short", "Two short"], ["long", "Two very long"], ["heartbeat", "Heartbeat"], ["sos", "SOS"], ["none", "None"]])}</div>
     <div class="lk-bs">${box("lkRule", "Why it rings", l.showRule)}${box("lkEat", "Sugar to eat", l.showEat)}${box("lkAgo", "How old the value is", l.showAgo)}${box("lkHint", "Hints", l.showHint)}${box("lkOpen", "Open Gluco button", l.showOpen)}
-      ${box("lkClock", "Clock", l.showClock)}${box("lkGraph", "Graph of the last 2 h", l.showGraph)}${box("lkFc", "Forecast", l.showForecast)}${box("lkBright", "Full brightness", l.bright)}${box("lkTorch", "Flash the torch", l.torch)}</div>
+      ${box("lkClock", "Clock", l.showClock)}${box("lkGraph", "Graph of the last 2 h", l.showGraph)}${box("lkBright", "Full brightness", l.bright)}${box("lkTorch", "Flash the torch", l.torch)}</div>
     <div class="lvb"><button class="btn" id="lkTry">Show it</button></div>
     <div style="font-weight:600;margin-top:10px">Pop-up notification</div>
     <div class="fc" style="font-size:12px">For alarms set to "Pop-up" in Alarm hours, and the banner of a ringing alarm.</div>
@@ -609,7 +610,7 @@ function lookFromForm() {
     snooze: v("lkSnooze").split(/[^0-9]+/).map(Number).filter((n) => n > 0 && n <= 720).slice(0, 4),
     showRule: c("lkRule"), showEat: c("lkEat"), showAgo: c("lkAgo"), showHint: c("lkHint"), showOpen: c("lkOpen"),
     font: v("lkFont"), titleSize: v("lkTitleSize"), btnSize: v("lkBtnSize"), btnShape: v("lkBtnShape"), stopMode: v("lkStopMode"), vib: v("lkVib"),
-    showClock: c("lkClock"), showGraph: c("lkGraph"), showForecast: c("lkFc"), bright: c("lkBright"), torch: c("lkTorch"),
+    showClock: c("lkClock"), showGraph: c("lkGraph"), bright: c("lkBright"), torch: c("lkTorch"),
     noteTitle: v("lkNTitle").trim(), noteText: v("lkNText").trim(), noteColor: v("lkNColor"), notePop: v("lkNPop"), noteVib: v("lkNVib"), noteSound: v("lkNSound"),
     noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky") };
 }
@@ -862,16 +863,6 @@ function paint() {
     ${levels(r, S.defaults || {})}
   </section>
 
-  <section data-settings="Display"><h2>Forecast</h2>
-    ${S.forecast ? row("Right now", `In 30 min ${fmt(S.forecast.in30 ?? 0)}, in 1 h ${fmt(S.forecast.in60 ?? 0)}, in 2 h ${fmt(S.forecast.in120 ?? 0)} ${unit()}. From ${S.forecast.doses} doses, ${S.forecast.carbs} meals and ${S.forecast.loopChanges} changes CamAPS made.`) : row("No forecast yet", "Needs a reading from the last 20 minutes.")}
-    ${S.forecastHistory ? row("Past forecasts · 48 h", traceOptions.slice(1).map(([v, name]) => `<b>${name}</b> · ${traceSummary(v)}`).join("<br>") + "<br>Horizons start at the original reading. Tap the purple trace to compare a prediction with the closest reading within four minutes. Hollow dots have no matching reading.") : ""}
-    <div class="row col lv">
-      <div>1 U lowers me by ${lvN("fcIsf", S.forecastSet?.isf || "", 5, 400, 1)} mg/dL <small style="display:inline;color:var(--muted)">${S.forecast ? "now " + S.forecast.isf + ", from " + esc(S.forecast.isfFrom) : ""}</small></div>
-      <div>1 U covers ${lvN("fcCr", S.forecastSet?.cr || "", 1, 100, 0.5)} g of carbs <small style="display:inline;color:var(--muted)">${S.forecast ? "now " + S.forecast.cr + ", from " + esc(S.forecast.crFrom) : ""}</small></div>
-      <div class="lvb"><button class="btn solid" id="fcSave">Save</button> <small style="display:inline;color:var(--muted)">Empty = work it out by itself</small></div>
-    </div>
-    <div class="row"><small>Counts insulin (boluses and what CamAPS added or took away, also what it has planned), carbs, and the change of the last half hour that those don't explain. An estimate to see where it is heading, not a basis for a dose.</small></div>
-  </section>
   <section data-settings="Display"><h2>Always-on display</h2>
     ${p.aod ? sw("aod", lv.aod !== false, "Show the number") : row("Off", "Accessibility → Downloaded apps → Albatross Gluco. It only draws the number.", '<button class="btn solid" data-ask="aod">Turn on</button>', "")}
     ${p.aod ? `
@@ -1102,7 +1093,6 @@ function wire() {
     lookPreview();
   }
   // forecast, graph, wake
-  on("fcSave", () => { G.forecastSet(+$("#fcIsf").value || 0, +$("#fcCr").value || 0); setTimeout(paint, 300); });
   on("fullOpen", openFull);
   on("fcWhy", showForecastWhy);
   on("basalMore", showBasalList);

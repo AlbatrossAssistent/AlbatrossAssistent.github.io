@@ -24,11 +24,11 @@ object GlucoseHost {
         io.github.albatrossassistent.gluco.CamapsScreen.observeNotification(c, pkg, postedAt, rows)
     fun active(c: Context) = true
     fun camaps(c: Context, key: String): Double? = io.github.albatrossassistent.gluco.CamapsScreen.current(c, key)
-    fun predict(c: Context, minutes: Int): Double? = io.github.albatrossassistent.gluco.Forecast.at(c, minutes)
+    // the forecast is switched off (the patient asked for it to go): alarms that looked ahead use how fast it moves now
+    fun predict(c: Context, minutes: Int): Double? = null
     fun where(c: Context): DoubleArray? = io.github.albatrossassistent.gluco.Places.here(c)
     fun reading(c: Context, at: Long, v: Int) {
         io.github.albatrossassistent.gluco.GlucoHistory.add(c, at, v)
-        io.github.albatrossassistent.gluco.Forecast.onReading(c, at)
     }
     fun openIntent(c: Context): Intent = Intent().setClassName(c, "io.github.albatrossassistent.gluco.MainActivity")
 
