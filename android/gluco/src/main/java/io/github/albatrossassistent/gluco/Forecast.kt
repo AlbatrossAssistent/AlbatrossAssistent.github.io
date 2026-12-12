@@ -21,7 +21,7 @@ internal object Forecast {
     private fun minutesFor(kind: String, at: Long, until: Long?): Int = when (kind) {
         "hypoTreatment" -> 40
         "slowMeal" -> if (until != null && until > at) ((until - at) / MIN).toInt().coerceIn(60, 600) else 300
-        else -> 180
+        else -> 120          // a usual meal: checked against real days, 3 hours made every meal look too small
     }
 
     fun settings(c: Context): JSONObject {
@@ -131,6 +131,12 @@ internal object Forecast {
         val carbList = GlucoPredict.dedupeCarbs(carbs)
         val r = GlucoPredict.predict(readings, bolusDoses + basal, carbList, isf, cr) ?: return null
         fun ahead(m: Int) = r.points.lastOrNull { it.at <= r.from + m * MIN }?.value
+        // what moves it over the next hour, in mg/dL: the boluses, the loop's basal against the usual rate, the carbs, the trend
+        val h = r.from + 60 * MIN
+        val why = JSONObject().put("insulin", Math.round(GlucoPredict.effect(bolusDoses, emptyList(), isf, cr, r.from, h)))
+            .put("basal", Math.round(GlucoPredict.effect(basal, emptyList(), isf, cr, r.from, h)))
+            .put("carbs", Math.round(GlucoPredict.effect(emptyList(), carbList, isf, cr, r.from, h)))
+            .put("trend", Math.round(r.deviation * GlucoPredict.FADE / 2))
         val estimates = ForecastTrace.horizons.map { ahead(it)?.let { v -> Math.round(v).toInt() } }
         val scores = runCatching { compare(c, now, ForecastTrace.Snapshot(r.from, estimates, now)) }.getOrNull()
         return JSONObject().put("from", r.from).put("start", r.start)
@@ -139,7 +145,8 @@ internal object Forecast {
             .put("in120", ahead(120)?.let { Math.round(it) } ?: JSONObject.NULL)
             .put("iob", Math.round(r.iob * 100) / 100.0).put("cob", Math.round(r.cob))
             .put("isf", Math.round(isf)).put("isfFrom", isfFrom).put("cr", Math.round(cr * 10) / 10.0).put("crFrom", crFrom)
-            .put("deviation", Math.round(r.deviation * 10) / 10.0)
+            .put("deviation", Math.round(r.deviation * 10) / 10.0).put("why", why)
+            .put("camapsIob", CamapsScreen.current(c, "activeInsulin") ?: JSONObject.NULL)
             // warnings only for the next 2 hours: further on, the loop will have changed the insulin anyway
             .put("lowAt", r.points.firstOrNull { it.value < Glucose.UNDER && it.at <= r.from + 120 * MIN }?.at ?: JSONObject.NULL)
             .put("highAt", r.points.firstOrNull { it.value > Glucose.HIGH && it.at <= r.from + 120 * MIN }?.at ?: JSONObject.NULL)

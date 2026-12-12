@@ -407,8 +407,9 @@ class CamapsScreen : AccessibilityService() {
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val now = System.currentTimeMillis()
         // meal and bolus screens: every change of a number is followed, so what was typed, corrected and added is known
-        if (CamapsForms.entering(labels) || found.keys.any { it in EntryLog.keys }) enteringAt = SystemClock.elapsedRealtime()
-        CamapsEntries.feed(this, now, found.filterKeys { EntryLog.wanted(it) }, found["lastBolusUnits"])
+        val formOpen = CamapsForms.entering(labels) || found.keys.any { it in EntryLog.keys }
+        if (formOpen) enteringAt = SystemClock.elapsedRealtime()
+        CamapsEntries.feed(this, now, found.filterKeys { EntryLog.wanted(it) }, found["lastBolusUnits"], formOpen)
         val changed = (found.filterKeys { ':' !in it }.mapValues { it.value.toString() } + texts).filter { (key, value) ->
             p.getString(key, null) != value || now - p.getLong(key + "At", 0) !in 0L until 60_000L
         }

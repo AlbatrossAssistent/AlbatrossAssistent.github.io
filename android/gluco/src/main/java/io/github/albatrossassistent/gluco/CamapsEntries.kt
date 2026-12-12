@@ -1,9 +1,11 @@
 package io.github.albatrossassistent.gluco
 
 import android.content.Context
+import io.github.albatrossassistent.app.GlucoseLive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -16,6 +18,7 @@ internal class EntrySession(val start: Long) {
     var carbs: Double? = null
     var calculated: Double? = null     // the units CamAPS worked out for the carbs shown at that moment
     var units: Double? = null          // the units on the screen last (calculator or bolus review)
+    var delivering: Double? = null     // the delivery screen's number (counts while CamAPS gives it)
     var confirmed = false              // the Information panel or the graph later showed it as given
     var deliveredAt: Long? = null
     var awaitCalc = true
@@ -37,7 +40,7 @@ internal class EntrySession(val start: Long) {
         return ((u - c) * 20).roundToInt() / 20.0
     }
     /** How many times a number was changed after it first appeared. */
-    val corrections: Int get() = trail.filter { ':' !in it.second }.groupBy { it.second }.values.sumOf { (it.size - 1).coerceAtLeast(0) }
+    val corrections: Int get() = trail.filter { ':' !in it.second && it.second != "deliveryUnits" }.groupBy { it.second }.values.sumOf { (it.size - 1).coerceAtLeast(0) }
 }
 
 /** Follows the entry screens while the patient types, and keeps what came out of each use. Pure logic, no Android. */
@@ -47,10 +50,33 @@ internal class EntryLog {
 
     companion object {
         val carbKeys = listOf("calculatorCarbsGrams", "mealFormGrams", "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams")
-        val unitKeys = listOf("calculatorTotalUnits", "bolusReviewUnits")
+        val unitKeys = listOf("calculatorTotalUnits", "bolusReviewUnits", "deliveryUnits")
         val keys = carbKeys + unitKeys
         fun wanted(key: String) = key in keys || key.startsWith("calcA:") || key.startsWith("calcU:")
         const val IDLE = 6_000L
+
+        private fun num(v: Double, loc: Locale) = String.format(loc, if (Math.round(v * 100) % 10 == 0L) "%.1f" else "%.2f", v)
+        private fun signed(v: Double, loc: Locale) = (if (v > 0) "+" else if (v < 0) "−" else "±") + num(Math.abs(v), loc)
+
+        /**
+         * What the live bar says while CamAPS's meal/bolus screens are open: (chip, line). The chip is short (the units, else
+         * the grams, else "…"); the line says what was recognised: carbs, CamAPS's suggestion, what the patient set and the
+         * difference, the delivery. Nothing recognised yet: "wait".
+         */
+        fun live(s: EntrySession?, unit: String = "IE", loc: Locale = Locale.getDefault()): Pair<String, String> {
+            if (s == null || (s.carbs == null && s.units == null && s.calculated == null && s.delivering == null))
+                return "…" to "CamAPS entry · wait, nothing recognised yet"
+            val bits = mutableListOf<String>()
+            s.carbs?.let { bits += "${num(it, loc).removeSuffix(if (loc.language == "de") ",0" else ".0")} g carbs" }
+            s.calculated?.let { bits += "CamAPS ${num(it, loc)} $unit" }
+            val u = s.units
+            if (u != null && (s.calculated == null || Math.abs(u - s.calculated!!) >= 0.05)) bits += "set ${num(u, loc)} $unit"
+            s.addedByPatient?.takeIf { Math.abs(it) >= 0.05 }?.let { bits += "you ${signed(it, loc)} $unit" }
+            s.delivering?.let { bits += if (it > 0) "giving ${num(it, loc)} $unit" else "delivery about to start" }
+            val chip = (u ?: s.calculated)?.let { "${num(it, loc)} $unit" }
+                ?: s.carbs?.let { "${num(it, loc).removeSuffix(if (loc.language == "de") ",0" else ".0")} g" } ?: "…"
+            return chip to "CamAPS entry · " + bits.joinToString(" · ")
+        }
         const val KEEP = 48 * 3_600_000L
     }
 
@@ -79,6 +105,10 @@ internal class EntryLog {
                 }
                 "calculatorTotalUnits" -> { s.units = v; if (s.awaitCalc) { s.calculated = v; s.awaitCalc = false } }
                 "bolusReviewUnits" -> s.units = v
+                "deliveryUnits" -> {
+                    s.delivering = maxOf(v, s.delivering ?: 0.0)
+                    if (s.units == null && v > 0) s.units = s.delivering   // the review screen was missed
+                }
             }
         }
         s.last = now; s.end = now
@@ -132,6 +162,7 @@ internal object CamapsEntries {
                 if (!j.isNull("carbs")) carbs = j.getDouble("carbs")
                 if (!j.isNull("calculated")) calculated = j.getDouble("calculated")
                 if (!j.isNull("units")) units = j.getDouble("units")
+                if (j.has("delivering") && !j.isNull("delivering")) delivering = j.getDouble("delivering")
                 confirmed = j.optBoolean("confirmed"); if (!j.isNull("deliveredAt")) deliveredAt = j.getLong("deliveredAt")
                 j.optJSONObject("parts")?.let { o -> for (k in o.keys()) o.optJSONArray(k)?.let { a ->
                     parts[k] = (if (a.isNull(0)) null else a.getDouble(0)) to (if (a.isNull(1)) null else a.getDouble(1)) } }
@@ -144,19 +175,37 @@ internal object CamapsEntries {
         .put("carbsKey", s.carbsKey ?: "").put("carbsFirst", s.carbsFirst ?: JSONObject.NULL).put("carbs", s.carbs ?: JSONObject.NULL)
         .put("calculated", s.calculated ?: JSONObject.NULL).put("units", s.units ?: JSONObject.NULL)
         .put("addedByPatient", s.addedByPatient ?: JSONObject.NULL).put("corrections", s.corrections)
-        .put("confirmed", s.confirmed).put("deliveredAt", s.deliveredAt ?: JSONObject.NULL)
+        .put("delivering", s.delivering ?: JSONObject.NULL).put("confirmed", s.confirmed).put("deliveredAt", s.deliveredAt ?: JSONObject.NULL)
         .put("trail", JSONArray(s.trail.map { JSONArray().put(it.first).put(it.second).put(it.third) }))
         .put("parts", JSONObject().apply { for ((k, p) in s.parts) put(k, JSONArray().put(p.first ?: JSONObject.NULL).put(p.second ?: JSONObject.NULL)) })
     private fun save(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putString("done", JSONArray(log.done.map(::json)).toString()).apply()
 
-    @Synchronized fun feed(c: Context, now: Long, form: Map<String, Double>, lastBolusUnits: Double?) {
+    // ---- the live bar while an entry is being made ----
+    @Volatile private var screenAt = 0L       // when a meal/bolus screen was last seen (even with no number read)
+    @Volatile private var shownLive: Pair<String, String>? = null
+    init { GlucoseLive.extra = { liveNow(System.currentTimeMillis()) } }
+    private fun liveNow(now: Long): Pair<String, String>? {
+        val s = log.current
+        if (s == null && now - screenAt >= EntryLog.IDLE) return null
+        return EntryLog.live(s, if (Locale.getDefault().language == "de") "IE" else "U")
+    }
+    private fun liveCheck(c: Context, now: Long) {
+        val l = liveNow(now)
+        if (l == shownLive) return
+        shownLive = l
+        GlucoseLive.redraw(c)
+    }
+
+    @Synchronized fun feed(c: Context, now: Long, form: Map<String, Double>, lastBolusUnits: Double?, screen: Boolean = false) {
         load(c)
+        if (screen) screenAt = now
         var changed = log.feed(now, form)
         if (lastBolusUnits != null && log.confirmUnits(now, lastBolusUnits)) changed = true
         if (changed) save(c)
+        liveCheck(c, now)
     }
-    @Synchronized fun tick(c: Context, now: Long) { load(c); if (log.tick(now)) save(c) }
+    @Synchronized fun tick(c: Context, now: Long) { load(c); if (log.tick(now)) save(c); liveCheck(c, now) }
     @Synchronized fun confirmMarkers(c: Context, events: List<CamapsChart.Event>) {
         load(c)
         var changed = false

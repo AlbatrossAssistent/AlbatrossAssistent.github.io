@@ -29,16 +29,25 @@
   .sub { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .sub em { font-style: normal; color: var(--fg); }
   .hero.low .sub em, .hero.urgent .sub em { color: var(--red); } .hero.high .sub em { color: var(--amber); }
-  .chart { margin-top: 18px; color: var(--fg); }
+  .chart { margin-top: 18px; color: var(--fg); position: relative; }
+  .chart .fsbtn { position: absolute; top: 0; right: 0; width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--soft); color: var(--fg); font-size: 16px; }
+  .fcard { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--soft); cursor: pointer; }
+  .fcard .fr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .fcard .fr > span { font-size: 13px; color: var(--muted); }
+  .fcard .fh { display: flex; gap: 16px; }
+  .fcard .fh div { text-align: center; } .fcard .fh b { display: block; font-size: 20px; font-weight: 600; color: var(--fg); } .fcard .fh small { font-size: 11px; color: var(--muted); }
+  .fcard .fw { margin-top: 8px; font-size: 13px; font-weight: 600; } .fcard .fs { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .more { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 10px 14px; border-radius: 14px; background: var(--soft); font-size: 13px; color: var(--muted); cursor: pointer; }
+  .more b { color: var(--fg); font-weight: 600; } .more::after { content: "›"; font-size: 18px; margin-left: 8px; }
   .chart svg { display: block; width: 100%; height: 260px; overflow: visible; }
   .chart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
   .fc { margin-top: 10px; font-size: 14px; color: var(--muted); }
   .fc b { color: var(--fg); font-weight: 600; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 11px; color: var(--muted); }
   .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--fg); vertical-align: middle; margin-right: 6px; }
   .legend i.f { border-top-style: dashed; opacity: .7; } .legend i.p { border-color: #0A84FF; }
   .legend i.m, .legend i.l { width: 14px; height: 8px; border: 0; border-radius: 3px; background: #FF9F0A; } .legend i.l { background: #0A84FF; }
-  .legend i.u { width: 0; height: 0; border: 5px solid transparent; border-bottom: 8px solid #FF9F0A; border-top: 0; }
+  .legend i.u { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #FF9F0A; }
   .stop { margin-top: 20px; width: 100%; height: 52px; border: 0; border-radius: 14px; background: var(--red); color: #fff; font: inherit; font-size: 16px; font-weight: 600; animation: pulse 1s ease-in-out infinite alternate; }
   @keyframes pulse { to { opacity: .75; } }
 
@@ -122,7 +131,7 @@
   :root { --trace: #C5A2FF; } html.light { --trace: #7035BA; }
   .trace-control { margin-top: 9px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; }
   .trace-key { font-size: 13px; font-weight: 600; color: var(--trace); }
-  .trace-key::before { content: ""; display: inline-block; vertical-align: middle; width: 17px; margin-right: 6px; border-top: 2px dashed; }
+  .trace-key::before { content: ""; display: inline-block; vertical-align: middle; width: 17px; margin-right: 6px; border-top: 3px dotted; }
   .trace-key.off { color: var(--muted); }
   .trace-control .seg button { padding: 8px; font-size: 13px; }
   .trace-control .seg button::before { display: none; }
@@ -220,11 +229,8 @@ function basalText(c) {
 }
 function basalBlock() {
   const b = S.camapsScreen?.wide?.basal; if (!b?.changes?.length) return "";
-  const list = b.changes.filter((c) => c.end > S.now - 3 * 3600e3).slice(-6).reverse();
-  if (!list.length) return "";
-  return `<div class="fc">Insulin CamAPS changed on its own, last 3 h: <b>+${u2(b.added3h)} U</b> added, <b>−${u2(b.removed3h)} U</b> taken away</div>`
-    + list.map((c) => `<div class="fc" style="margin-top:4px"><b>${hhmm(c.start)}–${hhmm(c.end)}</b> ${esc(basalText(c))}</div>`).join("")
-    + `<div class="fc" style="font-size:12px">CamAPS does not say why. The glucose is only what it was at the time.</div>`;
+  if (!b.changes.some((c) => c.end > S.now - 3 * 3600e3)) return "";
+  return `<div class="more" id="basalMore"><span>CamAPS on its own, 3 h: <b>+${u2(b.added3h)} U</b> more, <b>−${u2(b.removed3h)} U</b> less</span></div>`;
 }
 // ---------- the graph: pins (what was typed and given), CamAPS's changes to the insulin, the forecast ----------
 let PINS = [];
@@ -254,7 +260,7 @@ function pinsFor(t0, t1) {
 }
 // Each point contains target time, saved estimate, sensor time and value (or null), and save time if known.
 const traceOptions = [["0", "Off"], ["30", "30 min"], ["60", "1 h"], ["120", "2 h"]];
-let traceMinutes = "30";
+let traceMinutes = "0";
 try {
   const saved = localStorage.getItem("gluTrace");
   if (traceOptions.some(([v]) => v === saved)) traceMinutes = saved;
@@ -270,9 +276,9 @@ function traceControl(big) {
   if (!S.forecastHistory) return "";
   const visible = traceMinutes !== "0";
   return `<div class="trace-control">
-      <span class="trace-key${visible ? "" : " off"}">Past forecast</span>
+      <span class="trace-key${visible ? "" : " off"}">Past forecasts</span>
       ${seg(big ? "traceFull" : "traceSmall", traceMinutes, traceOptions)}
-    </div>` + (visible ? `<div class="trace-info">48 h · ${traceSummary(traceMinutes)}</div>` : "");
+    </div>` + (visible ? `<div class="trace-info">Each dot: what was forecast for that moment · ${traceSummary(traceMinutes)}</div>` : "");
 }
 function showForecastPoint(point) {
   const [target, predicted, actualAt, actual, savedAt] = point;
@@ -297,10 +303,10 @@ function traceDrawing(points, x, y) {
     // Leave a break when a forecast interval was missed.
     path += (last && t - last < 10 * 60000 ? "L" : "M") + X + " " + Y + "h0";
     last = t;
-    return `<circle data-target="${t}" cx="${X}" cy="${Y}" r="2" fill="${actual == null ? "var(--bg)" : "var(--trace)"}" stroke="var(--trace)"/>`;
+    return `<circle data-target="${t}" cx="${X}" cy="${Y}" r="2.4" fill="${actual == null ? "var(--bg)" : "var(--trace)"}" fill-opacity=".8" stroke="var(--trace)" stroke-width="1"/>`;
   }).join("");
   return `<g class="trace" fill="none" stroke-linecap="round">
-    <path d="${path}" stroke="var(--trace)" stroke-width="2" stroke-dasharray="3 4"/>${dots}
+    ${dots}
     <path d="${path}" stroke="transparent" stroke-width="18" pointer-events="stroke"/></g>`;
 }
 function bindTrace(chart, selector) {
@@ -355,7 +361,11 @@ function plot(o) {
   // the line, broken where readings are missing for more than 20 minutes
   let d = "", prev = null;
   for (const [t, v] of pts) { d += (prev && t - prev < 20 * 60000 ? "L" : "M") + x(t).toFixed(1) + " " + y(v).toFixed(1); prev = t; }
-  const grid = [[r.under, "low"], [r.high, "high"]].map(([v, n]) => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="3 4"/>${o.yAxis ? `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>` : ""}<text x="${o.yAxis ? W - padR : x(Math.min(t1, now)) - 4}" y="${y(v) - 3}" text-anchor="end" opacity=".7">${n}</text>`).join("");
+  // the target range as a soft band (no words in the graph: the numbers on the left say it)
+  const yH = y(r.high), yU = y(r.under), cid = o.big ? "f" : "s";
+  const grid = `<rect x="${padL}" y="${yH}" width="${W - padR - padL}" height="${Math.max(0, yU - yH)}" fill="var(--green)" fill-opacity=".07"/>`
+    + [r.under, r.high].map((v) => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".14"/>${o.yAxis ? `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>` : ""}`).join("")
+    + `<clipPath id="cHi${cid}"><rect x="0" y="-50" width="${W}" height="${yH + 50}"/></clipPath><clipPath id="cIn${cid}"><rect x="0" y="${yH}" width="${W}" height="${Math.max(0, yU - yH)}"/></clipPath><clipPath id="cLo${cid}"><rect x="0" y="${yU}" width="${W}" height="${H}"/></clipPath>`;
   // time labels, and a line at each midnight with the day
   let ticks = "";
   // whole local hours (so 00:00, 04:00, … and midnight gets its line), not UTC ones
@@ -374,9 +384,10 @@ function plot(o) {
   if (t1 > now) future += `<rect x="${x(now)}" y="${padT - 6}" width="${Math.max(0, x(t1) - x(now))}" height="${base - padT + 6}" fill="currentColor" fill-opacity=".04"/><line x1="${x(now)}" x2="${x(now)}" y1="${padT - 6}" y2="${base}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="2 3"/>`;
   if (fpts.length > 1) {
     const up = fpts.map((p) => x(p[0]).toFixed(1) + " " + y(p[1] + p[2]).toFixed(1)), dn = fpts.slice().reverse().map((p) => x(p[0]).toFixed(1) + " " + y(p[1] - p[2]).toFixed(1));
-    future += `<path d="M${up.join(" L")} L${dn.join(" L")} Z" fill="#0A84FF" fill-opacity=".14"/><path d="M${fpts.map((p) => x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" L")}" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="5 4"/>`;
-    const lastF = fpts[fpts.length - 1];
-    future += `<text x="${Math.min(W - 14, x(lastF[0]))}" y="${y(lastF[1]) - 6}" text-anchor="end" style="fill:#0A84FF;font-size:10px">${fmt(Math.round(lastF[1]))}?</text>`;
+    future += `<path d="M${up.join(" L")} L${dn.join(" L")} Z" fill="#0A84FF" fill-opacity=".12"/><path d="M${fpts.map((p) => x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" L")}" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>`;
+    // the value at the end of what is shown, as a small tag just inside the right edge
+    const lastF = fpts[fpts.length - 1], ly = y(lastF[1]);
+    future += `<text x="${Math.min(W - padR - 2, x(lastF[0]))}" y="${(ly < padT + 12 ? ly + 16 : ly - 8).toFixed(1)}" text-anchor="end" style="fill:#0A84FF;font-size:11px;font-weight:600">≈${fmt(Math.round(lastF[1]))}</text>`;
   }
   const marks = pins.map((m, i) => {
     const X = x(m.t), [row, lx] = rowOf[i], ty = 12 + row * 13;
@@ -411,13 +422,15 @@ function plot(o) {
   if (vis.length > 1) {
     const hiP = vis.reduce((m, q) => (q[1] > m[1] ? q : m)), loP = vis.reduce((m, q) => (q[1] < m[1] ? q : m));
     const tag = (q, upw) => `<text x="${Math.max(padL + 12, Math.min(W - 14, x(q[0]))).toFixed(1)}" y="${(y(q[1]) + (upw ? -7 : 14)).toFixed(1)}" text-anchor="middle" style="fill:var(--fg);font-size:10px">${fmt(q[1])}</text>`;
-    if (hiP[1] - loP[1] >= 25 && !o.big) peaks = tag(hiP, true) + tag(loP, false);
+    // the highest and lowest of the last hours, unless it is the newest reading (the big number already says it)
+    const lastP = vis[vis.length - 1], far = (q) => Math.abs(x(q[0]) - x(lastP[0])) > 24;
+    if (hiP[1] - loP[1] >= 25 && !o.big) peaks = (far(hiP) ? tag(hiP, true) : "") + (far(loP) ? tag(loP, false) : "");
   }
   const last = pts[pts.length - 1];
   const dots = o.big ? pts.filter((p) => p[0] >= t0).map((p) => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="1.6" fill="currentColor"/>`).join("") : "";
   return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}
-    <path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peaks}
-    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" fill="currentColor"/>` : ""}
+    ${[["cHi", "var(--amber)"], ["cIn", "currentColor"], ["cLo", "var(--red)"]].map(([c, col]) => `<path d="${d}" clip-path="url(#${c}${cid})" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}${dots}${peaks}
+    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="9" fill="currentColor" fill-opacity=".15"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="4.5" fill="${last[1] > r.high ? "var(--amber)" : last[1] < r.under ? "var(--red)" : "currentColor"}" stroke="var(--bg)" stroke-width="1.5"/>` : ""}
     ${traceDrawing(past, x, y)}${marks}</svg>`, y, lo, hi, padT, base };
 }
 function chart(rs, r) {
@@ -430,17 +443,39 @@ function chart(rs, r) {
   const { svg } = plot({ t0: S.now - 3 * 3600e3, t1, W, H: 280, pts, r, yAxis: true, relative: true });
   const iob = onBoard(S.insulin || [], S.now);
   const ins = fc ? "" : iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
-  const key = ['<span><i class="u"></i>Given (tap a pin)</span>', (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length ? '<span><i class="m"></i>CamAPS added</span><span><i class="l"></i>took away</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
-  return `<div class="chart" id="smallChart">${svg}</div>${traceControl(false)}${forecastLine()}${ins}<div class="legend"><span><i></i>Sensor</span>${key}<span><button class="btn" id="fullOpen" style="padding:4px 12px">⤢ Full screen</button></span></div>${basalBlock()}`;
+  const rates = (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length;
+  const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
+  return `<div class="chart" id="smallChart">${svg}<button class="fsbtn" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="legend">${key}</div>${forecastLine()}${ins}${basalBlock()}${traceControl(false)}`;
 }
+// the forecast as one card: three numbers, a warning if any, and one line of what it rests on; tap for why
 function forecastLine() {
   const f = S.forecast; if (!f) return "";
   const v = (x) => (x == null ? "–" : fmt(x));
-  const warn = f.lowAt ? ` · <b style="color:var(--red)">under ${fmt(S.rules?.under || 70)} around ${hhmm(f.lowAt)}</b>` : f.highAt ? ` · <b style="color:var(--amber)">over ${fmt(S.rules?.high || 250)} around ${hhmm(f.highAt)}</b>` : "";
-  return `<div class="fc">Forecast: <b>${v(f.in30)}</b> in 30 min · <b>${v(f.in60)}</b> in 1 h · <b>${v(f.in120)}</b> in 2 h${warn}</div>`
-    + `<div class="fc" style="font-size:12px;margin-top:2px">Insulin working ${u2(f.iob)} U${f.basalIob != null && Math.abs(f.basalIob) >= 0.05 ? ` (basal ${sgn(f.basalIob)} U against the usual rate)` : ""} · carbs left ${f.cob} g</div>`
-    + (f.basalFrom === "none" ? `<div class="fc" style="font-size:12px;color:var(--amber)">No basal from CamAPS's graph yet: the forecast doesn't know what the loop gives.</div>`
-      : f.graphAge > 30 ? `<div class="fc" style="font-size:12px;color:var(--amber)">CamAPS's graph was last read ${f.graphAge >= 120 ? Math.round(f.graphAge / 60) + " h" : f.graphAge + " min"} ago: the basal may be out of date.</div>` : "");
+  const col = (x) => (x == null ? "" : x < (S.rules?.under || 70) ? "color:var(--red)" : x > (S.rules?.high || 250) ? "color:var(--amber)" : "");
+  // over the high line: only worth saying when it really goes over (10 more within 2 h), not for a point that grazes it
+  const peak = Math.max(...(f.points || []).filter((p) => p[0] <= f.from + 120 * 60000).map((p) => p[1]), 0);
+  const warn = f.lowAt ? `<div class="fw" style="color:var(--red)">Heading under ${fmt(S.rules?.under || 70)} around ${hhmm(f.lowAt)}</div>`
+    : f.highAt && f.start <= (S.rules?.high || 250) && peak >= (S.rules?.high || 250) + 10 ? `<div class="fw" style="color:var(--amber)">Heading over ${fmt(S.rules?.high || 250)} around ${hhmm(f.highAt)}</div>` : "";
+  const stale = f.basalFrom === "none" ? "No basal from CamAPS's graph yet" : f.graphAge > 30 ? "CamAPS's graph read " + (f.graphAge >= 120 ? Math.round(f.graphAge / 60) + " h" : f.graphAge + " min") + " ago" : "";
+  const acc = f.mae30 != null ? ` · usually off by ±${fmt(f.mae30)}` : "";
+  return `<div class="fcard" id="fcWhy"><div class="fr"><span>Forecast${acc}</span><span>why ›</span></div>
+    <div class="fh">${[["30 min", f.in30], ["1 h", f.in60], ["2 h", f.in120]].map(([n, x]) => `<div><b style="${col(x)}">${v(x)}</b><small>${n}</small></div>`).join("")}</div>${warn}
+    <div class="fs">${u2(f.camapsIob ?? f.iob)} U insulin working · ${f.cob} g carbs left${stale ? ` · <span style="color:var(--amber)">${stale}</span>` : ""}</div></div>`;
+}
+function showForecastWhy() {
+  const f = S.forecast; if (!f) return;
+  const w = f.why || {}, mg = (x) => (x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "±") + fmt(Math.abs(x)) + " " + unit());
+  const rows = [["Now", fmt(f.start) + " " + unit()], ["Boluses still working", mg(w.insulin)], ["CamAPS's basal against the usual rate", mg(w.basal)],
+    ["Carbs still to come in", mg(w.carbs)], ["Recent trend nothing explains", mg(w.trend)], ["<b>In 1 h</b>", "<b>" + (f.in60 == null ? "–" : fmt(f.in60) + " " + unit()) + "</b>"],
+    ["Insulin working", u2(f.iob) + " U by Gluco" + (f.camapsIob != null ? " · " + u2(f.camapsIob) + " U by CamAPS" : "")], ["Carbs left", f.cob + " g"],
+    ["1 U lowers by", fmt(f.isf) + " " + unit() + " · " + esc(f.isfFrom)], ["1 U covers", f.cr + " g · " + esc(f.crFrom)]];
+  if (f.mae30 != null) rows.push(["Past forecasts, 48 h", "±" + fmt(f.mae30) + " at 30 min" + (f.mae60 != null ? " · ±" + fmt(f.mae60) + " at 1 h" : "")]);
+  showSheet("Why this forecast", rows, "An estimate of where things are heading from what Gluco can see (meals, boluses, CamAPS's basal, the sensor), not a basis for a dose. CamAPS changes the insulin every few minutes, so further ahead it is rougher. Set your own sensitivity and carb ratio under Forecast in the settings.");
+}
+function showBasalList() {
+  const b = S.camapsScreen?.wide?.basal; if (!b?.changes?.length) return;
+  const list = b.changes.filter((c) => c.end > S.now - 3 * 3600e3).slice().reverse();
+  showSheet("CamAPS's insulin changes · 3 h", list.map((c) => [hhmm(c.start) + "–" + hhmm(c.end), esc(basalText(c))]), "CamAPS does not say why. The glucose is only what it was at the time.");
 }
 // ---------- full screen: scroll back up to 14 days, and 3 hours ahead ----------
 let FS = null;
@@ -464,7 +499,7 @@ function drawFull(toNow, keepFrom) {
   // lay out the header and footer first, then give the graph exactly the height left over (so the time labels show)
   el.innerHTML = `<div class="fs-head"><button class="btn" id="fullClose">✕</button>${seg("fsSpan", String(FS.span), [["3", "3 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]])}<button class="btn" id="fullNow">Now</button></div>
     <div class="fs-body"><div class="fs-y"></div><div class="fs-scroll"><div class="chart" style="margin:0"></div></div></div>
-    <div class="fs-foot">${traceControl(true)}${forecastLine()}<div class="fc" style="font-size:12px">Swipe back up to 14 days. Tap a pin or a past forecast for details.</div></div>`;
+    <div class="fs-foot">${forecastLine()}${traceControl(true)}<div class="fc" style="font-size:12px">Swipe back up to 14 days. Tap a pin or a past forecast for details.</div></div>`;
   const sc = el.querySelector(".fs-scroll");
   el.querySelector(".fs-foot").scrollTop = footerTop;
   const H = Math.max(140, Math.floor(el.querySelector(".fs-body").clientHeight) - 4);
@@ -479,6 +514,7 @@ function drawFull(toNow, keepFrom) {
   $("#fullNow").onclick = () => drawFull(true);
   $("#fsSpan").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; const c = sc.scrollLeft + sc.clientWidth / 2, frac = c / sc.scrollWidth; FS.span = +b.dataset.v; drawFull(false); const s2 = el.querySelector(".fs-scroll"); s2.scrollLeft = frac * s2.scrollWidth - s2.clientWidth / 2; };
   bindPins(el);
+  const why = el.querySelector("#fcWhy"); if (why) why.onclick = showForecastWhy;
   bindTrace(sc, $("#traceFull"));
 }
 // ---------- a pin's details ----------
@@ -1068,6 +1104,8 @@ function wire() {
   // forecast, graph, wake
   on("fcSave", () => { G.forecastSet(+$("#fcIsf").value || 0, +$("#fcCr").value || 0); setTimeout(paint, 300); });
   on("fullOpen", openFull);
+  on("fcWhy", showForecastWhy);
+  on("basalMore", showBasalList);
   on("peerWake", () => G.peerWake());
   const small = $("#smallChart"); if (small) { bindPins(small); small.onclick = (e) => { if (!e.target.closest("[data-pin],[data-change]")) openFull(); }; }
   if (small) bindTrace(small, $("#traceSmall"));

@@ -11,8 +11,8 @@ import kotlin.math.min
  *    basal compared with the usual rate (also what it has planned ahead on the graph). The usual basal is taken to hold the
  *    glucose steady, as loops do.
  *  - carbs: meals, sugar for a low and slow carbs, each taken up over its own time.
- *  - what is left over: the recent change that insulin and carbs don't explain (exercise, stress, a missed meal...). It is carried
- *    on and fades out over an hour.
+ *  - what is left over: the recent trend that insulin and carbs don't explain (exercise, stress, a missed meal...), fitted over
+ *    the last 20 minutes. It is carried on and fades out over 20 minutes.
  * Insulin works on the usual rapid-insulin curve (peak 75 min, gone after 5 h). How far 1 U lowers and 1 g raises the glucose
  * comes from CamAPS's own bolus calculator when it was read, otherwise from the daily insulin (1800 rule) and 10 g per unit.
  * An estimate to see where things are heading, not a basis for a dose.
@@ -49,18 +49,37 @@ internal object GlucoPredict {
         return e
     }
 
+    /**
+     * The trend insulin and carbs don't explain, in mg/dL a minute: a straight line fitted through the last [windowMin] minutes
+     * of readings (after taking off what insulin and carbs did), not two single readings, so a jumpy sensor or readings that
+     * arrive in a burst after a gap (each stamped when it arrived) can't swing it. Kept within ±1 mg/dL a minute: checked against real days, a stronger trend made the forecast worse than none.
+     */
+    fun deviation(readings: List<Pair<Long, Int>>, doses: List<Dose>, carbs: List<Carbs>, isf: Double, cr: Double, windowMin: Int = WINDOW): Double {
+        val t0 = readings.lastOrNull()?.first ?: return 0.0
+        val win = readings.filter { t0 - it.first in 0..windowMin * MIN }
+        if (win.size < 4 || t0 - win.first().first < windowMin * MIN / 2) return 0.0
+        val tA = win.first().first
+        val xs = win.map { (it.first - tA).toDouble() / MIN }
+        val ys = win.map { it.second - effect(doses, carbs, isf, cr, tA, it.first) }
+        val mx = xs.average(); val my = ys.average()
+        val sxx = xs.sumOf { (it - mx) * (it - mx) }; if (sxx <= 0) return 0.0
+        val slope = xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / sxx
+        return slope.coerceIn(-MAX_DEV, MAX_DEV)
+    }
+    const val MAX_DEV = 1.0
+    const val WINDOW = 20
+    /** the unexplained trend fades out over this many minutes: in all it adds dev * FADE / 2 */
+    const val FADE = 20.0
+
     fun predict(readings: List<Pair<Long, Int>>, doses: List<Dose>, carbs: List<Carbs>, isf: Double, cr: Double,
-                horizonMin: Int = 180, stepMin: Int = 5): Result? {
+                horizonMin: Int = 180, stepMin: Int = 5, fade: Double = FADE, maxDev: Double = MAX_DEV, windowMin: Int = WINDOW): Result? {
         val last = readings.lastOrNull() ?: return null
         val t0 = last.first; val g0 = last.second
-        // what the last half hour did that insulin and carbs don't explain, in mg/dL a minute
-        val ref = readings.filter { t0 - it.first in 15 * MIN..45 * MIN }.minByOrNull { abs(t0 - it.first - 30 * MIN) }
-        val dev = if (ref == null) 0.0 else
-            (((g0 - ref.second) - effect(doses, carbs, isf, cr, ref.first, t0)) / ((t0 - ref.first).toDouble() / MIN)).coerceIn(-4.0, 4.0)
+        val dev = deviation(readings, doses, carbs, isf, cr, windowMin).coerceIn(-maxDev, maxDev)
+        val FADE = fade
         val points = (1..horizonMin / stepMin).map { k ->
             val m = k * stepMin.toDouble(); val t = t0 + (m * MIN).toLong()
-            // the leftover change fades out over an hour: its sum is dev * (m - m^2/120), at most dev * 30
-            val carried = if (m >= 60) dev * 30 else dev * (m - m * m / 120)
+            val carried = if (m >= FADE) dev * FADE / 2 else dev * (m - m * m / (2 * FADE))
             val v = (g0 + effect(doses, carbs, isf, cr, t0, t) + carried).coerceIn(39.0, 401.0)
             Point(t, v, 6 + 0.22 * m)
         }
@@ -75,10 +94,11 @@ internal object GlucoPredict {
     /** 1 U lowers by this much (mg/dL): from the daily insulin with the 1800 rule, kept sensible */
     fun isfFromDaily(units: Double?): Double? = units?.takeIf { it >= 5 }?.let { min(250.0, max(10.0, 1800 / it)) }
 
-    /** doses that are the same bolus seen twice (graph, entry, notification) are counted once */
+    /** doses that are the same bolus seen twice (graph, entry, notification) are counted once: the graph's time is read off
+     *  pixels, so the same bolus can sit up to a quarter of an hour away from the typed one */
     fun dedupe(doses: List<Dose>): List<Dose> {
         val out = mutableListOf<Dose>()
-        for (d in doses.sortedBy { it.at }) if (out.none { abs(it.at - d.at) < 6 * MIN && abs(it.units - d.units) < 0.11 && d.units > 0 }) out += d
+        for (d in doses.sortedBy { it.at }) if (out.none { abs(it.at - d.at) < 15 * MIN && abs(it.units - d.units) < 0.11 && d.units > 0 }) out += d
         return out
     }
     fun dedupeCarbs(carbs: List<Carbs>): List<Carbs> {

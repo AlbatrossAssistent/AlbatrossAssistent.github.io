@@ -23,6 +23,9 @@ object GlucoseLive {
     private const val CH = "glucose_live"
     const val NOTE = 7710
 
+    /** Set by Gluco: while CamAPS's meal/bolus screens are open, (chip, line) saying what was recognised there. */
+    @Volatile var extra: (() -> Pair<String, String>?)? = null
+
     fun on(c: Context) = Glucose.prefs(c).getBoolean("live", true) && Glucose.on(c)
 
     // the direction over the last 15 minutes: ↑ ↗ → ↘ ↓ (by mg/dL per minute, like CGM apps)
@@ -46,6 +49,16 @@ object GlucoseLive {
 
     fun show(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
         GlucoseHost.changed(c)               // the always-on number (Albatross Gluco), the PC
+        post(c, v, l, at)
+    }
+
+    /** Puts the bar up again with the last reading, without telling anyone of a new value (the entry line changed). */
+    fun redraw(c: Context) {
+        val p = Glucose.prefs(c)
+        if (on(c) && p.contains("last")) post(c, p.getInt("last", 0), Glucose.readings(c), p.getLong("lastAt", 0))
+    }
+
+    private fun post(c: Context, v: Int, l: List<Pair<Long, Int>>, at: Long) {
         if (!on(c) || !GlucoseHost.active(c)) { hide(c); return }      // Albatross: Gluco shows it once it runs the alarm
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Glucose on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -57,7 +70,8 @@ object GlucoseLive {
         val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
         val state = when { v < Glucose.URGENT -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
         val title = "${Glucose.fmt(c, v)} ${Glucose.unitName(c)} $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
-        val text = (if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross"
+        val entry = try { extra?.invoke() } catch (_: RuntimeException) { null }
+        val text = entry?.second ?: ((if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross")
         val open = PendingIntent.getActivity(c, 11, GlucoseHost.openIntent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         // Android 16 shows a "Live Update" chip: the small icon plus the short text. With the number as the icon the value
         // showed twice there, so with the chip the icon is the Albatross logo and the chip text carries the value.
@@ -67,7 +81,7 @@ object GlucoseLive {
             .setContentIntent(open).setLocalOnly(true)
         if (chip) {
             // Android 16 Live Updates: a chip with the value (methods called by name: this app is built against Android 15)
-            try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, if (old) "--" else "$v$arrow") } catch (_: Exception) {}
+            try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, entry?.first ?: if (old) "--" else "$v$arrow") } catch (_: Exception) {}
             try { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) } catch (_: Exception) {}
         }
         try { nm.notify(NOTE, b.build()) } catch (_: SecurityException) {}

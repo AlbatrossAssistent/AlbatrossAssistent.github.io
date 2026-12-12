@@ -17,13 +17,17 @@ internal object CamapsForms {
         "Hypoglykämie-Behandlung" to "hypoTreatmentFormGrams",
         "Langsam resorbierbare Mahlzeit" to "slowMealFormGrams")
     val keys = listOf("calculatorCarbsGrams", "calculatorTotalUnits", "bolusReviewUnits", "mealFormGrams",
-        "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams", "boostSecondsSeen", "easeOffSecondsSeen")
+        "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams", "boostSecondsSeen", "easeOffSecondsSeen", "deliveryUnits")
+
+    /** The countdown/progress screen after "Abgabe": "Die Abgabe startet in 5 Sekunden", the units above "IE", "Abbrechen". */
+    fun delivering(labels: List<FormLabel>): Boolean = labels.any { it.text == "Abbrechen" } && labels.any { l ->
+        listOf("Abgabe startet", "Abgabe läuft", "wird abgegeben", "Delivery starts", "Delivering").any { it in l.text } }
 
     /** Whether a meal, carbs or bolus screen is open (the patient is typing or checking numbers), even if no number could be read. */
     fun entering(labels: List<FormLabel>): Boolean {
         val words = labels.map { it.text }.toSet()
         return "Gesamtmenge in Einheiten" in words || "Mahlzeitengröße" in words || "Mahlzeit eingeben" in words ||
-            ("Abgabe" in words && "Zurück" in words) || ("Mahlzeit" in words && "Bestätigen" in words && "Abbrechen" in words)
+            ("Abgabe" in words && "Zurück" in words) || ("Mahlzeit" in words && "Bestätigen" in words && "Abbrechen" in words) || delivering(labels)
     }
 
     private val unitWords = setOf("g", "IE", "U", "E", "UI", "mg/dL", "mmol/L", "=", "+", "-", "−")
@@ -76,6 +80,7 @@ internal object CamapsForms {
                 putAll(calcRows(labels))
             }
             if ("Abgabe" in words && "Zurück" in words) above("IE")?.let { put("bolusReviewUnits", it) }
+            if (delivering(labels)) above("IE")?.let { put("deliveryUnits", it) }
 
             val review = "Mahlzeit" in words && "Bestätigen" in words && "Abbrechen" in words
             if (review || "Mahlzeit eingeben" in words) {
