@@ -139,6 +139,8 @@
   .lk-t { width: 13em !important; text-align: left !important; padding: 4px 8px !important; }
   .lk-c { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lk-c input[type=color] { width: 36px; height: 28px; border: 0; padding: 0; background: none; }
   .sw8 { display: inline-flex; gap: 3px; flex-wrap: wrap; } .sw8 i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
+  .lk-np { display: flex; gap: 10px; align-items: flex-start; background: var(--card2, #1f1f22); border-radius: 16px; padding: 10px 12px; }
+  .lk-ni { width: 22px; height: 22px; border-radius: 50%; flex: none; margin-top: 2px; }
   .lk-bs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
 </style>
 <link rel="stylesheet" href="tap.css">
@@ -246,11 +248,14 @@ function plot(o) {
   const changes = (S.camapsScreen?.wide?.basal?.changes || []).filter((c) => c.end > t0 && c.start < t1);
   const fc = S.forecast && S.forecast.points?.length && o.forecast !== false ? S.forecast : null;
   const fpts = fc ? [[fc.from, fc.start, 0], ...fc.points].filter((p) => p[0] <= t1) : [];
-  const padL = o.yAxis ? 30 : 0, padR = 6, padB = 22, lane = changes.length ? 16 : 0;
+  // the basal: CamAPS's rates (given, and the usual one), kept 48 h
+  const RT = S.camapsScreen?.wide?.rates || {};
+  const given = (RT.delivered || []).filter((g) => g.end > t0 && g.start < t1), usualR = (RT.usual || []).filter((g) => g.end > t0 && g.start < t1);
+  const padL = o.yAxis ? 30 : 0, padR = 6, padB = 22, lane = given.length ? (o.big ? 50 : 34) : changes.length ? 16 : 0;
   // pin labels in rows so they don't overlap
   const x = (t) => padL + ((t - t0) / (t1 - t0)) * (W - padL - padR);
   const edges = [-1e9, -1e9, -1e9]; const rowOf = [];
-  pins.forEach((m, i) => { const X = x(m.t), w = m.text.length * 6.2 + 6, lx = o.yAxis ? Math.max(padL + w / 2, Math.min(W - w / 2 - 2, X)) : X;
+  pins.forEach((m, i) => { const X = x(m.t), w = m.text.length * 6.2 + 6, lx = Math.max(padL + w / 2, Math.min(W - w / 2 - 2, X));
     let row = edges.findIndex((e) => lx - w / 2 > e); if (row < 0) row = 2; edges[row] = lx + w / 2; rowOf[i] = [row, lx]; });
   const rows = pins.length ? Math.max(...rowOf.map((q) => q[0])) + 1 : 0;
   const padT = rows ? 14 + rows * 13 + 8 : 10, base = H - padB - lane;
@@ -263,7 +268,9 @@ function plot(o) {
   const grid = [[r.under, "low"], [r.high, "high"]].map(([v, n]) => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="3 4"/>${o.yAxis ? `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>` : ""}<text x="${o.yAxis ? W - padR : x(Math.min(t1, now)) - 4}" y="${y(v) - 3}" text-anchor="end" opacity=".7">${n}</text>`).join("");
   // time labels, and a line at each midnight with the day
   let ticks = "";
-  const step = o.ticks || 3600e3, first = o.relative ? now - Math.floor((now - t0) / step) * step : Math.ceil(t0 / step) * step;
+  // whole local hours (so 00:00, 04:00, … and midnight gets its line), not UTC ones
+  const step = o.ticks || 3600e3, tz = -new Date(t0).getTimezoneOffset() * 60000;
+  const first = o.relative ? now - Math.floor((now - t0) / step) * step : Math.ceil((t0 + tz) / step) * step - tz;
   for (let t = first; t <= t1; t += step) {
     const dt = new Date(t), mid = dt.getHours() === 0 && dt.getMinutes() === 0;
     const label = o.relative ? (t <= now ? "-" + Math.round((now - t) / 3600e3) + " h" : "+" + Math.round((t - now) / 3600e3) + " h") : hhmm(t);
@@ -289,7 +296,21 @@ function plot(o) {
       + `<text x="${lx.toFixed(1)}" y="${ty}" text-anchor="middle" style="fill:var(--fg)">${esc(m.text)}</text></g>`;
   }).join("");
   PINS = PINS.concat(pins);
-  const bands = changes.map((c) => {
+  let rateLane = "";
+  if (given.length) {
+    const maxR = Math.max(0.5, ...given.map((g) => g.rate), ...usualR.map((g) => g.rate)) * 1.1;
+    const top = base + 5, lh = lane - 7, yr = (v) => top + lh - (v / maxR) * lh;
+    const uAt = (t) => (usualR.find((g) => t >= g.start && t < g.end) || usualR[0] || { rate: null }).rate;
+    rateLane += `<line x1="${padL}" x2="${W - padR}" y1="${top + lh}" y2="${top + lh}" stroke="currentColor" stroke-opacity=".25"/>`;
+    for (const g of given) {
+      const a = x(Math.max(t0, g.start)), b = x(Math.min(t1, g.end)), u = uAt((g.start + g.end) / 2), tol = u == null ? 0 : Math.max(0.05, 0.15 * u);
+      const col = u == null ? "currentColor" : g.rate > u + tol ? "#FF9F0A" : g.rate < u - tol ? "#0A84FF" : "currentColor";
+      rateLane += `<rect x="${a.toFixed(1)}" y="${yr(g.rate).toFixed(1)}" width="${Math.max(1, b - a).toFixed(1)}" height="${Math.max(1, top + lh - yr(g.rate)).toFixed(1)}" fill="${col}" fill-opacity="${g.planned ? ".3" : col === "currentColor" ? ".35" : ".8"}"/>`;
+    }
+    if (usualR.length) rateLane += `<path d="${usualR.map((g) => `M${x(Math.max(t0, g.start)).toFixed(1)} ${yr(g.rate).toFixed(1)} L${x(Math.min(t1, g.end)).toFixed(1)} ${yr(g.rate).toFixed(1)}`).join(" ")}" stroke="currentColor" stroke-opacity=".75" stroke-width="1.2" stroke-dasharray="3 3" fill="none"/>`;
+    rateLane += `<text x="${padL + 2}" y="${top + 8}" style="font-size:9px" opacity=".75">basal · ${(maxR / 1.1).toFixed(2)} U/h</text>`;
+  }
+  const bands = given.length ? changes.map((c) => `<rect data-change="${c.start}" x="${x(Math.max(t0, c.start)).toFixed(1)}" y="${base + 3}" width="${Math.max(6, x(Math.min(t1, c.end)) - x(Math.max(t0, c.start))).toFixed(1)}" height="${lane - 3}" fill="transparent" style="cursor:pointer"/>`).join("") : changes.map((c) => {
     const a = x(Math.max(t0, c.start)), b = x(Math.min(t1, c.end)), w = Math.max(2, b - a), col = c.kind === "more" ? "#FF9F0A" : "#0A84FF";
     const label = c.kind === "off" ? "off" : (c.kind === "more" ? "+" : "−") + u2(c.extra);
     return `<g data-change="${c.start}" style="cursor:pointer"><rect x="${a.toFixed(1)}" y="${base + 3}" width="${w.toFixed(1)}" height="${lane - 5}" rx="3" fill="${col}" fill-opacity="${c.planned ? ".4" : ".85"}"/>`
@@ -304,7 +325,7 @@ function plot(o) {
   }
   const last = pts[pts.length - 1];
   const dots = o.big ? pts.filter((p) => p[0] >= t0).map((p) => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="1.6" fill="currentColor"/>`).join("") : "";
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${bands}${marks}
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}${marks}
     <path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peaks}
     ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" fill="currentColor"/>` : ""}</svg>`, y, lo, hi, padT, base };
 }
@@ -317,7 +338,7 @@ function chart(rs, r) {
   const { svg } = plot({ t0: S.now - 3 * 3600e3, t1, W, H: 280, pts, r, yAxis: true, relative: true });
   const iob = onBoard(S.insulin || [], S.now);
   const ins = fc ? "" : iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
-  const key = ['<span><i class="u"></i>Given (tap a pin)</span>', (S.camapsScreen?.wide?.basal?.changes || []).length ? '<span><i class="m"></i>CamAPS added</span><span><i class="l"></i>took away</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
+  const key = ['<span><i class="u"></i>Given (tap a pin)</span>', (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length ? '<span><i class="m"></i>CamAPS added</span><span><i class="l"></i>took away</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
   return `<div class="chart" id="smallChart">${svg}</div>${forecastLine()}${ins}<div class="legend">${key}<span><button class="btn" id="fullOpen" style="padding:4px 12px">⤢ Full screen</button></span></div>${basalBlock()}`;
 }
 function forecastLine() {
@@ -325,7 +346,9 @@ function forecastLine() {
   const v = (x) => (x == null ? "–" : fmt(x));
   const warn = f.lowAt ? ` · <b style="color:var(--red)">under ${fmt(S.rules?.under || 70)} around ${hhmm(f.lowAt)}</b>` : f.highAt ? ` · <b style="color:var(--amber)">over ${fmt(S.rules?.high || 250)} around ${hhmm(f.highAt)}</b>` : "";
   return `<div class="fc">Forecast: <b>${v(f.in30)}</b> in 30 min · <b>${v(f.in60)}</b> in 1 h · <b>${v(f.in120)}</b> in 2 h${warn}</div>`
-    + `<div class="fc" style="font-size:12px;margin-top:2px">Insulin working ${u2(f.iob)} U · carbs left ${f.cob} g${f.mae60 != null ? ` · usually off by ±${fmt(f.mae60)} after 1 h` : ""}</div>`;
+    + `<div class="fc" style="font-size:12px;margin-top:2px">Insulin working ${u2(f.iob)} U${f.basalIob != null && Math.abs(f.basalIob) >= 0.05 ? ` (basal ${sgn(f.basalIob)} U against the usual rate)` : ""} · carbs left ${f.cob} g${f.mae60 != null ? ` · usually off by ±${fmt(f.mae60)} after 1 h` : ""}</div>`
+    + (f.basalFrom === "none" ? `<div class="fc" style="font-size:12px;color:var(--amber)">No basal from CamAPS's graph yet: the forecast doesn't know what the loop gives.</div>`
+      : f.graphAge > 30 ? `<div class="fc" style="font-size:12px;color:var(--amber)">CamAPS's graph was last read ${f.graphAge >= 120 ? Math.round(f.graphAge / 60) + " h" : f.graphAge + " min"} ago: the basal may be out of date.</div>` : "");
 }
 // ---------- full screen: scroll back up to 14 days, and 3 hours ahead ----------
 let FS = null;
@@ -341,18 +364,21 @@ function drawFull(toNow, keepFrom) {
   let hist = []; try { hist = JSON.parse(G.history(FS.from, S.now + 60000)); } catch {}
   if (!hist.length) hist = S.readings || [];
   const r = { under: S.rules?.under || 70, high: S.rules?.high || 250 };
-  const vw = innerWidth, H = Math.max(260, innerHeight - 120);
+  const vw = innerWidth;
   const t1 = S.now + (S.forecast ? 3 * 3600e3 : 30 * 60000), pxh = (vw - 46) / FS.span;
   const W = Math.round((t1 - FS.from) / 3600e3 * pxh);
+  const old = el.querySelector(".fs-scroll"), oldLeft = old ? old.scrollLeft : 0, oldW = old ? old.scrollWidth : 0;
+  // lay out the header and footer first, then give the graph exactly the height left over (so the time labels show)
+  el.innerHTML = `<div class="fs-head"><button class="btn" id="fullClose">✕</button>${seg("fsSpan", String(FS.span), [["3", "3 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]])}<button class="btn" id="fullNow">Now</button></div>
+    <div class="fs-body"><div class="fs-y"></div><div class="fs-scroll"><div class="chart" style="margin:0"></div></div></div>
+    <div class="fs-foot">${forecastLine()}<div class="fc" style="font-size:12px">Swipe to go back in time (up to 14 days). Tap a pin for everything that was typed.</div></div>`;
+  const sc = el.querySelector(".fs-scroll");
+  const H = Math.max(220, Math.floor(el.querySelector(".fs-body").clientHeight) - 4);
   PINS = [];
   const p = plot({ t0: FS.from, t1, W, H, pts: hist, r, ticks: FS.span <= 6 ? 3600e3 : FS.span <= 12 ? 2 * 3600e3 : 4 * 3600e3, big: true });
   const yl = [r.under, r.high, 100, 150, 200, 300].filter((v) => v > p.lo && v < p.hi);
-  const old = el.querySelector(".fs-scroll"), oldLeft = old ? old.scrollLeft : 0, oldW = old ? old.scrollWidth : 0;
-  el.innerHTML = `<div class="fs-head"><button class="btn" id="fullClose">✕</button>${seg("fsSpan", String(FS.span), [["3", "3 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]])}<button class="btn" id="fullNow">Now</button></div>
-    <div class="fs-body"><div class="fs-y"><svg width="40" height="${H}">${yl.map((v) => `<text x="34" y="${p.y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}</svg></div>
-    <div class="fs-scroll"><div class="chart" style="margin:0">${p.svg}</div></div></div>
-    <div class="fs-foot">${forecastLine()}<div class="fc" style="font-size:12px">Swipe to go back in time (up to 14 days). Tap a pin for everything that was typed.</div></div>`;
-  const sc = el.querySelector(".fs-scroll");
+  el.querySelector(".fs-y").innerHTML = `<svg width="40" height="${H}">${yl.map((v) => `<text x="34" y="${p.y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}</svg>`;
+  sc.firstElementChild.innerHTML = p.svg;
   sc.scrollLeft = toNow ? W - (vw - 46) * 0.7 : keepFrom ? oldLeft + (sc.scrollWidth - oldW) : oldLeft;
   sc.onscroll = () => { if (sc.scrollLeft < 40 && FS.from > S.now - 14 * 86400e3) { FS.from -= 24 * 3600e3; drawFull(false, true); } };
   $("#fullClose").onclick = closeFull;
@@ -401,7 +427,9 @@ function lookDefaults(key) {
   const bg = own?.screen === "blue" ? "#15477E" : own?.screen === "dark" ? "#1C1D21" : key === "low" || key === "urgent" ? "#FF1744" : "#B3261E";
   return { bg, bg2: key === "low" || key === "urgent" ? "#5C0011" : "#000000", fg: "#FFFFFF", button: "#FFFFFF", buttonText: "#B3261E",
     blink: (key === "low" || key === "urgent") && (!own || own.screen === "standard") ? "fast" : "none", size: "m", title: "", message: "", stopText: "",
-    showRule: true, showEat: true, showAgo: true, showHint: true, showOpen: true, snooze: [] };
+    showRule: true, showEat: true, showAgo: true, showHint: true, showOpen: true, snooze: [],
+    font: "sans", titleSize: "m", btnSize: "m", btnShape: "round", stopMode: "tap", vib: "default", showClock: false, showGraph: false, showForecast: false, torch: false, bright: false,
+    noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false };
 }
 const SWATCH = ["#B3261E", "#FF1744", "#5C0011", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#15477E", "#BF5AF2", "#1C1D21", "#000000", "#FFFFFF"];
 function lookEditor() {
@@ -409,6 +437,7 @@ function lookEditor() {
   const l = { ...lookDefaults(lookKey), ...((S.looks || {})[lookKey] || {}) };
   const colour = (id, label, v) => `<div class="lk-c">${label} <input type="color" id="${id}" value="${v}"><span class="sw8">${SWATCH.map((c) => `<i data-col="${id}" data-v="${c}" style="background:${c}"></i>`).join("")}</span></div>`;
   const box = (id, label, on) => `<label class="lk-b"><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`;
+  const pick = (id, v, opts) => `<select id="${id}" class="snd">${opts.map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
   return `<div id="lookEditor" class="row col lv">
     <div>Alarm <select id="lookKey" class="snd">${lookKeys().map(([k, n]) => `<option value="${k}"${k === lookKey ? " selected" : ""}>${esc(n)}${(S.looks || {})[k] ? " · own design" : ""}</option>`).join("")}</select></div>
     <div class="lk-prev" id="lkPrev"></div>
@@ -419,8 +448,26 @@ function lookEditor() {
     <div>Number size <select id="lkSize" class="snd">${[["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Huge"]].map(([k, n]) => `<option value="${k}"${k === l.size ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     <div>Stop button says <input id="lkStop" class="lvn lk-t" maxlength="40" placeholder="Stop alarm" value="${esc(l.stopText)}"></div>
     <div>Snooze buttons <input id="lkSnooze" class="lvn lk-t" placeholder="e.g. 10, 30, 60 (minutes)" value="${(l.snooze || []).join(", ")}"></div>
-    <div class="lk-bs">${box("lkRule", "Why it rings", l.showRule)}${box("lkEat", "Sugar to eat", l.showEat)}${box("lkAgo", "How old the value is", l.showAgo)}${box("lkHint", "Hints", l.showHint)}${box("lkOpen", "Open Gluco button", l.showOpen)}</div>
-    <div class="lvb"><button class="btn" id="lkTry">Show it</button><button class="btn solid" id="lkSave">Save</button>${(S.looks || {})[lookKey] ? '<button class="btn" id="lkReset">As it was</button>' : ""}</div>
+    <div>Font ${pick("lkFont", l.font, [["sans", "Normal"], ["serif", "Serif"], ["mono", "Typewriter"], ["condensed", "Narrow"], ["black", "Extra bold"]])}</div>
+    <div>Title size ${pick("lkTitleSize", l.titleSize, [["s", "Small"], ["m", "Normal"], ["l", "Large"]])}</div>
+    <div>Stop button ${pick("lkBtnSize", l.btnSize, [["m", "Normal"], ["l", "Large"], ["xl", "Huge"]])} ${pick("lkBtnShape", l.btnShape, [["round", "Round"], ["square", "Square"]])}</div>
+    <div>Stops with ${pick("lkStopMode", l.stopMode, [["tap", "a tap"], ["hold", "holding it (no stopping by accident)"]])}</div>
+    <div>Vibration ${pick("lkVib", l.vib, [["default", "Three long"], ["short", "Two short"], ["long", "Two very long"], ["heartbeat", "Heartbeat"], ["sos", "SOS"], ["none", "None"]])}</div>
+    <div class="lk-bs">${box("lkRule", "Why it rings", l.showRule)}${box("lkEat", "Sugar to eat", l.showEat)}${box("lkAgo", "How old the value is", l.showAgo)}${box("lkHint", "Hints", l.showHint)}${box("lkOpen", "Open Gluco button", l.showOpen)}
+      ${box("lkClock", "Clock", l.showClock)}${box("lkGraph", "Graph of the last 2 h", l.showGraph)}${box("lkFc", "Forecast", l.showForecast)}${box("lkBright", "Full brightness", l.bright)}${box("lkTorch", "Flash the torch", l.torch)}</div>
+    <div class="lvb"><button class="btn" id="lkTry">Show it</button></div>
+    <div style="font-weight:600;margin-top:10px">Pop-up notification</div>
+    <div class="fc" style="font-size:12px">For alarms set to "Pop-up" in Alarm hours, and the banner of a ringing alarm.</div>
+    <div class="lk-np" id="lkNote"></div>
+    <div>Title <input id="lkNTitle" class="lvn lk-t" maxlength="40" placeholder="as usual" value="${esc(l.noteTitle)}"></div>
+    <div>Text <input id="lkNText" class="lvn lk-t" maxlength="200" placeholder="as usual" value="${esc(l.noteText)}"></div>
+    ${colour("lkNColor", "Colour", l.noteColor)}
+    <div>Pops up ${pick("lkNPop", l.notePop, [["heads", "on top of the screen"], ["quiet", "only in the list"], ["silent", "silently"]])}</div>
+    <div>Vibration ${pick("lkNVib", l.noteVib, [["default", "Short"], ["long", "Long"], ["none", "None"]])}</div>
+    <div>Sound ${pick("lkNSound", l.noteSound, [["none", "None"], ...Object.entries(S.sounds || {})])}</div>
+    <div>Goes away after ${lvN("lkNTimeout", l.noteTimeout, 0, 240, 5)} min <span class="fc" style="font-size:12px">(0 = stays)</span></div>
+    <div class="lk-bs">${box("lkNBig", "Big number", l.noteBig)}${box("lkNSticky", "Can't be swiped away", l.noteSticky)}</div>
+    <div class="lvb"><button class="btn" id="lkPop">Show the pop-up</button><button class="btn solid" id="lkSave">Save</button>${(S.looks || {})[lookKey] ? '<button class="btn" id="lkReset">As it was</button>' : ""}</div>
   </div>`;
 }
 function lookFromForm() {
@@ -428,19 +475,32 @@ function lookFromForm() {
   return { bg: v("lkBg"), bg2: v("lkBg2"), fg: v("lkFg"), button: v("lkBtn"), buttonText: v("lkBtnText"), blink: v("lkBlink"), size: v("lkSize"),
     title: v("lkTitle").trim(), message: v("lkMsg").trim(), stopText: v("lkStop").trim(),
     snooze: v("lkSnooze").split(/[^0-9]+/).map(Number).filter((n) => n > 0 && n <= 720).slice(0, 4),
-    showRule: c("lkRule"), showEat: c("lkEat"), showAgo: c("lkAgo"), showHint: c("lkHint"), showOpen: c("lkOpen") };
+    showRule: c("lkRule"), showEat: c("lkEat"), showAgo: c("lkAgo"), showHint: c("lkHint"), showOpen: c("lkOpen"),
+    font: v("lkFont"), titleSize: v("lkTitleSize"), btnSize: v("lkBtnSize"), btnShape: v("lkBtnShape"), stopMode: v("lkStopMode"), vib: v("lkVib"),
+    showClock: c("lkClock"), showGraph: c("lkGraph"), showForecast: c("lkFc"), bright: c("lkBright"), torch: c("lkTorch"),
+    noteTitle: v("lkNTitle").trim(), noteText: v("lkNText").trim(), noteColor: v("lkNColor"), notePop: v("lkNPop"), noteVib: v("lkNVib"), noteSound: v("lkNSound"),
+    noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky") };
 }
 let lkTimer = 0;
 function lookPreview() {
   const p = $("#lkPrev"); if (!p) return;
   const l = lookFromForm(), name = (lookKeys().find(([k]) => k === lookKey) || [])[1] || "";
-  const size = { s: 30, m: 42, l: 54, xl: 66 }[l.size] || 42;
-  p.style.background = l.bg; p.style.color = l.fg;
-  p.innerHTML = `<div style="font-weight:700;font-size:15px">${esc(l.title || name)}</div><div style="font-weight:700;font-size:${size}px;line-height:1.1">${fmt(S.last || 62)} ↘</div>`
-    + (l.showAgo ? '<div style="font-size:11px">2 min ago</div>' : "") + (l.message ? `<div style="font-weight:700;font-size:13px">${esc(l.message)}</div>` : "")
+  const size = { s: 30, m: 42, l: 54, xl: 66 }[l.size] || 42, tsize = { s: 12, m: 15, l: 20 }[l.titleSize] || 15;
+  const fam = { serif: "serif", mono: "monospace", condensed: "sans-serif-condensed, 'Arial Narrow', sans-serif", black: "sans-serif-black, 'Arial Black', sans-serif" }[l.font] || "";
+  p.style.background = l.bg; p.style.color = l.fg; p.style.fontFamily = fam;
+  const rs = (S.readings || []).filter(([t]) => S.now - t < 2 * 3600e3);
+  let mini = "";
+  if (l.showGraph && rs.length > 1) { const vs = rs.map((q) => q[1]), lo = Math.min(...vs, 70) - 10, hi = Math.max(...vs, 250) + 10, X = (t) => ((t - (S.now - 2 * 3600e3)) / 7200e3) * 200, Y = (v) => 4 + (1 - (v - lo) / (hi - lo)) * 42;
+    mini = `<svg viewBox="0 0 200 50" style="width:100%;height:44px"><path d="M${rs.map(([t, v]) => X(t).toFixed(1) + " " + Y(v).toFixed(1)).join(" L")}" fill="none" stroke="${l.fg}" stroke-width="2"/><line x1="0" x2="200" y1="${Y(70)}" y2="${Y(70)}" stroke="${l.fg}" stroke-opacity=".4" stroke-dasharray="4 4"/><line x1="0" x2="200" y1="${Y(250)}" y2="${Y(250)}" stroke="${l.fg}" stroke-opacity=".4" stroke-dasharray="4 4"/></svg>`; }
+  p.innerHTML = (l.showClock ? `<div style="font-size:12px">${hhmm(S.now)}</div>` : "") + `<div style="font-weight:700;font-size:${tsize}px">${esc(l.title || name)}</div><div style="font-weight:700;font-size:${size}px;line-height:1.1">${fmt(S.last || 62)} ↘</div>`
+    + (l.showAgo ? '<div style="font-size:11px">2 min ago</div>' : "") + mini + (l.showForecast && S.forecast?.in30 != null ? `<div style="font-size:11px">In 30 min about ${fmt(S.forecast.in30)}</div>` : "") + (l.message ? `<div style="font-weight:700;font-size:13px">${esc(l.message)}</div>` : "")
     + (l.showRule ? '<div style="font-size:11px">why it rings</div>' : "") + (l.showEat && (lookKey === "low" || lookKey === "urgent") ? '<div style="font-size:11px;font-weight:700">Eat about 12 g of sugar</div>' : "")
-    + `<div class="lk-stop" style="background:${l.button};color:${l.buttonText}">${esc(l.stopText || "Stop alarm")}</div>`
+    + `<div class="lk-stop" style="background:${l.button};color:${l.buttonText};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:${{ m: 14, l: 17, xl: 21 }[l.btnSize] || 14}px;padding:${{ m: 8, l: 11, xl: 15 }[l.btnSize] || 8}px">${esc(l.stopText || (l.stopMode === "hold" ? "Hold to stop" : "Stop alarm"))}</div>`
     + (l.snooze.length ? `<div style="display:flex;gap:4px;justify-content:center">${l.snooze.map((m) => `<span class="lk-sn" style="border-color:${l.fg}">${m >= 60 && m % 60 === 0 ? m / 60 + " h" : m + " min"}</span>`).join("")}</div>` : "");
+  const np = $("#lkNote");
+  if (np) np.innerHTML = `<div class="lk-ni" style="background:${l.noteColor}"></div><div style="flex:1;min-width:0"><div style="font-size:12px;opacity:.7">Gluco · now${l.notePop === "silent" ? " · silent" : l.notePop === "quiet" ? " · in the list" : ""}</div>`
+    + `<div style="font-weight:600">${esc(l.noteTitle || name)}${l.noteBig ? "" : ` · ${fmt(S.last || 62)}`}</div>${l.noteBig ? `<div style="font-weight:700;font-size:26px;color:${l.noteColor}">${fmt(S.last || 62)} ↘</div>` : ""}`
+    + `<div style="font-size:13px;opacity:.85">${esc(l.noteText || "why it rings")}</div></div>`;
   clearInterval(lkTimer);
   if (l.blink !== "none") { let i = 0; lkTimer = setInterval(() => { if (!document.body.contains(p)) return clearInterval(lkTimer); p.style.background = l.blink === "pulse" ? `color-mix(in srgb, ${l.bg} ${Math.round((Math.sin(i++ * 0.3) + 1) * 50)}%, ${l.bg2})` : (i++ % 2 ? l.bg2 : l.bg); }, l.blink === "slow" ? 1000 : l.blink === "pulse" ? 80 : 500); }
 }
@@ -712,6 +772,7 @@ function paint() {
     const notif = row("Notifications", !p.notifaccess ? "Allow notification access to read CamAPS while the phone is locked." : c.notificationAt ? "Last CamAPS notification " + ago(c.notificationAt) : "Listening", p.notifaccess ? "" : '<button class="btn" data-ask="notifaccess">Allow</button>', p.notifaccess ? "ok" : "bad");
     const main = '<section data-settings="Connections"><h2>CamAPS</h2>' + state + notif
       + (c.enabled ? sw("camapsCompanion", c.companion, "Spare phone", "Opens the Information panel every 5 min and the menu every 15 min and reads the graph every 30 s (faster while the patient's phone has CamAPS open). Presses nothing else. Never for the phone that runs the pump.") : "")
+      + (c.enabled && c.companion ? sw("camapsTrips", c.trips !== false, "Keep the graph fresh", "While Gluco is on screen and nobody touches it for 2 minutes, CamAPS comes up every 15 minutes for about half a minute so its graph (the basal) is read, then Gluco comes back. Never over other apps or during an alarm.") : "")
       + (c.enabled ? sw("camapsBlackout", c.blackout, "Black screen", "Screen stays on but pitch black so it can't burn in. Tap to look for a minute. Steps aside during an alarm.") : "")
       + '</section>';
     // ---- 2. two phones ----
@@ -837,6 +898,7 @@ function wire() {
   on("peerScan", () => G.peerScan()); on("peerForget", () => G.peerForget()); on("peerRenew", () => G.peerRenew());
   on("peerGo", () => G.peerCode($("#peerDigits").value));
   if ($("#camapsBlackout")) $("#camapsBlackout").onchange = e => G.camapsBlackout(e.target.checked);
+  if ($("#camapsTrips")) $("#camapsTrips").onchange = e => G.camapsTrips(e.target.checked);
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
   if ($("#chartCapture")) $("#chartCapture").src = "data:image/png;base64," + G.chartImage();
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
@@ -902,6 +964,7 @@ function wire() {
     $("#lookKey").onchange = (e) => { lookKey = e.target.value; delete lk.dataset.edited; paint(); };
     lk.querySelectorAll("[data-col]").forEach((i) => (i.onclick = () => { $("#" + i.dataset.col).value = i.dataset.v; lk.dataset.edited = "1"; lookPreview(); }));
     on("lkTry", () => G.previewLook(lookKey, JSON.stringify(lookFromForm())));
+    on("lkPop", () => G.previewPopup ? G.previewPopup(lookKey, JSON.stringify(lookFromForm())) : null);
     on("lkSave", () => { delete lk.dataset.edited; set({ look: { key: lookKey, look: lookFromForm() } }); });
     on("lkReset", () => { delete lk.dataset.edited; set({ look: { key: lookKey } }); });
     lookPreview();

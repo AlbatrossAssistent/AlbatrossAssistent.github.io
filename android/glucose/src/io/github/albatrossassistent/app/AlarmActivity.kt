@@ -68,10 +68,18 @@ open class AlarmActivity : Activity() {
         fun col(k: String, def: String) = runCatching { Color.parseColor(look.optString(k).ifEmpty { def }) }.getOrDefault(Color.parseColor(def))
         fun show(k: String) = look.optBoolean(k, true)
         val fg = col("fg", "#FFFFFF")
+        val face = when (look.optString("font")) {
+            "serif" -> android.graphics.Typeface.SERIF; "mono" -> android.graphics.Typeface.MONOSPACE
+            "condensed" -> android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)
+            "black" -> android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+            else -> android.graphics.Typeface.DEFAULT
+        }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(28), dp(28), dp(28), dp(28)); setBackgroundColor(Color.parseColor("#B3261E")) }
         fun text(s: String, size: Float, bold: Boolean = false) = TextView(this).apply {
-            this.text = s; textSize = size; setTextColor(fg); gravity = Gravity.CENTER; if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
+            this.text = s; textSize = size; setTextColor(fg); gravity = Gravity.CENTER; typeface = face; if (bold) setTypeface(face, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
         }
+        if (look.optBoolean("bright", false)) window.attributes = window.attributes.apply { screenBrightness = 1f }
+        if (look.optBoolean("showClock", false)) clock = text("", 22f).also { box.addView(it); it.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date()) }
         val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this); val nd = !test && Glucose.nodata(this)
         val own = if (preview) Glucose.owns(this).find { "custom_" + it.id == key } else if (test || nd) null else Glucose.ownNow(this)
         when (if (silent) null else own?.screen) {
@@ -82,11 +90,15 @@ open class AlarmActivity : Activity() {
         sugarShortcut = low && own == null && !nd && !preview
         val names = mapOf("high" to "Glucose high", "low" to "Glucose LOW", "urgent" to "Urgent low", "nodata" to "No sensor reading", "fall" to "Falling quickly")
         val title = look.optString("title").ifEmpty { if (preview) own?.name ?: names[key] ?: "Alarm" else "" }
-        box.addView(text(title.ifEmpty { if (own != null) own.name else if (!test && Glucose.falling(this)) "Falling quickly" else if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high" }, 30f, true))
+        val titleSize = when (look.optString("titleSize")) { "s" -> 22f; "l" -> 40f; else -> 30f }
+        box.addView(text(title.ifEmpty { if (own != null) own.name else if (!test && Glucose.falling(this)) "Falling quickly" else if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high" }, titleSize, true))
         val big = when (look.optString("size")) { "s" -> 44f; "l" -> 84f; "xl" -> 110f; else -> 64f }
         value = text("", big, true).also { box.addView(it) }
         ago = text("", 16f).also { if (show("showAgo")) box.addView(it) }
         showValue()
+        // the last two hours as a small line, with the low and high levels
+        if (look.optBoolean("showGraph", false)) box.addView(MiniGraph(this, Glucose.readings(this), fg), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110)).apply { setMargins(0, dp(8), 0, dp(8)) })
+        if (look.optBoolean("showForecast", false) && !nd) GlucoseHost.predict(this, 30)?.let { box.addView(text("In 30 min about ${Glucose.fmt(this, Math.round(it).toInt())} $u (forecast)", 17f)) }
         look.optString("message").takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 22f, true)) }
         val ruleAt = box.childCount
         if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
@@ -101,11 +113,15 @@ open class AlarmActivity : Activity() {
             if (low && show("showEat")) Glucose.eatText(this, p.getInt("last", p.getInt("alarmV", 0))).takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 20f, true)) }
         } else box.addView(text(if (preview) "Preview: this is how this alarm's screen looks." else if (silent) "Vibration only" else "This is how the diabetes alarm looks and sounds.", 18f))
         if (!show("showRule")) while (box.childCount > ruleAt) box.removeViewAt(ruleAt)
+        val (btnText, btnPad) = when (look.optString("btnSize")) { "l" -> 32f to 30; "xl" -> 40f to 44; else -> 26f to 20 }
+        val hold = look.optString("stopMode") == "hold"
         val stop = Button(this).apply {
-            text = look.optString("stopText").ifEmpty { "Stop alarm" }; textSize = 26f; setTextColor(col("buttonText", "#B3261E")); isAllCaps = false
-            background = GradientDrawable().apply { setColor(col("button", "#FFFFFF")); cornerRadius = dp(40).toFloat() }
-            setPadding(dp(24), dp(20), dp(24), dp(20))
-            setOnClickListener { stopNow() }
+            text = look.optString("stopText").ifEmpty { if (hold) "Hold to stop" else "Stop alarm" }; textSize = btnText; setTextColor(col("buttonText", "#B3261E")); isAllCaps = false; typeface = face
+            background = GradientDrawable().apply { setColor(col("button", "#FFFFFF")); cornerRadius = dp(if (look.optString("btnShape") == "square") 8 else 40).toFloat() }
+            setPadding(dp(24), dp(btnPad), dp(24), dp(btnPad))
+            // "hold to stop": a tap alone does nothing, so it isn't stopped by accident
+            if (hold) { setOnLongClickListener { stopNow(); true }; setOnClickListener { text = "Keep holding to stop" } }
+            else setOnClickListener { stopNow() }
         }
         box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
         // snooze buttons: stop, and this alarm stays quiet for that long
@@ -147,13 +163,47 @@ open class AlarmActivity : Activity() {
             } }
             blinker.post(tick)
         }
+        // the camera's light flashes too (for someone who may not hear it): every half second until Stop
+        if (look.optBoolean("torch", false) && (!silent || preview)) torch()
         val f = IntentFilter(CLOSE).apply { addAction(Glucose.ALARM_UPDATE) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(closer, f)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF))
-        blinker.postDelayed(object : Runnable { override fun run() { showValue(); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
+        blinker.postDelayed(object : Runnable { override fun run() { showValue(); clock?.text = android.text.format.DateFormat.getTimeFormat(this@AlarmActivity).format(java.util.Date()); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
     }
+    private var clock: TextView? = null
     private val blinker = android.os.Handler(android.os.Looper.getMainLooper())
-    override fun onDestroy() { blinker.removeCallbacksAndMessages(null); try { unregisterReceiver(closer) } catch (_: Exception) {}; try { unregisterReceiver(power) } catch (_: Exception) {}; super.onDestroy() }
+    private var torchId: String? = null
+    private fun torch() {
+        val cm = getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+        torchId = runCatching { cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull() ?: return
+        var on = false
+        blinker.post(object : Runnable { override fun run() {
+            on = !on; runCatching { cm.setTorchMode(torchId!!, on) }
+            blinker.postDelayed(this, 500)
+        } })
+    }
+    override fun onDestroy() {
+        blinker.removeCallbacksAndMessages(null)
+        torchId?.let { id -> runCatching { getSystemService(android.hardware.camera2.CameraManager::class.java).setTorchMode(id, false) } }
+        try { unregisterReceiver(closer) } catch (_: Exception) {}; try { unregisterReceiver(power) } catch (_: Exception) {}; super.onDestroy()
+    }
+}
+
+// the alarm screen's small graph: the last two hours, the low and high levels dashed, the newest reading as a dot
+class MiniGraph(c: Context, private val pts: List<Pair<Long, Int>>, private val colour: Int) : android.view.View(c) {
+    private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colour; strokeWidth = resources.displayMetrics.density * 2.5f; style = android.graphics.Paint.Style.STROKE; strokeJoin = android.graphics.Paint.Join.ROUND }
+    private val guide = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colour; alpha = 110; strokeWidth = resources.displayMetrics.density; style = android.graphics.Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f, 10f), 0f) }
+    private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colour }
+    override fun onDraw(cv: android.graphics.Canvas) {
+        val now = System.currentTimeMillis(); val from = now - 2 * 3_600_000L
+        val l = pts.filter { it.first >= from }; if (l.size < 2) return
+        val lo = minOf(l.minOf { it.second }, Glucose.UNDER) - 10; val hi = maxOf(l.maxOf { it.second }, Glucose.HIGH) + 10
+        val w = width.toFloat(); val h = height.toFloat(); val pad = resources.displayMetrics.density * 6
+        val x = { t: Long -> (t - from).toFloat() / (now - from) * w }; val y = { v: Int -> pad + (1 - (v - lo).toFloat() / (hi - lo)) * (h - 2 * pad) }
+        for (lv in listOf(Glucose.UNDER, Glucose.HIGH)) cv.drawLine(0f, y(lv), w, y(lv), guide)
+        val path = android.graphics.Path(); l.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.first), y(p.second)) else path.lineTo(x(p.first), y(p.second)) }
+        cv.drawPath(path, line); cv.drawCircle(x(l.last().first), y(l.last().second), resources.displayMetrics.density * 4.5f, dot)
+    }
 }

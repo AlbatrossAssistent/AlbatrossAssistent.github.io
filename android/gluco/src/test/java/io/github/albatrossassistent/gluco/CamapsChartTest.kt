@@ -65,6 +65,21 @@ class CamapsChartTest {
         assertEquals(1.5, corr.units); assertNull(corr.grams); near(hm(16, 4, 24), corr.at, "correction")
     }
 
+    // seen on a phone: with a high basal CamAPS labels its axis only "3" and "6", and text recognition missed the "6"
+    @Test fun oneRateLabelIsEnoughWithTheBottomLine() {
+        val (px, ocr) = picture()
+        val chart = CamapsChart.read(px, 2400, 1080, ocr.filter { it.text != "4" }, now = hm(16, 30), zone = utc)!!
+        val want = listOf(0.5, 2.4, 3.7, 1.0, 0.3, 0.3)
+        assertEquals(want.size, chart.delivered.size)
+        for ((r, s) in want.zip(chart.delivered)) assertTrue("rate $r read as ${s.rate}", kotlin.math.abs(r - s.rate) <= 0.06)
+    }
+
+    // a label read wrong ("7" for "4") no longer gives a wrong scale: the reading is refused
+    @Test fun labelsThatDisagreeAreNotTrusted() {
+        val (px, ocr) = picture()
+        assertNull(CamapsChart.read(px, 2400, 1080, ocr.map { if (it.text == "4") it.copy(text = "7") else it }, now = hm(16, 30), zone = utc))
+    }
+
     @Test fun portraitIsNotTheGraph() {
         assertNull(CamapsChart.read(IntArray(4), 1, 4, emptyList(), now = hm(12, 0), zone = utc))
     }

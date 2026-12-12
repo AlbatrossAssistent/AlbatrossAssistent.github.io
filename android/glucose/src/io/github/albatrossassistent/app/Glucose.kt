@@ -214,13 +214,8 @@ object Glucose {
         val full = PendingIntent.getActivity(c, 5, Intent(c, FallActivity::class.java).putExtra("v", v).putExtra("r", r).putExtra("test", test)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val screenOn = c.getSystemService(android.os.PowerManager::class.java).isInteractive
-        val b = NotificationCompat.Builder(c, CH_FALL).setSmallIcon(R.drawable.ic_stat).setContentTitle(title.trim()).setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true).setTimeoutAfter(30 * MIN)
-            .setContentIntent(PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE))
         // screen off: the blue page (Android opens a full-screen intent right away on a dark screen); in use: just the notification
-        if (!screenOn) b.setFullScreenIntent(full, true)
-        try { NotificationManagerCompat.from(c).notify(NOTE_FALL, b.build()) } catch (_: SecurityException) {}
+        popup(c, "fall", null, NOTE_FALL, title.trim(), text, v, CH_FALL, PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE), if (!screenOn) full else null)
         if (test) try { c.startActivity(Intent(c, FallActivity::class.java).putExtra("v", v).putExtra("r", r).putExtra("test", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
 
@@ -323,11 +318,8 @@ object Glucose {
                 val channel = "custom_glucose_alerts"
                 val nm = c.getSystemService(NotificationManager::class.java)
                 nm.createNotificationChannel(NotificationChannel(channel, "Custom glucose alerts", NotificationManager.IMPORTANCE_HIGH))
-                val alert = NotificationCompat.Builder(c, channel).setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle(o.name).setContentText(listOf(ownText(c, o), o.message).filter { it.isNotBlank() }.joinToString(". "))
-                    .setContentIntent(PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE))
-                    .setAutoCancel(true).build()
-                try { NotificationManagerCompat.from(c).notify(o.id, NOTE_FALL, alert) } catch (_: SecurityException) {}
+                popup(c, "custom_" + o.id, o.id, NOTE_FALL, o.name, listOf(ownText(c, o), o.message).filter { it.isNotBlank() }.joinToString(". "),
+                    l.last().second, channel, PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE))
                 p.edit().putLong("cq_" + o.id, now + ownQuiet(o) * MIN).apply()
                 continue
             }
@@ -434,7 +426,72 @@ object Glucose {
         for (k in listOf("title", "message", "stopText")) o.optString(k).trim().take(if (k == "message") 200 else 40).takeIf { it.isNotEmpty() }?.let { out.put(k, it) }
         for (k in listOf("showRule", "showEat", "showAgo", "showTrend", "showOpen", "showHint")) if (o.has(k)) out.put(k, o.optBoolean(k, true))
         o.optJSONArray("snooze")?.let { a -> out.put("snooze", JSONArray((0 until minOf(a.length(), 4)).map { a.optInt(it) }.filter { it in 1..720 }.distinct())) }
+        // the screen: font, sizes, the Stop button, extras (off unless chosen), the torch and a vibration of its own
+        val pick = { k: String, ok: List<String> -> o.optString(k).takeIf { it in ok }?.let { out.put(k, it) } }
+        pick("font", LOOK_FONTS); pick("titleSize", listOf("s", "m", "l")); pick("btnSize", listOf("m", "l", "xl")); pick("btnShape", listOf("round", "square"))
+        pick("stopMode", listOf("tap", "hold")); pick("vib", LOOK_VIBS.keys.toList())
+        for (k in listOf("showClock", "showGraph", "showForecast", "torch", "bright")) if (o.has(k)) out.put(k, o.optBoolean(k, false))
+        // the pop-up notification (when the alarm is set to pop up, and the banner of a ringing alarm)
+        for (k in listOf("noteTitle", "noteText")) o.optString(k).trim().take(if (k == "noteText") 200 else 40).takeIf { it.isNotEmpty() }?.let { out.put(k, it) }
+        o.optString("noteColor").takeIf { COLOR.matches(it) }?.let { out.put("noteColor", it) }
+        pick("notePop", listOf("heads", "quiet", "silent")); pick("noteVib", listOf("default", "none", "long"))
+        o.optString("noteSound").takeIf { it == "none" || it in SOUNDS }?.let { out.put("noteSound", it) }
+        if (o.has("noteTimeout")) out.put("noteTimeout", o.optInt("noteTimeout", 30).coerceIn(0, 240))
+        for (k in listOf("noteSticky", "noteBig")) if (o.has(k)) out.put(k, o.optBoolean(k, false))
         return out
+    }
+    // Gluco → Your alarm screens → "Show the pop-up": this design's pop-up with the newest value, as a test
+    fun testPopup(c: Context, key: String, design: String) {
+        val l = runCatching { cleanLook(JSONObject(design)) }.getOrNull() ?: return
+        val v = prefs(c).getInt("last", 0).takeIf { it > 0 }
+        val ch = "custom_glucose_alerts"
+        c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(ch, "Custom glucose alerts", NotificationManager.IMPORTANCE_HIGH))
+        popup(c, key, "test", NOTE_FALL, "Test: " + (owns(c).find { "custom_" + it.id == key }?.name ?: mapOf("high" to "Glucose high", "low" to "Glucose low", "urgent" to "Urgent low", "nodata" to "No sensor reading", "fall" to "Falling quickly")[key] ?: "Alarm"),
+            "This is how this alarm's pop-up looks.", v, ch, PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE), null, l)
+    }
+    val LOOK_FONTS = listOf("sans", "serif", "mono", "condensed", "black")
+    // vibration patterns (ms off, on, off, on …) an alarm can use instead of the usual three long ones
+    val LOOK_VIBS = linkedMapOf("default" to longArrayOf(0, 600, 300, 600, 300, 600), "none" to longArrayOf(),
+        "short" to longArrayOf(0, 200, 150, 200), "long" to longArrayOf(0, 1500, 400, 1500),
+        "heartbeat" to longArrayOf(0, 120, 100, 220, 600, 120, 100, 220, 600, 120, 100, 220),
+        "sos" to longArrayOf(0, 150, 100, 150, 100, 150, 300, 450, 100, 450, 100, 450, 300, 150, 100, 150, 100, 150))
+
+    // A pop-up notification shaped by the alarm's design (Your alarm screens → Pop-up): its title and text, colour, how it pops
+    // up (heads-up, quietly, silently), vibration, a sound once, a big number, how long it stays. Without a design: as before.
+    private fun popChannel(c: Context, pop: String, vib: String): String {
+        val id = "gl_pop_${pop}_$vib"
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(id) == null) nm.createNotificationChannel(NotificationChannel(id,
+            (when (pop) { "quiet" -> "Glucose pop-ups, quiet"; "silent" -> "Glucose pop-ups, silent"; else -> "Glucose pop-ups" }) + (when (vib) { "none" -> ", no vibration"; "long" -> ", long vibration"; else -> "" }),
+            when (pop) { "quiet" -> NotificationManager.IMPORTANCE_DEFAULT; "silent" -> NotificationManager.IMPORTANCE_LOW; else -> NotificationManager.IMPORTANCE_HIGH }).apply {
+            setSound(null, null); enableVibration(vib != "none" && pop != "silent")
+            vibrationPattern = if (vib == "long") longArrayOf(0, 900, 300, 900, 300, 900) else longArrayOf(0, 250, 150, 250)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
+        return id
+    }
+    fun popup(c: Context, key: String, tag: String?, id: Int, title: String, text: String, v: Int?, defChannel: String, open: PendingIntent, full: PendingIntent? = null, design: JSONObject? = null) {
+        val l = design ?: look(c, key) ?: JSONObject()
+        val styled = l.has("notePop") || l.has("noteVib")
+        val channel = if (styled) popChannel(c, l.optString("notePop", "heads"), l.optString("noteVib", "default")) else defChannel
+        val t = l.optString("noteTitle").ifEmpty { title }; val x = l.optString("noteText").ifEmpty { text }
+        val colour = l.optString("noteColor").takeIf { it.isNotEmpty() }?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
+        val b = NotificationCompat.Builder(c, channel).setSmallIcon(R.drawable.ic_stat).setContentTitle(t).setContentText(x)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(x)).setPriority(if (l.optString("notePop") == "silent") NotificationCompat.PRIORITY_LOW else if (l.optString("notePop") == "quiet") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(open)
+            .setOngoing(l.optBoolean("noteSticky", false)).setAutoCancel(!l.optBoolean("noteSticky", false))
+        l.optInt("noteTimeout", if (defChannel == CH_FALL) 30 else 0).takeIf { it > 0 }?.let { b.setTimeoutAfter(it * MIN) }
+        colour?.let { b.setColor(it) }
+        if (l.optBoolean("noteBig", false) && v != null && v > 0) {
+            val rv = android.widget.RemoteViews(c.packageName, R.layout.glu_alarm_note).apply {
+                setTextViewText(R.id.glu_v, "${fmt(c, v)} ${GlucoseLive.trend(readings(c))}".trim()); setTextColor(R.id.glu_v, colour ?: android.graphics.Color.rgb(227, 116, 0))
+                setTextViewText(R.id.glu_t, t + " · " + unitName(c)); setTextViewText(R.id.glu_s, x)
+            }
+            b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv).setCustomHeadsUpContentView(rv)
+        }
+        full?.let { b.setFullScreenIntent(it, true) }
+        try { NotificationManagerCompat.from(c).notify(tag, id, b.build()) } catch (_: SecurityException) {}
+        l.optString("noteSound").takeIf { it in SOUNDS }?.let { preview(c, it, low = key == "low" || key == "urgent") }
     }
     fun canOverlay(c: Context) = android.provider.Settings.canDrawOverlays(c)
     fun state(c: Context): JSONObject {
@@ -738,17 +795,20 @@ object Glucose {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // the banner Android shows while the phone is in use is small and doesn't expand by itself: so the number is drawn large in it
-        val kind = if (own != null) own.name else if (!test && falling(c)) "Falling quickly" else if (nd) "No sensor reading" else if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high"
+        val lk = look(c, if (test) testKey ?: "high" else ringingKey(c)) ?: JSONObject()
+        val kind = lk.optString("noteTitle").ifEmpty { if (own != null) own.name else if (!test && falling(c)) "Falling quickly" else if (nd) "No sensor reading" else if (test) "Test: glucose alarm" else if (lo && urgent(c)) "Urgent low" else if (lo) "Glucose low" else "Glucose high" }
+        val shown = lk.optString("noteText").ifEmpty { text }
+        val noteColour = lk.optString("noteColor").takeIf { it.isNotEmpty() }?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
         val pv = prefs(c).getInt("last", prefs(c).getInt("alarmV", 0))
         val rv = android.widget.RemoteViews(c.packageName, R.layout.glu_alarm_note).apply {
             setTextViewText(R.id.glu_v, if (pv > 0) "${fmt(c, pv)} ${GlucoseLive.trend(readings(c))}".trim() else "—")
-            setTextColor(R.id.glu_v, if (nd) android.graphics.Color.rgb(140, 140, 140) else if (lo || (test && testLow)) android.graphics.Color.rgb(217, 48, 37) else android.graphics.Color.rgb(227, 116, 0))
+            setTextColor(R.id.glu_v, noteColour ?: if (nd) android.graphics.Color.rgb(140, 140, 140) else if (lo || (test && testLow)) android.graphics.Color.rgb(217, 48, 37) else android.graphics.Color.rgb(227, 116, 0))
             setTextViewText(R.id.glu_t, kind + " · " + unitName(c) + if (nd && now.isNotEmpty()) " (last reading)" else "")
-            setTextViewText(R.id.glu_s, text)
+            setTextViewText(R.id.glu_s, shown)
         }
         val n = NotificationCompat.Builder(c, if (silent) SilentAlarm.channel(c) else CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (now.isNotEmpty()) "$now · $kind" else kind)
-            .setOnlyAlertOnce(quietly)
-            .setContentText(text).setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setOnlyAlertOnce(quietly).apply { noteColour?.let { setColor(it) } }
+            .setContentText(shown).setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(rv).setCustomBigContentView(rv).setCustomHeadsUpContentView(rv)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(!test || screenless || silent).setAutoCancel(test && !screenless && !silent)
@@ -836,9 +896,12 @@ object Glucose {
                 else play2(c, attrs, pcmFor("trill", 44100), 44100)
             } else play2(c, attrs, pcmFor(name, 44100), 44100)
             if (cut || preview != null || !prefs(c).getBoolean("vibrate", true)) return
-            @Suppress("DEPRECATION") vibrator(c).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1),
+            // the alarm's own vibration, if its design chose one
+            val pattern = LOOK_VIBS[look(c, testKey ?: ringingKey(c))?.optString("vib").orEmpty()] ?: LOOK_VIBS.getValue("default")
+            if (pattern.isEmpty()) return
+            @Suppress("DEPRECATION") vibrator(c).vibrate(VibrationEffect.createWaveform(pattern, -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-            nap(2600)
+            nap(pattern.sum().coerceAtMost(6000))
         } finally {
             try { am.setStreamVolume(AudioManager.STREAM_ALARM, vol, 0) } catch (_: Exception) {}
             if (filter > 0) try { nm.setInterruptionFilter(filter) } catch (_: Exception) {}

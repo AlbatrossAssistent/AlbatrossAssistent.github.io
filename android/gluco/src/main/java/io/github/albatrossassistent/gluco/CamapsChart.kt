@@ -58,14 +58,30 @@ internal object CamapsChart {
         fun at(x: Double) = midnight + ((m0 + (x - x0) * perPx) * 60_000).roundToLong()
 
         // rate axis on the left, glucose axis on the right
-        val rateLabels = boxes.filter { it.right < w * 0.2 && number.matches(it.text.trim()) }
-            .map { it.cy.toDouble() to it.text.trim().replace(',', '.').toDouble() }.distinctBy { it.second }
-        if (rateLabels.size < 2) return null
-        val (ya, ra) = rateLabels.minBy { it.first }; val (yb, rb) = rateLabels.maxBy { it.first }
-        if (yb - ya < 20 || ra <= rb) return null
-        fun rate(y: Double) = rb + (yb - y) * (ra - rb) / (yb - ya)
-        val left = rateLabels.let { boxes.filter { b -> b.right < w * 0.2 && number.matches(b.text.trim()) }.maxOf { it.right } } + 15
+        val rateBoxes = boxes.filter { it.right < w * 0.2 && number.matches(it.text.trim()) }
+        if (rateBoxes.isEmpty()) return null
+        val left = rateBoxes.maxOf { it.right } + 15
         val right = (boxes.filter { it.left > w * 0.8 && number.matches(it.text.trim()) }.minOfOrNull { it.left } ?: (w - 60)) - 15
+        // the rate axis starts at 0 on the graph's bottom line (dark, across the graph, just above the times)
+        fun dark(p: Int) = ((p shr 16 and 255) + (p shr 8 and 255) + (p and 255)) / 3 < 110
+        fun darkRow(y: Int): Boolean { var n = 0; var x = left; while (x <= right) { if (dark(px[y * w + x])) n++; x += 2 }; return n * 2 >= (right - left) * 0.6 }
+        val zeroY: Double? = run {
+            var y = times.minOf { it.first.top } - 2
+            while (y > h / 3 && !darkRow(y)) y--
+            if (y <= h / 3) null else { var t = y; while (t > h / 3 && darkRow(t - 1)) t--; (t + y) / 2.0 }
+        }
+        val rateLabels = rateBoxes.map { it.cy.toDouble() to it.text.trim().replace(',', '.').toDouble() }
+            .filter { zeroY == null || it.first < zeroY - 8 }.distinctBy { it.second }
+        if (rateLabels.isEmpty()) return null
+        // Two labels: the line through them, if it meets 0 at the bottom line. One label (text recognition often misses a lone "6"),
+        // or two that don't agree with the bottom line: the scale from 0 at the bottom, when the labels agree on it. Else not read.
+        val perPxZero = zeroY?.let { z -> rateLabels.filter { it.second > 0 && z - it.first >= 40 }.map { it.second / (z - it.first) } }.orEmpty()
+        val zeroScale = perPxZero.sorted().let { l -> if (l.isEmpty()) null else l[l.size / 2].takeIf { m -> l.all { abs(it - m) <= 0.12 * m } } }
+        val (ya, ra) = rateLabels.minBy { it.first }; val (yb, rb) = rateLabels.maxBy { it.first }
+        val twoOk = rateLabels.size >= 2 && yb - ya >= 20 && ra > rb &&
+            (zeroY == null || abs(rb + (yb - zeroY) * (ra - rb) / (yb - ya)) <= 0.3)
+        if (!twoOk && (zeroY == null || zeroScale == null)) return null
+        fun rate(y: Double) = if (twoOk) rb + (yb - y) * (ra - rb) / (yb - ya) else (zeroY!! - y) * zeroScale!!
 
         val bolusBoxes = boxes.filter { bolus.matchEntire(it.text.trim()) != null && it.cy < ya }
         val carbBoxes = boxes.filter { carbs.matchEntire(it.text.trim()) != null && it.cy < ya }

@@ -62,7 +62,11 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA, false) != true) return
         i.removeExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA); io.github.albatrossassistent.app.UpdateNotice.clear(this); GlucoUpdate.install(this)
     }
-    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
+    // for the spare phone's trips to CamAPS (CamapsScreen): Gluco is on screen, and when it was last touched
+    companion object { @Volatile var shown = false; @Volatile var touchedAt = 0L }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { touchedAt = System.currentTimeMillis(); return super.dispatchTouchEvent(ev) }
+    override fun onPause() { shown = false; super.onPause() }
+    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
 
     private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paint&&paint()", null) } }
 
@@ -106,12 +110,14 @@ class MainActivity : Activity() {
             startActivity(Intent(c, io.github.albatrossassistent.app.AlarmActivity::class.java).putExtra("preview", true).putExtra("key", key).putExtra("look", look)
                 .putExtra("low", key == "low" || key == "urgent").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } }
+        @JavascriptInterface fun previewPopup(key: String, look: String) { io.github.albatrossassistent.app.Glucose.testPopup(c, key, look) }
         @JavascriptInterface fun forecastSet(isf: Double, cr: Double) { Forecast.set(c, isf, cr) }
         @JavascriptInterface fun peerForget() { CamapsPeer.forget(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         @JavascriptInterface fun camapsBlackout(on: Boolean) { CamapsScreen.blackout(c, on) }
+        @JavascriptInterface fun camapsTrips(on: Boolean) { CamapsScreen.trips(c, on) }
         @JavascriptInterface fun clearChart() { runOnUiThread { CamapsScreen.clearChart(); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun shareScreen(on: Boolean) {
             setObservationSharing("screenShareHook", on)

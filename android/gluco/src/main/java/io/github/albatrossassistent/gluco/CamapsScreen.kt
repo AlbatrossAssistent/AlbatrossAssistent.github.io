@@ -44,7 +44,9 @@ class CamapsScreen : AccessibilityService() {
                         visible = true
                         companionCycle()
                         passiveGraph(root)
+                        if (tripping && !charting && SystemClock.elapsedRealtime() > tripUntil) tripBack()   // the graph wasn't read: back anyway
                     } else {
+                        tripCheck(root)
                         root?.recycle()
                         if (lastWindow >= 0) windowRoot(lastWindow)?.let {
                             if (it.packageName?.toString() in packages) { inspect(it); visible = true } else it.recycle()
@@ -179,7 +181,7 @@ class CamapsScreen : AccessibilityService() {
                     forcePortrait(4000L)
                     rootInActiveWindow?.let { r -> if (r.packageName?.toString() in packages && find(r, setOf("Auto mode")) == null) press(r, ROTATE) }
                 } catch (_: IllegalStateException) {}
-                handler.postDelayed({ cycling = false; charting = false; blackout() }, 1500L)
+                handler.postDelayed({ cycling = false; charting = false; blackout(); tripBack() }, 1500L)
             }, 1000L)
         }
         timeout = Runnable { finish("Timed out reading the graph.") }
@@ -287,6 +289,29 @@ class CamapsScreen : AccessibilityService() {
         handler.post { openCamaps() }
         return "opened"
     }
+    // A spare phone (companion on) that shows Gluco: CamAPS's graph is only read while CamAPS is on screen, so every 15 minutes,
+    // when nobody has touched Gluco for 2 minutes, CamAPS comes up, its graph is read, and Gluco comes back (about half a minute).
+    // Never over another app, never during an alarm. Off with "trips" (Connections → This phone).
+    private var tripUntil = 0L
+    private var tripping = false
+    private fun tripCheck(root: AccessibilityNodeInfo?) {
+        val now = SystemClock.elapsedRealtime()
+        if (tripping) { if (now > tripUntil) tripBack(); return }
+        val p = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!p.getBoolean("companion", false) || !p.getBoolean("trips", true) || charting || cycling || Glucose.alarming(this) || locked()) return
+        if (root?.packageName?.toString() != packageName || !MainActivity.shown) return
+        val wall = System.currentTimeMillis()
+        if (wall - CamapsWide.readAt(this) < 15 * 60_000L || wall - MainActivity.touchedAt < 2 * 60_000L || now < tripUntil + 10 * 60_000L) return
+        tripping = true; tripUntil = now + 60_000L
+        val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: run { tripping = false; return }
+        try { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { tripping = false; return }
+        chartAt = 0
+    }
+    private fun tripBack() {
+        if (!tripping) return
+        tripping = false
+        try { startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
+    }
     private fun openCamaps() {
         if (locked()) return
         val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: return
@@ -304,7 +329,8 @@ class CamapsScreen : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (!unlockWatch) { unlockWatch = true; registerReceiver(unlocked, android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT)) }
-        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) handler.postDelayed({ openCamaps() }, 3_000L)
+        // only after the phone restarted: an update of Gluco also reconnects this service, and must not pull CamAPS over the screen
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) && SystemClock.elapsedRealtime() < 10 * 60_000L) handler.postDelayed({ openCamaps() }, 3_000L)
         handler.removeCallbacks(rescan)
         handler.post(rescan)
         handler.removeCallbacks(peerCheck)
@@ -428,6 +454,7 @@ class CamapsScreen : AccessibilityService() {
         private val OPEN_MENU = setOf("offene Optionen", "Open options", "Open navigation drawer")
         private val CLOSE_MENU = setOf("geschlossene Optionen", "Close options", "Close navigation drawer")
         private val ROTATE = setOf("Bildschirm drehen", "Rotate screen", "Rotate")
+        fun trips(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("trips", on).apply()
         fun blackout(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("blackout", on).apply()
         fun signal(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("signal", on).apply()
         fun companion(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("companion", on).apply()
@@ -501,7 +528,7 @@ class CamapsScreen : AccessibilityService() {
             val notices = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
             val expired = armedUntil > 0 && armedUntil <= SystemClock.elapsedRealtime()
             return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p)).put("texts", texts(p))
-                .put("companion", p.getBoolean("companion", false)).put("blackout", p.getBoolean("blackout", false))
+                .put("companion", p.getBoolean("companion", false)).put("blackout", p.getBoolean("blackout", false)).put("trips", p.getBoolean("trips", true))
                 .put("wide", CamapsWide.state(c)).put("signal", p.getBoolean("signal", true))
                 .put("entries", CamapsEntries.state(c)).put("peer", CamapsPeer.state(c, p.getBoolean("companion", false))).put("adbWifi", AdbWifi.state(c))
                 .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))

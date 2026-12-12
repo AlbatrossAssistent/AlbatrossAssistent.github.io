@@ -43,7 +43,9 @@ internal object CamapsWide {
                 Thread {
                     val status = try {
                         val chart = CamapsChart.read(px, w, h, boxes, takenAt)
-                        if (chart == null) "This was not the CamAPS graph (${w}×$h, ${boxes.size} labels)." else { save(c, chart, takenAt); CamapsEntries.confirmMarkers(c, chart.events); "Read the graph: ${chart.delivered.size} rate steps, ${chart.events.size} markers." }
+                        if (chart == null) "This was not the CamAPS graph (${w}×$h, ${boxes.size} labels)."
+                        else if (!CamapsBasal.plausible(chart.delivered, chart.usual)) "Read the graph, but its insulin scale came out wrong (${chart.delivered.maxOfOrNull { it.rate }} U/h): not used."
+                        else { save(c, chart, takenAt); CamapsEntries.confirmMarkers(c, chart.events); "Read the graph: ${chart.delivered.size} rate steps, ${chart.events.size} markers." }
                     } catch (e: RuntimeException) { "Could not read the graph: ${e.javaClass.simpleName}" }
                     main.post { done(status) }
                 }.start()
@@ -67,17 +69,48 @@ internal object CamapsWide {
                 // gone from a part of the graph that is still shown: it was misread before
                 o.getLong("at") !in chart.from..chart.to
         }
-        val events = (kept + chart.events.map(::ev)).sortedBy { it.getLong("at") }
+        // text recognition sometimes drops a decimal ("1,3 IE" read as "1 IE"): a new reading that is just the whole part of an
+        // earlier, more exact reading of the same marker keeps the exact one
+        val fresh = chart.events.map { e ->
+            val o = (0 until old.length()).map { old.getJSONObject(it) }.firstOrNull { it.getString("kind") == e.kind && kotlin.math.abs(it.getLong("at") - e.at) < 180_000 && !it.isNull("units") }
+            val ou = o?.getDouble("units")
+            if (e.units != null && ou != null && ou % 1.0 != 0.0 && e.units == kotlin.math.floor(ou)) e.copy(units = ou) else e
+        }
+        val events = (kept + fresh.map(::ev)).sortedBy { it.getLong("at") }
         // where CamAPS added or took away insulin, with the glucose beside it (see CamapsBasal)
         val changes = CamapsBasal.analyze(chart.delivered, chart.usual, io.github.albatrossassistent.app.Glucose.readings(c), takenAt)
         val basal = JSONArray(CamapsBasal.merge(changes(c), changes, chart.from, chart.to, takenAt, KEEP).map(CamapsBasal::toJson))
-        p.edit().putString("chart", json.toString()).putString("events", JSONArray(events).toString()).putString("basal", basal.toString()).apply()
+        // the rates themselves (given and usual), 48 hours of them: the basal line under Gluco's graphs, and the forecast
+        val prior = rates(c)
+        val delivered = CamapsBasal.mergeRates(prior.first, chart.delivered, chart.from, takenAt, KEEP)
+        val usual = CamapsBasal.mergeRates(prior.second, chart.usual, chart.from, takenAt, KEEP)
+        val rates = JSONObject().put("delivered", JSONArray(delivered.map(::seg))).put("usual", JSONArray(usual.map(::seg)))
+        p.edit().putString("chart", json.toString()).putString("events", JSONArray(events).toString()).putString("basal", basal.toString())
+            .putString("rates", rates.toString()).putLong("readOk", takenAt).apply()
     }
+
+    private fun segs(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i).let {
+        CamapsChart.Segment(it.getLong("start"), it.getLong("end"), it.getDouble("rate"), it.optBoolean("planned")) } }.getOrNull() }
+    /** the kept rates: (given, usual). Before 1.2.39 only the newest graph was kept: then that one. */
+    fun rates(c: Context): Pair<List<CamapsChart.Segment>, List<CamapsChart.Segment>> {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // a store holding anything from a misread graph (possible before 1.2.39) is dropped whole: its other pieces can't be trusted either
+        for (k in listOf("rates", "chart")) {
+            val raw = p.getString(k, null) ?: continue
+            val j = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            val d = segs(j.optJSONArray("delivered")); val u = segs(j.optJSONArray("usual"))
+            if (CamapsBasal.plausible(d, u)) return d to u
+        }
+        return emptyList<CamapsChart.Segment>() to emptyList()
+    }
+    /** when the graph was last read well (0: never) */
+    fun readAt(c: Context): Long = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).let { it.getLong("readOk", 0).takeIf { v -> v > 0 } ?: runCatching { JSONObject(it.getString("chart", null) ?: "{}").optLong("readAt", 0) }.getOrDefault(0) }
 
     /** the stored changes of the insulin rate, newest last */
     fun changes(c: Context): List<CamapsBasal.Change> {
         val a = runCatching { JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("basal", "[]")) }.getOrDefault(JSONArray())
         return (0 until a.length()).mapNotNull { runCatching { CamapsBasal.fromJson(a.getJSONObject(it)) }.getOrNull() }
+            .filter { CamapsBasal.plausibleRate(it.rate) && CamapsBasal.plausibleRate(it.usual) }   // left from a misread graph (before 1.2.39)
     }
 
     fun state(c: Context): JSONObject {
@@ -89,7 +122,9 @@ internal object CamapsWide {
         val basal = JSONObject().put("changes", JSONArray(list.map(CamapsBasal::toJson)))
             .put("added3h", Math.round(three.first * 100) / 100.0).put("removed3h", Math.round(three.second * 100) / 100.0)
             .put("added24h", Math.round(day.first * 100) / 100.0).put("removed24h", Math.round(day.second * 100) / 100.0)
-        return JSONObject().put("chart", chart ?: JSONObject.NULL).put("events", events).put("basal", basal)
+        val (delivered, usual) = rates(c)
+        val rates = JSONObject().put("delivered", JSONArray(delivered.map(::seg))).put("usual", JSONArray(usual.map(::seg))).put("readAt", readAt(c))
+        return JSONObject().put("chart", chart ?: JSONObject.NULL).put("events", events).put("basal", basal).put("rates", rates)
             .put("status", p.getString("status", "")).put("statusAt", p.getLong("statusAt", 0))
     }
 

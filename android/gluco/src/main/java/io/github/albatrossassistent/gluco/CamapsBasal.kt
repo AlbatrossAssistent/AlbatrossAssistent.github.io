@@ -107,4 +107,43 @@ internal object CamapsBasal {
         }
         return (kept + news).sortedBy { it.start }
     }
+
+    // Insulin rates a pump really gives (U/h). A reading of CamAPS's graph whose scale came out wrong (it happens: a label read as
+    // another) gives rates far outside this, even negative ones: such a reading is not used at all, rather than trusted.
+    const val MAX_RATE = 15.0
+    fun plausibleRate(r: Double) = r >= 0.0 && r <= MAX_RATE
+    fun plausible(delivered: List<CamapsChart.Segment>, usual: List<CamapsChart.Segment>) =
+        delivered.isNotEmpty() && delivered.all { plausibleRate(it.rate) } && usual.all { plausibleRate(it.rate) && it.rate <= 8.0 }
+
+    /**
+     * The rate history (what was given, or the usual rate) kept across readings of the graph: a new reading replaces the time it
+     * shows, what came before stays for [keep], cut where the new reading begins. Planned pieces come only from the newest reading.
+     */
+    fun mergeRates(old: List<CamapsChart.Segment>, fresh: List<CamapsChart.Segment>, from: Long, now: Long, keep: Long): List<CamapsChart.Segment> {
+        val kept = old.filter { !it.planned && now - it.end < keep && it.start < from }.map { if (it.end > from) it.copy(end = from) else it }
+        return (kept + fresh).filter { it.end > it.start }.sortedBy { it.start }
+    }
+
+    /**
+     * Insulin given more (or less) than the usual rate, as small doses every [step] ms between [since] and [until]: what the loop
+     * really did, also the small steps the change list leaves out. Where the graph showed nothing, nothing is assumed.
+     */
+    fun netDoses(delivered: List<CamapsChart.Segment>, usual: List<CamapsChart.Segment>, since: Long, until: Long, step: Long = 5 * MIN): List<GlucoPredict.Dose> {
+        if (delivered.isEmpty() || usual.isEmpty()) return emptyList()
+        // the usual rate at a time: the piece there, else the nearest one (it only changes on the hour)
+        fun usualAt(t: Long) = (rateAt(usual, t) ?: usual.minByOrNull { minOf(kotlin.math.abs(it.start - t), kotlin.math.abs(it.end - t)) })!!.rate
+        val out = mutableListOf<GlucoPredict.Dose>()
+        var a = since - Math.floorMod(since, step)
+        while (a < until) {
+            val b = a + step
+            var u = 0.0
+            for (d in delivered) {
+                val s = maxOf(a, d.start, since); val e = minOf(b, d.end, until); if (e <= s) continue
+                u += (d.rate - usualAt((s + e) / 2)) * (e - s) / 3_600_000.0
+            }
+            if (kotlin.math.abs(u) >= 0.0005) out += GlucoPredict.Dose(a, u)
+            a = b
+        }
+        return out
+    }
 }

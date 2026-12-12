@@ -78,12 +78,19 @@ internal object Forecast {
         val changes = CamapsWide.changes(c).toMutableList()
         wide.optJSONObject("chart")?.let { ch -> runCatching {
             fun segs(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { CamapsChart.Segment(it.getLong("start"), it.getLong("end"), it.getDouble("rate"), it.optBoolean("planned")) }
-            changes += CamapsBasal.analyze(segs(ch.getJSONArray("delivered")), segs(ch.getJSONArray("usual")), readings, now).filter { it.planned && it.end > now }
+            val d = segs(ch.getJSONArray("delivered")); val u = segs(ch.getJSONArray("usual"))
+            if (CamapsBasal.plausible(d, u)) changes += CamapsBasal.analyze(d, u, readings, now).filter { it.planned && it.end > now }
         } }
-        val basal = changes.filter { it.end > since }.flatMap { ch ->
+        // the basal: every minute CamAPS gave more or less than the usual rate (also what it has planned ahead), from the kept rates;
+        // without them, the change list as before
+        val (given, usualRates) = CamapsWide.rates(c)
+        val net = CamapsBasal.netDoses(given.filter { !it.planned || it.end > now }, usualRates, since, now + 3 * 3_600_000L)   // a plan from an old reading is no fact
+        val basal = net.ifEmpty { changes.filter { it.end > since }.flatMap { ch ->
             val n = ((ch.end - ch.start) / (5 * MIN)).coerceAtLeast(1)
             (0 until n).map { k -> GlucoPredict.Dose(ch.start + k * 5 * MIN, ch.extra / n) }
-        }
+        } }
+        val basalIob = basal.filter { it.at <= now }.sumOf { it.units * GlucoPredict.iobFrac((now - it.at).toDouble() / MIN) }
+        val graphAge = CamapsWide.readAt(c).let { if (it > 0) (now - it) / MIN else -1 }
 
         // how much 1 U lowers and how many grams 1 U covers: what you set, else CamAPS's calculator lines, else the daily insulin
         val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -121,8 +128,10 @@ internal object Forecast {
             .put("iob", Math.round(r.iob * 100) / 100.0).put("cob", Math.round(r.cob))
             .put("isf", Math.round(isf)).put("isfFrom", isfFrom).put("cr", Math.round(cr * 10) / 10.0).put("crFrom", crFrom)
             .put("deviation", Math.round(r.deviation * 10) / 10.0)
-            .put("lowAt", r.points.firstOrNull { it.value < Glucose.UNDER }?.at ?: JSONObject.NULL)
-            .put("highAt", r.points.firstOrNull { it.value > Glucose.HIGH }?.at ?: JSONObject.NULL)
+            // warnings only for the next 2 hours: further on, the loop will have changed the insulin anyway
+            .put("lowAt", r.points.firstOrNull { it.value < Glucose.UNDER && it.at <= r.from + 120 * MIN }?.at ?: JSONObject.NULL)
+            .put("highAt", r.points.firstOrNull { it.value > Glucose.HIGH && it.at <= r.from + 120 * MIN }?.at ?: JSONObject.NULL)
+            .put("basalIob", Math.round(basalIob * 100) / 100.0).put("basalFrom", if (net.isNotEmpty()) "rates" else if (basal.isNotEmpty()) "changes" else "none").put("graphAge", graphAge)
             .put("doses", bolusDoses.size).put("carbs", carbList.size).put("loopChanges", changes.size)
             .put("mae30", score.first ?: JSONObject.NULL).put("mae60", score.second ?: JSONObject.NULL).put("scored", score.third)
     }

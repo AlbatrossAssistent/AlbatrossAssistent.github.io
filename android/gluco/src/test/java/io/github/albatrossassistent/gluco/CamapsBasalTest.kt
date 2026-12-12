@@ -76,4 +76,36 @@ class CamapsBasalTest {
         assertEquals(t0, merged[0].start)
         assertEquals(0.6, merged[0].extra, 0.01)
     }
+
+    @Test fun netDosesAreTheInsulinAboveAndBelowTheUsualRate() {
+        // on whole 5 minutes: 1 h at 1.6 U/h over a usual 1.0: +0.6 U; 30 min at 0: -0.5 U; at the usual rate: nothing
+        val a0 = t0 - t0 % (5 * m)
+        fun s5(a: Int, b: Int, r: Double) = CamapsChart.Segment(a0 + a * m, a0 + b * m, r)
+        val delivered = listOf(s5(0, 60, 1.6), s5(60, 90, 0.0), s5(90, 120, 1.0))
+        val d = CamapsBasal.netDoses(delivered, listOf(s5(0, 240, 1.0)), a0, a0 + 120 * m)
+        assertEquals(0.6, d.filter { it.at < a0 + 60 * m }.sumOf { it.units }, 1e-6)
+        assertEquals(-0.5, d.filter { it.at >= a0 + 60 * m && it.at < a0 + 90 * m }.sumOf { it.units }, 1e-6)
+        assertTrue(d.none { it.at >= a0 + 90 * m })
+        assertEquals(12, d.count { it.at < a0 + 60 * m })      // every 5 minutes
+    }
+
+    @Test fun nothingIsAssumedWhereTheGraphShowedNothing() {
+        val d = CamapsBasal.netDoses(listOf(seg(0, 30, 2.0)), usual, t0, t0 + 120 * m)
+        assertEquals(0.5, d.sumOf { it.units }, 1e-6)
+        assertTrue(CamapsBasal.netDoses(emptyList(), usual, t0, t0 + 60 * m).isEmpty())
+    }
+
+    @Test fun aMisreadScaleIsNotTrusted() {
+        // seen on a phone: the scale read wrong, rates from -58 to +75 U/h
+        assertTrue(!CamapsBasal.plausible(listOf(seg(0, 30, -55.4), seg(30, 60, 75.2)), listOf(seg(0, 60, -48.65))))
+        assertTrue(!CamapsBasal.plausible(listOf(seg(0, 30, 1.2)), listOf(seg(0, 60, 40.0))))
+        assertTrue(CamapsBasal.plausible(listOf(seg(0, 30, 1.3), seg(30, 60, 0.0)), listOf(seg(0, 60, 0.5))))
+    }
+
+    @Test fun ratesAreKeptAcrossReadingsAndOldPlansDropped() {
+        val first = listOf(seg(0, 100, 1.2), seg(100, 130, 1.5, planned = true))
+        val second = listOf(seg(60, 160, 0.8), seg(160, 180, 0.4, planned = true))
+        val l = CamapsBasal.mergeRates(first, second, t0 + 60 * m, t0 + 160 * m, 48 * 60 * m)
+        assertEquals(listOf(seg(0, 60, 1.2), seg(60, 160, 0.8), seg(160, 180, 0.4, planned = true)), l)
+    }
 }
