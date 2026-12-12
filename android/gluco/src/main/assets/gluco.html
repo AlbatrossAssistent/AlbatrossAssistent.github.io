@@ -119,14 +119,25 @@
     .stop { animation: none; } .sw i, .sw i::after, section > h2::after { transition: none; }
   }
   .legend i.f2 { width: 16px; height: 0; border-top: 2px dashed #0A84FF; }
+  :root { --trace: #C5A2FF; } html.light { --trace: #7035BA; }
+  .trace-control { margin-top: 9px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px; }
+  .trace-key { font-size: 13px; font-weight: 600; color: var(--trace); }
+  .trace-key::before { content: ""; display: inline-block; vertical-align: middle; width: 17px; margin-right: 6px; border-top: 2px dashed; }
+  .trace-key.off { color: var(--muted); }
+  .trace-control .seg button { padding: 8px; font-size: 13px; }
+  .trace-control .seg button::before { display: none; }
+  .trace-info { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .trace { cursor: pointer; }
   #full { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding: 10px 0 8px; }
   .fs-head { display: flex; gap: 8px; align-items: center; padding: 0 10px 8px; }
   .fs-head .seg { flex: 1; }
+  .fs-head .seg button { flex: 1; justify-content: center; padding-inline: 5px; white-space: nowrap; }
+  @media (max-width: 410px) { .fs-head .seg button::before { display: none; } }
   .fs-body { flex: 1; display: flex; min-height: 0; }
   .fs-y { width: 40px; flex: none; } .fs-y text { font-size: 11px; fill: var(--muted); }
   .fs-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
   .fs-scroll svg { width: auto; height: auto; }
-  .fs-foot { padding: 0 14px; }
+  .fs-foot { padding: 0 14px; max-height: 38vh; overflow-y: auto; }
   #sheet { position: fixed; inset: 0; z-index: 60; }
   .sh-back { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
   .sh { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80vh; overflow: auto; background: var(--bg); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 16px 20px 28px; }
@@ -241,6 +252,84 @@ function pinsFor(t0, t1) {
   }
   return out.sort((a, b) => a.t - b.t);
 }
+// Each point contains target time, saved estimate, sensor time and value (or null), and save time if known.
+const traceOptions = [["0", "Off"], ["30", "30 min"], ["60", "1 h"], ["120", "2 h"]];
+let traceMinutes = "30";
+try {
+  const saved = localStorage.getItem("gluTrace");
+  if (traceOptions.some(([v]) => v === saved)) traceMinutes = saved;
+} catch {}
+function traceSummary(minutes) {
+  const series = S.forecastHistory?.[minutes];
+  if (!series?.points?.length) return "Waiting for past forecasts";
+  if (series.mae == null) return `${series.count} ${series.count === 1 ? "match" : "matches"} · average after 5`;
+  const error = L().unit === "mmol" ? fmt(series.mae) : series.mae.toFixed(1);
+  return `Mean absolute error ${error} ${unit()} · ${series.count} matches`;
+}
+function traceControl(big) {
+  if (!S.forecastHistory) return "";
+  const visible = traceMinutes !== "0";
+  return `<div class="trace-control">
+      <span class="trace-key${visible ? "" : " off"}">Past forecast</span>
+      ${seg(big ? "traceFull" : "traceSmall", traceMinutes, traceOptions)}
+    </div>` + (visible ? `<div class="trace-info">48 h · ${traceSummary(traceMinutes)}</div>` : "");
+}
+function showForecastPoint(point) {
+  const [target, predicted, actualAt, actual, savedAt] = point;
+  const time = t => new Date(t).toLocaleDateString([], { day: "numeric", month: "short" }) + " · " + hhmm(t);
+  const origin = target - Number(traceMinutes) * 60000;
+  const rows = [["Based on reading", time(origin)]];
+  if (savedAt && time(savedAt) !== time(origin)) rows.push(["Saved", time(savedAt)]);
+  rows.push(["Forecast for", time(target)], ["Predicted", fmt(predicted) + " " + unit()]);
+  if (actual != null) {
+    const delta = predicted - actual;
+    rows.push(["Sensor at " + hhmm(actualAt), fmt(actual) + " " + unit()],
+      ["Prediction error", (delta > 0 ? "+" : delta < 0 ? "−" : "") + fmt(Math.abs(delta)) + " " + unit()]);
+  } else rows.push(["Sensor", "No reading within 4 min"]);
+  showSheet("Past forecast · " + traceOptions.find(([v]) => v === traceMinutes)[1], rows,
+    "The error is the prediction minus the closest sensor reading within four minutes of the target. A positive value means the prediction was higher.");
+}
+function traceDrawing(points, x, y) {
+  if (!points.length) return "";
+  let path = "", last;
+  const dots = points.map(([t, v, , actual]) => {
+    const X = x(t).toFixed(1), Y = y(v).toFixed(1);
+    // Leave a break when a forecast interval was missed.
+    path += (last && t - last < 10 * 60000 ? "L" : "M") + X + " " + Y + "h0";
+    last = t;
+    return `<circle data-target="${t}" cx="${X}" cy="${Y}" r="2" fill="${actual == null ? "var(--bg)" : "var(--trace)"}" stroke="var(--trace)"/>`;
+  }).join("");
+  return `<g class="trace" fill="none" stroke-linecap="round">
+    <path d="${path}" stroke="var(--trace)" stroke-width="2" stroke-dasharray="3 4"/>${dots}
+    <path d="${path}" stroke="transparent" stroke-width="18" pointer-events="stroke"/></g>`;
+}
+function bindTrace(chart, selector) {
+  if (!selector) return;
+  selector.setAttribute("role", "group");
+  selector.setAttribute("aria-label", "Past forecast horizon");
+  selector.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.v === traceMinutes) return;
+    traceMinutes = b.dataset.v;
+    try { localStorage.setItem("gluTrace", traceMinutes); } catch {}
+    paint();
+  };
+  const group = chart.querySelector(".trace");
+  if (!group) return;
+  const points = S.forecastHistory[traceMinutes].points;
+  const dots = [...group.querySelectorAll("circle")];
+  group.onclick = e => {
+    e.stopPropagation();
+    const transform = group.getScreenCTM();
+    if (!transform) return;
+    const px = (e.clientX - transform.e) / transform.a;
+    let nearest = 0;
+    for (let i = 1; i < dots.length; i++) {
+      if (Math.abs(dots[i].cx.baseVal.value - px) < Math.abs(dots[nearest].cx.baseVal.value - px)) nearest = i;
+    }
+    showForecastPoint(points.find(([t]) => t === Number(dots[nearest].dataset.target)));
+  };
+}
 // one drawing for both graphs. o: { t0, t1, W, H, pts, r, ticks (ms between time labels), yAxis, big }
 function plot(o) {
   const { t0, t1, W, H, pts, r } = o, now = S.now;
@@ -248,6 +337,7 @@ function plot(o) {
   const changes = (S.camapsScreen?.wide?.basal?.changes || []).filter((c) => c.end > t0 && c.start < t1);
   const fc = S.forecast && S.forecast.points?.length && o.forecast !== false ? S.forecast : null;
   const fpts = fc ? [[fc.from, fc.start, 0], ...fc.points].filter((p) => p[0] <= t1) : [];
+  const past = (S.forecastHistory?.[traceMinutes]?.points || []).filter(([t]) => t >= t0 && t <= t1 && t <= now);
   // the basal: CamAPS's rates (given, and the usual one), kept 48 h
   const RT = S.camapsScreen?.wide?.rates || {};
   const given = (RT.delivered || []).filter((g) => g.end > t0 && g.start < t1), usualR = (RT.usual || []).filter((g) => g.end > t0 && g.start < t1);
@@ -259,7 +349,7 @@ function plot(o) {
     let row = edges.findIndex((e) => lx - w / 2 > e); if (row < 0) row = 2; edges[row] = lx + w / 2; rowOf[i] = [row, lx]; });
   const rows = pins.length ? Math.max(...rowOf.map((q) => q[0])) + 1 : 0;
   const padT = rows ? 14 + rows * 13 + 8 : 10, base = H - padB - lane;
-  const vals = [...pts.map((p) => p[1]), ...fpts.map((p) => p[1]), r.under, r.high];
+  const vals = [...pts.map((p) => p[1]), ...fpts.map((p) => p[1]), ...past.map((p) => p[1]), r.under, r.high];
   const lo = Math.max(30, Math.min(...vals) - 15), hi = Math.min(420, Math.max(...vals) + 15);
   const y = (v) => padT + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (base - padT - 4);
   // the line, broken where readings are missing for more than 20 minutes
@@ -325,12 +415,14 @@ function plot(o) {
   }
   const last = pts[pts.length - 1];
   const dots = o.big ? pts.filter((p) => p[0] >= t0).map((p) => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="1.6" fill="currentColor"/>`).join("") : "";
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}${marks}
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}
     <path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${peaks}
-    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" fill="currentColor"/>` : ""}</svg>`, y, lo, hi, padT, base };
+    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" fill="currentColor"/>` : ""}
+    ${traceDrawing(past, x, y)}${marks}</svg>`, y, lo, hi, padT, base };
 }
 function chart(rs, r) {
-  const pts = rs.filter(([t]) => S.now - t < 3 * 3600e3); if (pts.length < 2) return "";
+  const pts = rs.filter(([t]) => S.now - t < 3 * 3600e3);
+  if (pts.length < 2 && !S.forecastHistory?.[30]?.points?.length) return "";
   PINS = [];
   const fc = S.forecast;
   const W = Math.max(280, document.body.clientWidth - 44);
@@ -339,14 +431,14 @@ function chart(rs, r) {
   const iob = onBoard(S.insulin || [], S.now);
   const ins = fc ? "" : iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
   const key = ['<span><i class="u"></i>Given (tap a pin)</span>', (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length ? '<span><i class="m"></i>CamAPS added</span><span><i class="l"></i>took away</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
-  return `<div class="chart" id="smallChart">${svg}</div>${forecastLine()}${ins}<div class="legend">${key}<span><button class="btn" id="fullOpen" style="padding:4px 12px">⤢ Full screen</button></span></div>${basalBlock()}`;
+  return `<div class="chart" id="smallChart">${svg}</div>${traceControl(false)}${forecastLine()}${ins}<div class="legend"><span><i></i>Sensor</span>${key}<span><button class="btn" id="fullOpen" style="padding:4px 12px">⤢ Full screen</button></span></div>${basalBlock()}`;
 }
 function forecastLine() {
   const f = S.forecast; if (!f) return "";
   const v = (x) => (x == null ? "–" : fmt(x));
   const warn = f.lowAt ? ` · <b style="color:var(--red)">under ${fmt(S.rules?.under || 70)} around ${hhmm(f.lowAt)}</b>` : f.highAt ? ` · <b style="color:var(--amber)">over ${fmt(S.rules?.high || 250)} around ${hhmm(f.highAt)}</b>` : "";
   return `<div class="fc">Forecast: <b>${v(f.in30)}</b> in 30 min · <b>${v(f.in60)}</b> in 1 h · <b>${v(f.in120)}</b> in 2 h${warn}</div>`
-    + `<div class="fc" style="font-size:12px;margin-top:2px">Insulin working ${u2(f.iob)} U${f.basalIob != null && Math.abs(f.basalIob) >= 0.05 ? ` (basal ${sgn(f.basalIob)} U against the usual rate)` : ""} · carbs left ${f.cob} g${f.mae60 != null ? ` · usually off by ±${fmt(f.mae60)} after 1 h` : ""}</div>`
+    + `<div class="fc" style="font-size:12px;margin-top:2px">Insulin working ${u2(f.iob)} U${f.basalIob != null && Math.abs(f.basalIob) >= 0.05 ? ` (basal ${sgn(f.basalIob)} U against the usual rate)` : ""} · carbs left ${f.cob} g</div>`
     + (f.basalFrom === "none" ? `<div class="fc" style="font-size:12px;color:var(--amber)">No basal from CamAPS's graph yet: the forecast doesn't know what the loop gives.</div>`
       : f.graphAge > 30 ? `<div class="fc" style="font-size:12px;color:var(--amber)">CamAPS's graph was last read ${f.graphAge >= 120 ? Math.round(f.graphAge / 60) + " h" : f.graphAge + " min"} ago: the basal may be out of date.</div>` : "");
 }
@@ -368,27 +460,31 @@ function drawFull(toNow, keepFrom) {
   const t1 = S.now + (S.forecast ? 3 * 3600e3 : 30 * 60000), pxh = (vw - 46) / FS.span;
   const W = Math.round((t1 - FS.from) / 3600e3 * pxh);
   const old = el.querySelector(".fs-scroll"), oldLeft = old ? old.scrollLeft : 0, oldW = old ? old.scrollWidth : 0;
+  const footerTop = el.querySelector(".fs-foot")?.scrollTop || 0;
   // lay out the header and footer first, then give the graph exactly the height left over (so the time labels show)
   el.innerHTML = `<div class="fs-head"><button class="btn" id="fullClose">✕</button>${seg("fsSpan", String(FS.span), [["3", "3 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]])}<button class="btn" id="fullNow">Now</button></div>
     <div class="fs-body"><div class="fs-y"></div><div class="fs-scroll"><div class="chart" style="margin:0"></div></div></div>
-    <div class="fs-foot">${forecastLine()}<div class="fc" style="font-size:12px">Swipe to go back in time (up to 14 days). Tap a pin for everything that was typed.</div></div>`;
+    <div class="fs-foot">${traceControl(true)}${forecastLine()}<div class="fc" style="font-size:12px">Swipe back up to 14 days. Tap a pin or a past forecast for details.</div></div>`;
   const sc = el.querySelector(".fs-scroll");
-  const H = Math.max(220, Math.floor(el.querySelector(".fs-body").clientHeight) - 4);
+  el.querySelector(".fs-foot").scrollTop = footerTop;
+  const H = Math.max(140, Math.floor(el.querySelector(".fs-body").clientHeight) - 4);
   PINS = [];
   const p = plot({ t0: FS.from, t1, W, H, pts: hist, r, ticks: FS.span <= 6 ? 3600e3 : FS.span <= 12 ? 2 * 3600e3 : 4 * 3600e3, big: true });
   const yl = [r.under, r.high, 100, 150, 200, 300].filter((v) => v > p.lo && v < p.hi);
   el.querySelector(".fs-y").innerHTML = `<svg width="40" height="${H}">${yl.map((v) => `<text x="34" y="${p.y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}</svg>`;
   sc.firstElementChild.innerHTML = p.svg;
-  sc.scrollLeft = toNow ? W - (vw - 46) * 0.7 : keepFrom ? oldLeft + (sc.scrollWidth - oldW) : oldLeft;
+  sc.scrollLeft = toNow ? (S.now - FS.from) / 3600e3 * pxh - sc.clientWidth * .7 : keepFrom ? oldLeft + (sc.scrollWidth - oldW) : oldLeft;
   sc.onscroll = () => { if (sc.scrollLeft < 40 && FS.from > S.now - 14 * 86400e3) { FS.from -= 24 * 3600e3; drawFull(false, true); } };
   $("#fullClose").onclick = closeFull;
   $("#fullNow").onclick = () => drawFull(true);
   $("#fsSpan").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; const c = sc.scrollLeft + sc.clientWidth / 2, frac = c / sc.scrollWidth; FS.span = +b.dataset.v; drawFull(false); const s2 = el.querySelector(".fs-scroll"); s2.scrollLeft = frac * s2.scrollWidth - s2.clientWidth / 2; };
   bindPins(el);
+  bindTrace(sc, $("#traceFull"));
 }
 // ---------- a pin's details ----------
 function bindPins(root) {
-  root.querySelectorAll("[data-pin]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); showPin(PINS[+g.dataset.pin]); }));
+  const pins = PINS;
+  root.querySelectorAll("[data-pin]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); showPin(pins[+g.dataset.pin]); }));
   root.querySelectorAll("[data-change]").forEach((g) => (g.onclick = (e) => { e.stopPropagation(); const c = (S.camapsScreen?.wide?.basal?.changes || []).find((x) => String(x.start) === g.dataset.change); if (c) showSheet(hhmm(c.start) + "–" + hhmm(c.end), [[c.kind === "more" ? "CamAPS added" : c.kind === "less" ? "CamAPS took away" : "CamAPS stopped the insulin", sgn(c.extra) + " U"], ["Rate given", c.rate + " U/h"], ["Usual rate", c.usual + " U/h"], ["Glucose at the start", c.glucoseStart != null ? fmt(c.glucoseStart) + " " + unit() + (c.trend > 0 ? ", rising" : c.trend < 0 ? ", falling" : ", steady") : "–"], ["Glucose at the end", c.glucoseEnd != null ? fmt(c.glucoseEnd) + " " + unit() : "–"]], "CamAPS does not say why it changes the rate; the glucose is only what it was at the time."); }));
 }
 const KEYNAME = { calculatorCarbsGrams: "Carbs in the calculator", calculatorTotalUnits: "Total in the calculator", bolusReviewUnits: "Bolus to deliver", mealFormGrams: "Meal", mealOrSnackFormGrams: "Meal or snack", hypoTreatmentFormGrams: "Sugar for a low", slowMealFormGrams: "Slow carbs" };
@@ -687,7 +783,7 @@ function paint() {
          ${S.eatG != null ? `<div class="eat-hero">Eat about <b>${gTxt(S.eatG)}</b> of sugar to get to ${fmt(S.eatTarget || 100)}${(S.sportUntil || 0) > S.now ? " · sports" : ""}</div>` : ""}
          `}
     ${bolusSummary()}
-    ${v != null ? chart(rs, { under: r.under || 70, high: r.high || 250 }) : ""}
+    ${chart(rs, { under: r.under || 70, high: r.high || 250 })}
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
 
@@ -732,7 +828,7 @@ function paint() {
 
   <section data-settings="Display"><h2>Forecast</h2>
     ${S.forecast ? row("Right now", `In 30 min ${fmt(S.forecast.in30 ?? 0)}, in 1 h ${fmt(S.forecast.in60 ?? 0)}, in 2 h ${fmt(S.forecast.in120 ?? 0)} ${unit()}. From ${S.forecast.doses} doses, ${S.forecast.carbs} meals and ${S.forecast.loopChanges} changes CamAPS made.`) : row("No forecast yet", "Needs a reading from the last 20 minutes.")}
-    ${S.forecast ? row("How sure", S.forecast.mae30 != null ? `Over the last 2 days it was off by ±${fmt(S.forecast.mae30)} after 30 min and ±${fmt(S.forecast.mae60 ?? 0)} after 1 h (${S.forecast.scored} checks).` : "It checks itself against what really comes; give it a few hours.") : ""}
+    ${S.forecastHistory ? row("Past forecasts · 48 h", traceOptions.slice(1).map(([v, name]) => `<b>${name}</b> · ${traceSummary(v)}`).join("<br>") + "<br>Horizons start at the original reading. Tap the purple trace to compare a prediction with the closest reading within four minutes. Hollow dots have no matching reading.") : ""}
     <div class="row col lv">
       <div>1 U lowers me by ${lvN("fcIsf", S.forecastSet?.isf || "", 5, 400, 1)} mg/dL <small style="display:inline;color:var(--muted)">${S.forecast ? "now " + S.forecast.isf + ", from " + esc(S.forecast.isfFrom) : ""}</small></div>
       <div>1 U covers ${lvN("fcCr", S.forecastSet?.cr || "", 1, 100, 0.5)} g of carbs <small style="display:inline;color:var(--muted)">${S.forecast ? "now " + S.forecast.cr + ", from " + esc(S.forecast.crFrom) : ""}</small></div>
@@ -974,7 +1070,12 @@ function wire() {
   on("fullOpen", openFull);
   on("peerWake", () => G.peerWake());
   const small = $("#smallChart"); if (small) { bindPins(small); small.onclick = (e) => { if (!e.target.closest("[data-pin],[data-change]")) openFull(); }; }
-  if (FS && $("#full")) { /* the full-screen graph keeps its place; it redraws when reopened */ }
+  if (small) bindTrace(small, $("#traceSmall"));
+  if (FS && $("#full")) {
+    // Keep an ongoing swipe intact between sensor and forecast updates.
+    const key = [S.lastAt, Math.floor(S.now / 60000), traceMinutes, innerWidth, innerHeight, unit()].join("/");
+    if (key !== FS.key) { FS.key = key; drawFull(false); }
+  }
   document.querySelectorAll("[data-own-del]").forEach((b) => (b.onclick = () => set({ custom: owns().filter((o) => o.id !== b.dataset.ownDel) })));
   // sections fold (remembered on this phone; kept in memory too, so folding works even where the page can't save)
   const shut = gluShut();

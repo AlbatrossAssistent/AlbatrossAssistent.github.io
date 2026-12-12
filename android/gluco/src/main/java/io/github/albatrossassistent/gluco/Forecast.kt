@@ -8,13 +8,15 @@ import kotlin.math.abs
 
 /**
  * Gathers what Gluco knows for [GlucoPredict] (the history, the entries log, CamAPS's graph and notifications), works out the
- * forecast, and keeps score: each forecast's +30 and +60 minute values are compared with what really came, so the page can say
- * how far off it usually is.
+ * forecast and saves snapshots for comparison with later sensor readings.
  */
 internal object Forecast {
     private const val PREFS = "gluco_forecast"
     private const val MIN = 60_000L
     @Volatile private var cache: Pair<Long, JSONObject?> = 0L to null
+    @Volatile private var lastSaved = 0L
+    private var review: Pair<Long, Map<Int, ForecastTrace.Series>>? = null
+    private val recording = java.util.concurrent.atomic.AtomicBoolean()
 
     private fun minutesFor(kind: String, at: Long, until: Long?): Int = when (kind) {
         "hypoTreatment" -> 40
@@ -27,14 +29,23 @@ internal object Forecast {
         return JSONObject().put("isf", p.getFloat("isf", 0f).toDouble()).put("cr", p.getFloat("cr", 0f).toDouble())
     }
     /** 0 = work it out by itself */
-    fun set(c: Context, isf: Double, cr: Double) {
+    @Synchronized fun set(c: Context, isf: Double, cr: Double) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat("isf", isf.coerceIn(0.0, 400.0).toFloat())
             .putFloat("cr", cr.coerceIn(0.0, 100.0).toFloat()).apply()
         cache = 0L to null
     }
 
-    @Synchronized fun json(c: Context, now: Long = System.currentTimeMillis()): JSONObject? {
-        if (now - cache.first < 60_000) return cache.second
+    // Capture forecasts even with the graph closed. Keep computation off the notification thread.
+    fun onReading(c: Context, at: Long) {
+        if (at - lastSaved in 0 until 5 * MIN || !recording.compareAndSet(false, true)) return
+        val app = c.applicationContext
+        kotlin.concurrent.thread(name = "Gluco forecast") {
+            try { json(app, requiredReading = at) } finally { recording.set(false) }
+        }
+    }
+
+    @Synchronized fun json(c: Context, now: Long = System.currentTimeMillis(), requiredReading: Long = 0): JSONObject? {
+        if (now - cache.first in 0 until MIN && (cache.second?.optLong("from") ?: 0L) >= requiredReading) return cache.second
         val r = runCatching { build(c, now) }.getOrNull()
         cache = now to r
         return r
@@ -120,7 +131,8 @@ internal object Forecast {
         val carbList = GlucoPredict.dedupeCarbs(carbs)
         val r = GlucoPredict.predict(readings, bolusDoses + basal, carbList, isf, cr) ?: return null
         fun ahead(m: Int) = r.points.lastOrNull { it.at <= r.from + m * MIN }?.value
-        val score = score(c, r, readings, now)
+        val estimates = ForecastTrace.horizons.map { ahead(it)?.let { v -> Math.round(v).toInt() } }
+        val scores = runCatching { compare(c, now, ForecastTrace.Snapshot(r.from, estimates, now)) }.getOrNull()
         return JSONObject().put("from", r.from).put("start", r.start)
             .put("points", JSONArray(r.points.map { JSONArray().put(it.at).put(Math.round(it.value)).put(Math.round(it.spread)) }))
             .put("in30", ahead(30)?.let { Math.round(it) } ?: JSONObject.NULL).put("in60", ahead(60)?.let { Math.round(it) } ?: JSONObject.NULL)
@@ -133,24 +145,56 @@ internal object Forecast {
             .put("highAt", r.points.firstOrNull { it.value > Glucose.HIGH && it.at <= r.from + 120 * MIN }?.at ?: JSONObject.NULL)
             .put("basalIob", Math.round(basalIob * 100) / 100.0).put("basalFrom", if (net.isNotEmpty()) "rates" else if (basal.isNotEmpty()) "changes" else "none").put("graphAge", graphAge)
             .put("doses", bolusDoses.size).put("carbs", carbList.size).put("loopChanges", changes.size)
-            .put("mae30", score.first ?: JSONObject.NULL).put("mae60", score.second ?: JSONObject.NULL).put("scored", score.third)
+            .put("mae30", scores?.get(30)?.meanError?.let { Math.round(it) } ?: JSONObject.NULL)
+            .put("mae60", scores?.get(60)?.meanError?.let { Math.round(it) } ?: JSONObject.NULL)
+            .put("scored", scores?.get(60)?.count ?: 0)
     }
 
-    /** keeps this forecast's +30/+60 values and returns how far off the earlier ones were (mean, mg/dL) and how many */
-    private fun score(c: Context, r: GlucoPredict.Result, readings: List<Pair<Long, Int>>, now: Long): Triple<Long?, Long?, Int> {
+    private fun compare(c: Context, now: Long, snapshot: ForecastTrace.Snapshot? = null): Map<Int, ForecastTrace.Series> {
+        if (snapshot == null) review?.let { if (now - it.first in 0 until MIN) return it.second }
         val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val log = runCatching { JSONArray(p.getString("log", "[]")) }.getOrDefault(JSONArray())
-        val rows = (0 until log.length()).map { log.getJSONArray(it) }.filter { now - it.getLong(0) < 48 * 3_600_000L }.toMutableList()
-        if (rows.isEmpty() || r.from - rows.last().getLong(0) >= 5 * MIN) {
-            val v30 = r.points.lastOrNull { it.at <= r.from + 30 * MIN }?.value; val v60 = r.points.lastOrNull { it.at <= r.from + 60 * MIN }?.value
-            if (v30 != null && v60 != null) rows += JSONArray().put(r.from).put(Math.round(v30)).put(Math.round(v60))
-            while (rows.size > 600) rows.removeAt(0)
-            p.edit().putString("log", JSONArray(rows).toString()).apply()
+        val rows = (0 until log.length()).mapNotNull { i ->
+            val row = log.optJSONArray(i) ?: return@mapNotNull null
+            val from = row.optLong(0)
+            if (from <= now - ForecastTrace.KEEP || from > now) return@mapNotNull null
+            val values = ForecastTrace.horizons.indices.map { row.optInt(it + 1).takeIf { v -> v in 39..401 } }
+            ForecastTrace.Snapshot(from, values, row.optLong(4).takeIf { it > 0 })
+        }.toMutableList()
+        lastSaved = rows.lastOrNull()?.from ?: 0L
+        val pruned = rows.size != log.length()
+        val added = snapshot != null && snapshot.from - lastSaved >= 5 * MIN
+        if (snapshot != null && added) {
+            rows.add(snapshot)
+            lastSaved = snapshot.from
         }
-        val hist = GlucoHistory.read(c, now - 49 * 3_600_000L, now)
-        fun actual(t: Long) = hist.minByOrNull { abs(it.first - t) }?.takeIf { abs(it.first - t) <= 4 * MIN }?.second
-        val e30 = rows.mapNotNull { row -> actual(row.getLong(0) + 30 * MIN)?.let { abs(it - row.getLong(1)) } }
-        val e60 = rows.mapNotNull { row -> actual(row.getLong(0) + 60 * MIN)?.let { abs(it - row.getLong(2)) } }
-        return Triple(if (e30.size >= 5) e30.average().toLong() else null, if (e60.size >= 5) e60.average().toLong() else null, e60.size)
+        if (pruned || added) {
+            val saved = JSONArray()
+            for (row in rows) {
+                val item = JSONArray().put(row.from)
+                for (value in row.values) item.put(value ?: JSONObject.NULL)
+                item.put(row.savedAt ?: JSONObject.NULL)
+                saved.put(item)
+            }
+            p.edit().putString("log", saved.toString()).apply()
+        }
+        val hist = GlucoHistory.read(c, now - ForecastTrace.KEEP, now)
+        return ForecastTrace.compare(rows, hist, now).also { review = now to it }
+    }
+
+    /** Only the on-device chart receives individual forecasts, even if a fresh forecast is unavailable. */
+    @Synchronized fun history(c: Context): JSONObject {
+        val out = JSONObject()
+        val series = runCatching { compare(c, System.currentTimeMillis()) }.getOrNull() ?: return out
+        for ((minutes, data) in series) {
+            val points = JSONArray()
+            for (pt in data.points) {
+                points.put(JSONArray().put(pt.target).put(pt.predicted).put(pt.actual?.first ?: JSONObject.NULL)
+                    .put(pt.actual?.second ?: JSONObject.NULL).put(pt.savedAt ?: JSONObject.NULL))
+            }
+            out.put(minutes.toString(), JSONObject().put("points", points).put("count", data.count)
+                .put("mae", data.meanError ?: JSONObject.NULL))
+        }
+        return out
     }
 }
