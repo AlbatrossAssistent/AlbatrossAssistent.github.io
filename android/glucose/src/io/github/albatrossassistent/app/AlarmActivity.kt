@@ -30,7 +30,22 @@ open class AlarmActivity : Activity() {
     private fun stopNow() { if (preview) { finish(); return }; if (test) sendBroadcast(Intent(this, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this); finish() }
     private fun keyStop() = Glucose.prefs(this).getBoolean("keyStop", true)
     private val power = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!silent && keyStop() && !isFinishing) stopNow() } }
+    private var look = org.json.JSONObject()
+    private var ownButtons = listOf<Pair<org.json.JSONObject, Button>>()
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
+        // the volume buttons can do what the design says: one of the own buttons, an action, or nothing
+        val map = when (code) { KeyEvent.KEYCODE_VOLUME_UP -> look.optString("volUp"); KeyEvent.KEYCODE_VOLUME_DOWN -> look.optString("volDown"); else -> "" }
+        if (map.isNotEmpty() && map != "default") {
+            if (e.repeatCount == 0 && !isFinishing) {
+                feel(50)
+                when (map) {
+                    "none" -> {}
+                    "b1", "b2", "b3", "b4" -> ownButtons.getOrNull(map[1] - '1')?.let { (b, v) -> press(b, v) }
+                    else -> press(org.json.JSONObject().put("action", map), null)
+                }
+            }
+            return true
+        }
         if (keyStop() && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (e.repeatCount == 0 && !isFinishing) {
                 if (code == KeyEvent.KEYCODE_VOLUME_DOWN && sugarShortcut && !test && Glucose.alarming(this) &&
@@ -65,6 +80,7 @@ open class AlarmActivity : Activity() {
         // the design made in Gluco for this alarm (or the one being previewed); anything not set stays as it always was
         val key = intent.getStringExtra("key") ?: if (test) (if (low) "low" else "high") else Glucose.ringingKey(this)
         val look = (if (preview) intent.getStringExtra("look")?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } else null) ?: Glucose.look(this, key) ?: org.json.JSONObject()
+        this.look = look
         fun col(k: String, def: String) = runCatching { Color.parseColor(look.optString(k).ifEmpty { def }) }.getOrDefault(Color.parseColor(def))
         fun show(k: String) = look.optBoolean(k, true)
         val fg = col("fg", "#FFFFFF")
@@ -99,6 +115,13 @@ open class AlarmActivity : Activity() {
         // the last two hours as a small line, with the low and high levels
         if (look.optBoolean("showGraph", false)) box.addView(MiniGraph(this, Glucose.readings(this), fg), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110)).apply { setMargins(0, dp(8), 0, dp(8)) })
         if (look.optBoolean("showForecast", false) && !nd) GlucoseHost.predict(this, 30)?.let { box.addView(text("In 30 min about ${Glucose.fmt(this, Math.round(it).toInt())} $u (forecast)", 17f)) }
+        // units to give for a high, from CamAPS's own numbers (an estimate: CamAPS's calculator has the last word)
+        if (look.optBoolean("showUnits", false) && !nd && !low) {
+            val v = p.getInt("last", 0)
+            val u = if (v > 0) GlucoseHost.unitsToGive(this, v) else null
+            if (u != null) { box.addView(text("≈ ${"%.2f".format(u.first).trimEnd('0').trimEnd('.', ',')} U to give", 30f, true)); box.addView(text(u.second + "\nBy CamAPS's own numbers. Check it in CamAPS's calculator before giving.", 13f)) }
+            else box.addView(text("Units to give: open CamAPS's calculator", 18f, true))
+        }
         look.optString("message").takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 22f, true)) }
         val ruleAt = box.childCount
         if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
@@ -120,8 +143,8 @@ open class AlarmActivity : Activity() {
             background = GradientDrawable().apply { setColor(col("button", "#FFFFFF")); cornerRadius = dp(if (look.optString("btnShape") == "square") 8 else 40).toFloat() }
             setPadding(dp(24), dp(btnPad), dp(24), dp(btnPad))
             // "hold to stop": a tap alone does nothing, so it isn't stopped by accident
-            if (hold) { setOnLongClickListener { stopNow(); true }; setOnClickListener { text = "Keep holding to stop" } }
-            else setOnClickListener { stopNow() }
+            if (hold) { holdFeel(this); setOnLongClickListener { feel(300); stopNow(); true }; setOnClickListener { text = "Keep holding to stop" } }
+            else { tapFeel(this); setOnClickListener { feel(60); stopNow() } }
         }
         // the buttons of one's own (designed in Gluco): each with its text, colours and what a press does
         val mine = look.optJSONArray("buttons")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
@@ -134,7 +157,9 @@ open class AlarmActivity : Activity() {
                 text = b.optString("text"); textSize = btnText * 0.8f; isAllCaps = false; typeface = face; setTextColor(bfg)
                 background = GradientDrawable().apply { setColor(bbg ?: Color.TRANSPARENT); if (bbg == null) setStroke(dp(2), bfg); cornerRadius = dp(if (look.optString("btnShape") == "square") 8 else 40).toFloat() }
                 setPadding(dp(20), dp(btnPad * 3 / 4), dp(20), dp(btnPad * 3 / 4))
-                setOnClickListener { press(b, this) }
+                if (b.optBoolean("hold", false)) { val label = b.optString("text"); holdFeel(this); setOnLongClickListener { feel(300); press(b, this); true }; setOnClickListener { text = "Keep holding: $label" } }
+                else { tapFeel(this); setOnClickListener { feel(60); press(b, this) } }
+                ownButtons = ownButtons + (b to this)
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (i == 0 && stop.parent == null) 36 else 12) })
         }
         // snooze buttons: stop, and this alarm stays quiet for that long
@@ -144,12 +169,20 @@ open class AlarmActivity : Activity() {
                 row.addView(Button(this).apply {
                     text = if (m >= 60 && m % 60 == 0) "${m / 60} h" else "$m min"; textSize = 18f; isAllCaps = false; setTextColor(fg)
                     background = GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(2), fg); cornerRadius = dp(30).toFloat() }
-                    setOnClickListener { if (preview || test) stopNow() else { Glucose.snooze(this@AlarmActivity, m); finish() } }
+                    tapFeel(this); setOnClickListener { feel(60); if (preview || test) stopNow() else { Glucose.snooze(this@AlarmActivity, m); finish() } }
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
             }
             box.addView(text("Quiet for", 14f)); box.addView(row)
         } }
-        if (keyStop() && show("showHint")) box.addView(text(if (sugarShortcut) "Volume up to dismiss\nVolume down to confirm sugar eaten" else "Press either volume button to dismiss", 16f, true))
+        // the hint says what the volume buttons really do (as designed, or as usual)
+        val volName = { m: String -> when (m) { "none" -> null; "stop" -> "stop"; "silence" -> "sound off"; "sugar" -> "I ate sugar"
+            "b1", "b2", "b3", "b4" -> mine.getOrNull(m[1] - '1')?.optString("text")?.let { "“$it”" }; else -> if (keyStop()) "" else null } }
+        val up = look.optString("volUp").ifEmpty { "default" }; val down = look.optString("volDown").ifEmpty { "default" }
+        if (show("showHint")) {
+            if (up == "default" && down == "default") { if (keyStop()) box.addView(text(if (sugarShortcut) "Volume up to dismiss\nVolume down to confirm sugar eaten" else "Press either volume button to dismiss", 16f, true)) }
+            else listOfNotNull(volName(up)?.let { "Volume up: " + it.ifEmpty { "dismiss" } }, volName(down)?.let { "Volume down: " + it.ifEmpty { if (sugarShortcut) "confirm sugar eaten" else "dismiss" } })
+                .takeIf { it.isNotEmpty() }?.let { box.addView(text(it.joinToString("\n"), 16f, true)) }
+        }
         if (!test && show("showHint")) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
         val open = Button(this).apply {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
@@ -186,18 +219,32 @@ open class AlarmActivity : Activity() {
         blinker.postDelayed(object : Runnable { override fun run() { showValue(); clock?.text = android.text.format.DateFormat.getTimeFormat(this@AlarmActivity).format(java.util.Date()); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
     }
     // what an own button does. In a test or preview it only closes (nothing is stopped, snoozed or called for real).
-    private fun press(b: org.json.JSONObject, view: Button) {
-        if (preview || test) { if (b.optString("action") != "silence") stopNow() else view.text = "Sound off (test)"; return }
+    private fun press(b: org.json.JSONObject, view: Button?) {
+        if (preview || test) { if (b.optString("action") != "silence") stopNow() else view?.text = "Sound off (test)"; return }
         when (b.optString("action")) {
             "stop" -> stopNow()
             "snooze" -> { Glucose.snooze(this, b.optInt("min", 30)); finish() }
-            "silence" -> { Glucose.silence(this); view.text = "Sound off"; view.isEnabled = false }
+            "silence" -> { Glucose.silence(this); view?.text = "Sound off"; view?.isEnabled = false }
             "sugar" -> { Glucose.prefs(this).edit().putLong("sugarEatenAt", System.currentTimeMillis()).apply(); stopNow() }
             "camaps" -> { val i = GlucoseHost.camapsIntent(this); Glucose.stop(this); unlockThen { i?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
             "gluco" -> { Glucose.stop(this); unlockThen { startActivity(GlucoseHost.openIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             // the dialer with the number typed in (calling is one more tap there): the sound stops, the alarm stays
             "dial" -> { Glucose.silence(this); unlockThen(close = false) { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + b.optString("number"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
+    }
+    // the buttons answer by touch: a tick when touched, one buzz when pressed, and a steady pulsing while one is held
+    private fun vib() = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+    private val touchAttrs by lazy { android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build() }
+    private fun feel(ms: Long) { runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE), touchAttrs) } }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun tapFeel(v: Button) = v.setOnTouchListener { _, e -> if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) feel(15); false }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun holdFeel(v: Button) = v.setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 25, 60), 0), touchAttrs) }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> runCatching { vib().cancel() }
+        }
+        false
     }
     private fun unlockThen(close: Boolean = true, go: () -> Unit) {
         val km = getSystemService(KeyguardManager::class.java)

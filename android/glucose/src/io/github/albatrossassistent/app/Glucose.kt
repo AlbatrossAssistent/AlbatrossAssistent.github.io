@@ -430,6 +430,9 @@ object Glucose {
         // up to 4 buttons of one's own: text, colours, what a press does
         o.optString("ring").takeIf { it in listOf("sound", "vibrate", "light") }?.let { out.put("ring", it) }
         if (o.has("showStop")) out.put("showStop", o.optBoolean("showStop", true))
+        if (o.has("showUnits")) out.put("showUnits", o.optBoolean("showUnits", false))
+        // what the volume buttons do: as usual, nothing, one of the own buttons (b1-b4) or an action
+        for (k in listOf("volUp", "volDown")) o.optString(k).takeIf { it in listOf("default", "none", "b1", "b2", "b3", "b4", "stop", "silence", "sugar") }?.let { out.put(k, it) }
         o.optJSONArray("buttons")?.let { a -> out.put("buttons", JSONArray((0 until minOf(a.length(), 4)).mapNotNull { i ->
             val b = a.optJSONObject(i) ?: return@mapNotNull null
             val action = b.optString("action").takeIf { it in BUTTON_ACTIONS } ?: return@mapNotNull null
@@ -437,6 +440,7 @@ object Glucose {
             JSONObject().put("text", text).put("action", action).apply {
                 for (k in listOf("bg", "fg")) b.optString(k).takeIf { COLOR.matches(it) }?.let { put(k, it) }
                 if (action == "snooze") put("min", b.optInt("min", 30).coerceIn(1, 720))
+                if (b.optBoolean("hold", false)) put("hold", true)
                 if (action == "dial") put("number", b.optString("number").filter { it.isDigit() || it == '+' }.take(20).ifEmpty { return@mapNotNull null })
             }
         })) }

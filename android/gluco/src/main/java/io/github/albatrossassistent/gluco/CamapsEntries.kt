@@ -55,6 +55,37 @@ internal class EntryLog {
         fun wanted(key: String) = key in keys || key.startsWith("calcA:") || key.startsWith("calcU:")
         const val IDLE = 6_000L
 
+        /**
+         * What CamAPS's calculator used, read off its lines: "cr" = grams one unit covers (carbs line: amount / units) and
+         * "isf" = how far one unit lowers (glucose line: (glucose - target) / units). CamAPS can set both per time of day.
+         */
+        fun ratios(s: EntrySession, target: Double): List<Pair<String, Double>> = s.parts.mapNotNull { (k, p) ->
+            val amount = p.first ?: return@mapNotNull null; val units = p.second ?: return@mapNotNull null
+            val label = k.lowercase()
+            when {
+                (label.startsWith("kohlenhydrat") || label.startsWith("carb") || label.startsWith("glucide")) && units > 0.1 ->
+                    (amount / units).takeIf { it in 2.0..60.0 }?.let { "cr" to Math.round(it * 2) / 2.0 }
+                (label.startsWith("glukose") || label.startsWith("glucose") || label.startsWith("blutzucker")) && abs(units) >= 0.2 -> {
+                    val g = if (amount < 35) amount * 18 else amount
+                    ((g - target) / units).takeIf { it in 10.0..300.0 }?.let { "isf" to Math.round(it / 5) * 5.0 }
+                }
+                else -> null
+            }
+        }
+        data class Block(val from: Int, val to: Int, val value: Double, val count: Int)
+        /** hour of day (0-23) -> values seen then; the middle value of each hour, and hours next to each other with the same value as one block */
+        fun profile(seen: List<Pair<Int, Double>>): List<Block> {
+            val byHour = seen.groupBy({ it.first }, { it.second })
+            val hours = (0..23).mapNotNull { h -> byHour[h]?.let { v -> Triple(h, v.sorted()[v.size / 2], v.size) } }
+            val out = mutableListOf<Block>()
+            for ((h, v, n) in hours) {
+                val last = out.lastOrNull()
+                if (last != null && last.to == h - 1 && last.value == v) out[out.size - 1] = last.copy(to = h, count = last.count + n)
+                else out += Block(h, h, v, n)
+            }
+            return out
+        }
+
         private fun num(v: Double, loc: Locale) = String.format(loc, if (Math.round(v * 100) % 10 == 0L) "%.1f" else "%.2f", v)
         private fun signed(v: Double, loc: Locale) = (if (v > 0) "+" else if (v < 0) "−" else "±") + num(Math.abs(v), loc)
 
@@ -178,8 +209,53 @@ internal object CamapsEntries {
         .put("delivering", s.delivering ?: JSONObject.NULL).put("confirmed", s.confirmed).put("deliveredAt", s.deliveredAt ?: JSONObject.NULL)
         .put("trail", JSONArray(s.trail.map { JSONArray().put(it.first).put(it.second).put(it.third) }))
         .put("parts", JSONObject().apply { for ((k, p) in s.parts) put(k, JSONArray().put(p.first ?: JSONObject.NULL).put(p.second ?: JSONObject.NULL)) })
-    private fun save(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        .putString("done", JSONArray(log.done.map(::json)).toString()).apply()
+    private fun save(c: Context) {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // the calculator's ratios with the time they were used, kept 90 days (the entries themselves only 48 hours)
+        val learned = runCatching { JSONArray(p.getString("ratios", "[]")) }.getOrDefault(JSONArray())
+        val have = (0 until learned.length()).map { learned.getJSONArray(it).getLong(0) }.toSet()
+        val target = CamapsScreen.current(c, "glucoseTarget")?.let { if (it < 35) it * 18 else it } ?: 110.0
+        val now = System.currentTimeMillis()
+        val rows = (0 until learned.length()).map { learned.getJSONArray(it) }.filter { now - it.getLong(0) < 90 * 86_400_000L }.toMutableList()
+        for (s in log.done) if (s.start !in have) for ((kind, v) in EntryLog.ratios(s, target)) rows += JSONArray().put(s.start).put(kind).put(v)
+        p.edit().putString("done", JSONArray(log.done.map(::json)).toString())
+            .putString("ratios", JSONArray(rows.takeLast(600)).toString()).apply()
+    }
+    /**
+     * The alarm screen's "units to give": what CamAPS's own numbers make of [v] (mg/dL) now: its correction for this time of
+     * day (the nearest hour it was seen), its target and its active insulin (read within the last 30 minutes). Null when one
+     * of them is unknown. (units, explanation)
+     */
+    @Synchronized fun correction(c: Context, v: Int, now: Long = System.currentTimeMillis()): Pair<Double, String>? {
+        load(c)
+        val isf = profilesUnlocked(c).optJSONArray("isf") ?: return null
+        if (isf.length() == 0) return null
+        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+        fun circ(x: Int, y: Int) = abs(x - y).let { minOf(it, 24 - it) }
+        fun dist(a: Int, b: Int) = if (hour in a..b) 0 else minOf(circ(hour, a), circ(hour, b))
+        val best = (0 until isf.length()).map { isf.getJSONArray(it) }.minByOrNull { dist(it.getInt(0), it.getInt(1)) } ?: return null
+        val f = best.getDouble(2)
+        val target = CamapsScreen.current(c, "glucoseTarget")?.let { if (it < 35) it * 18 else it } ?: return null
+        val p = c.getSharedPreferences("camaps_visible", Context.MODE_PRIVATE)
+        if (now - p.getLong("activeInsulinAt", 0) > 30 * 60_000L) return null
+        val iob = CamapsScreen.current(c, "activeInsulin") ?: return null
+        val raw = (v - target) / f - iob
+        val units = (Math.round(raw.coerceAtLeast(0.0) * 20) / 20.0)
+        return units to "(${v} − target ${Math.round(target)}) ÷ ${Math.round(f)} per U − ${"%.2f".format(iob)} U active"
+    }
+    /** CamAPS's carb ratio and correction by time of day, as its calculator used them */
+    @Synchronized fun profiles(c: Context): JSONObject { load(c); return profilesUnlocked(c) }
+    private fun profilesUnlocked(c: Context): JSONObject {
+        val learned = runCatching { JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("ratios", "[]")) }.getOrDefault(JSONArray())
+        val cal = Calendar.getInstance()
+        val out = JSONObject()
+        for (kind in listOf("cr", "isf")) {
+            val seen = (0 until learned.length()).map { learned.getJSONArray(it) }.filter { it.getString(1) == kind }.map {
+                cal.timeInMillis = it.getLong(0); cal.get(Calendar.HOUR_OF_DAY) to it.getDouble(2) }
+            out.put(kind, JSONArray(EntryLog.profile(seen).map { JSONArray().put(it.from).put(it.to).put(it.value).put(it.count) }))
+        }
+        return out
+    }
 
     // ---- the live bar while an entry is being made ----
     @Volatile private var screenAt = 0L       // when a meal/bolus screen was last seen (even with no number read)
@@ -222,7 +298,7 @@ internal object CamapsEntries {
         // the glucose when it was typed (from the history), for the pin on the graph
         val hist = GlucoHistory.read(c, now - EntryLog.KEEP - 3_600_000L, now)
         fun near(t: Long) = hist.minByOrNull { abs(it.first - t) }?.takeIf { abs(it.first - t) < 10 * 60_000L }?.second
-        return JSONObject().put("sessions", JSONArray(rows.map { json(it).put("typing", it === log.current).put("glucose", near(it.start) ?: JSONObject.NULL) }))
+        return JSONObject().put("profiles", runCatching { profilesUnlocked(c) }.getOrNull() ?: JSONObject()).put("sessions", JSONArray(rows.map { json(it).put("typing", it === log.current).put("glucose", near(it.start) ?: JSONObject.NULL) }))
             .put("patientUnitsToday", today.sumOf { it.units!! })
             .put("addedByPatientToday", today.sumOf { it.addedByPatient ?: 0.0 })
             .put("count", today.size)

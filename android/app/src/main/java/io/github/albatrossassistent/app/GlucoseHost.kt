@@ -16,6 +16,7 @@ object GlucoseHost {
     fun predict(c: Context, minutes: Int): Double? = null
     /** the alarm screen's "open CamAPS" button: Albatross doesn't look for CamAPS, so it opens nothing */
     fun camapsIntent(c: Context): Intent? = null
+    fun unitsToGive(c: Context, v: Int): Pair<Double, String>? = null
     fun where(c: Context): DoubleArray? = null
     fun reading(c: Context, at: Long, v: Int) {}
     fun openIntent(c: Context): Intent = Intent(c, MainActivity::class.java)

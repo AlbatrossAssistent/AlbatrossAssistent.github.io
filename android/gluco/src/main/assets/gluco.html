@@ -570,7 +570,7 @@ function lookDefaults(key) {
     blink: (key === "low" || key === "urgent") && (!own || own.screen === "standard") ? "fast" : "none", size: "m", title: "", message: "", stopText: "",
     showRule: true, showEat: true, showAgo: true, showHint: true, showOpen: true, snooze: [],
     font: "sans", titleSize: "m", btnSize: "m", btnShape: "round", stopMode: "tap", vib: "default", showClock: false, showGraph: false, showForecast: false, torch: false, bright: false,
-    noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false, ring: "sound", showStop: true, buttons: [] };
+    noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false, ring: "sound", showStop: true, buttons: [], showUnits: false, volUp: "default", volDown: "default" };
 }
 const SWATCH = ["#B3261E", "#FF1744", "#5C0011", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#15477E", "#BF5AF2", "#1C1D21", "#000000", "#FFFFFF"];
 function lookEditor() {
@@ -593,10 +593,13 @@ function lookEditor() {
     <div class="fc" style="font-size:12px;margin-top:0">Up to 4, under the Stop button. Empty text = no button.</div>
     ${[0, 1, 2, 3].map((i) => { const b = (l.buttons || [])[i] || {}; return `<div class="lk-own" data-i="${i}">
       <input class="lvn lk-t lkbT" maxlength="30" placeholder="Button ${i + 1}, e.g. I ate sugar" value="${esc(b.text || "")}">
+      <label class="lk-b"><input type="checkbox" class="lkbHold"${b.hold ? " checked" : ""}> needs holding (no pressing it by accident)</label>
       <span class="lk-c">Colour <input type="color" class="lkbBg" value="${b.bg || "#FFFFFF"}"><label class="lk-b"><input type="checkbox" class="lkbOut"${b.bg ? "" : " checked"}> outline only</label> Text <input type="color" class="lkbFg" value="${b.fg || l.fg}"></span>
       <span>Does ${`<select class="snd lkbA">${[["stop", "Stop the alarm"], ["snooze", "Quiet for …"], ["silence", "Sound off (the screen stays)"], ["sugar", "I ate sugar (stops it)"], ["camaps", "Stop and open CamAPS"], ["gluco", "Stop and open Gluco"], ["dial", "Call a number"]].map(([k, n]) => `<option value="${k}"${k === (b.action || "stop") ? " selected" : ""}>${n}</option>`).join("")}</select>`}
         <span class="lkbMin"${b.action === "snooze" ? "" : " hidden"}><input class="lvn" inputmode="numeric" style="width:4em" value="${b.min || 30}"> min</span>
         <span class="lkbNum"${b.action === "dial" ? "" : " hidden"}><input class="lvn lk-t" inputmode="tel" style="width:9em" placeholder="+49 …" value="${esc(b.number || "")}"></span></span></div>`; }).join("")}
+    ${(() => { const vo = [["default", "as usual"], ["none", "nothing"], ["b1", "own button 1"], ["b2", "own button 2"], ["b3", "own button 3"], ["b4", "own button 4"], ["stop", "stop the alarm"], ["silence", "sound off"], ["sugar", "I ate sugar"]];
+      return `<div>Volume up ${pick("lkVolUp", l.volUp, vo)}</div><div>Volume down ${pick("lkVolDown", l.volDown, vo)}</div>`; })()}
     <div class="lk-bs">${box("lkShowStop", "Show the Stop button (hidden only when one of your buttons ends the alarm)", l.showStop !== false)}</div>
     <div>Snooze buttons <input id="lkSnooze" class="lvn lk-t" placeholder="e.g. 10, 30, 60 (minutes)" value="${(l.snooze || []).join(", ")}"></div>
     <div>Font ${pick("lkFont", l.font, [["sans", "Normal"], ["serif", "Serif"], ["mono", "Typewriter"], ["condensed", "Narrow"], ["black", "Extra bold"]])}</div>
@@ -605,7 +608,7 @@ function lookEditor() {
     <div>Stops with ${pick("lkStopMode", l.stopMode, [["tap", "a tap"], ["hold", "holding it (no stopping by accident)"]])}</div>
     <div>Vibration ${pick("lkVib", l.vib, [["default", "Three long"], ["short", "Two short"], ["long", "Two very long"], ["heartbeat", "Heartbeat"], ["sos", "SOS"], ["none", "None"]])}</div>
     <div class="lk-bs">${box("lkRule", "Why it rings", l.showRule)}${box("lkEat", "Sugar to eat", l.showEat)}${box("lkAgo", "How old the value is", l.showAgo)}${box("lkHint", "Hints", l.showHint)}${box("lkOpen", "Open Gluco button", l.showOpen)}
-      ${box("lkClock", "Clock", l.showClock)}${box("lkGraph", "Graph of the last 2 h", l.showGraph)}${box("lkBright", "Full brightness", l.bright)}${box("lkTorch", "Flash the torch", l.torch)}</div>
+      ${box("lkClock", "Clock", l.showClock)}${box("lkGraph", "Graph of the last 2 h", l.showGraph)}${lookKey === "low" || lookKey === "urgent" || lookKey === "fall" ? "" : box("lkUnits", "Units to give (from CamAPS's own numbers)", l.showUnits)}${box("lkBright", "Full brightness", l.bright)}${box("lkTorch", "Flash the torch", l.torch)}</div>
     <div class="lvb"><button class="btn" id="lkTry">Show it</button></div>
     <div style="font-weight:600;margin-top:10px">Pop-up notification</div>
     <div class="fc" style="font-size:12px">For alarms set to "Pop-up" in Alarm hours, and the banner of a ringing alarm.</div>
@@ -631,10 +634,10 @@ function lookFromForm() {
     showClock: c("lkClock"), showGraph: c("lkGraph"), bright: c("lkBright"), torch: c("lkTorch"),
     noteTitle: v("lkNTitle").trim(), noteText: v("lkNText").trim(), noteColor: v("lkNColor"), notePop: v("lkNPop"), noteVib: v("lkNVib"), noteSound: v("lkNSound"),
     noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky"),
-    ring: v("lkRing") || "sound", showStop: c("lkShowStop"),
+    ring: v("lkRing") || "sound", showStop: c("lkShowStop"), showUnits: c("lkUnits"), volUp: v("lkVolUp") || "default", volDown: v("lkVolDown") || "default",
     buttons: [...document.querySelectorAll("#lookEditor .lk-own")].map((r) => {
       const q = (k) => r.querySelector(k), action = q(".lkbA").value;
-      return { text: q(".lkbT").value.trim(), action, bg: q(".lkbOut").checked ? "" : q(".lkbBg").value, fg: q(".lkbFg").value,
+      return { text: q(".lkbT").value.trim(), action, hold: q(".lkbHold").checked, bg: q(".lkbOut").checked ? "" : q(".lkbBg").value, fg: q(".lkbFg").value,
         min: Math.max(1, Math.min(720, +q(".lkbMin input").value || 30)), number: q(".lkbNum input").value.replace(/[^0-9+]/g, "") };
     }).filter((b) => b.text && (b.action !== "dial" || b.number)) };
 }
@@ -654,6 +657,7 @@ function lookPreview() {
     + (l.showRule ? '<div style="font-size:11px">why it rings</div>' : "") + (l.showEat && (lookKey === "low" || lookKey === "urgent") ? '<div style="font-size:11px;font-weight:700">Eat about 12 g of sugar</div>' : "")
     + (l.showStop || !l.buttons.some((b) => ["stop", "snooze", "sugar", "camaps", "gluco"].includes(b.action)) ? `<div class="lk-stop" style="background:${l.button};color:${l.buttonText};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:${{ m: 14, l: 17, xl: 21 }[l.btnSize] || 14}px;padding:${{ m: 8, l: 11, xl: 15 }[l.btnSize] || 8}px">${esc(l.stopText || (l.stopMode === "hold" ? "Hold to stop" : "Stop alarm"))}</div>` : "")
     + l.buttons.map((b) => `<div class="lk-stop" style="background:${b.bg || "transparent"};color:${b.fg};border:2px solid ${b.bg || b.fg};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:12px;padding:6px">${esc(b.text)}</div>`).join("")
+    + (l.showUnits ? '<div style="font-weight:700;font-size:15px">≈ 1.5 U to give</div><div style="font-size:9px;opacity:.8">by CamAPS\'s own numbers: check in its calculator</div>' : "")
     + (l.ring === "light" && lookKey !== "urgent" ? '<div style="font-size:10px;opacity:.8">rings silently: only the screen lights up</div>' : l.ring === "vibrate" && lookKey !== "urgent" ? '<div style="font-size:10px;opacity:.8">vibration only</div>' : "")
     + (l.snooze.length ? `<div style="display:flex;gap:4px;justify-content:center">${l.snooze.map((m) => `<span class="lk-sn" style="border-color:${l.fg}">${m >= 60 && m % 60 === 0 ? m / 60 + " h" : m + " min"}</span>`).join("")}</div>` : "");
   const np = $("#lkNote");
@@ -1050,6 +1054,13 @@ function paint() {
       const ev = (w.events || []).filter(x => now - x.at < 86400000).reverse().slice(0, 6).map(x => row(name[x.kind] || x.kind, t(x.at) + (x.until ? " – " + t(x.until) : "") + (x.ongoing ? " · still covering" : ""), [x.units != null ? x.units + " U" : "", x.grams != null ? x.grams + " g" : ""].filter(Boolean).join(" · "))).join("");
       today += row("Graph", esc(w.status || "") + (w.chart ? " Read " + ago(w.chart.readAt) + "." : ""), seg ? seg.rate + " U/h" + (seg.planned ? " planned" : "") : "") + ev;
     }
+    // CamAPS's calculator by time of day: the carb ratio and the correction it used, learned from what was typed (90 days)
+    const prof = e?.profiles || {}, hh = (h) => String(h).padStart(2, "0");
+    const block = (list, f) => (list || []).map(([a, b, v, n]) => `<b>${hh(a)}–${hh(b + 1)} h</b> ${f(v)} <small style="display:inline;color:var(--muted)">(${n}×)</small>`).join("<br>");
+    if (prof.cr?.length || prof.isf?.length) today += row("Calculator by time of day",
+      (prof.cr?.length ? "<b>Carb ratio</b><br>" + block(prof.cr, (v) => "1 U per " + v + " g") : "") + (prof.cr?.length && prof.isf?.length ? "<br>" : "")
+      + (prof.isf?.length ? "<b>Correction</b><br>" + block(prof.isf, (v) => "1 U lowers " + fmt(v) + " " + unit()) : "")
+      + "<br><small style=\"color:var(--muted)\">Read off CamAPS's calculator each time a meal or correction is typed. Hours not listed haven't been seen yet.</small>");
     if (today) today = '<section data-settings="Connections"><h2>Meals &amp; graph</h2>' + today + '</section>';
     // ---- 5. rarely needed ----
     let adv = "";

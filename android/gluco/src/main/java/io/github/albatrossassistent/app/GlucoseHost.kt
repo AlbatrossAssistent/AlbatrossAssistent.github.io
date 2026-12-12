@@ -29,6 +29,8 @@ object GlucoseHost {
     /** the alarm screen's "open CamAPS" button: the installed CamAPS FX */
     fun camapsIntent(c: Context): Intent? = c.getString(R.string.camaps_packages).split(',')
         .firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it.trim()) }
+    /** the alarm screen's "units to give": from CamAPS's own correction, target and active insulin (see CamapsEntries.correction) */
+    fun unitsToGive(c: Context, v: Int): Pair<Double, String>? = runCatching { io.github.albatrossassistent.gluco.CamapsEntries.correction(c, v) }.getOrNull()
     fun where(c: Context): DoubleArray? = io.github.albatrossassistent.gluco.Places.here(c)
     fun reading(c: Context, at: Long, v: Int) {
         io.github.albatrossassistent.gluco.GlucoHistory.add(c, at, v)

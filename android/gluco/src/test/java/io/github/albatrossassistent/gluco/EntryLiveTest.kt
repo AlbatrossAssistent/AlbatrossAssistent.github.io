@@ -38,3 +38,14 @@ class EntryLiveTest {
         assertEquals("2,0 IE" to "CamAPS entry · 20 g carbs · CamAPS 3,0 IE · set 2,0 IE · you −1,0 IE", EntryLog.live(log.current, "IE", de))
     }
 }
+
+class EntryRatiosTest {
+    @Test fun calculatorLinesGiveRatiosAndHoursMakeBlocks() {
+        val s = EntrySession(0).apply { parts["Kohlenhydrate"] = 30.0 to 3.3; parts["Glukose"] = 180.0 to 1.4; parts["Aktives Insulin"] = 0.8 to -0.8 }
+        val r = EntryLog.ratios(s, 110.0).toMap()
+        assertEquals(9.0, r["cr"]!!, 0.0)          // 30 g / 3.3 U = 9.09 -> 9
+        assertEquals(50.0, r["isf"]!!, 0.0)        // (180 - 110) / 1.4 = 50
+        val blocks = EntryLog.profile(listOf(7 to 8.0, 8 to 8.0, 8 to 8.0, 12 to 10.0, 13 to 10.0, 19 to 9.0))
+        assertEquals(listOf(EntryLog.Companion.Block(7, 8, 8.0, 3), EntryLog.Companion.Block(12, 13, 10.0, 2), EntryLog.Companion.Block(19, 19, 9.0, 1)), blocks)
+    }
+}
