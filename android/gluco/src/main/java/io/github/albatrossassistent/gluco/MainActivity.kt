@@ -17,7 +17,8 @@ import org.json.JSONObject
 
 // Albatross Gluco's screen: a page inside the app (assets/gluco.html, the Albatross glass look) with the current value, the
 // alarm, the always-on display and its options, the lock-screen value, units, permissions and the connection to Albatross.
-// It loads nothing from the internet; the page talks to the app through window.Gluco.
+// It loads nothing from the internet except the map pictures for a place alarm (OpenStreetMap, fetched by the app itself:
+// see MapTiles); the page talks to the app through window.Gluco.
 class MainActivity : Activity() {
     override fun onKeyDown(code: Int, event: android.view.KeyEvent): Boolean {
         if ((code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
         web.settings.allowFileAccess = false
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true      // stays on its own page
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = MapTiles.intercept(this@MainActivity, r)
         }
         web.addJavascriptInterface(Bridge(), "Gluco")
         web.loadUrl("file:///android_asset/gluco.html?theme=" + if (light) "light" else "dark")

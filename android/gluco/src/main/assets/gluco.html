@@ -31,6 +31,13 @@
   .hero.low .sub em, .hero.urgent .sub em { color: var(--red); } .hero.high .sub em { color: var(--amber); }
   .chart { margin-top: 18px; color: var(--fg); position: relative; }
   .legend { align-items: center; }
+  .pmap { position: relative; height: 240px; margin-top: 8px; border-radius: 14px; overflow: hidden; background: var(--soft); touch-action: none; user-select: none; }
+  .pmap img { position: absolute; width: 256px; height: 256px; pointer-events: none; }
+  html:not(.light) .pmap img { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+  .pmap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pm-z { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .pm-z button { width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--bg); color: var(--fg); font-size: 20px; opacity: .9; }
+  .pm-a { position: absolute; right: 4px; bottom: 2px; font-size: 9px; color: #888; background: rgba(0,0,0,.35); padding: 0 4px; border-radius: 4px; }
   .fsbtn { width: 34px; height: 34px; flex: none; border-radius: 10px; border: 0; background: var(--soft); color: var(--fg); font-size: 16px; }
   .fcard { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--soft); cursor: pointer; }
   .fcard .fr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -642,8 +649,80 @@ const whereFields = () => `
       <div>Where <select id="ownWhere" class="snd"><option value="">everywhere</option><option value="at">only at a place</option><option value="away">only away from a place</option></select></div>
       <div id="ownPlace" hidden>Place <input id="ownPlaceName" class="lvn lk-t" maxlength="40" placeholder="e.g. Home"> within ${lvN("ownPlaceR", 300, 50, 50000, 50)} m
         <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button type="button" class="btn" id="ownHere">Use where I am now</button><small id="ownHereT" style="display:inline;color:var(--muted)"></small></div>
+        <div class="pmap" id="ownMap"><div class="pm-t"></div><svg></svg><div class="pm-z"><button type="button" data-z="1">+</button><button type="button" data-z="-1">−</button></div><div class="pm-a">© OpenStreetMap contributors</div></div>
+        <small style="display:block;color:var(--muted);margin-top:4px">Tap the map to put the place there, drag to move it around. The circle is where the alarm counts as “at the place”; your other places are shown faintly.</small>
         ${!S.location?.allowed ? '<div><button type="button" class="btn solid" data-ask="location">Allow location</button></div>' : !S.location?.background ? '<div><button type="button" class="btn" data-ask="locationBg">Allow it all the time</button> <small style="display:inline;color:var(--muted)">(so it works with the screen off)</small></div>' : ""}
       </div>`;
+// ---------- a small map for the place of an own alarm (OpenStreetMap pictures, fetched by the app: MapTiles.kt) ----------
+const MAP = { z: 15, lat: null, lon: null };
+const mX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const mY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
+const uX = (x, z) => x / (256 * 2 ** z) * 360 - 180;
+const uY = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
+const mPerPx = (lat, z) => 156543.03392 * Math.cos(lat * Math.PI / 180) / 2 ** z;
+// a zoom where a circle of r metres takes about a third of the map's width
+const zFor = (r, lat, w) => Math.max(3, Math.min(18, Math.floor(Math.log2(156543.03392 * Math.cos(lat * Math.PI / 180) * w / 3 / (2 * Math.max(r, 30))))));
+function mapCentre() {
+  const d = $("#ownDraft");
+  if (MAP.lat == null && d && +d.dataset.lat) { MAP.lat = +d.dataset.lat; MAP.lon = +d.dataset.lon; }
+  if (MAP.lat == null) { let h = {}; try { h = JSON.parse(G.here()); } catch {} if (h.lat != null) { MAP.lat = +h.lat; MAP.lon = +h.lon; } }
+  if (MAP.lat == null) { const o = (S.custom || []).find((x) => x.placeLat); if (o) { MAP.lat = o.placeLat; MAP.lon = o.placeLon; } }
+  if (MAP.lat == null) { MAP.lat = 50; MAP.lon = 10; MAP.z = 4; }
+}
+function drawMap() {
+  const el = $("#ownMap"); if (!el || el.closest("[hidden]") || !el.clientWidth) return;
+  mapCentre();
+  const z = MAP.z, W = el.clientWidth, H = el.clientHeight, n = 2 ** z;
+  const x0 = mX(MAP.lon, z) - W / 2, y0 = mY(MAP.lat, z) - H / 2;
+  let tiles = "";
+  for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + W) / 256); tx++) for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + H) / 256); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    tiles += `<img src="https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png" style="left:${Math.round(tx * 256 - x0)}px;top:${Math.round(ty * 256 - y0)}px" alt="">`;
+  }
+  el.querySelector(".pm-t").innerHTML = tiles;
+  const d = $("#ownDraft"), circ = (lat, lon, r, me) => {
+    const cx = mX(lon, z) - x0, cy = mY(lat, z) - y0, rp = Math.max(4, r / mPerPx(lat, z));
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rp.toFixed(1)}" fill="${me ? "#0A84FF" : "currentColor"}" fill-opacity="${me ? ".18" : ".06"}" stroke="${me ? "#0A84FF" : "currentColor"}" stroke-opacity="${me ? "1" : ".4"}" stroke-width="2"${me ? "" : ' stroke-dasharray="4 4"'}/>`
+      + (me ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="#0A84FF" stroke="#fff" stroke-width="2"/>` : "");
+  };
+  const others = (S.custom || []).filter((o) => o.placeLat && o.id !== d?.dataset.editing).map((o) => circ(o.placeLat, o.placeLon, o.placeR || 300, false)).join("");
+  const mine = d && +d.dataset.lat ? circ(+d.dataset.lat, +d.dataset.lon, +$("#ownPlaceR")?.value || 300, true) : "";
+  el.querySelector("svg").innerHTML = others + mine;
+  el.style.color = "var(--fg)";
+}
+function bindMap() {
+  const el = $("#ownMap"); if (!el || el.dataset.bound) return;
+  el.dataset.bound = "1";
+  const pts = new Map(); let moved = false, pinch = 0;
+  el.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  el.addEventListener("pointermove", (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 2) {
+      pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()], dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch && (dd / pinch > 1.6 || dd / pinch < 0.62)) { MAP.z = Math.max(3, Math.min(18, MAP.z + (dd > pinch ? 1 : -1))); pinch = dd; drawMap(); }
+      moved = true; return;
+    }
+    const dx = e.clientX - p[0], dy = e.clientY - p[1];
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    MAP.lon = uX(mX(MAP.lon, MAP.z) - dx, MAP.z); MAP.lat = uY(mY(MAP.lat, MAP.z) - dy, MAP.z); drawMap();
+  });
+  const up = (e) => {
+    const was = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
+    if (!was || moved || pts.size) return;
+    // a tap: the place goes there
+    const r = el.getBoundingClientRect(), d = $("#ownDraft");
+    const lon = uX(mX(MAP.lon, MAP.z) - r.width / 2 + (e.clientX - r.left), MAP.z), lat = uY(mY(MAP.lat, MAP.z) - r.height / 2 + (e.clientY - r.top), MAP.z);
+    d.dataset.lat = lat.toFixed(6); d.dataset.lon = lon.toFixed(6); d.dataset.edited = "1";
+    $("#ownHereT").textContent = lat.toFixed(4) + ", " + lon.toFixed(4) + " (picked on the map)";
+    drawMap();
+  };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); pinch = 0; });
+  el.querySelectorAll("[data-z]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); MAP.z = Math.max(3, Math.min(18, MAP.z + +b.dataset.z)); drawMap(); }));
+  $("#ownPlaceR")?.addEventListener("input", drawMap);
+}
+// put the map on a place and zoom so its circle fits
+function mapTo(lat, lon, r) { MAP.lat = lat; MAP.lon = lon; const el = $("#ownMap"); MAP.z = zFor(r, lat, el?.clientWidth || 320); drawMap(); }
 function ownFill(o) {
   const set1 = (id, v) => { const e = $("#" + id); if (e && v != null) e.value = v; };
   const k = ownKind(o);
@@ -661,7 +740,7 @@ function ownFill(o) {
   set1("ownWhere", o.placeMode || ""); $("#ownWhere").onchange();
   set1("ownPlaceName", o.placeName || ""); set1("ownPlaceR", o.placeR || 300);
   const d = $("#ownDraft"); d.dataset.lat = o.placeLat || ""; d.dataset.lon = o.placeLon || ""; d.dataset.editing = o.id; d.dataset.edited = "1";
-  if (o.placeLat) $("#ownHereT").textContent = o.placeLat.toFixed(4) + ", " + o.placeLon.toFixed(4);
+  if (o.placeLat) { $("#ownHereT").textContent = o.placeLat.toFixed(4) + ", " + o.placeLon.toFixed(4); mapTo(o.placeLat, o.placeLon, o.placeR || 300); }
   $("#ownAdd").textContent = "Save changes"; d.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label></div>`;
@@ -1072,12 +1151,14 @@ function wire() {
   document.querySelectorAll("[data-own-on]").forEach((e) => (e.onchange = () => set({ custom: owns().map((o) => (o.id === e.dataset.ownOn ? { ...o, on: e.checked } : o)) })));
   document.querySelectorAll("[data-own-edit]").forEach((b) => (b.onclick = () => { const o = (S.custom || []).find((x) => x.id === b.dataset.ownEdit); if (o) ownFill(o); }));
   const whereSel = $("#ownWhere");
-  if (whereSel) whereSel.onchange = () => { $("#ownPlace").hidden = !whereSel.value; };
+  if (whereSel) whereSel.onchange = () => { $("#ownPlace").hidden = !whereSel.value; drawMap(); };
+  bindMap(); drawMap();
   on("ownHere", () => {
     let h = {}; try { h = JSON.parse(G.here()); } catch {}
     if (!h.allowed) { G.ask("location"); return; }
     if (h.lat == null) { $("#ownHereT").textContent = "No position yet: try again in a moment"; return; }
     draft.dataset.lat = h.lat; draft.dataset.lon = h.lon; draft.dataset.edited = "1";
+    mapTo(+h.lat, +h.lon, +$("#ownPlaceR").value || 300);
     $("#ownHereT").textContent = `${(+h.lat).toFixed(4)}, ${(+h.lon).toFixed(4)} (±${Math.round(h.acc || 0)} m${h.at && S.now - h.at > 120000 ? ", " + ago(h.at) : ""})`;
   });
   // alarm screens
