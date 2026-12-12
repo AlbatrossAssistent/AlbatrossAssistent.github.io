@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/drawable_ic_stat.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-main-27:/drawable/ic_stat.xml"
+    },
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/xml_glucose_aod.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-main-27:/xml/glucose_aod.xml"
+    },
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-main-27:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/xml_camaps_screen.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-main-27:/xml/camaps_screen.xml"
+    },
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/layout_glu_alarm_note.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-glucose-28:/layout/glu_alarm_note.xml"
+    },
+    {
+        "merged": "io.github.albatrossassistent.app.gluco-debug-25:/drawable_ic_face.xml.flat",
+        "source": "io.github.albatrossassistent.app.gluco-main-27:/drawable/ic_face.xml"
+    }
+]

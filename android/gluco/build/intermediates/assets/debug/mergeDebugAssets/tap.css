@@ -1,0 +1,41 @@
+/* The tapped button fills (white on a dark page, black on a light one) from its middle outwards, a check draws itself in the
+   middle in the other colour, then it fades back to the button (tap.js). */
+button.tap-confirmed { position: relative; }
+.tap-confirmed > .tap-check {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--tap-fill);
+  color: var(--tap-ink);
+  box-shadow: inset 0 0 0 1px currentColor;
+  pointer-events: none;
+  animation: tap-fill 1.8s cubic-bezier(.2, .8, .2, 1) both;
+}
+.tap-check svg { width: 20px; height: 20px; max-height: 72%; overflow: visible; }
+.tap-check path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: tap-draw .3s cubic-bezier(.3, .7, .3, 1) .17s forwards;
+}
+/* put back after a repaint (Gluco): already filled and ticked, no second animation */
+.tap-check.still, .tap-check.still path { animation: none; }
+.tap-check.still path { stroke-dashoffset: 0; }
+@keyframes tap-fill {
+  0% { clip-path: circle(0% at 50% 50%); opacity: 1; }
+  16% { clip-path: circle(75% at 50% 50%); }
+  85% { clip-path: circle(75% at 50% 50%); opacity: 1; }
+  100% { clip-path: circle(75% at 50% 50%); opacity: 0; }
+}
+@keyframes tap-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tap-confirmed > .tap-check, .tap-check path { animation: none; }
+  .tap-check path { stroke-dashoffset: 0; }
+}

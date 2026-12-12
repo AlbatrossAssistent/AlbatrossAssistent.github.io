@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.albatrossassistent.gluco.EntryLiveTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-12T22:08:27" hostname="PC" time="0.01">
+  <properties/>
+  <testcase name="showsSuggestionWhatWasSetAndTheDifference" classname="io.github.albatrossassistent.gluco.EntryLiveTest" time="0.008"/>
+  <testcase name="nothingRecognisedSaysWait" classname="io.github.albatrossassistent.gluco.EntryLiveTest" time="0.0"/>
+  <testcase name="deliveryScreenIsReadAsAnEntryScreen" classname="io.github.albatrossassistent.gluco.EntryLiveTest" time="0.0"/>
+  <testcase name="lessThanSuggestedShowsAMinus" classname="io.github.albatrossassistent.gluco.EntryLiveTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

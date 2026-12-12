@@ -31,7 +31,7 @@ open class AlarmActivity : Activity() {
     private fun keyStop() = Glucose.prefs(this).getBoolean("keyStop", true)
     private val power = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!silent && keyStop() && !isFinishing) stopNow() } }
     private var look = org.json.JSONObject()
-    private var ownButtons = listOf<Pair<org.json.JSONObject, Button>>()
+    private var ownButtons = listOf<Pair<org.json.JSONObject, Button?>>()
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         // the volume buttons can do what the design says: one of the own buttons, an action, or nothing
         val map = when (code) { KeyEvent.KEYCODE_VOLUME_UP -> look.optString("volUp"); KeyEvent.KEYCODE_VOLUME_DOWN -> look.optString("volDown"); else -> "" }
@@ -91,11 +91,17 @@ open class AlarmActivity : Activity() {
             else -> android.graphics.Typeface.DEFAULT
         }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(28), dp(28), dp(28), dp(28)); setBackgroundColor(Color.parseColor("#B3261E")) }
+        // a free layout (dragged together in Gluco): every part has its own place on the screen, as fractions of it. Without one, the parts stack as always.
+        val lay = look.optJSONArray("layout")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }?.takeIf { it.isNotEmpty() }
+        val ids = lay?.map { it.optString("id") }.orEmpty()
+        fun want(id: String, flag: Boolean) = if (lay != null) id in ids else flag
+        val named = LinkedHashMap<String, android.view.View>()
+        fun put(id: String, v: android.view.View, lp: LinearLayout.LayoutParams? = null) { named[id] = v; if (lay == null) { if (lp != null) box.addView(v, lp) else box.addView(v) } }
         fun text(s: String, size: Float, bold: Boolean = false) = TextView(this).apply {
             this.text = s; textSize = size; setTextColor(fg); gravity = Gravity.CENTER; typeface = face; if (bold) setTypeface(face, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(6))
         }
         if (look.optBoolean("bright", false)) window.attributes = window.attributes.apply { screenBrightness = 1f }
-        if (look.optBoolean("showClock", false)) clock = text("", 22f).also { box.addView(it); it.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date()) }
+        if (want("clock", look.optBoolean("showClock", false))) clock = text("", 22f).also { put("clock", it); it.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date()) }
         val since = p.getLong("alarmSince", 0); val u = Glucose.unitName(this); val nd = !test && Glucose.nodata(this)
         val own = if (preview) Glucose.owns(this).find { "custom_" + it.id == key } else if (test || nd) null else Glucose.ownNow(this)
         when (if (silent) null else own?.screen) {
@@ -107,35 +113,39 @@ open class AlarmActivity : Activity() {
         val names = mapOf("high" to "Glucose high", "low" to "Glucose LOW", "urgent" to "Urgent low", "nodata" to "No sensor reading", "fall" to "Falling quickly")
         val title = look.optString("title").ifEmpty { if (preview) own?.name ?: names[key] ?: "Alarm" else "" }
         val titleSize = when (look.optString("titleSize")) { "s" -> 22f; "l" -> 40f; else -> 30f }
-        box.addView(text(title.ifEmpty { if (own != null) own.name else if (!test && Glucose.falling(this)) "Falling quickly" else if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high" }, titleSize, true))
+        put("title", text(title.ifEmpty { if (own != null) own.name else if (!test && Glucose.falling(this)) "Falling quickly" else if (test) (if (low) "Test: low alarm" else "Test alarm") else if (nd) "No sensor reading" else if (low) "Glucose LOW" else "Glucose high" }, titleSize, true))
         val big = when (look.optString("size")) { "s" -> 44f; "l" -> 84f; "xl" -> 110f; else -> 64f }
-        value = text("", big, true).also { box.addView(it) }
-        ago = text("", 16f).also { if (show("showAgo")) box.addView(it) }
+        value = text("", big, true).also { put("value", it) }
+        ago = text("", 16f).also { if (want("ago", show("showAgo"))) put("ago", it) }
         showValue()
         // the last two hours as a small line, with the low and high levels
-        if (look.optBoolean("showGraph", false)) box.addView(MiniGraph(this, Glucose.readings(this), fg), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110)).apply { setMargins(0, dp(8), 0, dp(8)) })
-        if (look.optBoolean("showForecast", false) && !nd) GlucoseHost.predict(this, 30)?.let { box.addView(text("In 30 min about ${Glucose.fmt(this, Math.round(it).toInt())} $u (forecast)", 17f)) }
+        if (want("graph", look.optBoolean("showGraph", false))) put("graph", MiniGraph(this, Glucose.readings(this), fg), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110)).apply { setMargins(0, dp(8), 0, dp(8)) })
+        if (lay == null && look.optBoolean("showForecast", false) && !nd) GlucoseHost.predict(this, 30)?.let { box.addView(text("In 30 min about ${Glucose.fmt(this, Math.round(it).toInt())} $u (forecast)", 17f)) }
         // units to give for a high, from CamAPS's own numbers (an estimate: CamAPS's calculator has the last word)
-        if (look.optBoolean("showUnits", false) && !nd && !low) {
+        if (want("units", look.optBoolean("showUnits", false)) && !nd && !low) {
             val v = p.getInt("last", 0)
             val u = if (v > 0) GlucoseHost.unitsToGive(this, v) else null
-            if (u != null) { box.addView(text("≈ ${"%.2f".format(u.first).trimEnd('0').trimEnd('.', ',')} U to give", 30f, true)); box.addView(text(u.second + "\nBy CamAPS's own numbers. Check it in CamAPS's calculator before giving.", 13f)) }
-            else box.addView(text("Units to give: open CamAPS's calculator", 18f, true))
+            val ux = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; tag = "units" }
+            if (u != null) { ux.addView(text("≈ ${"%.2f".format(u.first).trimEnd('0').trimEnd('.', ',')} U to give", 30f, true)); ux.addView(text(u.second + "\nBy CamAPS's own numbers. Check it in CamAPS's calculator before giving.", 13f)) }
+            else ux.addView(text("Units to give: open CamAPS's calculator", 18f, true))
+            put("units", ux)
         }
-        look.optString("message").takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 22f, true)) }
-        val ruleAt = box.childCount
-        if (nd) box.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
+        look.optString("message").takeIf { it.isNotEmpty() }?.let { put("message", text(it, 22f, true)) }
+        val ruleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        var eatView: android.view.View? = null
+        if (nd) ruleBox.addView(text("The last reading from CamAPS FX (above) is over ${Glucose.dur(Glucose.NODATA_MIN)} old. Check the sensor, its connection and CamAPS FX.", 18f))
         else if (!test) {
             if (own != null) {
-                box.addView(text(Glucose.ownText(this, own), 18f))
-                if (own.message.isNotEmpty()) box.addView(text(own.message, 20f, true))
+                ruleBox.addView(text(Glucose.ownText(this, own), 18f))
+                if (own.message.isNotEmpty()) ruleBox.addView(text(own.message, 20f, true))
             }
-            else if (Glucose.falling(this)) box.addView(text("Dropping at least ${Glucose.rateText(this, Glucose.fallRate(this).toDouble())} per minute", 18f))
+            else if (Glucose.falling(this)) ruleBox.addView(text("Dropping at least ${Glucose.rateText(this, Glucose.fallRate(this).toDouble())} per minute", 18f))
             else if (since > 0) { val m = (System.currentTimeMillis() - since) / 60000
-                box.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
-            if (low && show("showEat")) Glucose.eatText(this, p.getInt("last", p.getInt("alarmV", 0))).takeIf { it.isNotEmpty() }?.let { box.addView(text(it, 20f, true)) }
-        } else box.addView(text(if (preview) "Preview: this is how this alarm's screen looks." else if (silent) "Vibration only" else "This is how the diabetes alarm looks and sounds.", 18f))
-        if (!show("showRule")) while (box.childCount > ruleAt) box.removeViewAt(ruleAt)
+                ruleBox.addView(text(if (low && Glucose.urgent(this)) "under ${Glucose.fmt(this, Glucose.URGENT)} $u: urgent low. Eat or drink something sugary now" else if (low) "under ${Glucose.fmt(this, Glucose.UNDER)} $u for ${m / 60} h ${m % 60} min: eat or drink something sugary" else "above ${Glucose.fmt(this, Glucose.HIGH)} $u for ${m / 60} h ${m % 60} min, not coming down", 18f)) }
+            if (low && want("eat", show("showEat"))) Glucose.eatText(this, p.getInt("last", p.getInt("alarmV", 0))).takeIf { it.isNotEmpty() }?.let { eatView = text(it, 20f, true) }
+        } else ruleBox.addView(text(if (preview) "Preview: this is how this alarm's screen looks." else if (silent) "Vibration only" else "This is how the diabetes alarm looks and sounds.", 18f))
+        if (want("rule", show("showRule"))) put("rule", ruleBox)
+        eatView?.let { if (lay != null || show("showRule")) put("eat", it) }
         val (btnText, btnPad) = when (look.optString("btnSize")) { "l" -> 32f to 30; "xl" -> 40f to 44; else -> 26f to 20 }
         val hold = look.optString("stopMode") == "hold"
         val stop = Button(this).apply {
@@ -148,12 +158,13 @@ open class AlarmActivity : Activity() {
         }
         // the buttons of one's own (designed in Gluco): each with its text, colours and what a press does
         val mine = look.optJSONArray("buttons")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
-        val ends = mine.any { it.optString("action") in listOf("stop", "snooze", "sugar", "camaps", "gluco") }
-        if (look.optBoolean("showStop", true) || !ends) box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
+        val ends = mine.filterIndexed { i, _ -> lay == null || "b${i + 1}" in ids }.any { it.optString("action") in listOf("stop", "snooze", "sugar", "camaps", "gluco") }
+        if (want("stop", look.optBoolean("showStop", true)) || !ends) put("stop", stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
         mine.forEachIndexed { i, b ->
+            if (lay != null && "b${i + 1}" !in ids) { ownButtons = ownButtons + (b to null); return@forEachIndexed }
             val bfg = runCatching { Color.parseColor(b.optString("fg")) }.getOrDefault(fg)
             val bbg = runCatching { Color.parseColor(b.optString("bg")) }.getOrNull()
-            box.addView(Button(this).apply {
+            put("b${i + 1}", Button(this).apply {
                 text = b.optString("text"); textSize = btnText * 0.8f; isAllCaps = false; typeface = face; setTextColor(bfg)
                 background = GradientDrawable().apply { setColor(bbg ?: Color.TRANSPARENT); if (bbg == null) setStroke(dp(2), bfg); cornerRadius = dp(if (look.optString("btnShape") == "square") 8 else 40).toFloat() }
                 setPadding(dp(20), dp(btnPad * 3 / 4), dp(20), dp(btnPad * 3 / 4))
@@ -163,7 +174,7 @@ open class AlarmActivity : Activity() {
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (i == 0 && stop.parent == null) 36 else 12) })
         }
         // snooze buttons: stop, and this alarm stays quiet for that long
-        look.optJSONArray("snooze")?.let { a -> if (a.length() > 0) {
+        look.optJSONArray("snooze")?.let { a -> if (a.length() > 0 && want("snooze", true)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
             for (i in 0 until a.length()) { val m = a.optInt(i); if (m <= 0) continue
                 row.addView(Button(this).apply {
@@ -172,18 +183,19 @@ open class AlarmActivity : Activity() {
                     tapFeel(this); setOnClickListener { feel(60); if (preview || test) stopNow() else { Glucose.snooze(this@AlarmActivity, m); finish() } }
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
             }
-            box.addView(text("Quiet for", 14f)); box.addView(row)
+            if (lay == null) box.addView(text("Quiet for", 14f))
+            put("snooze", row)
         } }
         // the hint says what the volume buttons really do (as designed, or as usual)
         val volName = { m: String -> when (m) { "none" -> null; "stop" -> "stop"; "silence" -> "sound off"; "sugar" -> "I ate sugar"
             "b1", "b2", "b3", "b4" -> mine.getOrNull(m[1] - '1')?.optString("text")?.let { "“$it”" }; else -> if (keyStop()) "" else null } }
         val up = look.optString("volUp").ifEmpty { "default" }; val down = look.optString("volDown").ifEmpty { "default" }
-        if (show("showHint")) {
-            if (up == "default" && down == "default") { if (keyStop()) box.addView(text(if (sugarShortcut) "Volume up to dismiss\nVolume down to confirm sugar eaten" else "Press either volume button to dismiss", 16f, true)) }
+        if (want("hint", show("showHint"))) {
+            if (up == "default" && down == "default") { if (keyStop()) put("hint", text(if (sugarShortcut) "Volume up to dismiss\nVolume down to confirm sugar eaten" else "Press either volume button to dismiss", 16f, true)) }
             else listOfNotNull(volName(up)?.let { "Volume up: " + it.ifEmpty { "dismiss" } }, volName(down)?.let { "Volume down: " + it.ifEmpty { if (sugarShortcut) "confirm sugar eaten" else "dismiss" } })
-                .takeIf { it.isNotEmpty() }?.let { box.addView(text(it.joinToString("\n"), 16f, true)) }
+                .takeIf { it.isNotEmpty() }?.let { put("hint", text(it.joinToString("\n"), 16f, true)) }
         }
-        if (!test && show("showHint")) box.addView(text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
+        if (!test && want("quiet", show("showHint"))) put("quiet", text("Quiet for ${if (low && Glucose.urgent(this)) Glucose.URGENT_QUIET_MIN else Glucose.QUIET_MIN} minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", 14f))
         val open = Button(this).apply {
             text = "Open Albatross"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
@@ -192,8 +204,16 @@ open class AlarmActivity : Activity() {
                 if (km.isKeyguardLocked) km.requestDismissKeyguard(this@AlarmActivity, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { go() } }) else go()
             }
         }
-        if (show("showOpen") && !preview) box.addView(open)
-        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(box) })
+        if (want("open", show("showOpen")) && !preview) put("open", open)
+        if (lay != null) {
+            // the free layout: each part at its own place, its text as large as its box allows. Never without a way to stop.
+            val frame = FractionLayout(this)
+            val items = lay + (if (!ends && "stop" !in ids) listOf(org.json.JSONObject().put("id", "stop").put("x", 0.06).put("y", 0.86).put("w", 0.88).put("h", 0.09)) else emptyList())
+            items.forEach { e -> named[e.optString("id")]?.let { v -> fitView(v, dp); frame.addView(v, FractionLayout.Lp(e.optDouble("x").toFloat(), e.optDouble("y").toFloat(), e.optDouble("w").toFloat(), e.optDouble("h").toFloat())) } }
+            box.setPadding(0, 0, 0, 0); box.fitsSystemWindows = true
+            box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            setContentView(box)
+        } else setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(box) })
         val blink = look.optString("blink").ifEmpty { if (low && (own == null || own.screen == "standard")) "fast" else "none" }
         if ((!silent || preview) && blink != "none") {
             // blinking: between two colours until Stop (a plain timer: it blinks even with animations off). The low alarm's default:
@@ -217,6 +237,20 @@ open class AlarmActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF))
         blinker.postDelayed(object : Runnable { override fun run() { showValue(); clock?.text = android.text.format.DateFormat.getTimeFormat(this@AlarmActivity).format(java.util.Date()); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
+    }
+    // in a free layout the text grows or shrinks to fill its box
+    private fun fitView(v: android.view.View, dp: (Int) -> Int) {
+        fun fit(t: TextView) {
+            if (t is Button) t.setPadding(dp(16), dp(6), dp(16), dp(6)) else t.setPadding(dp(3), dp(1), dp(3), dp(1)); t.gravity = Gravity.CENTER
+            if (t is Button) { t.minHeight = 0; t.minimumHeight = 0; t.minWidth = 0; t.minimumWidth = 0 }
+            t.setAutoSizeTextTypeUniformWithConfiguration(8, 160, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+        if (v is TextView) fit(v)
+        else if (v is LinearLayout) for (i in 0 until v.childCount) (v.getChildAt(i) as? TextView)?.let { t ->
+            fit(t)
+            t.layoutParams = if (v.orientation == LinearLayout.VERTICAL) LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, if (v.tag == "units" && i == 0) 2f else 1f)
+                else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }
+        }
     }
     // what an own button does. In a test or preview it only closes (nothing is stopped, snoozed or called for real).
     private fun press(b: org.json.JSONObject, view: Button?) {
@@ -267,6 +301,22 @@ open class AlarmActivity : Activity() {
         blinker.removeCallbacksAndMessages(null)
         torchId?.let { id -> runCatching { getSystemService(android.hardware.camera2.CameraManager::class.java).setTorchMode(id, false) } }
         try { unregisterReceiver(closer) } catch (_: Exception) {}; try { unregisterReceiver(power) } catch (_: Exception) {}; super.onDestroy()
+    }
+}
+
+// a screen where every part sits at fractions of its width and height (x, y, w, h), for the designs dragged together in Gluco
+class FractionLayout(c: Context) : android.view.ViewGroup(c) {
+    class Lp(val x: Float, val y: Float, val w: Float, val h: Float) : android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+    override fun checkLayoutParams(p: android.view.ViewGroup.LayoutParams?) = p is Lp
+    override fun onMeasure(ws: Int, hs: Int) {
+        val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h)
+        for (i in 0 until childCount) { val v = getChildAt(i); val p = v.layoutParams as Lp
+            v.measure(MeasureSpec.makeMeasureSpec((p.w * w).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((p.h * h).toInt(), MeasureSpec.EXACTLY)) }
+    }
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l; val h = b - t
+        for (i in 0 until childCount) { val v = getChildAt(i); val p = v.layoutParams as Lp
+            v.layout((p.x * w).toInt(), (p.y * h).toInt(), ((p.x + p.w) * w).toInt(), ((p.y + p.h) * h).toInt()) }
     }
 }
 

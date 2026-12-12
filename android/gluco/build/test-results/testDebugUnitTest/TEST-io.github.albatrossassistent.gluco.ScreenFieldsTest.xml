@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.albatrossassistent.gluco.ScreenFieldsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-12T22:08:27" hostname="PC" time="0.007">
+  <properties/>
+  <testcase name="labeledNotificationFieldsKeepCurrentDeliverySeparateFromPlans" classname="io.github.albatrossassistent.gluco.ScreenFieldsTest" time="0.004"/>
+  <testcase name="panelValuesHaveSeparateUnits" classname="io.github.albatrossassistent.gluco.ScreenFieldsTest" time="0.001"/>
+  <testcase name="calculatorEntriesAreNotDeliveries" classname="io.github.albatrossassistent.gluco.ScreenFieldsTest" time="0.0"/>
+  <testcase name="ambiguousFieldsAndUnlabeledChartNumbersAreSkipped" classname="io.github.albatrossassistent.gluco.ScreenFieldsTest" time="0.001"/>
+  <testcase name="onlyExplicitCompletedBolusesQualify" classname="io.github.albatrossassistent.gluco.ScreenFieldsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

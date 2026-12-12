@@ -1,0 +1,516 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="io.github.albatrossassistent.gluco"
+4    android:versionCode="51"
+5    android:versionName="1.2.47" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="35" />
+10    <!-- only apps signed with the same key (Albatross) may use the link; both apps declare it, so the order of install doesn't matter -->
+11    <permission
+11-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:4:5-116
+12        android:name="io.github.albatrossassistent.permission.GLUCO"
+12-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:4:17-77
+13        android:protectionLevel="signature" />
+13-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:4:78-113
+14
+15    <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
+15-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:5:5-85
+15-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:5:22-82
+16
+17    <queries>
+17-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:6:5-83
+18        <package android:name="io.github.albatrossassistent.app" />
+18-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:6:14-73
+18-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:6:23-70
+19    </queries>
+20
+21    <!-- the diabetes alarm (the shared engine in android/glucose) -->
+22    <uses-permission android:name="android.permission.INTERNET" />
+22-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:9:5-67
+22-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:9:22-64
+23    <!-- only usable once given from a PC with adb; lets Gluco switch Wireless debugging on (AdbWifi) -->
+24    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+24-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:11:5-79
+24-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:11:22-77
+25    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+25-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:12:5-77
+25-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:12:22-74
+26    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+26-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:13:5-86
+26-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:13:22-83
+27    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+27-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:14:5-85
+27-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:14:22-82
+28    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+28-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:15:5-81
+28-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:15:22-78
+29    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+29-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:16:5-79
+29-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:16:22-76
+30    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+30-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:17:5-95
+30-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:17:22-92
+31    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+31-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:18:5-81
+31-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:18:22-78
+32    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+32-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:19:5-78
+32-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:19:22-75
+33    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+33-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:20:5-74
+33-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:20:22-71
+34    <uses-permission
+34-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:21:5-106
+35        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+35-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:21:22-76
+36        android:maxSdkVersion="32" />
+36-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:21:77-103
+37    <uses-permission android:name="android.permission.VIBRATE" />
+37-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:22:5-66
+37-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:22:22-63
+38    <!-- only for alarms that ring at (or away from) a place; asked for when such an alarm is made -->
+39    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+39-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:24:5-79
+39-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:24:22-76
+40    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+40-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:25:5-81
+40-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:25:22-78
+41    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+41-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:26:5-85
+41-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:26:22-82
+42    <uses-permission android:name="android.permission.WAKE_LOCK" />
+42-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:27:5-68
+42-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:27:22-65
+43    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+43-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:28:5-80
+43-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:28:22-77
+44    <!-- it updates itself (GlucoUpdate.kt) -->
+45    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+45-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:30:5-83
+45-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:30:22-80
+46
+47    <permission
+47-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:22:5-24:47
+48        android:name="io.github.albatrossassistent.gluco.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+48-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:23:9-81
+49        android:protectionLevel="signature" />
+49-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:24:9-44
+50
+51    <uses-permission android:name="io.github.albatrossassistent.gluco.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+51-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:26:5-97
+51-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:26:22-94
+52
+53    <application
+53-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:32:5-122:19
+54        android:allowBackup="false"
+54-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:37:9-36
+55        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+55-->[androidx.core:core:1.13.1] C:\Users\mail\.gradle\caches\8.9\transforms\c7d9af68416eeecf8a4a6ac0b77be855\transformed\core-1.13.1\AndroidManifest.xml:28:18-86
+56        android:debuggable="true"
+57        android:extractNativeLibs="false"
+58        android:icon="@mipmap/ic_launcher"
+58-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:34:9-43
+59        android:label="Moonbase Gluco"
+59-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:33:9-39
+60        android:roundIcon="@mipmap/ic_launcher"
+60-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:35:9-48
+61        android:theme="@style/GlucoTheme" >
+61-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:36:9-42
+62        <activity
+62-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:38:9-43:20
+63            android:name="io.github.albatrossassistent.gluco.MainActivity"
+63-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:38:19-81
+64            android:exported="true" >
+64-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:38:82-105
+65            <intent-filter>
+65-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:39:13-42:29
+66                <action android:name="android.intent.action.MAIN" />
+66-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:40:17-69
+66-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:40:25-66
+67
+68                <category android:name="android.intent.category.LAUNCHER" />
+68-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:41:17-77
+68-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:41:27-74
+69            </intent-filter>
+70        </activity>
+71        <!-- opens a permission page; Albatross' settings use it too -->
+72        <activity
+72-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:45:9-46:176
+73            android:name="io.github.albatrossassistent.gluco.AskActivity"
+73-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:45:19-80
+74            android:excludeFromRecents="true"
+74-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:46:140-173
+75            android:exported="true"
+75-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:45:81-104
+76            android:permission="io.github.albatrossassistent.permission.GLUCO"
+76-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:46:13-79
+77            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+77-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:46:80-139
+78        <!-- Albatross mirrors Gluco through this (call() only) -->
+79        <provider
+79-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:48:9-49:106
+80            android:name="io.github.albatrossassistent.gluco.GlucoProvider"
+80-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:48:19-82
+81            android:authorities="io.github.albatrossassistent.gluco.link"
+81-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:48:83-144
+82            android:exported="true"
+82-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:49:13-36
+83            android:permission="io.github.albatrossassistent.permission.GLUCO" />
+83-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:49:37-103
+84
+85        <service
+85-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:51:9-59:19
+86            android:name="io.github.albatrossassistent.app.GlucoseListener"
+86-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:52:13-76
+87            android:exported="true"
+87-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:53:13-36
+88            android:label="Moonbase Gluco (reads CamAPS FX)"
+88-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:54:13-61
+89            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+89-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:55:13-87
+90            <intent-filter>
+90-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:56:13-58:29
+91                <action android:name="android.service.notification.NotificationListenerService" />
+91-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:57:17-99
+91-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:57:25-96
+92            </intent-filter>
+93        </service>
+94
+95        <receiver
+95-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:60:9-65:20
+96            android:name="io.github.albatrossassistent.app.GlucoseReceiver"
+96-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:60:19-82
+97            android:exported="false" >
+97-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:60:83-107
+98            <intent-filter>
+98-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:61:13-64:29
+99                <action android:name="android.intent.action.TIME_SET" />
+99-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:62:17-73
+99-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:62:25-70
+100                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+100-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:63:17-81
+100-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:63:25-78
+101            </intent-filter>
+102        </receiver>
+103
+104        <service
+104-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:66:9-164
+105            android:name="io.github.albatrossassistent.app.UpdateCheckJob"
+105-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:66:18-80
+106            android:exported="true"
+106-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:66:138-161
+107            android:permission="android.permission.BIND_JOB_SERVICE" />
+107-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:66:81-137
+108
+109        <receiver
+109-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:67:9-114
+110            android:name="io.github.albatrossassistent.app.UpdateCheckReceiver"
+110-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:67:19-86
+111            android:exported="false" />
+111-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:67:87-111
+112
+113        <activity
+113-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:68:9-76:49
+114            android:name="io.github.albatrossassistent.app.AlarmActivity"
+114-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:69:13-74
+115            android:excludeFromRecents="true"
+115-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:74:13-46
+116            android:exported="false"
+116-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:70:13-37
+117            android:launchMode="singleInstance"
+117-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:73:13-48
+118            android:showWhenLocked="true"
+118-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:71:13-42
+119            android:taskAffinity=".alarm"
+119-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:75:13-42
+120            android:theme="@style/GlucoTheme"
+120-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:76:13-46
+121            android:turnScreenOn="true" />
+121-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:72:13-40
+122        <activity
+122-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:77:9-85:49
+123            android:name="io.github.albatrossassistent.app.SilentActivity"
+123-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:78:13-75
+124            android:excludeFromRecents="true"
+124-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:83:13-46
+125            android:exported="false"
+125-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:79:13-37
+126            android:launchMode="singleInstance"
+126-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:82:13-48
+127            android:showWhenLocked="true"
+127-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:80:13-42
+128            android:taskAffinity=".silentAlarm"
+128-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:84:13-48
+129            android:theme="@style/GlucoTheme"
+129-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:85:13-46
+130            android:turnScreenOn="false" />
+130-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:81:13-41
+131        <!-- glucose falling quickly: the blue page over the lock screen (not an alarm) -->
+132        <activity
+132-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:87:9-95:49
+133            android:name="io.github.albatrossassistent.app.FallActivity"
+133-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:88:13-73
+134            android:excludeFromRecents="true"
+134-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:93:13-46
+135            android:exported="false"
+135-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:89:13-37
+136            android:launchMode="singleInstance"
+136-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:92:13-48
+137            android:showWhenLocked="true"
+137-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:90:13-42
+138            android:taskAffinity=".fall"
+138-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:94:13-41
+139            android:theme="@style/GlucoTheme"
+139-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:95:13-46
+140            android:turnScreenOn="true" />
+140-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:91:13-40
+141
+142        <receiver
+142-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:96:9-111
+143            android:name="io.github.albatrossassistent.gluco.UpdateReceiver"
+143-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:96:19-83
+144            android:exported="false" />
+144-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:96:84-108
+145
+146        <meta-data
+146-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:97:9-105
+147            android:name="com.google.mlkit.vision.DEPENDENCIES"
+147-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:97:20-71
+148            android:value="barcode_ui,ocr" />
+148-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:97:72-102
+149
+150        <receiver
+150-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:98:9-103:20
+151            android:name="io.github.albatrossassistent.gluco.BootReceiver"
+151-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:98:19-81
+152            android:exported="true" >
+152-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:98:82-105
+153            <intent-filter>
+153-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:99:13-102:29
+154                <action android:name="android.intent.action.BOOT_COMPLETED" />
+154-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:100:17-79
+154-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:100:25-76
+155                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+155-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:101:17-84
+155-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:101:25-81
+156            </intent-filter>
+157        </receiver>
+158
+159        <!-- the number on the always-on display (an accessibility overlay; reads nothing) -->
+160        <service
+160-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:106:9-111:19
+161            android:name="io.github.albatrossassistent.gluco.CamapsScreen"
+161-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:106:18-80
+162            android:exported="true"
+162-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:107:13-36
+163            android:label="Gluco · CamAPS screen reader"
+163-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:107:37-81
+164            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" >
+164-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:108:13-79
+165            <intent-filter>
+165-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:13-119
+166                <action android:name="android.accessibilityservice.AccessibilityService" />
+166-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:28-103
+166-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:36-100
+167            </intent-filter>
+168
+169            <meta-data
+169-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:13-108
+170                android:name="android.accessibilityservice"
+170-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:24-67
+171                android:resource="@xml/camaps_screen" />
+171-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:68-105
+172        </service>
+173        <service
+173-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:112:9-121:19
+174            android:name="io.github.albatrossassistent.gluco.GlucoAod"
+174-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:113:13-71
+175            android:exported="true"
+175-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:114:13-36
+176            android:label="Moonbase Gluco"
+176-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:115:13-43
+177            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" >
+177-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:116:13-79
+178            <intent-filter>
+178-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:13-119
+179                <action android:name="android.accessibilityservice.AccessibilityService" />
+179-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:28-103
+179-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:109:36-100
+180            </intent-filter>
+181
+182            <meta-data
+182-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:13-108
+183                android:name="android.accessibilityservice"
+183-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:24-67
+184                android:resource="@xml/glucose_aod" />
+184-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\gluco\src\main\AndroidManifest.xml:110:68-105
+185        </service>
+186        <!--
+187        This activity is an invisible delegate activity to start scanner activity
+188        and receive result, so it's unnecessary to support screen orientation and
+189        we can avoid any side effect from activity recreation in any case.
+190        -->
+191        <activity
+191-->[com.google.android.gms:play-services-code-scanner:16.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\077bad966e970ea6f750324a5d08f23a\transformed\play-services-code-scanner-16.1.0\AndroidManifest.xml:15:9-20:20
+192            android:name="com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity"
+192-->[com.google.android.gms:play-services-code-scanner:16.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\077bad966e970ea6f750324a5d08f23a\transformed\play-services-code-scanner-16.1.0\AndroidManifest.xml:16:13-107
+193            android:exported="false"
+193-->[com.google.android.gms:play-services-code-scanner:16.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\077bad966e970ea6f750324a5d08f23a\transformed\play-services-code-scanner-16.1.0\AndroidManifest.xml:17:13-37
+194            android:screenOrientation="portrait" >
+194-->[com.google.android.gms:play-services-code-scanner:16.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\077bad966e970ea6f750324a5d08f23a\transformed\play-services-code-scanner-16.1.0\AndroidManifest.xml:18:13-49
+195        </activity>
+196
+197        <service
+197-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:9:9-15:19
+198            android:name="com.google.mlkit.common.internal.MlKitComponentDiscoveryService"
+198-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:10:13-91
+199            android:directBootAware="true"
+199-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:17:13-43
+200            android:exported="false" >
+200-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:11:13-37
+201            <meta-data
+201-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:12:13-14:85
+202                android:name="com.google.firebase.components:com.google.mlkit.vision.text.internal.TextRegistrar"
+202-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:13:17-114
+203                android:value="com.google.firebase.components.ComponentRegistrar" />
+203-->[com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0] C:\Users\mail\.gradle\caches\8.9\transforms\155d4ad46d5240542b5dd68bad2ba5b0\transformed\play-services-mlkit-text-recognition-common-19.1.0\AndroidManifest.xml:14:17-82
+204            <meta-data
+204-->[com.google.mlkit:vision-common:17.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\ca36a05d6a49ed0c2be0f7dd182492a0\transformed\vision-common-17.3.0\AndroidManifest.xml:12:13-14:85
+205                android:name="com.google.firebase.components:com.google.mlkit.vision.common.internal.VisionCommonRegistrar"
+205-->[com.google.mlkit:vision-common:17.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\ca36a05d6a49ed0c2be0f7dd182492a0\transformed\vision-common-17.3.0\AndroidManifest.xml:13:17-124
+206                android:value="com.google.firebase.components.ComponentRegistrar" />
+206-->[com.google.mlkit:vision-common:17.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\ca36a05d6a49ed0c2be0f7dd182492a0\transformed\vision-common-17.3.0\AndroidManifest.xml:14:17-82
+207            <meta-data
+207-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:20:13-22:85
+208                android:name="com.google.firebase.components:com.google.mlkit.common.internal.CommonComponentRegistrar"
+208-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:21:17-120
+209                android:value="com.google.firebase.components.ComponentRegistrar" />
+209-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:22:17-82
+210        </service>
+211
+212        <provider
+212-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:9:9-13:38
+213            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+213-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:10:13-78
+214            android:authorities="io.github.albatrossassistent.gluco.mlkitinitprovider"
+214-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:11:13-69
+215            android:exported="false"
+215-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:12:13-37
+216            android:initOrder="99" />
+216-->[com.google.mlkit:common:18.11.0] C:\Users\mail\.gradle\caches\8.9\transforms\c82c8497a392f9cbe94e541e6df5ef34\transformed\common-18.11.0\AndroidManifest.xml:13:13-35
+217
+218        <activity
+218-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\mail\.gradle\caches\8.9\transforms\51dfb8c920a94547f50d37db7431d2bc\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:9-173
+219            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+219-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\mail\.gradle\caches\8.9\transforms\51dfb8c920a94547f50d37db7431d2bc\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:19-85
+220            android:exported="false"
+220-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\mail\.gradle\caches\8.9\transforms\51dfb8c920a94547f50d37db7431d2bc\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:146-170
+221            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+221-->[com.google.android.gms:play-services-base:18.5.0] C:\Users\mail\.gradle\caches\8.9\transforms\51dfb8c920a94547f50d37db7431d2bc\transformed\play-services-base-18.5.0\AndroidManifest.xml:5:86-145
+222
+223        <meta-data
+223-->[com.google.android.gms:play-services-basement:18.4.0] C:\Users\mail\.gradle\caches\8.9\transforms\d057994848d05b433e5c4a41b943e9b2\transformed\play-services-basement-18.4.0\AndroidManifest.xml:6:9-122
+224            android:name="com.google.android.gms.version"
+224-->[com.google.android.gms:play-services-basement:18.4.0] C:\Users\mail\.gradle\caches\8.9\transforms\d057994848d05b433e5c4a41b943e9b2\transformed\play-services-basement-18.4.0\AndroidManifest.xml:6:20-65
+225            android:value="@integer/google_play_services_version" />
+225-->[com.google.android.gms:play-services-basement:18.4.0] C:\Users\mail\.gradle\caches\8.9\transforms\d057994848d05b433e5c4a41b943e9b2\transformed\play-services-basement-18.4.0\AndroidManifest.xml:6:66-119
+226
+227        <provider
+227-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:24:9-32:20
+228            android:name="androidx.startup.InitializationProvider"
+228-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:25:13-67
+229            android:authorities="io.github.albatrossassistent.gluco.androidx-startup"
+229-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:26:13-68
+230            android:exported="false" >
+230-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:27:13-37
+231            <meta-data
+231-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:29:13-31:52
+232                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+232-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:30:17-75
+233                android:value="androidx.startup" />
+233-->[androidx.emoji2:emoji2:1.2.0] C:\Users\mail\.gradle\caches\8.9\transforms\d274fa811680ba4a90ad500d153c6f6c\transformed\emoji2-1.2.0\AndroidManifest.xml:31:17-49
+234            <meta-data
+234-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\mail\.gradle\caches\8.9\transforms\36c498859f8ef032ab3bccbc4ca6ea99\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:29:13-31:52
+235                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+235-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\mail\.gradle\caches\8.9\transforms\36c498859f8ef032ab3bccbc4ca6ea99\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:30:17-78
+236                android:value="androidx.startup" />
+236-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\mail\.gradle\caches\8.9\transforms\36c498859f8ef032ab3bccbc4ca6ea99\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:31:17-49
+237            <meta-data
+237-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:29:13-31:52
+238                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+238-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:30:17-85
+239                android:value="androidx.startup" />
+239-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:31:17-49
+240        </provider>
+241
+242        <service
+242-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:29:9-35:19
+243            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+243-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:30:13-103
+244            android:exported="false" >
+244-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:31:13-37
+245            <meta-data
+245-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:32:13-34:39
+246                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+246-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:33:17-94
+247                android:value="cct" />
+247-->[com.google.android.datatransport:transport-backend-cct:2.3.3] C:\Users\mail\.gradle\caches\8.9\transforms\1eaee9326ac1d80656c62c4a921caa6a\transformed\transport-backend-cct-2.3.3\AndroidManifest.xml:34:17-36
+248        </service>
+249        <service
+249-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:26:9-30:19
+250            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+250-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:27:13-117
+251            android:exported="false"
+251-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:28:13-37
+252            android:permission="android.permission.BIND_JOB_SERVICE" >
+252-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:29:13-69
+253        </service>
+254
+255        <receiver
+255-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:32:9-34:40
+256            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+256-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:33:13-132
+257            android:exported="false" />
+257-->[com.google.android.datatransport:transport-runtime:2.2.6] C:\Users\mail\.gradle\caches\8.9\transforms\e69e44a50756995c575325f34da510cd\transformed\transport-runtime-2.2.6\AndroidManifest.xml:34:13-37
+258        <receiver
+258-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:34:9-52:20
+259            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+259-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:35:13-76
+260            android:directBootAware="false"
+260-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:36:13-44
+261            android:enabled="true"
+261-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:37:13-35
+262            android:exported="true"
+262-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:38:13-36
+263            android:permission="android.permission.DUMP" >
+263-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:39:13-57
+264            <intent-filter>
+264-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:40:13-42:29
+265                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+265-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:41:17-91
+265-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:41:25-88
+266            </intent-filter>
+267            <intent-filter>
+267-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:43:13-45:29
+268                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+268-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:44:17-85
+268-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:44:25-82
+269            </intent-filter>
+270            <intent-filter>
+270-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:46:13-48:29
+271                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+271-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:47:17-88
+271-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:47:25-85
+272            </intent-filter>
+273            <intent-filter>
+273-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:49:13-51:29
+274                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+274-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:50:17-95
+274-->[androidx.profileinstaller:profileinstaller:1.3.0] C:\Users\mail\.gradle\caches\8.9\transforms\68502a53e3187b71cbf963e02c0cc854\transformed\profileinstaller-1.3.0\AndroidManifest.xml:50:25-92
+275            </intent-filter>
+276        </receiver>
+277    </application>
+278
+279</manifest>

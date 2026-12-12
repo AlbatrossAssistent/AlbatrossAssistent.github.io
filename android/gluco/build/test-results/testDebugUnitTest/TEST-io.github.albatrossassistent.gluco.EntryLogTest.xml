@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.albatrossassistent.gluco.EntryLogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-12T22:08:27" hostname="PC" time="0.002">
+  <properties/>
+  <testcase name="aSessionStaysOpenWhileScreensChange" classname="io.github.albatrossassistent.gluco.EntryLogTest" time="0.001"/>
+  <testcase name="mealWithTheUnitsRaisedByThePatient" classname="io.github.albatrossassistent.gluco.EntryLogTest" time="0.001"/>
+  <testcase name="changingTheCarbsRecalculatesAndIsNotAnAddition" classname="io.github.albatrossassistent.gluco.EntryLogTest" time="0.0"/>
+  <testcase name="carbsOnlyFormsAreHypoOrSlowMeals" classname="io.github.albatrossassistent.gluco.EntryLogTest" time="0.0"/>
+  <testcase name="correctionHasNoCarbsAndIsConfirmedByTheInformationPanel" classname="io.github.albatrossassistent.gluco.EntryLogTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

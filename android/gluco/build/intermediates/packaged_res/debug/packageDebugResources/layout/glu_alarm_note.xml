@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The diabetes alarm's notification (Glucose.showAlarm): the number large, so even the small banner shows it -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp">
+    <TextView android:id="@+id/glu_v" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="34sp" android:textStyle="bold" android:includeFontPadding="false" android:singleLine="true" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingStart="12dp">
+        <TextView android:id="@+id/glu_t" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textStyle="bold" android:singleLine="true" />
+        <TextView android:id="@+id/glu_s" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification" android:maxLines="3" />
+    </LinearLayout>
+</LinearLayout>

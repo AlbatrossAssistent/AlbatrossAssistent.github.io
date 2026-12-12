@@ -165,6 +165,18 @@
   .lk-stop { border-radius: 30px; padding: 8px; font-weight: 600; margin-top: 6px; }
   .lk-sn { border: 1.5px solid; border-radius: 20px; padding: 2px 8px; font-size: 11px; }
   .lk-own { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .lc-phone { width: min(250px, 72%); aspect-ratio: 9 / 19.5; margin: 6px auto; border: 6px solid #2b2b30; border-radius: 30px; overflow: hidden; position: relative; background: #000; }
+  .lc-screen { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .lc-el { position: absolute; box-sizing: border-box; border: 1px dashed rgba(255,255,255,.5); display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.12; cursor: grab; touch-action: none; }
+  .lc-in { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+  .lc-el.sel { outline: 2px solid #0A84FF; outline-offset: 0; z-index: 5; border-color: transparent; }
+  .lc-h { position: absolute; right: -1px; bottom: -1px; width: 20px; height: 20px; background: #0A84FF; border-radius: 8px 0 0 0; touch-action: none; cursor: nwse-resize; }
+  .lc-g { position: absolute; background: #FF2D95; pointer-events: none; z-index: 9; }
+  .lc-pal { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .lc-chip { border: 1.5px dashed var(--line); border-radius: 18px; padding: 5px 10px; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .lk-own.hl { background: rgba(10,132,255,.12); border-radius: 10px; padding-left: 6px; }
+  #lookEditor.free .lk-flag, #lookEditor.free #lkPrev { display: none; }
+  #lookEditor:not(.free) .lk-freebox { display: none; }
   .lk-t { width: 13em !important; text-align: left !important; padding: 4px 8px !important; }
   .lk-c { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lk-c input[type=color] { width: 36px; height: 28px; border: 0; padding: 0; background: none; }
   .sw8 { display: inline-flex; gap: 3px; flex-wrap: wrap; } .sw8 i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
@@ -611,15 +623,34 @@ function lookDefaults(key) {
     noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false, ring: "sound", showStop: true, buttons: [], showUnits: false, volUp: "default", volDown: "default" };
 }
 const SWATCH = ["#B3261E", "#FF1744", "#5C0011", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#15477E", "#BF5AF2", "#1C1D21", "#000000", "#FFFFFF"];
+const btnRow = (b, i, fg) => `<div class="lk-own" data-i="${i}">
+      <span style="display:flex;gap:6px;align-items:center"><input class="lvn lk-t lkbT" maxlength="30" placeholder="Button ${i + 1}, e.g. I ate sugar" value="${esc(b.text || "")}"><button type="button" class="btn lkbDel">Remove</button></span>
+      <label class="lk-b"><input type="checkbox" class="lkbHold"${b.hold ? " checked" : ""}> needs holding (no pressing it by accident)</label>
+      <span class="lk-c">Colour <input type="color" class="lkbBg" value="${b.bg || "#FFFFFF"}"><label class="lk-b"><input type="checkbox" class="lkbOut"${b.bg ? "" : " checked"}> outline only</label> Text <input type="color" class="lkbFg" value="${b.fg || fg}"></span>
+      <span>Does ${`<select class="snd lkbA">${[["stop", "Stop the alarm"], ["snooze", "Quiet for …"], ["silence", "Sound off (the screen stays)"], ["sugar", "I ate sugar (stops it)"], ["camaps", "Stop and open CamAPS"], ["gluco", "Stop and open Gluco"], ["dial", "Call a number"]].map(([k, n]) => `<option value="${k}"${k === (b.action || "stop") ? " selected" : ""}>${n}</option>`).join("")}</select>`}
+        <span class="lkbMin"${b.action === "snooze" ? "" : " hidden"}><input class="lvn" inputmode="numeric" style="width:4em" value="${b.min || 30}"> min</span>
+        <span class="lkbNum"${b.action === "dial" ? "" : " hidden"}><input class="lvn lk-t" inputmode="tel" style="width:9em" placeholder="+49 …" value="${esc(b.number || "")}"></span></span></div>`;
 function lookEditor() {
   if (!lookKeys().some(([k]) => k === lookKey)) lookKey = "low";
   const l = { ...lookDefaults(lookKey), ...((S.looks || {})[lookKey] || {}) };
   const colour = (id, label, v) => `<div class="lk-c">${label} <input type="color" id="${id}" value="${v}"><span class="sw8">${SWATCH.map((c) => `<i data-col="${id}" data-v="${c}" style="background:${c}"></i>`).join("")}</span></div>`;
-  const box = (id, label, on) => `<label class="lk-b"><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`;
+  const FLAGS = ["lkRule", "lkEat", "lkAgo", "lkHint", "lkOpen", "lkClock", "lkGraph", "lkUnits", "lkShowStop"];
+  const box = (id, label, on) => `<label class="lk-b${FLAGS.includes(id) ? " lk-flag" : ""}"><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`;
   const pick = (id, v, opts) => `<select id="${id}" class="snd">${opts.map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
-  return `<div id="lookEditor" class="row col lv">
+  const draft = document.querySelector("#lookEditor[data-edited]");   // a design being worked on keeps its layout while the page redraws
+  if (!(draft && draft.querySelector("#lookKey").value === lookKey)) { LK.layout = Array.isArray(l.layout) && l.layout.length ? l.layout.map((e) => ({ ...e })) : null; LK.sel = null; }
+  return `<div id="lookEditor" class="row col lv${LK.layout ? " free" : ""}">
     <div>Alarm <select id="lookKey" class="snd">${lookKeys().map(([k, n]) => `<option value="${k}"${k === lookKey ? " selected" : ""}>${esc(n)}${(S.looks || {})[k] ? " · own design" : ""}</option>`).join("")}</select></div>
     <div class="lk-prev" id="lkPrev"></div>
+    <label class="lk-b"><input type="checkbox" id="lkFree"${LK.layout ? " checked" : ""}> Arrange the screen freely: drag every part where you want it</label>
+    <div class="lk-freebox">
+      <div class="lc-phone"><div class="lc-screen" id="lkCanvas"></div></div>
+      <div class="fc" style="font-size:12px;text-align:center">Drag a part to move it, drag the blue corner to resize it (the text grows with its box). Pink lines show what it snaps to.</div>
+      <label class="lk-b"><input type="checkbox" id="lkSnap" checked> Snap to the edges, the middle and the other parts</label>
+      <div style="font-weight:600">Add a part <span class="fc" style="font-size:12px;font-weight:400">(tap, or drag it onto the phone)</span></div>
+      <div class="lc-pal" id="lkPal"></div>
+      <div id="lkSel" class="fc" style="font-size:13px"></div>
+    </div>
     <div>Title <input id="lkTitle" class="lvn lk-t" maxlength="40" placeholder="as usual" value="${esc(l.title)}"></div>
     <div>Message <input id="lkMsg" class="lvn lk-t" maxlength="200" placeholder="e.g. Drink juice from the fridge" value="${esc(l.message)}"></div>
     ${colour("lkBg", "Background", l.bg)}${colour("lkBg2", "Blinks with", l.bg2)}${colour("lkFg", "Text", l.fg)}${colour("lkBtn", "Button", l.button)}${colour("lkBtnText", "Button text", l.buttonText)}
@@ -628,14 +659,9 @@ function lookEditor() {
     ${lookKey === "urgent" ? '<div class="fc" style="font-size:12px">The urgent low always rings with sound.</div>' : `<div>Rings with ${pick("lkRing", l.ring, [["sound", "sound and vibration"], ["vibrate", "vibration only"], ["light", "only the screen lighting up"]])}</div>`}
     <div>Stop button says <input id="lkStop" class="lvn lk-t" maxlength="40" placeholder="Stop alarm" value="${esc(l.stopText)}"></div>
     <div style="font-weight:600;margin-top:6px">Your own buttons</div>
-    <div class="fc" style="font-size:12px;margin-top:0">Up to 4, under the Stop button. Empty text = no button.</div>
-    ${[0, 1, 2, 3].map((i) => { const b = (l.buttons || [])[i] || {}; return `<div class="lk-own" data-i="${i}">
-      <input class="lvn lk-t lkbT" maxlength="30" placeholder="Button ${i + 1}, e.g. I ate sugar" value="${esc(b.text || "")}">
-      <label class="lk-b"><input type="checkbox" class="lkbHold"${b.hold ? " checked" : ""}> needs holding (no pressing it by accident)</label>
-      <span class="lk-c">Colour <input type="color" class="lkbBg" value="${b.bg || "#FFFFFF"}"><label class="lk-b"><input type="checkbox" class="lkbOut"${b.bg ? "" : " checked"}> outline only</label> Text <input type="color" class="lkbFg" value="${b.fg || l.fg}"></span>
-      <span>Does ${`<select class="snd lkbA">${[["stop", "Stop the alarm"], ["snooze", "Quiet for …"], ["silence", "Sound off (the screen stays)"], ["sugar", "I ate sugar (stops it)"], ["camaps", "Stop and open CamAPS"], ["gluco", "Stop and open Gluco"], ["dial", "Call a number"]].map(([k, n]) => `<option value="${k}"${k === (b.action || "stop") ? " selected" : ""}>${n}</option>`).join("")}</select>`}
-        <span class="lkbMin"${b.action === "snooze" ? "" : " hidden"}><input class="lvn" inputmode="numeric" style="width:4em" value="${b.min || 30}"> min</span>
-        <span class="lkbNum"${b.action === "dial" ? "" : " hidden"}><input class="lvn lk-t" inputmode="tel" style="width:9em" placeholder="+49 …" value="${esc(b.number || "")}"></span></span></div>`; }).join("")}
+    <div class="fc" style="font-size:12px;margin-top:0">Up to 4. Under the Stop button, or wherever you drag them.</div>
+    <div id="lkBtns">${(l.buttons || []).map((b, i) => btnRow(b, i, l.fg)).join("")}</div>
+    <div class="lvb"><button type="button" class="btn" id="lkAddBtn"${(l.buttons || []).length >= 4 ? " hidden" : ""}>＋ Add a button</button></div>
     ${(() => { const vo = [["default", "as usual"], ["none", "nothing"], ["b1", "own button 1"], ["b2", "own button 2"], ["b3", "own button 3"], ["b4", "own button 4"], ["stop", "stop the alarm"], ["silence", "sound off"], ["sugar", "I ate sugar"]];
       return `<div>Volume up ${pick("lkVolUp", l.volUp, vo)}</div><div>Volume down ${pick("lkVolDown", l.volDown, vo)}</div>`; })()}
     <div class="lk-bs">${box("lkShowStop", "Show the Stop button (hidden only when one of your buttons ends the alarm)", l.showStop !== false)}</div>
@@ -674,15 +700,17 @@ function lookFromForm() {
     noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky"),
     ring: v("lkRing") || "sound", showStop: c("lkShowStop"), showUnits: c("lkUnits"), volUp: v("lkVolUp") || "default", volDown: v("lkVolDown") || "default",
     buttons: [...document.querySelectorAll("#lookEditor .lk-own")].map((r) => {
-      const q = (k) => r.querySelector(k), action = q(".lkbA").value;
-      return { text: q(".lkbT").value.trim(), action, hold: q(".lkbHold").checked, bg: q(".lkbOut").checked ? "" : q(".lkbBg").value, fg: q(".lkbFg").value,
-        min: Math.max(1, Math.min(720, +q(".lkbMin input").value || 30)), number: q(".lkbNum input").value.replace(/[^0-9+]/g, "") };
-    }).filter((b) => b.text && (b.action !== "dial" || b.number)) };
+      const q = (k) => r.querySelector(k), number = q(".lkbNum input").value.replace(/[^0-9+]/g, ""), action = q(".lkbA").value === "dial" && !number ? "stop" : q(".lkbA").value;
+      return { text: q(".lkbT").value.trim() || "Button", action, hold: q(".lkbHold").checked, bg: q(".lkbOut").checked ? "" : q(".lkbBg").value, fg: q(".lkbFg").value,
+        min: Math.max(1, Math.min(720, +q(".lkbMin input").value || 30)), number };
+    }),
+    layout: LK.layout ? LK.layout.map((e) => ({ ...e })) : undefined };
 }
 let lkTimer = 0;
 function lookPreview() {
   const p = $("#lkPrev"); if (!p) return;
   const l = lookFromForm(), name = (lookKeys().find(([k]) => k === lookKey) || [])[1] || "";
+  if (LK.layout) { drawCanvas(); blinkOn(l, $("#lkCanvas")); return; }
   const size = { s: 30, m: 42, l: 54, xl: 66 }[l.size] || 42, tsize = { s: 12, m: 15, l: 20 }[l.titleSize] || 15;
   const fam = { serif: "serif", mono: "monospace", condensed: "sans-serif-condensed, 'Arial Narrow', sans-serif", black: "sans-serif-black, 'Arial Black', sans-serif" }[l.font] || "";
   p.style.background = l.bg; p.style.color = l.fg; p.style.fontFamily = fam;
@@ -702,8 +730,176 @@ function lookPreview() {
   if (np) np.innerHTML = `<div class="lk-ni" style="background:${l.noteColor}"></div><div style="flex:1;min-width:0"><div style="font-size:12px;opacity:.7">Gluco · now${l.notePop === "silent" ? " · silent" : l.notePop === "quiet" ? " · in the list" : ""}</div>`
     + `<div style="font-weight:600">${esc(l.noteTitle || name)}${l.noteBig ? "" : ` · ${fmt(S.last || 62)}`}</div>${l.noteBig ? `<div style="font-weight:700;font-size:26px;color:${l.noteColor}">${fmt(S.last || 62)} ↘</div>` : ""}`
     + `<div style="font-size:13px;opacity:.85">${esc(l.noteText || "why it rings")}</div></div>`;
+  blinkOn(l, p);
+}
+function blinkOn(l, p) {
   clearInterval(lkTimer);
-  if (l.blink !== "none") { let i = 0; lkTimer = setInterval(() => { if (!document.body.contains(p)) return clearInterval(lkTimer); p.style.background = l.blink === "pulse" ? `color-mix(in srgb, ${l.bg} ${Math.round((Math.sin(i++ * 0.3) + 1) * 50)}%, ${l.bg2})` : (i++ % 2 ? l.bg2 : l.bg); }, l.blink === "slow" ? 1000 : l.blink === "pulse" ? 80 : 500); }
+  if (p && l.blink !== "none") { let i = 0; lkTimer = setInterval(() => { if (!document.body.contains(p)) return clearInterval(lkTimer); p.style.background = l.blink === "pulse" ? `color-mix(in srgb, ${l.bg} ${Math.round((Math.sin(i++ * 0.3) + 1) * 50)}%, ${l.bg2})` : (i++ % 2 ? l.bg2 : l.bg); }, l.blink === "slow" ? 1000 : l.blink === "pulse" ? 80 : 500); }
+}
+// ---------- a free layout: a small phone to drag the parts of the alarm screen around on (the screen draws them at the same places; Glucose.kt LAYOUT_PARTS) ----------
+const PARTS = { clock: ["Clock", .3, .04], title: ["Title", .88, .07], value: ["Sugar value", .88, .13], ago: ["How old it is", .5, .035], graph: ["Graph", .88, .13], units: ["Units to give", .88, .12],
+  message: ["Your message", .88, .07], rule: ["Why it rings", .88, .09], eat: ["Sugar to eat", .88, .06], stop: ["Stop button", .88, .085], b1: ["Button 1", .88, .07], b2: ["Button 2", .88, .07], b3: ["Button 3", .88, .07], b4: ["Button 4", .88, .07],
+  snooze: ["Snooze buttons", .88, .07], hint: ["Volume hint", .88, .06], quiet: ["Quiet-for note", .88, .05], open: ["Open Gluco", .5, .045] };
+const LK = { layout: null, sel: null };
+const r3 = (n) => Math.round(n * 1000) / 1000;
+const lkEdit = () => { const e = $("#lookEditor"); if (e) e.dataset.edited = "1"; };
+function defaultLayout(l) {
+  const bs = l.buttons || [], low = lookKey === "low" || lookKey === "urgent";
+  const on = { clock: l.showClock, title: true, value: true, ago: l.showAgo, graph: l.showGraph, units: l.showUnits, message: !!l.message, rule: l.showRule, eat: l.showEat && low, stop: l.showStop !== false || !bs.length, snooze: (l.snooze || []).length > 0, hint: l.showHint, quiet: l.showHint, open: l.showOpen };
+  bs.forEach((b, i) => (on["b" + (i + 1)] = true));
+  const ids = Object.keys(PARTS).filter((k) => on[k]), gap = .01, tot = ids.reduce((a, k) => a + PARTS[k][2] + gap, 0), f = tot > .94 ? .94 / tot : 1;
+  let y = .03;
+  return ids.map((k) => { const h = r3(PARTS[k][2] * f), e = { id: k, x: .06, y: r3(y), w: .88, h }; y += h + gap * f; if (PARTS[k][1] < .6) { e.w = PARTS[k][1]; e.x = r3((1 - e.w) / 2); } return e; });
+}
+// the biggest text (in px) that fits a box: lines wrap at spaces, about as the phone does it
+function fitPx(text, w, h, bold) {
+  const cw = bold ? .6 : .53;
+  for (let fs = Math.min(h * .85, 110); fs > 5; fs -= .5) {
+    const per = Math.max(1, Math.floor(w / (fs * cw))); let lines = 0, ok = true;
+    for (const para of String(text).split("\n")) { let cur = 0, n = 1; for (const wd of para.split(/\s+/)) { if (wd.length > per) { ok = false; break; } if (cur && cur + 1 + wd.length > per) { n++; cur = wd.length; } else cur += (cur ? 1 : 0) + wd.length; } if (!ok) break; lines += n; }
+    if (ok && lines * fs * 1.15 <= h) return fs;
+  }
+  return 5;
+}
+function partName(id) { const b = /^b(\d)$/.exec(id); if (!b) return PARTS[id][0]; const t = lookFromForm().buttons[b[1] - 1]; return t ? `Button ${b[1]}: ${t.text}` : PARTS[id][0]; }
+function partInner(e, l, W, H) {
+  const bw = e.w * W - 4, bh = e.h * H - 2, id = e.id, key = (lookKeys().find(([k]) => k === lookKey) || [])[1] || "";
+  const t = (s, bold, w = bw, h = bh) => `<span style="font-size:${fitPx(s, w, h, bold).toFixed(1)}px;${bold ? "font-weight:700;" : ""}">${esc(s).replace(/\n/g, "<br>")}</span>`;
+  const btn = (s, bg, fg) => `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:${l.btnShape === "square" ? 4 : 99}px;background:${bg || "transparent"};color:${fg};${bg ? "" : "border:2px solid " + fg + ";"}">${t(s, false, bw * .9, bh * .72)}</div>`;
+  const low = lookKey === "low" || lookKey === "urgent";
+  if (id === "clock") return t(hhmm(S.now), false);
+  if (id === "title") return t(l.title || { high: "Glucose high", low: "Glucose LOW", urgent: "Urgent low", nodata: "No sensor reading", fall: "Falling quickly" }[lookKey] || key, true);
+  if (id === "value") return t(`${fmt(S.last || 62)} ${unit()} →`, true);
+  if (id === "ago") return t("2 min ago", false);
+  if (id === "units") return `<div style="height:62%;display:flex;align-items:center">${t("≈ 1.5 U to give", true, bw, bh * .6)}</div><div style="height:38%;display:flex;align-items:center">${t("By CamAPS's own numbers. Check it in CamAPS's calculator before giving.", false, bw, bh * .36)}</div>`;
+  if (id === "message") return t(l.message || "Your message", true);
+  if (id === "rule") return t(low ? "under 70 for 1 h 5 min: eat or drink something sugary" : "above 250 for 2 h 5 min, not coming down", false);
+  if (id === "eat") return t("Eat about 12 g of sugar", true);
+  if (id === "stop") return btn(l.stopText || (l.stopMode === "hold" ? "Hold to stop" : "Stop alarm"), l.button, l.buttonText);
+  if (id === "hint") return t("Volume up to dismiss\nVolume down to confirm sugar eaten", true);
+  if (id === "quiet") return t("Quiet for 60 minutes after Stop. A backup only: keep CamAPS FX's own alerts on.", false);
+  if (id === "open") return t("Open Albatross", false);
+  if (id === "graph") {
+    let vs = (S.readings || []).filter(([q]) => S.now - q < 2 * 3600e3).map((q) => q[1]); if (vs.length < 2) vs = [180, 190, 205, 220, 240, 255, 260, 250, 235];
+    const lo = Math.min(...vs) - 10, hi = Math.max(...vs) + 10, pts = vs.map((v, i) => `${(i / (vs.length - 1) * 100).toFixed(1)},${(38 - (v - lo) / (hi - lo) * 36).toFixed(1)}`).join(" ");
+    return `<svg viewBox="0 0 100 40" preserveAspectRatio="none" style="width:100%;height:100%"><polyline points="${pts}" fill="none" stroke="${l.fg}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  if (id === "snooze") { const m = (l.snooze || []).length ? l.snooze : [10, 30]; return `<div style="display:flex;gap:4px;width:100%;height:100%">${m.map((n) => `<div style="flex:1;border:2px solid ${l.fg};border-radius:99px;display:flex;align-items:center;justify-content:center">${t(n >= 60 && n % 60 === 0 ? n / 60 + " h" : n + " min", false, bw / m.length * .8, bh * .7)}</div>`).join("")}</div>`; }
+  const b = /^b(\d)$/.exec(id), bt = b && l.buttons[b[1] - 1];
+  if (bt) return btn(bt.text, bt.bg, bt.fg || l.fg);
+  return t(PARTS[id][0], false);
+}
+const FAMS = { serif: "serif", mono: "monospace", condensed: "sans-serif-condensed, 'Arial Narrow', sans-serif", black: "sans-serif-black, 'Arial Black', sans-serif" };
+function placeEl(d, e, l, W, H) {
+  d.style.left = e.x * 100 + "%"; d.style.top = e.y * 100 + "%"; d.style.width = e.w * 100 + "%"; d.style.height = e.h * 100 + "%";
+  d.querySelector(".lc-in").innerHTML = partInner(e, l, W, H);
+}
+function drawCanvas() {
+  const c = $("#lkCanvas"); if (!c) return;
+  const l = lookFromForm(), W = c.clientWidth, H = c.clientHeight;
+  c.style.background = l.bg; c.style.color = l.fg; c.style.fontFamily = FAMS[l.font] || "";
+  c.innerHTML = "";
+  if (!LK.layout || !W) return;
+  for (const e of LK.layout) {
+    const d = document.createElement("div"); d.className = "lc-el" + (e.id === LK.sel ? " sel" : ""); d.dataset.id = e.id;
+    d.innerHTML = '<div class="lc-in"></div>' + (e.id === LK.sel ? '<div class="lc-h"></div>' : ""); c.appendChild(d); placeEl(d, e, l, W, H);
+  }
+}
+// the nearest of some lines within reach of a position (and where the part's own start, middle or end then sits)
+function snapAxis(pos, offs, targets, th) {
+  let best = null;
+  for (const o of offs) for (const t of targets) { const d = t - (pos + o); if (Math.abs(d) < th && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line: t }; }
+  return best;
+}
+function startDrag(ev, e, mode) {
+  const c = $("#lkCanvas"), W = c.clientWidth, H = c.clientHeight, x0 = ev.clientX, y0 = ev.clientY, o = { ...e }, others = LK.layout.filter((q) => q !== e);
+  const snap = $("#lkSnap") ? $("#lkSnap").checked : true, l = lookFromForm(), thx = 6 / W, thy = 6 / H;
+  const xs = [0, .5, 1, .04, .96, ...others.flatMap((q) => [q.x, q.x + q.w / 2, q.x + q.w])], ys = [0, .5, 1, .03, .97, ...others.flatMap((q) => [q.y, q.y + q.h / 2, q.y + q.h])];
+  const guide = (v, vert) => { const g = document.createElement("div"); g.className = "lc-g"; g.style.cssText = vert ? `left:${v * 100}%;top:0;width:1px;height:100%` : `top:${v * 100}%;left:0;height:1px;width:100%`; c.appendChild(g); };
+  const mv = (m) => {
+    const dx = (m.clientX - x0) / W, dy = (m.clientY - y0) / H; c.querySelectorAll(".lc-g").forEach((g) => g.remove());
+    if (mode === "move") {
+      let x = o.x + dx, y = o.y + dy, gx = null, gy = null;
+      if (snap) { const sx = snapAxis(x, [0, e.w / 2, e.w], xs, thx), sy = snapAxis(y, [0, e.h / 2, e.h], ys, thy); if (sx) { x += sx.d; gx = sx.line; } if (sy) { y += sy.d; gy = sy.line; } }
+      e.x = r3(Math.max(0, Math.min(1 - e.w, x))); e.y = r3(Math.max(0, Math.min(1 - e.h, y)));
+      if (gx != null) guide(gx, true); if (gy != null) guide(gy, false);
+    } else {
+      let r = o.x + o.w + dx, b = o.y + o.h + dy, gx = null, gy = null;
+      if (snap) { const sx = snapAxis(r, [0], [...xs, ...others.map((q) => e.x + q.w)], thx), sy = snapAxis(b, [0], [...ys, ...others.map((q) => e.y + q.h)], thy); if (sx) { r += sx.d; gx = sx.line; } if (sy) { b += sy.d; gy = sy.line; } }
+      e.w = r3(Math.max(.05, Math.min(1 - e.x, r - e.x))); e.h = r3(Math.max(.02, Math.min(1 - e.y, b - e.y)));
+      if (gx != null && gx <= 1) guide(gx, true); if (gy != null) guide(gy, false);
+    }
+    const d = c.querySelector(`[data-id="${e.id}"]`); if (d) placeEl(d, e, l, W, H);
+  };
+  const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); c.querySelectorAll(".lc-g").forEach((g) => g.remove()); lkEdit(); showSel(); };
+  window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+}
+function addPart(id, cx, cy) {
+  const [, w, h] = PARTS[id];
+  const e = { id, w, h, x: r3(Math.max(0, Math.min(1 - w, cx == null ? (1 - w) / 2 : cx - w / 2))), y: r3(Math.max(0, Math.min(1 - h, cy == null ? (1 - h) / 2 : cy - h / 2))) };
+  LK.layout = (LK.layout || []).filter((q) => q.id !== id).concat(e); LK.sel = id; lkEdit(); refreshFree(); return e;
+}
+function btnRowsRender(list) { $("#lkBtns").innerHTML = list.map((b, i) => btnRow(b, i, lookFromForm().fg)).join(""); $("#lkAddBtn").hidden = list.length >= 4; }
+function addButtonRow() {
+  const list = lookFromForm().buttons; if (list.length >= 4) return null;
+  list.push({ text: "Button " + (list.length + 1), action: "stop", hold: false, bg: "#FFFFFF", fg: "#B3261E", min: 30, number: "" }); btnRowsRender(list); lkEdit(); return "b" + list.length;
+}
+function removeButtonRow(i) {
+  const list = lookFromForm().buttons; list.splice(i, 1);
+  if (LK.layout) { LK.layout = LK.layout.filter((q) => q.id !== "b" + (i + 1)).map((q) => { const m = /^b(\d)$/.exec(q.id); return m && +m[1] > i + 1 ? { ...q, id: "b" + (m[1] - 1) } : q; }); if (LK.sel === "b" + (i + 1)) LK.sel = null; }
+  btnRowsRender(list); lkEdit(); lookPreview(); refreshFree();
+}
+function drawPal() {
+  const pal = $("#lkPal"); if (!pal) return;
+  const have = new Set((LK.layout || []).map((e) => e.id)), nb = lookFromForm().buttons.length, out = [];
+  for (const k of Object.keys(PARTS)) { const b = /^b(\d)$/.exec(k); if (have.has(k) || (b && +b[1] > nb)) continue; out.push(`<span class="lc-chip" data-id="${k}">＋ ${esc(partName(k))}</span>`); }
+  if (nb < 4) out.push('<span class="lc-chip" data-id="bnew">＋ New button</span>');
+  pal.innerHTML = out.join("") || '<span class="fc" style="font-size:12px">Everything is on the screen.</span>';
+}
+function showSel() {
+  const el = $("#lkSel"); if (!el) return;
+  document.querySelectorAll("#lookEditor .lk-own").forEach((r) => r.classList.toggle("hl", LK.sel === "b" + (+r.dataset.i + 1)));
+  const e = LK.sel && (LK.layout || []).find((q) => q.id === LK.sel);
+  if (!e) { el.innerHTML = "Tap a part on the phone to select it."; return; }
+  const where = { title: "Its text: “Title” above.", message: "Its text: “Message” above.", stop: "Its text: “Stop button says” above.", value: "The number follows the newest reading." }[e.id] || (/^b\d$/.test(e.id) ? "Edit this button below (it is marked in blue)." : "");
+  el.innerHTML = `<b>${esc(partName(e.id))}</b> ${where}<div class="lvb"><button type="button" class="btn" data-sel="full">Full width</button><button type="button" class="btn" data-sel="mid">Centre</button><button type="button" class="btn" data-sel="del">Take it off the screen</button></div>`
+    + (!(LK.layout || []).some((q) => q.id === "stop") && !lookFromForm().buttons.some((b, i) => ["stop", "snooze", "sugar", "camaps", "gluco"].includes(b.action) && (LK.layout || []).some((q) => q.id === "b" + (i + 1))) ? '<div class="fc" style="font-size:12px">With no Stop button on the screen, one is added at the bottom: an alarm can always be stopped.</div>' : "");
+}
+function refreshFree() { drawCanvas(); drawPal(); showSel(); }
+function bindFree(lk) {
+  const c = $("#lkCanvas"); if (!c) return;
+  $("#lkFree").onchange = (ev) => { LK.layout = ev.target.checked ? defaultLayout(lookFromForm()) : null; LK.sel = null; lk.classList.toggle("free", !!LK.layout); lkEdit(); lookPreview(); refreshFree(); };
+  c.onpointerdown = (ev) => {
+    const d = ev.target.closest(".lc-el"); ev.preventDefault();
+    if (!d) { if (LK.sel) { LK.sel = null; refreshFree(); } return; }
+    const e = LK.layout.find((q) => q.id === d.dataset.id), resize = ev.target.classList.contains("lc-h"), was = LK.sel;
+    LK.sel = e.id; if (was !== e.id) { drawCanvas(); showSel(); }
+    startDrag(ev, e, resize ? "size" : "move");
+  };
+  // a part dragged in from the list (or just tapped)
+  $("#lkPal").onpointerdown = (ev) => {
+    const ch = ev.target.closest(".lc-chip"); if (!ch) return; ev.preventDefault();
+    const x0 = ev.clientX, y0 = ev.clientY; let id = ch.dataset.id;
+    const make = () => { if (id === "bnew") { id = addButtonRow(); if (!id) return false; } return true; };
+    const cleanup = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    const mv = (m) => {
+      const r = c.getBoundingClientRect();
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) > 8 && m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom) {
+        cleanup(); if (!make()) return;
+        const e = addPart(id, (m.clientX - r.left) / r.width, (m.clientY - r.top) / r.height); startDrag(m, e, "move");
+      }
+    };
+    const up = (m) => { cleanup(); if (Math.hypot(m.clientX - x0, m.clientY - y0) <= 8 && make()) addPart(id); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
+  $("#lkSel").onclick = (ev) => {
+    const a = ev.target.closest("[data-sel]")?.dataset.sel, e = LK.sel && LK.layout.find((q) => q.id === LK.sel); if (!a || !e) return;
+    if (a === "full") { e.x = .04; e.w = .92; } else if (a === "mid") e.x = r3((1 - e.w) / 2); else { LK.layout = LK.layout.filter((q) => q !== e); LK.sel = null; }
+    lkEdit(); refreshFree();
+  };
+  $("#lkAddBtn").onclick = () => { const id = addButtonRow(); if (id && LK.layout) addPart(id); else refreshFree(); lookPreview(); };
+  lk.onclick = (ev) => { const d = ev.target.closest(".lkbDel"); if (d) removeButtonRow(+d.closest(".lk-own").dataset.i); };
+  refreshFree();
 }
 // ---------- own alarms: where, and editing ----------
 const whereFields = () => `
@@ -1244,7 +1440,7 @@ function wire() {
     on("lkPop", () => G.previewPopup ? G.previewPopup(lookKey, JSON.stringify(lookFromForm())) : null);
     on("lkSave", () => { delete lk.dataset.edited; set({ look: { key: lookKey, look: lookFromForm() } }); });
     on("lkReset", () => { delete lk.dataset.edited; set({ look: { key: lookKey } }); });
-    lookPreview();
+    lookPreview(); bindFree(lk);
   }
   // forecast, graph, wake
   on("fullOpen", openFull);

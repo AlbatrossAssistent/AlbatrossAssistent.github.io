@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.albatrossassistent.gluco.CamapsBasalTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-12T22:08:26" hostname="PC" time="0.011">
+  <properties/>
+  <testcase name="neighbouringStepsOfTheSameKindAreOneChange" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.004"/>
+  <testcase name="nothingIsAssumedWhereTheGraphShowedNothing" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="addedInsulinIsFoundWithItsUnitsAndGlucose" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="mergeKeepsTheEarlierPartWhenTheGraphEdgeMoves" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.001"/>
+  <testcase name="netDosesAreTheInsulinAboveAndBelowTheUsualRate" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="ratesAreKeptAcrossReadingsAndOldPlansDropped" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.001"/>
+  <testcase name="plannedFutureIsNotCounted" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="aMisreadScaleIsNotTrusted" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="smallWigglesAndShortBlipsAreIgnored" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.0"/>
+  <testcase name="runningMinutesCountsTheChangeThatIsStillGoingOn" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.001"/>
+  <testcase name="takenAwayAndStoppedAreTold" classname="io.github.albatrossassistent.gluco.CamapsBasalTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -418,6 +418,7 @@ object Glucose {
     // "Display over other apps": with it Android lets the alarm page open over whatever app is in use, not just as a banner
     private val COLOR = Regex("^#[0-9A-Fa-f]{6}$")
     // only known fields, sensible values: the alarm screen must always work, whatever was saved
+    val LAYOUT_PARTS = listOf("clock", "title", "value", "ago", "graph", "units", "message", "rule", "eat", "stop", "b1", "b2", "b3", "b4", "snooze", "hint", "quiet", "open")
     private fun cleanLook(o: JSONObject): JSONObject {
         val out = JSONObject()
         for (k in listOf("bg", "bg2", "fg", "button", "buttonText")) o.optString(k).takeIf { COLOR.matches(it) }?.let { out.put(k, it) }
@@ -444,6 +445,18 @@ object Glucose {
                 if (action == "dial") put("number", b.optString("number").filter { it.isDigit() || it == '+' }.take(20).ifEmpty { return@mapNotNull null })
             }
         })) }
+        // a free layout: where each part of the screen sits (fractions of its width and height). Only known parts, each once, inside the screen.
+        o.optJSONArray("layout")?.let { a ->
+            val seen = HashSet<String>(); val arr = JSONArray()
+            for (i in 0 until minOf(a.length(), 24)) {
+                val e = a.optJSONObject(i) ?: continue; val id = e.optString("id")
+                if (id !in LAYOUT_PARTS || !seen.add(id)) continue
+                val w = e.optDouble("w", 0.5).coerceIn(0.05, 1.0); val h = e.optDouble("h", 0.08).coerceIn(0.02, 1.0)
+                val x = e.optDouble("x", 0.0).coerceIn(0.0, 1 - w); val y = e.optDouble("y", 0.0).coerceIn(0.0, 1 - h)
+                arr.put(JSONObject().put("id", id).put("x", Math.round(x * 1000) / 1000.0).put("y", Math.round(y * 1000) / 1000.0).put("w", Math.round(w * 1000) / 1000.0).put("h", Math.round(h * 1000) / 1000.0))
+            }
+            if (arr.length() > 0) out.put("layout", arr)
+        }
         // the screen: font, sizes, the Stop button, extras (off unless chosen), the torch and a vibration of its own
         val pick = { k: String, ok: List<String> -> o.optString(k).takeIf { it in ok }?.let { out.put(k, it) } }
         pick("font", LOOK_FONTS); pick("titleSize", listOf("s", "m", "l")); pick("btnSize", listOf("m", "l", "xl")); pick("btnShape", listOf("round", "square"))

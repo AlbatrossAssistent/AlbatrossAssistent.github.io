@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_bg">#E5484D</color>
+    <string name="aod_description">Albatross Gluco draws your current glucose value, which the Albatross app sends it, on the always-on display while the screen is off. It also supports volume-button shortcuts for high and silent alarms.</string>
+    <string name="aod_summary">Shows your glucose value from Albatross on the always-on display</string>
+    <string name="camaps_packages" translatable="false">com.camdiab.fx_alert.mmoll,com.camdiab.fx_alert.mgdl,com.camdiab.fx_alert.hx.mmoll,com.camdiab.fx_alert.hx.mgdl,com.camdiab.fx_alert.mmoll.ca,com.camdiab.fx_alert.mgdl.ca</string>
+    <string name="camaps_reader_description">Reads visible CamAPS FX labels, numeric meal and bolus entries, and Boost or Ease-off timers. Gluco saves what the screen showed and when. On Android 14 or newer you can request a local landscape preview. Sharing readings with a paired PC is optional.</string>
+    <style name="GlucoTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+</resources>
