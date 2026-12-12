@@ -198,9 +198,30 @@ class CamapsScreen : AccessibilityService() {
             handler.postDelayed({
                 if (finished) return@postDelayed
                 // the picture is read after CamAPS has been turned back: nothing waits for the text recognition
-                shoot({ bitmap, takenAt -> finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }, { finish(it) })
+                val read = { bitmap: Bitmap, takenAt: Long -> finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }
+                // Android 14 and later: a picture of CamAPS's window alone, so the black screen can stay on over it
+                val win = try { rootInActiveWindow?.takeIf { it.packageName?.toString() in packages }?.windowId } catch (_: IllegalStateException) { null }
+                if (Build.VERSION.SDK_INT >= 34 && win != null) shootWindow(win, read) { shoot(read) { e -> finish(e) } }
+                else shoot(read, { finish(it) })
             }, if (graphShown) 1500L else 3000L)
         }, 2000L)
+    }
+
+    @android.annotation.TargetApi(34)
+    private fun shootWindow(window: Int, onBitmap: (Bitmap, Long) -> Unit, onFail: () -> Unit) {
+        val takenAt = System.currentTimeMillis()
+        try {
+            takeScreenshotOfWindow(window, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val bitmap = result.hardwareBuffer.use { buffer ->
+                        val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                        hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
+                    }
+                    if (bitmap == null) onFail() else onBitmap(bitmap, takenAt)
+                }
+                override fun onFailure(errorCode: Int) = onFail()
+            })
+        } catch (e: RuntimeException) { onFail() }
     }
 
     @android.annotation.TargetApi(30)
@@ -240,12 +261,12 @@ class CamapsScreen : AccessibilityService() {
     }
 
     // Burn-in guard: a pitch-black window over CamAPS that keeps the screen on. Tap it to look for a minute. It steps
-    // aside whenever a glucose alarm is on and while the graph is read.
+    // aside whenever a glucose alarm is on (and, before Android 14, while the graph is read; since then CamAPS's window is photographed alone).
     private var black: View? = null
     private var camapsShown = false
     private var peekUntil = 0L
     private fun blackout() {
-        val want = camapsShown && !charting && screenReadable() && !Glucose.alarming(this) &&
+        val want = camapsShown && (!charting || Build.VERSION.SDK_INT >= 34) && screenReadable() && !Glucose.alarming(this) &&
             SystemClock.elapsedRealtime() >= peekUntil && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("blackout", false)
         val wm = getSystemService(WindowManager::class.java)
         if (!want) { black?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }; black = null; return }
