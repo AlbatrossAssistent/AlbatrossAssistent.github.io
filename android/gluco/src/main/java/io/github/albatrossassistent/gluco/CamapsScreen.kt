@@ -117,7 +117,7 @@ class CamapsScreen : AccessibilityService() {
     private var backAt = 0L
     private var cycling = false
     private fun companionCycle() {
-        if (cycling || !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)) return
+        if (cycling || !(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) return
         val now = SystemClock.elapsedRealtime()
         val root = rootInActiveWindow ?: return
         val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
@@ -333,6 +333,20 @@ class CamapsScreen : AccessibilityService() {
         tripping = false
         try { startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
     }
+    // QUICK SETUP (Gluco → Quick setup): once, right away, CamAPS comes up, the Information panel, the side menu and the landscape
+    // graph are read one after the other (the same safe controls as on a spare phone: only "i", the menu and rotate are ever
+    // pressed), and Gluco comes back. Whatever then still shows as missing is typed in CamAPS by the patient (the calculator).
+    private var setupUntil = 0L
+    private fun setupActive() = SystemClock.elapsedRealtime() < setupUntil
+    private fun setupStart(): String {
+        if (!screenReadable()) return "locked"
+        val now = SystemClock.elapsedRealtime()
+        setupUntil = now + 100_000L
+        infoAt = 0; menuAt = 0; chartAt = 0; cycling = false
+        tripping = true; tripUntil = now + 80_000L
+        openCamaps()
+        return "started"
+    }
     private fun openCamaps() {
         if (locked()) return
         val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: return
@@ -349,6 +363,7 @@ class CamapsScreen : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         if (!unlockWatch) { unlockWatch = true; registerReceiver(unlocked, android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT)) }
         // only after the phone restarted: an update of Gluco also reconnects this service, and must not pull CamAPS over the screen
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) && SystemClock.elapsedRealtime() < 10 * 60_000L) handler.postDelayed({ openCamaps() }, 3_000L)
@@ -464,6 +479,7 @@ class CamapsScreen : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacks(rescan); handler.removeCallbacks(peerCheck); peerServer?.stop(); clearChart()
         black?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; black = null
         super.onDestroy()
@@ -496,6 +512,11 @@ class CamapsScreen : AccessibilityService() {
             edit.apply()
             return fields
         }
+        @Volatile private var instance: CamapsScreen? = null
+        /** Quick setup: "started", "locked" (the screen is off or locked) or "off" (the screen reader isn't on) */
+        fun setup(): String { val s = instance ?: return "off"; var r = "off"; val l = java.util.concurrent.CountDownLatch(1)
+            s.handler.post { r = try { s.setupStart() } catch (_: RuntimeException) { "off" }; l.countDown() }; l.await(2, java.util.concurrent.TimeUnit.SECONDS); return r }
+        fun setupRunning(): Boolean = instance?.setupActive() == true
         @Volatile private var armedUntil = 0L
         @Volatile private var generation = 0
         @Volatile private var chart = ""
@@ -554,7 +575,7 @@ class CamapsScreen : AccessibilityService() {
                 .put("wide", CamapsWide.state(c)).put("signal", p.getBoolean("signal", true))
                 .put("entries", CamapsEntries.state(c)).put("peer", CamapsPeer.state(c, p.getBoolean("companion", false))).put("adbWifi", AdbWifi.state(c))
                 .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))
-                .put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
+                .put("setupRunning", setupRunning()).put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
                 .put("chartStatus", if (expired) "Timed out waiting for CamAPS in landscape." else chartStatus)
         }
     }

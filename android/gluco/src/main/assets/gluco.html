@@ -481,6 +481,44 @@ function showForecastWhy() {
   if (f.mae30 != null) rows.push(["Past forecasts, 48 h", "±" + fmt(f.mae30) + " at 30 min" + (f.mae60 != null ? " · ±" + fmt(f.mae60) + " at 1 h" : "")]);
   showSheet("Why this forecast", rows, "An estimate of where things are heading from what Gluco can see (meals, boluses, CamAPS's basal, the sensor), not a basis for a dose. CamAPS changes the insulin every few minutes, so further ahead it is rougher. Set your own sensitivity and carb ratio under Forecast in the settings.");
 }
+// ---------- quick setup: Gluco goes through CamAPS itself and collects what it can; the rest is shown with how to do it ----------
+let setupMsg = "";
+function setupItems() {
+  const c = S.camapsScreen || {}, rd = (k) => c.readings?.[k], has = (...ks) => ks.some((k) => rd(k)), w = c.wide || {}, prof = c.entries?.profiles || {};
+  return [
+    ["Screen reader on", !!c.enabled, false],
+    ["Glucose from CamAPS", !!S.lastAt && S.now - S.lastAt < 20 * 60e3, false],
+    ["Pump, reservoir and battery (“i” panel)", has("reservoirUnits", "pumpBatteryPercent"), false],
+    ["Target and insulin today / yesterday", has("glucoseTarget", "insulinToday", "insulinYesterday"), false],
+    ["Active insulin and basal rate", has("activeInsulin", "infusionRate"), false],
+    ["Sensor and pump times (side menu)", has("sensorEndsInMinutes", "reservoirFilledMinutes", "sensorInsertedMinutes"), false],
+    ["Mode (Auto mode, CamAPS Liberty)", !!c.texts?.loopMode, false],
+    ["Graph: basal, meals, boluses", (w.rates?.delivered || []).length > 0, false],
+    ["Carb ratio (from the calculator)", (prof.cr || []).length > 0, true],
+    ["Correction factor (from the calculator)", (prof.isf || []).length > 0, true]];
+}
+function setupCard() {
+  const it = setupItems(), done = it.filter((i) => i[1]).length;
+  if (done === it.length) return "";
+  return `<div class="more" id="setupMore"><span><b>Quick setup</b> · ${done} of ${it.length} from CamAPS</span></div>`;
+}
+function showSetup() {
+  const it = setupItems(), done = it.filter((i) => i[1]).length, running = !!S.camapsScreen?.setupRunning;
+  const rows = it.map(([n, ok, hand]) => [n, ok ? '<span style="color:var(--green)">✓</span>' : hand ? "○ by hand" : "○"]);
+  rows.push(["<b>Go through CamAPS now</b>", `<button class="btn solid" id="setupGo"${running ? " disabled" : ""}>${running ? "Running…" : "Start"}</button>`]);
+  showSheet(`Quick setup · ${done} of ${it.length}`, rows,
+    (setupMsg ? `<b>${esc(setupMsg)}</b><br><br>` : "")
+    + "Start opens CamAPS and reads, one after the other, its Information panel (the “i”), the side menu and the landscape graph, then comes back: about a minute, with the phone unlocked. Only those buttons are pressed, never anything that changes insulin.<br><br>"
+    + "<b>Carb ratio and correction</b> are only on CamAPS's calculator: open the meal tab (fork and knife), type 10 g, tap “Weiter” to see the calculator, then cancel. Nothing is given. Gluco reads the lines as they show, and the bar at the top says what it recognised.");
+  const el = $("#sheet"); if (el) el.dataset.setup = "1";
+  const go = $("#setupGo");
+  if (go) go.onclick = () => {
+    let r = "off"; try { r = G.quickSetup(); } catch {}
+    setupMsg = r === "started" ? "Going through CamAPS…" : r === "locked" ? "Unlock the phone and keep the screen on, then try again." : "Turn Gluco on under Accessibility first (Connections → Screen reader).";
+    showSetup();
+  };
+}
+setInterval(() => { if ($("#sheet")?.dataset.setup && !document.hidden) showSetup(); }, 4000);
 function showBasalList() {
   const b = S.camapsScreen?.wide?.basal; if (!b?.changes?.length) return;
   const list = b.changes.filter((c) => c.end > S.now - 3 * 3600e3).slice().reverse();
@@ -923,6 +961,7 @@ function paint() {
          `}
     ${bolusSummary()}
     ${chart(rs, { under: r.under || 70, high: r.high || 250 })}
+    ${setupCard()}
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
 
@@ -1211,6 +1250,7 @@ function wire() {
   on("fullOpen", openFull);
   on("fcWhy", showForecastWhy);
   on("basalMore", showBasalList);
+  on("setupMore", showSetup);
   on("peerWake", () => G.peerWake());
   const small = $("#smallChart"); if (small) { bindPins(small); small.onclick = (e) => { if (!e.target.closest("[data-pin],[data-change]")) openFull(); }; }
   if (small) bindTrace(small, $("#traceSmall"));

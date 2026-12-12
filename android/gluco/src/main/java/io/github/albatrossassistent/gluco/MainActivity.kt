@@ -97,6 +97,8 @@ class MainActivity : Activity() {
             runOnUiThread { say(err ?: "Connected to the spare phone"); web.evaluateJavascript("paint()", null) }
         }.start() }
         // wake the spare phone: its screen turns on and CamAPS opens (if it isn't locked with a PIN)
+        // Quick setup: go through CamAPS now (Information panel, side menu, graph) and come back
+        @JavascriptInterface fun quickSetup(): String = CamapsScreen.setup()
         @JavascriptInterface fun peerWake() { Thread {
             val msg = try { when (CamapsPeer.sendNow(c, "wake")) { "opened" -> "The spare phone opened CamAPS"; "locked" -> "The spare phone is locked: unlock it once, then it starts by itself"; else -> "The spare phone got it" } }
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
