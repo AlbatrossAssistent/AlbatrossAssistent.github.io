@@ -164,6 +164,7 @@
   .lk-prev { border-radius: 18px; padding: 14px; text-align: center; display: flex; flex-direction: column; gap: 4px; min-height: 150px; justify-content: center; }
   .lk-stop { border-radius: 30px; padding: 8px; font-weight: 600; margin-top: 6px; }
   .lk-sn { border: 1.5px solid; border-radius: 20px; padding: 2px 8px; font-size: 11px; }
+  .lk-own { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
   .lk-t { width: 13em !important; text-align: left !important; padding: 4px 8px !important; }
   .lk-c { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lk-c input[type=color] { width: 36px; height: 28px; border: 0; padding: 0; background: none; }
   .sw8 { display: inline-flex; gap: 3px; flex-wrap: wrap; } .sw8 i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
@@ -569,7 +570,7 @@ function lookDefaults(key) {
     blink: (key === "low" || key === "urgent") && (!own || own.screen === "standard") ? "fast" : "none", size: "m", title: "", message: "", stopText: "",
     showRule: true, showEat: true, showAgo: true, showHint: true, showOpen: true, snooze: [],
     font: "sans", titleSize: "m", btnSize: "m", btnShape: "round", stopMode: "tap", vib: "default", showClock: false, showGraph: false, showForecast: false, torch: false, bright: false,
-    noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false };
+    noteTitle: "", noteText: "", noteColor: key === "low" || key === "urgent" ? "#D93025" : "#E37400", notePop: "heads", noteVib: "default", noteSound: "none", noteTimeout: key === "fall" ? 30 : 0, noteSticky: false, noteBig: false, ring: "sound", showStop: true, buttons: [] };
 }
 const SWATCH = ["#B3261E", "#FF1744", "#5C0011", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#15477E", "#BF5AF2", "#1C1D21", "#000000", "#FFFFFF"];
 function lookEditor() {
@@ -586,7 +587,17 @@ function lookEditor() {
     ${colour("lkBg", "Background", l.bg)}${colour("lkBg2", "Blinks with", l.bg2)}${colour("lkFg", "Text", l.fg)}${colour("lkBtn", "Button", l.button)}${colour("lkBtnText", "Button text", l.buttonText)}
     <div>Blinking <select id="lkBlink" class="snd">${[["none", "No"], ["slow", "Slow (1 s)"], ["fast", "Fast (½ s)"], ["pulse", "Soft pulse"]].map(([k, n]) => `<option value="${k}"${k === l.blink ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     <div>Number size <select id="lkSize" class="snd">${[["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Huge"]].map(([k, n]) => `<option value="${k}"${k === l.size ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+    ${lookKey === "urgent" ? '<div class="fc" style="font-size:12px">The urgent low always rings with sound.</div>' : `<div>Rings with ${pick("lkRing", l.ring, [["sound", "sound and vibration"], ["vibrate", "vibration only"], ["light", "only the screen lighting up"]])}</div>`}
     <div>Stop button says <input id="lkStop" class="lvn lk-t" maxlength="40" placeholder="Stop alarm" value="${esc(l.stopText)}"></div>
+    <div style="font-weight:600;margin-top:6px">Your own buttons</div>
+    <div class="fc" style="font-size:12px;margin-top:0">Up to 4, under the Stop button. Empty text = no button.</div>
+    ${[0, 1, 2, 3].map((i) => { const b = (l.buttons || [])[i] || {}; return `<div class="lk-own" data-i="${i}">
+      <input class="lvn lk-t lkbT" maxlength="30" placeholder="Button ${i + 1}, e.g. I ate sugar" value="${esc(b.text || "")}">
+      <span class="lk-c">Colour <input type="color" class="lkbBg" value="${b.bg || "#FFFFFF"}"><label class="lk-b"><input type="checkbox" class="lkbOut"${b.bg ? "" : " checked"}> outline only</label> Text <input type="color" class="lkbFg" value="${b.fg || l.fg}"></span>
+      <span>Does ${`<select class="snd lkbA">${[["stop", "Stop the alarm"], ["snooze", "Quiet for …"], ["silence", "Sound off (the screen stays)"], ["sugar", "I ate sugar (stops it)"], ["camaps", "Stop and open CamAPS"], ["gluco", "Stop and open Gluco"], ["dial", "Call a number"]].map(([k, n]) => `<option value="${k}"${k === (b.action || "stop") ? " selected" : ""}>${n}</option>`).join("")}</select>`}
+        <span class="lkbMin"${b.action === "snooze" ? "" : " hidden"}><input class="lvn" inputmode="numeric" style="width:4em" value="${b.min || 30}"> min</span>
+        <span class="lkbNum"${b.action === "dial" ? "" : " hidden"}><input class="lvn lk-t" inputmode="tel" style="width:9em" placeholder="+49 …" value="${esc(b.number || "")}"></span></span></div>`; }).join("")}
+    <div class="lk-bs">${box("lkShowStop", "Show the Stop button (hidden only when one of your buttons ends the alarm)", l.showStop !== false)}</div>
     <div>Snooze buttons <input id="lkSnooze" class="lvn lk-t" placeholder="e.g. 10, 30, 60 (minutes)" value="${(l.snooze || []).join(", ")}"></div>
     <div>Font ${pick("lkFont", l.font, [["sans", "Normal"], ["serif", "Serif"], ["mono", "Typewriter"], ["condensed", "Narrow"], ["black", "Extra bold"]])}</div>
     <div>Title size ${pick("lkTitleSize", l.titleSize, [["s", "Small"], ["m", "Normal"], ["l", "Large"]])}</div>
@@ -619,7 +630,13 @@ function lookFromForm() {
     font: v("lkFont"), titleSize: v("lkTitleSize"), btnSize: v("lkBtnSize"), btnShape: v("lkBtnShape"), stopMode: v("lkStopMode"), vib: v("lkVib"),
     showClock: c("lkClock"), showGraph: c("lkGraph"), bright: c("lkBright"), torch: c("lkTorch"),
     noteTitle: v("lkNTitle").trim(), noteText: v("lkNText").trim(), noteColor: v("lkNColor"), notePop: v("lkNPop"), noteVib: v("lkNVib"), noteSound: v("lkNSound"),
-    noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky") };
+    noteTimeout: Math.max(0, Math.min(240, +v("lkNTimeout") || 0)), noteBig: c("lkNBig"), noteSticky: c("lkNSticky"),
+    ring: v("lkRing") || "sound", showStop: c("lkShowStop"),
+    buttons: [...document.querySelectorAll("#lookEditor .lk-own")].map((r) => {
+      const q = (k) => r.querySelector(k), action = q(".lkbA").value;
+      return { text: q(".lkbT").value.trim(), action, bg: q(".lkbOut").checked ? "" : q(".lkbBg").value, fg: q(".lkbFg").value,
+        min: Math.max(1, Math.min(720, +q(".lkbMin input").value || 30)), number: q(".lkbNum input").value.replace(/[^0-9+]/g, "") };
+    }).filter((b) => b.text && (b.action !== "dial" || b.number)) };
 }
 let lkTimer = 0;
 function lookPreview() {
@@ -635,7 +652,9 @@ function lookPreview() {
   p.innerHTML = (l.showClock ? `<div style="font-size:12px">${hhmm(S.now)}</div>` : "") + `<div style="font-weight:700;font-size:${tsize}px">${esc(l.title || name)}</div><div style="font-weight:700;font-size:${size}px;line-height:1.1">${fmt(S.last || 62)} ↘</div>`
     + (l.showAgo ? '<div style="font-size:11px">2 min ago</div>' : "") + mini + (l.showForecast && S.forecast?.in30 != null ? `<div style="font-size:11px">In 30 min about ${fmt(S.forecast.in30)}</div>` : "") + (l.message ? `<div style="font-weight:700;font-size:13px">${esc(l.message)}</div>` : "")
     + (l.showRule ? '<div style="font-size:11px">why it rings</div>' : "") + (l.showEat && (lookKey === "low" || lookKey === "urgent") ? '<div style="font-size:11px;font-weight:700">Eat about 12 g of sugar</div>' : "")
-    + `<div class="lk-stop" style="background:${l.button};color:${l.buttonText};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:${{ m: 14, l: 17, xl: 21 }[l.btnSize] || 14}px;padding:${{ m: 8, l: 11, xl: 15 }[l.btnSize] || 8}px">${esc(l.stopText || (l.stopMode === "hold" ? "Hold to stop" : "Stop alarm"))}</div>`
+    + (l.showStop || !l.buttons.some((b) => ["stop", "snooze", "sugar", "camaps", "gluco"].includes(b.action)) ? `<div class="lk-stop" style="background:${l.button};color:${l.buttonText};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:${{ m: 14, l: 17, xl: 21 }[l.btnSize] || 14}px;padding:${{ m: 8, l: 11, xl: 15 }[l.btnSize] || 8}px">${esc(l.stopText || (l.stopMode === "hold" ? "Hold to stop" : "Stop alarm"))}</div>` : "")
+    + l.buttons.map((b) => `<div class="lk-stop" style="background:${b.bg || "transparent"};color:${b.fg};border:2px solid ${b.bg || b.fg};border-radius:${l.btnShape === "square" ? 6 : 30}px;font-size:12px;padding:6px">${esc(b.text)}</div>`).join("")
+    + (l.ring === "light" && lookKey !== "urgent" ? '<div style="font-size:10px;opacity:.8">rings silently: only the screen lights up</div>' : l.ring === "vibrate" && lookKey !== "urgent" ? '<div style="font-size:10px;opacity:.8">vibration only</div>' : "")
     + (l.snooze.length ? `<div style="display:flex;gap:4px;justify-content:center">${l.snooze.map((m) => `<span class="lk-sn" style="border-color:${l.fg}">${m >= 60 && m % 60 === 0 ? m / 60 + " h" : m + " min"}</span>`).join("")}</div>` : "");
   const np = $("#lkNote");
   if (np) np.innerHTML = `<div class="lk-ni" style="background:${l.noteColor}"></div><div style="flex:1;min-width:0"><div style="font-size:12px;opacity:.7">Gluco · now${l.notePop === "silent" ? " · silent" : l.notePop === "quiet" ? " · in the list" : ""}</div>`
@@ -1164,7 +1183,11 @@ function wire() {
   // alarm screens
   const lk = $("#lookEditor");
   if (lk) {
-    lk.oninput = () => { lk.dataset.edited = "1"; lookPreview(); };
+    lk.oninput = lk.onchange = (e) => {
+      const r = e?.target?.closest?.(".lk-own");
+      if (r) { const act = r.querySelector(".lkbA").value; r.querySelector(".lkbMin").hidden = act !== "snooze"; r.querySelector(".lkbNum").hidden = act !== "dial"; }
+      lk.dataset.edited = "1"; lookPreview();
+    };
     $("#lookKey").onchange = (e) => { lookKey = e.target.value; delete lk.dataset.edited; paint(); };
     lk.querySelectorAll("[data-col]").forEach((i) => (i.onclick = () => { $("#" + i.dataset.col).value = i.dataset.v; lk.dataset.edited = "1"; lookPreview(); }));
     on("lkTry", () => G.previewLook(lookKey, JSON.stringify(lookFromForm())));

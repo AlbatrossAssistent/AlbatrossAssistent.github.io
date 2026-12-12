@@ -14,6 +14,8 @@ object GlucoseHost {
     // values from CamAPS FX's own screens: only Albatross Gluco reads them
     fun camaps(c: Context, key: String): Double? = null
     fun predict(c: Context, minutes: Int): Double? = null
+    /** the alarm screen's "open CamAPS" button: Albatross doesn't look for CamAPS, so it opens nothing */
+    fun camapsIntent(c: Context): Intent? = null
     fun where(c: Context): DoubleArray? = null
     fun reading(c: Context, at: Long, v: Int) {}
     fun openIntent(c: Context): Intent = Intent(c, MainActivity::class.java)

@@ -26,6 +26,9 @@ object GlucoseHost {
     fun camaps(c: Context, key: String): Double? = io.github.albatrossassistent.gluco.CamapsScreen.current(c, key)
     // the forecast is switched off (the patient asked for it to go): alarms that looked ahead use how fast it moves now
     fun predict(c: Context, minutes: Int): Double? = null
+    /** the alarm screen's "open CamAPS" button: the installed CamAPS FX */
+    fun camapsIntent(c: Context): Intent? = c.getString(R.string.camaps_packages).split(',')
+        .firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it.trim()) }
     fun where(c: Context): DoubleArray? = io.github.albatrossassistent.gluco.Places.here(c)
     fun reading(c: Context, at: Long, v: Int) {
         io.github.albatrossassistent.gluco.GlucoHistory.add(c, at, v)

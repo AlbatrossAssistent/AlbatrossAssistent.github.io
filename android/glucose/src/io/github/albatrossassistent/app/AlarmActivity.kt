@@ -123,7 +123,20 @@ open class AlarmActivity : Activity() {
             if (hold) { setOnLongClickListener { stopNow(); true }; setOnClickListener { text = "Keep holding to stop" } }
             else setOnClickListener { stopNow() }
         }
-        box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
+        // the buttons of one's own (designed in Gluco): each with its text, colours and what a press does
+        val mine = look.optJSONArray("buttons")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        val ends = mine.any { it.optString("action") in listOf("stop", "snooze", "sugar", "camaps", "gluco") }
+        if (look.optBoolean("showStop", true) || !ends) box.addView(stop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(36) })
+        mine.forEachIndexed { i, b ->
+            val bfg = runCatching { Color.parseColor(b.optString("fg")) }.getOrDefault(fg)
+            val bbg = runCatching { Color.parseColor(b.optString("bg")) }.getOrNull()
+            box.addView(Button(this).apply {
+                text = b.optString("text"); textSize = btnText * 0.8f; isAllCaps = false; typeface = face; setTextColor(bfg)
+                background = GradientDrawable().apply { setColor(bbg ?: Color.TRANSPARENT); if (bbg == null) setStroke(dp(2), bfg); cornerRadius = dp(if (look.optString("btnShape") == "square") 8 else 40).toFloat() }
+                setPadding(dp(20), dp(btnPad * 3 / 4), dp(20), dp(btnPad * 3 / 4))
+                setOnClickListener { press(b, this) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (i == 0 && stop.parent == null) 36 else 12) })
+        }
         // snooze buttons: stop, and this alarm stays quiet for that long
         look.optJSONArray("snooze")?.let { a -> if (a.length() > 0) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -171,6 +184,25 @@ open class AlarmActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF))
         blinker.postDelayed(object : Runnable { override fun run() { showValue(); clock?.text = android.text.format.DateFormat.getTimeFormat(this@AlarmActivity).format(java.util.Date()); blinker.postDelayed(this, 30_000) } }, 30_000)    // keeps "x min ago" current
+    }
+    // what an own button does. In a test or preview it only closes (nothing is stopped, snoozed or called for real).
+    private fun press(b: org.json.JSONObject, view: Button) {
+        if (preview || test) { if (b.optString("action") != "silence") stopNow() else view.text = "Sound off (test)"; return }
+        when (b.optString("action")) {
+            "stop" -> stopNow()
+            "snooze" -> { Glucose.snooze(this, b.optInt("min", 30)); finish() }
+            "silence" -> { Glucose.silence(this); view.text = "Sound off"; view.isEnabled = false }
+            "sugar" -> { Glucose.prefs(this).edit().putLong("sugarEatenAt", System.currentTimeMillis()).apply(); stopNow() }
+            "camaps" -> { val i = GlucoseHost.camapsIntent(this); Glucose.stop(this); unlockThen { i?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
+            "gluco" -> { Glucose.stop(this); unlockThen { startActivity(GlucoseHost.openIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            // the dialer with the number typed in (calling is one more tap there): the sound stops, the alarm stays
+            "dial" -> { Glucose.silence(this); unlockThen(close = false) { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + b.optString("number"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        }
+    }
+    private fun unlockThen(close: Boolean = true, go: () -> Unit) {
+        val km = getSystemService(KeyguardManager::class.java)
+        val run = { runCatching(go); if (close) finish() }
+        if (km.isKeyguardLocked) km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { run() } }) else run()
     }
     private var clock: TextView? = null
     private val blinker = android.os.Handler(android.os.Looper.getMainLooper())

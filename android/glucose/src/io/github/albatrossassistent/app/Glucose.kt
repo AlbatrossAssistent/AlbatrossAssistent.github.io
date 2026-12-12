@@ -426,6 +426,20 @@ object Glucose {
         for (k in listOf("title", "message", "stopText")) o.optString(k).trim().take(if (k == "message") 200 else 40).takeIf { it.isNotEmpty() }?.let { out.put(k, it) }
         for (k in listOf("showRule", "showEat", "showAgo", "showTrend", "showOpen", "showHint")) if (o.has(k)) out.put(k, o.optBoolean(k, true))
         o.optJSONArray("snooze")?.let { a -> out.put("snooze", JSONArray((0 until minOf(a.length(), 4)).map { a.optInt(it) }.filter { it in 1..720 }.distinct())) }
+        // how it rings (sound and vibration, vibration only, or only the screen lights up), whether the Stop button shows, and
+        // up to 4 buttons of one's own: text, colours, what a press does
+        o.optString("ring").takeIf { it in listOf("sound", "vibrate", "light") }?.let { out.put("ring", it) }
+        if (o.has("showStop")) out.put("showStop", o.optBoolean("showStop", true))
+        o.optJSONArray("buttons")?.let { a -> out.put("buttons", JSONArray((0 until minOf(a.length(), 4)).mapNotNull { i ->
+            val b = a.optJSONObject(i) ?: return@mapNotNull null
+            val action = b.optString("action").takeIf { it in BUTTON_ACTIONS } ?: return@mapNotNull null
+            val text = b.optString("text").trim().take(30).ifEmpty { return@mapNotNull null }
+            JSONObject().put("text", text).put("action", action).apply {
+                for (k in listOf("bg", "fg")) b.optString(k).takeIf { COLOR.matches(it) }?.let { put(k, it) }
+                if (action == "snooze") put("min", b.optInt("min", 30).coerceIn(1, 720))
+                if (action == "dial") put("number", b.optString("number").filter { it.isDigit() || it == '+' }.take(20).ifEmpty { return@mapNotNull null })
+            }
+        })) }
         // the screen: font, sizes, the Stop button, extras (off unless chosen), the torch and a vibration of its own
         val pick = { k: String, ok: List<String> -> o.optString(k).takeIf { it in ok }?.let { out.put(k, it) } }
         pick("font", LOOK_FONTS); pick("titleSize", listOf("s", "m", "l")); pick("btnSize", listOf("m", "l", "xl")); pick("btnShape", listOf("round", "square"))
@@ -449,6 +463,10 @@ object Glucose {
         popup(c, key, "test", NOTE_FALL, "Test: " + (owns(c).find { "custom_" + it.id == key }?.name ?: mapOf("high" to "Glucose high", "low" to "Glucose low", "urgent" to "Urgent low", "nodata" to "No sensor reading", "fall" to "Falling quickly")[key] ?: "Alarm"),
             "This is how this alarm's pop-up looks.", v, ch, PendingIntent.getActivity(c, 6, GlucoseHost.openIntent(c), PendingIntent.FLAG_IMMUTABLE), null, l)
     }
+    // what an own button on the alarm screen can do
+    val BUTTON_ACTIONS = listOf("stop", "snooze", "silence", "sugar", "camaps", "gluco", "dial")
+    /** The alarm's button "Sound off": the sound and vibration stop, the screen stays until Stop (or the alarm ends). */
+    fun silence(c: Context) { prefs(c).edit().putBoolean("hushed", true).apply(); hush(c) }
     val LOOK_FONTS = listOf("sans", "serif", "mono", "condensed", "black")
     // vibration patterns (ms off, on, off, on …) an alarm can use instead of the usual three long ones
     val LOOK_VIBS = linkedMapOf("default" to longArrayOf(0, 600, 300, 600, 300, 600), "none" to longArrayOf(),
@@ -621,7 +639,7 @@ object Glucose {
     // ---------- ringing ----------
     private fun start(c: Context, v: Int, since: Long, low: Boolean = false, urgent: Boolean = false, nodata: Boolean = false, own: String = "", fall: Boolean = false) {
         if (testKey != null) finishTest(c)
-        val e = prefs(c).edit().putString("customId", own).putBoolean("alarming", true).putString("kind", if (fall) "fall" else if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since)
+        val e = prefs(c).edit().putString("customId", own).putBoolean("alarming", true).putString("kind", if (fall) "fall" else if (nodata) "nodata" else if (low) "low" else "high").putBoolean("urgent", urgent).putInt("alarmV", v).putLong("alarmSince", since).remove("hushed")
         if (!low && !nodata && !fall && own.isEmpty()) e.putBoolean("episode", true)
         e.apply()
         ringNow(c)
@@ -707,7 +725,7 @@ object Glucose {
     fun look(c: Context, key: String): JSONObject? = try { JSONObject(prefs(c).getString("looks", "{}") ?: "{}").optJSONObject(key) } catch (_: Exception) { null }
     @Synchronized fun stop(c: Context, quiet: Boolean = true) {
         if (testKey != null && !alarming(c)) { finishTest(c); return }
-        val e = prefs(c).edit().putBoolean("alarming", false).remove("silentNow")
+        val e = prefs(c).edit().putBoolean("alarming", false).remove("silentNow").remove("hushed")
         val own = ownNow(c); e.remove("customId")
         if (quiet && own != null) e.putLong("cq_" + own.id, System.currentTimeMillis() + ownQuiet(own) * MIN)     // that own alarm is quiet now
         else if (quiet) {
@@ -876,6 +894,10 @@ object Glucose {
             playing.set(false)
             return
         }
+        // the alarm's design: only the screen lights up, or vibration only; "Sound off" pressed. The urgent low always sounds.
+        val ringKey = testKey ?: ringingKey(c)
+        val ring = if (preview != null || ringKey == "urgent") "sound" else look(c, ringKey)?.optString("ring").orEmpty()
+        if (preview == null && (ring == "light" || (prefs(c).getBoolean("hushed", false) && alarming(c)))) { playing.set(false); return }
         val am = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -884,6 +906,7 @@ object Glucose {
             if (preview == null && prefs(c).getBoolean("dnd", true) && nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 filter = nm.currentInterruptionFilter; nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
+            if (ring != "vibrate") {
             try { val mx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); am.setStreamVolume(AudioManager.STREAM_ALARM, maxOf(1, Math.round(mx * volume(c, lowSound) / 100f)), 0) } catch (_: Exception) {}
             val name = preview ?: sound(c, lowSound)
             val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -895,9 +918,10 @@ object Glucose {
                 if (mp != null) { player = mp; nap(5000); player = null; try { mp.stop() } catch (_: Exception) {}; mp.release() }
                 else play2(c, attrs, pcmFor("trill", 44100), 44100)
             } else play2(c, attrs, pcmFor(name, 44100), 44100)
-            if (cut || preview != null || !prefs(c).getBoolean("vibrate", true)) return
+            }
+            if (cut || preview != null || (ring != "vibrate" && !prefs(c).getBoolean("vibrate", true))) return
             // the alarm's own vibration, if its design chose one
-            val pattern = LOOK_VIBS[look(c, testKey ?: ringingKey(c))?.optString("vib").orEmpty()] ?: LOOK_VIBS.getValue("default")
+            val pattern = LOOK_VIBS[look(c, ringKey)?.optString("vib").orEmpty()]?.takeIf { it.isNotEmpty() || ring != "vibrate" } ?: LOOK_VIBS.getValue("default")
             if (pattern.isEmpty()) return
             @Suppress("DEPRECATION") vibrator(c).vibrate(VibrationEffect.createWaveform(pattern, -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
