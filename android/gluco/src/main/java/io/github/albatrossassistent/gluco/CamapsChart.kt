@@ -39,17 +39,21 @@ internal object CamapsChart {
     private fun white(p: Int) = (p shr 16 and 255) > 249 && (p shr 8 and 255) > 249 && (p and 255) > 249
 
     /** [px] is the screenshot as ARGB, row by row; [now] is when it was taken. Null when this is not the graph. */
+    /** why the last picture could not be read (empty: it was read) */
+    @Volatile var why = ""
+    private fun fail(reason: String): Chart? { why = reason; return null }
     fun read(px: IntArray, w: Int, h: Int, boxes: List<OcrBox>, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Chart? {
-        if (w <= h) return null
+        why = ""
+        if (w <= h) return fail("the picture is upright, not landscape")
         // time axis: hh:mm labels under the graph
         val times = boxes.mapNotNull { b -> time.matchEntire(b.text.trim())?.let { b to (it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()) } }
             .filter { it.first.cy > h / 2 }.sortedBy { it.first.cx }
-        if (times.size < 2) return null
+        if (times.size < 2) return fail("fewer than 2 times (hh:mm) found under the graph: " + times.size)
         var wrap = 0; var last = -1
         val ticks = times.map { (b, m) -> if (m < last) wrap += 1440; last = m; b.cx.toDouble() to (m + wrap).toDouble() }
         val (x0, m0) = ticks.first(); val (x1, m1) = ticks.last()
         val perPx = (m1 - m0) / (x1 - x0)
-        if (perPx <= 0) return null
+        if (perPx <= 0) return fail("the times under the graph don't run left to right")
         // which day: the last label is within a few hours of now
         val cal = Calendar.getInstance(zone).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
         var midnight = cal.timeInMillis
@@ -59,7 +63,7 @@ internal object CamapsChart {
 
         // rate axis on the left, glucose axis on the right
         val rateBoxes = boxes.filter { it.right < w * 0.2 && number.matches(it.text.trim()) }
-        if (rateBoxes.isEmpty()) return null
+        if (rateBoxes.isEmpty()) return fail("no insulin scale (numbers) found at the left")
         val left = rateBoxes.maxOf { it.right } + 15
         val right = (boxes.filter { it.left > w * 0.8 && number.matches(it.text.trim()) }.minOfOrNull { it.left } ?: (w - 60)) - 15
         // the rate axis starts at 0 on the graph's bottom line (dark, across the graph, just above the times)
@@ -72,7 +76,7 @@ internal object CamapsChart {
         }
         val rateLabels = rateBoxes.map { it.cy.toDouble() to it.text.trim().replace(',', '.').toDouble() }
             .filter { zeroY == null || it.first < zeroY - 8 }.distinctBy { it.second }
-        if (rateLabels.isEmpty()) return null
+        if (rateLabels.isEmpty()) return fail("the insulin scale's numbers are all at or below the bottom line")
         // Two labels: the line through them, if it meets 0 at the bottom line. One label (text recognition often misses a lone "6"),
         // or two that don't agree with the bottom line: the scale from 0 at the bottom, when the labels agree on it. Else not read.
         val perPxZero = zeroY?.let { z -> rateLabels.filter { it.second > 0 && z - it.first >= 40 }.map { it.second / (z - it.first) } }.orEmpty()
@@ -80,7 +84,7 @@ internal object CamapsChart {
         val (ya, ra) = rateLabels.minBy { it.first }; val (yb, rb) = rateLabels.maxBy { it.first }
         val twoOk = rateLabels.size >= 2 && yb - ya >= 20 && ra > rb &&
             (zeroY == null || abs(rb + (yb - zeroY) * (ra - rb) / (yb - ya)) <= 0.3)
-        if (!twoOk && (zeroY == null || zeroScale == null)) return null
+        if (!twoOk && (zeroY == null || zeroScale == null)) return fail("the insulin scale didn't add up (" + rateLabels.size + " numbers, bottom line " + (if (zeroY == null) "not found" else "found") + ")")
         fun rate(y: Double) = if (twoOk) rb + (yb - y) * (ra - rb) / (yb - ya) else (zeroY!! - y) * zeroScale!!
 
         val bolusBoxes = boxes.filter { bolus.matchEntire(it.text.trim()) != null && it.cy < ya }

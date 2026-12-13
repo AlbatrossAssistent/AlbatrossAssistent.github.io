@@ -37,21 +37,32 @@ internal object CamapsWide {
                     }
                 }
                 val w = bitmap.width; val h = bitmap.height
+                // kept only in case it can't be read: then saved (this one picture, in Gluco's own folder) for finding out why
+                val png = runCatching { java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }.getOrNull()
                 val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
                 bitmap.recycle()
                 recognizer.close()
                 Thread {
                     val status = try {
                         val chart = CamapsChart.read(px, w, h, boxes, takenAt)
-                        if (chart == null) "This was not the CamAPS graph (${w}×$h, ${boxes.size} labels)."
+                        if (chart == null) { keepFailed(c, png, boxes, CamapsChart.why); "Couldn't read the graph: ${CamapsChart.why} (${w}×$h, ${boxes.size} labels)." }
                         else if (!CamapsBasal.plausible(chart.delivered, chart.usual)) "Read the graph, but its insulin scale came out wrong (${chart.delivered.maxOfOrNull { it.rate }} U/h): not used."
-                        else { save(c, chart, takenAt); CamapsEntries.confirmMarkers(c, chart.events); "Read the graph: ${chart.delivered.size} rate steps, ${chart.events.size} markers." }
+                        else { save(c, chart, takenAt); dropFailed(c); CamapsEntries.confirmMarkers(c, chart.events); "Read the graph: ${chart.delivered.size} rate steps, ${chart.events.size} markers." }
                     } catch (e: RuntimeException) { "Could not read the graph: ${e.javaClass.simpleName}" }
                     main.post { done(status) }
                 }.start()
             }
             .addOnFailureListener { e -> bitmap.recycle(); recognizer.close(); done("Text recognition failed: ${e.message}") }
     }
+
+    // the last picture that could not be read, with what text recognition found in it: Android/data/<Gluco>/files/diag/
+    private fun diag(c: Context) = c.getExternalFilesDir("diag")
+    private fun keepFailed(c: Context, png: ByteArray?, boxes: List<OcrBox>, why: String) = runCatching {
+        val d = diag(c) ?: return@runCatching
+        png?.let { java.io.File(d, "graph-unread.png").writeBytes(it) }
+        java.io.File(d, "graph-unread.txt").writeText("why: $why\n" + boxes.joinToString("\n") { "${it.text}\t${it.left},${it.top},${it.right},${it.bottom}" })
+    }
+    private fun dropFailed(c: Context) = runCatching { diag(c)?.listFiles()?.forEach { it.delete() } }
 
     private fun seg(s: CamapsChart.Segment) = JSONObject().put("start", s.start).put("end", s.end).put("rate", s.rate).put("planned", s.planned)
     private fun ev(e: CamapsChart.Event) = JSONObject().put("at", e.at).put("kind", e.kind).put("units", e.units ?: JSONObject.NULL)
