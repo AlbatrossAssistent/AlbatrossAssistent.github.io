@@ -24,8 +24,18 @@ class GlucoProvider : ContentProvider() {
             "test" -> Glucose.test(c)
             "testLow" -> Glucose.test(c, low = true)
             "stop" -> Glucose.stop(c)
+            // the new Gluco (Move) has taken over: this one switches itself off
+            "retire" -> if (!Move.isNew(c)) Move.retire(c)
         }
         return out
+    }
+    // the new Gluco takes over everything this one keeps (Move): content://<this app>.link/export
+    override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor? {
+        val c = context!!
+        if (uri.lastPathSegment != "export" || Move.isNew(c)) return null
+        val (read, write) = android.os.ParcelFileDescriptor.createPipe()
+        Thread { try { android.os.ParcelFileDescriptor.AutoCloseOutputStream(write).use { Move.export(c, it) } } catch (_: Exception) {} }.start()
+        return read
     }
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
     override fun getType(u: Uri): String? = null
@@ -41,5 +51,5 @@ object Gluco {
         .put("screenShare", Glucose.prefs(c).let { p -> val hook = p.getString("hook", ""); !hook.isNullOrEmpty() && p.getString("screenShareHook", "") == hook })
         .put("notificationShare", Glucose.prefs(c).let { p -> val hook = p.getString("hook", ""); !hook.isNullOrEmpty() && p.getString("notificationShareHook", "") == hook })
         .put("camapsScreen", CamapsScreen.state(c))
-        .put("app", "gluco").put("version", try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "" })
+        .put("app", "gluco").put("pkg", c.packageName).put("version", try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "" })
 }

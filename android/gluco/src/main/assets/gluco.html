@@ -1230,6 +1230,23 @@ function hoursEditor() {
     <div><button class="btn" id="hoursSave">Save alarm settings</button> <small id="hoursMessage" role="status"></small></div></div>`;
 }
 let previousReading, settingsGroup = "Alarms";
+// Gluco moved to a new app name (Move.kt): the old app offers the new one, the new one finishes the move
+function moveCard() {
+  const m = S.move || {}, up = S.update || {};
+  const box = (title, text, btns) => `<section style="border:2px solid var(--accent, #4a8);border-radius:14px"><h2>${title}</h2>${row(text, "", btns)}</section>`;
+  if (m.role === "old") {
+    if (m.newInstalled) return box("Gluco has moved", "The new Gluco is installed: open it. It takes over everything from this one (settings, alarms, alarm screens, the spare phone, the history), then this one switches itself off.", '<button class="btn solid" id="moveOpen">Open the new Gluco</button>');
+    if (m.newReady) return box("A new Gluco is ready", up.state === "downloading" ? "Downloading… " + (up.progress >= 0 ? up.progress + " %" : "") : up.state === "error" ? '<span class="err">' + esc(up.note) + "</span>" : "Google needs Gluco under a new app name. The new app takes over everything from this one by itself: settings, alarms, alarm screens, the spare phone, the history. This one keeps watching until the new one can read CamAPS.", '<button class="btn solid" id="moveInstall">Install the new Gluco</button>');
+    return "";
+  }
+  if (!m.oldInstalled) return "";
+  if (m.status === "old") return box("Moving from the old Gluco", "The old Gluco needs one more update (1.2.61) before it can hand everything over. Open it, update it, then open this one again.", '<button class="btn solid" id="moveOpen">Open the old Gluco</button>');
+  if (m.status && m.status.startsWith("failed")) return box("Moving from the old Gluco", '<span class="err">The move didn\'t work: ' + esc(m.status.slice(8)) + "</span> Close this app and open it again to retry.", "");
+  if (m.moved && !m.retired) return box("Everything from the old Gluco is here", "Settings, alarms, alarm screens, the spare phone and the history moved over. Allow “Read CamAPS FX” below (and the CamAPS screen reader if you used it): then the old Gluco switches itself off. Until then it keeps watching.", '<button class="btn" id="moveOldOff">Switch the old one off now</button>');
+  if (m.retired) return box("The old Gluco is switched off", "Everything runs in this app now. Remove the old one so it doesn't take space.", '<button class="btn solid" id="moveRemove">Remove the old Gluco</button>');
+  return "";
+}
+
 function paint() {
   const draft = document.querySelector("#ownDraft[data-edited]");
   const hoursDraft = document.querySelector("#hoursEditor[data-edited]");
@@ -1254,6 +1271,7 @@ function paint() {
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
 
+  ${moveCard()}
   ${missing.length ? `<section><h2>Needs your permission</h2>${missing.map(([k, l, s]) => row(l, s, `<button class="btn solid" data-ask="${k}">Allow</button>`, "bad")).join("")}</section>` : ""}
 
   <nav class="glu-groups" aria-label="Settings sections">${["Alarms", "Display", "Connections"].map(name => `<button type="button" data-settings-group="${name}" aria-pressed="${settingsGroup === name}">${name}</button>`).join("")}</nav>
@@ -1400,7 +1418,7 @@ function paint() {
     // ---- 5. rarely needed ----
     let adv = "";
     if (ab) adv += ab.allowed ? sw("adbWifi", ab.on, "Wireless debugging", ab.developer ? "Lets a PC reach this phone over Wi-Fi. The phone must be on Wi-Fi." : "Turn on Developer options first: Settings → About phone → tap Build number 7 times.")
-      : row("Wireless debugging", "Once, from a PC: adb shell pm grant io.github.albatrossassistent.gluco android.permission.WRITE_SECURE_SETTINGS", "");
+      : row("Wireless debugging", "Once, from a PC: adb shell pm grant " + esc(S.pkg || "io.github.albatrossassistent.glucoapp") + " android.permission.WRITE_SECURE_SETTINGS", "");
     if (c.enabled && c.canCapture) adv += row("Landscape preview", esc(c.chartStatus || "Keep one picture of the next landscape CamAPS window, on this phone only."), '<button class="btn" id="captureChart">Capture</button>');
     if (c.capturedAt) adv += '<img id="chartCapture" style="width:100%;height:auto" alt="CamAPS landscape window">' + row("Preview captured", new Date(c.capturedAt).toLocaleString(), '<button class="btn" id="clearChart">Clear</button>');
     if (adv) adv = '<section data-settings="Connections"><h2>Advanced</h2>' + adv + '</section>';
@@ -1575,7 +1593,9 @@ function wire() {
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());
   on("pcscan", () => G.scanPc()); on("pcoff", () => { G.disconnectPc(); setTimeout(paint, 250); });
-  on("update", () => { G.update(); setTimeout(paint, 400); }); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
+  on("update", () => { G.update(); setTimeout(paint, 400); });
+  on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
+  on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
 const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");

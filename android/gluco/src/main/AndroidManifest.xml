@@ -3,7 +3,12 @@
     <!-- only apps signed with the same key (Albatross) may use the link; both apps declare it, so the order of install doesn't matter -->
     <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
-    <queries><package android:name="io.github.albatrossassistent.app" /></queries>
+    <queries>
+        <package android:name="io.github.albatrossassistent.app" />
+        <!-- the old and the new Gluco find each other for the move (Move.kt) -->
+        <package android:name="io.github.albatrossassistent.gluco" />
+        <package android:name="io.github.albatrossassistent.glucoapp" />
+    </queries>
 
     <!-- the diabetes alarm (the shared engine in android/glucose) -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -28,8 +33,10 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- it updates itself (GlucoUpdate.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <application
+        android:name="io.github.albatrossassistent.gluco.GlucoApp"
         android:label="Moonbase Gluco"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -45,7 +52,7 @@
         <activity android:name="io.github.albatrossassistent.gluco.AskActivity" android:exported="true"
             android:permission="io.github.albatrossassistent.permission.GLUCO" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
         <!-- Albatross mirrors Gluco through this (call() only) -->
-        <provider android:name="io.github.albatrossassistent.gluco.GlucoProvider" android:authorities="io.github.albatrossassistent.gluco.link"
+        <provider android:name="io.github.albatrossassistent.gluco.GlucoProvider" android:authorities="${applicationId}.link"
             android:exported="true" android:permission="io.github.albatrossassistent.permission.GLUCO" />
 
         <service

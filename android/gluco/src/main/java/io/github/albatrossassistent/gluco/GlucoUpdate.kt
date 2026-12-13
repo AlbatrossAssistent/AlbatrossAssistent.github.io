@@ -23,6 +23,10 @@ object GlucoUpdate {
     private fun set(s: String, n: String = note) { state = s; note = n; stateAt = System.currentTimeMillis() }
     @Volatile private var checkedAt = 0L; @Volatile private var busy = false
 
+    // the new Gluco (Move.NEW) has its own download: glucoapp.json and glucoapp.apk; the old one stays at gluco.json/gluco.apk
+    private fun name(c: Context) = if (Move.isNew(c)) "glucoapp" else "gluco"
+    /** the old app: the new Gluco can be downloaded */
+    @Volatile var moveReady = false
     private fun code(c: Context) = try { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode } catch (_: Exception) { 0L }
     private fun get(url: String): HttpURLConnection {
         var u = url
@@ -40,7 +44,8 @@ object GlucoUpdate {
         busy = true
         Thread {
             try {
-                val j = JSONObject(get(BASE + "gluco.json").inputStream.bufferedReader().use { it.readText() })
+                if (!Move.isNew(c)) moveReady = runCatching { JSONObject(get(BASE + "glucoapp.json").inputStream.bufferedReader().use { it.readText() }).optLong("code") > 0 }.getOrDefault(moveReady)
+                val j = JSONObject(get(BASE + name(c) + ".json").inputStream.bufferedReader().use { it.readText() })
                 latest = if (j.optLong("code") > code(c)) j.optString("name") else ""
                 checkedAt = System.currentTimeMillis(); if (state == "error") { state = ""; note = "" }
             } catch (e: Exception) { if (force) { state = "error"; note = "Couldn't look for updates: " + (e.message ?: "no connection") } }
@@ -66,22 +71,24 @@ object GlucoUpdate {
         return true
     }
 
-    fun install(a: Activity) {
+    /** move = the old app installs the new Gluco (another package) */
+    @Volatile var moving = false
+    fun install(a: Activity, move: Boolean = false) {
         if (!a.packageManager.canRequestPackageInstalls()) {
             note = "Allow Albatross Gluco to install updates, then tap Update again."
             try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) } catch (_: Exception) {}
             return
         }
         if (busy) return
-        busy = true; set("downloading", ""); progress = 0
+        busy = true; set("downloading", ""); progress = 0; moving = move
         val app = a.applicationContext
         Thread {
             try {
                 // an earlier, unfinished install must not block this one
                 try { app.packageManager.packageInstaller.mySessions.forEach { app.packageManager.packageInstaller.abandonSession(it.sessionId) } } catch (_: Exception) {}
-                val f = apk(app).also { it.parentFile?.mkdirs() }
-                if (!cached(app)) {
-                    val conn = get(BASE + "gluco.apk"); val total = conn.contentLengthLong
+                val f = (if (move) File(File(app.cacheDir, "update"), "glucoapp.apk") else apk(app)).also { it.parentFile?.mkdirs() }
+                if (move || !cached(app)) {
+                    val conn = get(BASE + (if (move) "glucoapp" else name(app)) + ".apk"); val total = conn.contentLengthLong
                     val part = File(f.parentFile, "gluco.apk.part")
                     conn.inputStream.use { inp -> part.outputStream().use { out ->
                         val buf = ByteArray(64 * 1024); var got = 0L
@@ -90,16 +97,16 @@ object GlucoUpdate {
                     f.delete(); part.renameTo(f)
                 }
                 set("installing", "Confirm it in Android's window.")
-                commitApk(app, f)     // the file stays until it is in: a cancelled confirm window can be repeated with one tap
+                commitApk(app, f, if (move) Move.NEW else app.packageName)     // the file stays until it is in: a cancelled confirm window can be repeated with one tap
             } catch (e: Exception) { set("error", e.message ?: "The update failed") }
             busy = false
         }.start()
     }
-    fun commitApk(c: Context, f: File) {
+    fun commitApk(c: Context, f: File, pkg: String = c.packageName) {
         appCtx = c.applicationContext
         val pi = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(c.packageName)
+        params.setAppPackageName(pkg)
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
@@ -110,7 +117,12 @@ object GlucoUpdate {
     }
     fun apk(c: Context) = File(File(c.cacheDir, "update"), "gluco.apk")
     fun cancelled() = set("ready", "Cancelled. Tap Install to try again.")
-    fun done() { apk(appCtx ?: return).delete(); set(""); latest = "" }
+    fun done() {
+        val c = appCtx ?: return
+        apk(c).delete(); set(""); latest = ""
+        // the new Gluco is in: open it, it takes over from here
+        if (moving) { moving = false; File(File(c.cacheDir, "update"), "glucoapp.apk").delete(); runCatching { Move.openOther(c, Move.NEW) } }
+    }
     @Volatile var appCtx: Context? = null
     fun failed(msg: String) = set("error", msg)
     fun asking() = set("installing", "Confirm it in Android's window.")

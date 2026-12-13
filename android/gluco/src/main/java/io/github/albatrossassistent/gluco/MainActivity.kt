@@ -74,8 +74,13 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         private val c get() = this@MainActivity
-        @JavascriptInterface fun state(): String = Gluco.state(c).put("update", GlucoUpdate.json(c))
+        @JavascriptInterface fun state(): String = Gluco.state(c).put("update", GlucoUpdate.json(c)).put("move", Move.state(c))
             .put("albatross", try { c.packageManager.getPackageInfo("io.github.albatrossassistent.app", 0); true } catch (_: Exception) { false }).toString()
+        // the move to the new Gluco (Move): install it, open it, switch the old one off, remove the old one
+        @JavascriptInterface fun moveInstall() { runOnUiThread { GlucoUpdate.install(this@MainActivity, move = true) } }
+        @JavascriptInterface fun moveOpen() { runOnUiThread { Move.openOther(c, if (Move.isNew(c)) Move.OLD else Move.NEW) } }
+        @JavascriptInterface fun moveOldOff() { Thread { val ok = Move.retireOld(c, now = true); say(if (ok) "The old Gluco is switched off" else "The old Gluco didn't answer") }.start() }
+        @JavascriptInterface fun moveRemove() { runOnUiThread { Move.removeOld(c) } }
         @JavascriptInterface fun set(json: String) { try { Glucose.set(c, JSONObject(json)); Glucose.resume(c) } catch (_: Exception) {} }
         @JavascriptInterface fun ask(what: String) { runOnUiThread { startActivity(Intent(c, AskActivity::class.java).putExtra("what", what)) } }
         @JavascriptInterface fun test(low: Boolean) { Glucose.test(c, low) }
