@@ -1,0 +1,105 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="io.github.albatrossassistent.server"
+4    android:versionCode="2"
+5    android:versionName="1.0.1" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:3:5-67
+11-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:3:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:4:5-79
+12-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:4:22-76
+13    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+13-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:5:5-76
+13-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:5:22-73
+14    <uses-permission android:name="android.permission.WAKE_LOCK" />
+14-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:6:5-68
+14-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:6:22-65
+15    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+15-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:7:5-77
+15-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:7:22-74
+16    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+16-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:8:5-89
+16-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:8:22-86
+17    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+17-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:9:5-77
+17-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:9:22-74
+18    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+18-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:10:5-81
+18-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:10:22-78
+19    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+19-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:11:5-95
+19-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:11:22-92
+20
+21    <application
+21-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:13:5-38:19
+22        android:allowBackup="false"
+22-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:17:9-36
+23        android:debuggable="true"
+24        android:extractNativeLibs="false"
+25        android:icon="@drawable/ic_server"
+25-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:15:9-43
+26        android:label="Moonbase Server"
+26-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:14:9-40
+27        android:roundIcon="@drawable/ic_server"
+27-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:16:9-48
+28        android:theme="@android:style/Theme.DeviceDefault.NoActionBar" >
+28-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:18:9-71
+29        <activity
+29-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:19:9-24:20
+30            android:name="io.github.albatrossassistent.server.MainActivity"
+30-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:19:19-47
+31            android:exported="true" >
+31-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:19:48-71
+32            <intent-filter>
+32-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:20:13-23:29
+33                <action android:name="android.intent.action.MAIN" />
+33-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:21:17-69
+33-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:21:25-66
+34
+35                <category android:name="android.intent.category.LAUNCHER" />
+35-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:22:17-77
+35-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:22:27-74
+36            </intent-filter>
+37        </activity>
+38
+39        <service
+39-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:25:9-31:19
+40            android:name="io.github.albatrossassistent.server.ServerService"
+40-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:26:13-42
+41            android:exported="false"
+41-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:27:13-37
+42            android:foregroundServiceType="specialUse" >
+42-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:28:13-55
+43            <property
+43-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:29:13-30:129
+44                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+44-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:29:23-82
+45                android:value="A home server that passes the owner&apos;s Moonbase connections between their PC and their devices" />
+45-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:30:17-126
+46        </service>
+47
+48        <receiver
+48-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:32:9-37:20
+49            android:name="io.github.albatrossassistent.server.BootReceiver"
+49-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:32:19-47
+50            android:exported="true" >
+50-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:32:48-71
+51            <intent-filter>
+51-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:33:13-36:29
+52                <action android:name="android.intent.action.BOOT_COMPLETED" />
+52-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:34:17-79
+52-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:34:25-76
+53                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+53-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:35:17-84
+53-->C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\AndroidManifest.xml:35:25-81
+54            </intent-filter>
+55        </receiver>
+56    </application>
+57
+58</manifest>

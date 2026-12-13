@@ -1347,7 +1347,7 @@ function paint() {
     const main = '<section data-settings="Connections"><h2>CamAPS</h2>' + state + notif
       + (c.enabled ? sw("camapsCompanion", c.companion, "Spare phone", "Opens the Information panel every 5 min and the menu every 15 min and reads the graph every 5 min (every minute while the patient's phone has CamAPS open). Presses nothing else. Never for the phone that runs the pump.") : "")
       + (c.enabled && c.companion ? sw("camapsTrips", c.trips !== false, "Keep the graph fresh", "While Gluco is on screen and nobody touches it for 2 minutes, CamAPS comes up every 15 minutes for about half a minute so its graph (the basal) is read, then Gluco comes back. Never over other apps or during an alarm.") : "")
-      + (c.enabled && c.companion ? sw("camapsKeep", !!c.keepCamaps, "Keep CamAPS open", "When CamAPS goes away (closed, the home screen, or Gluco left alone for a minute), it is opened again and read. Never over another app you are using, never during an alarm or while locked.") : "")
+      + (c.enabled && c.companion ? sw("camapsKeep", !!c.keepCamaps, "Keep CamAPS open", "When CamAPS goes away (closed, the home screen, or Gluco left alone for a minute), it is opened again and read. Never over another app, a dialog or the keyboard, not for 3 minutes after you used another app, never during an alarm or while locked.") : "")
       + (c.enabled ? sw("camapsBlackout", c.blackout, "Black screen", "Screen stays on but pitch black so it can't burn in. Tap to look for a minute. Steps aside during an alarm.") : "")
       + '</section>';
     // ---- 2. two phones ----

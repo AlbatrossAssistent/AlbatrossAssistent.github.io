@@ -95,7 +95,7 @@ class ServerService : Service() {
         log("Moonbase Server started")
         jobs.execute { listen() }
         jobs.scheduleWithFixedDelay({ runCatching { hub.keepAlive() } }, 30, 30, TimeUnit.SECONDS)
-        jobs.scheduleWithFixedDelay({ runCatching { pointName() } }, 5, 300, TimeUnit.SECONDS)
+        jobs.scheduleWithFixedDelay({ runCatching { pointName() } }, 5, 60, TimeUnit.SECONDS)
         jobs.scheduleWithFixedDelay({ runCatching { renewIfDue() } }, 60, 6 * 3600L, TimeUnit.SECONDS)
         jobs.scheduleWithFixedDelay({ runCatching { refresh() } }, 10, 60, TimeUnit.SECONDS)
     }
@@ -145,12 +145,26 @@ class ServerService : Service() {
     }
 
     /** Points the DuckDNS name at this phone's IPv6 address (when it changed, and twice a day anyway). */
+    // checked every minute; DuckDNS is asked only when the address changed, when public DNS shows another one (every 30 minutes),
+    // and twice a day anyway
+    @Volatile private var dnsCheckedAt = 0L
+    @Volatile private var failNotedAt = 0L
     fun pointName(force: Boolean = false) {
         if (name().isEmpty() || token().isEmpty()) return
-        val ip = ipv6(this) ?: run { if (force) log("No IPv6 address on Wi-Fi: the router has to give this phone one"); return }
-        if (!force && ip == lastIp && System.currentTimeMillis() - lastIpAt < 12 * 3600_000L) return
-        if (Duck.setIp(name(), token(), ip)) { lastIp = ip; lastIpAt = System.currentTimeMillis(); log("${Duck.host(name())} → $ip") }
-        else log("DuckDNS refused the address update: check the name and the token")
+        val ip = ipv6(this) ?: run { if (force) log("No IPv6 address on Wi-Fi yet: trying again every minute"); return }
+        val now = System.currentTimeMillis()
+        var stale = false
+        if (!force && ip == lastIp && now - dnsCheckedAt > 30 * 60_000L) {
+            dnsCheckedAt = now
+            stale = runCatching { !Duck.aaaa(name()).contains(ip) }.getOrDefault(false)
+        }
+        if (!force && !stale && ip == lastIp && now - lastIpAt < 12 * 3600_000L) return
+        try {
+            if (Duck.setIp(name(), token(), ip)) { lastIp = ip; lastIpAt = now; dnsCheckedAt = now; log("${Duck.host(name())} → $ip") }
+            else log("DuckDNS refused the address update: check the name and the token")
+        } catch (e: Exception) {
+            if (now - failNotedAt > 3600_000L) { failNotedAt = now; log("Couldn't reach DuckDNS (${e.message}): trying again every minute") }
+        }
     }
 
     private fun renewIfDue() {
@@ -180,6 +194,7 @@ class ServerService : Service() {
                 clearTxt = { Duck.clearTxt(name, token) })
             keyFile.writeText(Keys.save(keys)); certFile.writeText(pem)
             log("Got the certificate")
+            lastIp = ""; pointName(true)       // the address once more, after the DNS check's record was cleared
             busy = false
             listen()
         } catch (e: Exception) {

@@ -1,0 +1,7 @@
+io.github.albatrossassistent.server-pngs-0 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\build\generated\res\pngs\release
+io.github.albatrossassistent.server-resValues-1 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\build\generated\res\resValues\release
+io.github.albatrossassistent.server-packageReleaseResources-2 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\build\intermediates\incremental\release\packageReleaseResources\merged.dir
+io.github.albatrossassistent.server-packageReleaseResources-3 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
+io.github.albatrossassistent.server-release-4 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\build\intermediates\merged_res\release\mergeReleaseResources
+io.github.albatrossassistent.server-main-5 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\main\res
+io.github.albatrossassistent.server-release-6 C:\Users\mail\AppData\Local\Temp\claude\s\611258296927\scratchpad\wt2\android\server\src\release\res

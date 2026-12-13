@@ -232,6 +232,12 @@ object Duck {
         if (!r.startsWith("OK")) throw IOException("DuckDNS refused (check the name and the token)")
     }
     fun clearTxt(name: String, token: String) { call("domains=${enc(sub(name))}&token=${enc(token)}&txt=removed&clear=true") }
+    /** The IPv6 addresses public DNS has for the name now. */
+    fun aaaa(name: String): String {
+        val c = URL("https://dns.google/resolve?name=${host(name)}&type=AAAA").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000; c.readTimeout = 10_000
+        return c.inputStream.use { String(it.readBytes()) }
+    }
     /** Waits until public DNS shows [txt] (up to 4 minutes), then a little longer for DuckDNS's other name servers. */
     fun waitTxt(name: String, txt: String) {
         val end = System.currentTimeMillis() + 240_000

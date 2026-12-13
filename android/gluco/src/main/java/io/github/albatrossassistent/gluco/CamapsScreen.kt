@@ -369,13 +369,19 @@ class CamapsScreen : AccessibilityService() {
     private var outSince = 0L
     private var outPkg: String? = null
     private var keptAt = 0L
+    private var otherAt = 0L   // when someone last used another app (Settings, a dialog, typing somewhere…)
     private fun keepCheck(root: AccessibilityNodeInfo?) {
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val now = SystemClock.elapsedRealtime()
-        val pkg = root?.packageName?.toString()
+        // an unknown window (null: e.g. while a keyboard or a dialog opens) or the system's own (dialogs, the pulled-down shade) says
+        // nothing about CamAPS being gone: it doesn't count as the home screen and doesn't restart the waiting
+        val pkg = root?.packageName?.toString() ?: return
+        if (pkg == "com.android.systemui") { otherAt = now; return }
+        if (pkg != packageName && pkg != homePackage && pkg !in packages) otherAt = now
         if (pkg != outPkg || outSince == 0L) { outPkg = pkg; outSince = now }
         if (!p.getBoolean("companion", false) || !p.getBoolean("keepCamaps", false) || tripping || charting || Glucose.alarming(this) || locked()) return
-        val home = pkg == null || pkg == homePackage || pkg == "com.android.systemui"
+        if (now - otherAt < 3 * 60_000L) return       // someone is using the phone: leave it alone for 3 minutes after that
+        val home = pkg == homePackage
         val glucoIdle = pkg == packageName && System.currentTimeMillis() - MainActivity.touchedAt >= 60_000L
         if (!(home || glucoIdle) || now - outSince < (if (home) 20_000L else 60_000L) || now - keptAt < 60_000L) return
         keptAt = now
