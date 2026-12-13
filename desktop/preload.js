@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld("albatrossDesktop", {
   openPanel: () => ipcRenderer.invoke("panel-open"),
   // Moonbase Browser (tabs, Chrome extensions, the AI at the wheel): opens it, on a page if one is given
   openBrowser: (url) => ipcRenderer.invoke("browser-open", url || ""),
+  browserDock: (rect) => ipcRenderer.invoke("browser-dock", rect || null),
+  browserDo: (path, body) => ipcRenderer.invoke("browser-do", path, body || {}),
+  openPrivateBrowser: () => ipcRenderer.invoke("browser-private"),
   // the slowdown warning in front of other apps
   healthPopup: () => ipcRenderer.invoke("health-get"),
   setHealthPopup: (on) => ipcRenderer.invoke("health-set", !!on),});

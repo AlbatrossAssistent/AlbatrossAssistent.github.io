@@ -7,7 +7,11 @@ const BV = { open: false, ctrl: null, st: null, frame: { w: 0, h: 0 }, vp: null,
 // PC's hidden one
 const viaName = () => (window.browserVia ? window.browserVia() : window.browserInChrome && window.browserInChrome() ? "ext" : "");
 const mine = () => !!viaName();
-const call = (p, body) => pcCall(p, { ...(body || {}), ...(mine() ? { via: viaName() } : {}) });
+// Moonbase Browser in the Windows app: the real browser is shown right here, inside this view (docked: the app puts the browser's
+// page where #bvScreen is), and this toolbar talks to it directly, not through pictures from the host
+const docked = () => viaName() === "app" && !!(window.albatrossDesktop && window.albatrossDesktop.browserDock);
+const DOCK_PATHS = /^\/browser\/(nav|tab|private|state)$/;
+const call = (p, body) => (docked() && DOCK_PATHS.test(p) ? window.albatrossDesktop.browserDo(p, body || {}) : pcCall(p, { ...(body || {}), ...(mine() ? { via: viaName() } : {}) }));
 const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "Delete", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "Home", "End", "PageUp", "PageDown", "F5"]);
 
 // inputs go to the PC one after another, in order
@@ -36,6 +40,7 @@ function viewSize() {
 }
 async function open() {
   BV.open = true;
+  if (docked()) return openDocked();
   const msg = $("#bvMsg");
   if (!connected) { msg.hidden = false; msg.textContent = "Connect to your PC first (Home → Connect)."; return; }
   msg.hidden = false; msg.textContent = viaName() === "app" ? "Connecting to Moonbase Browser…" : mine() ? "Connecting to your Chrome…" : "Starting Chrome on your PC…";
@@ -53,7 +58,7 @@ async function open() {
   catch (e) { msg.textContent = "Couldn't start the browser: " + e.message + (/Unknown|404/.test(e.message) ? " (restart the Moonbase host on your PC to update it)" : ""); return; }
   watch();
 }
-function close() { $("#bvConsoleDlg").close(); BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
+function close() { if (BV.dock) closeDocked(); $("#bvConsoleDlg").close(); BV.open = false; clearTimeout(BV.resizeT); BV.vp = null; $("#browserPage").style.removeProperty("max-height"); if (BV.ctrl) BV.ctrl.abort(); BV.ctrl = null; }
 async function watch() {
   if (BV.ctrl) BV.ctrl.abort();
   const ctrl = BV.ctrl = new AbortController(), dec = new TextDecoder();
@@ -82,6 +87,43 @@ async function watch() {
     await sleepMs(Math.min(3000, 400 * (fails + 1)));
   }
 }
+// ---------- docked: the real browser lies over #bvScreen ----------
+// The browser's page is a native view on top of this page, so it hides while anything of this page should be over it: the tab list,
+// a dialog, a menu, or when this view isn't visible. Where #bvScreen is gets checked often (panels slide, the window resizes).
+function dockRect() {
+  const scr = $("#bvScreen");
+  if (!BV.open || document.hidden || !scr.isConnected || !scr.offsetParent || !$("#bvTabs").hidden || document.querySelector("dialog[open]")) return null;
+  const r = scr.getBoundingClientRect();
+  const x = Math.max(0, r.left), y = Math.max(0, r.top), w = Math.min(innerWidth, r.right) - x, h = Math.min(innerHeight, r.bottom) - y;
+  if (w < 40 || h < 40) return null;
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+function dockNow() {
+  if (!BV.dock) return;
+  const r = dockRect(), k = JSON.stringify(r);
+  if (k === BV.dock.last) return;
+  BV.dock.last = k;
+  window.albatrossDesktop.browserDock(r && BV.dock.claim ? { ...r, claim: true } : r).catch(() => {});
+  if (r) BV.dock.claim = false;
+}
+async function openDocked() {
+  const bp = $("#browserPage");
+  bp.classList.add("bv-docked");
+  $("#bvMsg").hidden = true; $("#bvImg").removeAttribute("src");
+  const d = BV.dock = { last: "", claim: true, tick: 0, poll: 0, ro: new ResizeObserver(dockNow) };
+  d.ro.observe($("#bvScreen"));
+  d.tick = setInterval(dockNow, 250);
+  const poll = async () => { if (BV.dock !== d) return; try { paint(await call("/browser/state", {})); } catch {} d.poll = setTimeout(poll, 1000); };
+  addEventListener("resize", dockNow); document.addEventListener("visibilitychange", dockNow);
+  fitBrowserPage(); dockNow(); poll();
+}
+function closeDocked() {
+  const d = BV.dock; BV.dock = null;
+  clearInterval(d.tick); clearTimeout(d.poll); d.ro.disconnect();
+  removeEventListener("resize", dockNow); document.removeEventListener("visibilitychange", dockNow);
+  $("#browserPage").classList.remove("bv-docked", "bv-away");
+  window.albatrossDesktop.browserDock(null).catch(() => {});
+}
 function frame(o) { BV.frame = { w: o.w, h: o.h }; $("#bvImg").src = "data:image/jpeg;base64," + o.img; $("#bvMsg").hidden = true; }
 function paint(st) {
   if (!st || st.closed) return;
@@ -101,6 +143,9 @@ function paint(st) {
   const d = st.dialog, box = $("#bvDialog");
   box.hidden = !d;
   if (d) { $("#bvDMsg").textContent = d.message || (d.type === "beforeunload" ? "Leave this page?" : ""); $("#bvDIn").hidden = d.type !== "prompt"; $("#bvDIn").value = d.prompt || ""; $("#bvDNo").hidden = d.type === "alert"; }
+  // docked, but the browser went to its own window (its menu): say so here; a click brings it back
+  if (BV.dock) { const away = st.docked === false; $("#browserPage").classList.toggle("bv-away", away); if (away) { $("#bvMsg").textContent = "Moonbase Browser is open in its own window. Click here to bring it into this panel."; } }
+  if (st.shield) { $("#bvShield").classList.toggle("off", !st.shield.on); $("#bvShieldN").textContent = st.shield.on && st.shield.blocked ? String(Math.min(999, st.shield.blocked)) : ""; $("#bvShield").title = st.shield.on ? `${st.shield.blocked || 0} trackers and ads blocked on this page · searches go to ${st.shield.search}` : "Tracker blocking is off"; if (docked()) $("#bvUrl").placeholder = `Search ${st.shield.search} or type an address`; }
   $("#bvFoot").hidden = !st.download; $("#bvFoot").textContent = st.download || "";
 }
 function renderTabs() {
@@ -109,13 +154,13 @@ function renderTabs() {
   for (const t of st.tabs || []) {
     const b = document.createElement("button"); b.type = "button"; b.className = t.id === st.active ? "on" : "";
     b.innerHTML = "<span></span><i title=\"Close tab\">✕</i>"; b.firstChild.textContent = t.title || t.url || "New tab";
-    b.onclick = (e) => { if (e.target.tagName === "I") call("/browser/tab", { action: "close", id: t.id }).then(paint).catch((x) => toast(x.message)); else call("/browser/tab", { action: "switch", id: t.id }).then(paint).catch((x) => toast(x.message)); };
+    b.onclick = (e) => { if (BV.dock && e.target.tagName !== "I") { $("#bvTabs").hidden = true; setTimeout(dockNow, 0); } if (e.target.tagName === "I") call("/browser/tab", { action: "close", id: t.id }).then(paint).catch((x) => toast(x.message)); else call("/browser/tab", { action: "switch", id: t.id }).then(paint).catch((x) => toast(x.message)); };
     box.appendChild(b);
   }
   const n = document.createElement("button"); n.type = "button"; n.className = "bv-new"; n.textContent = "+"; n.title = "New tab";
   n.onclick = () => call("/browser/tab", { action: "new" }).then(paint).catch((x) => toast(x.message));
   box.appendChild(n);
-  if (!st.private) {
+  if (!st.private && !st.docked) {
     const c = document.createElement("button"); c.type = "button"; c.className = "bv-clear"; c.textContent = "Clear history";
     c.title = "Delete the browsing history on the PC (logins stay)";
     let armed = 0;
@@ -186,10 +231,18 @@ function wire() {
   $("#bvUrl").onfocus = () => $("#bvUrl").select();
   $("#bvPriv").onclick = () => {
     const on = !(BV.st && BV.st.private);
+    if (docked()) { call("/browser/private", {}).then(() => toast("Opened a private window: nothing in it is saved")).catch((e) => toast(e.message)); return; }
     call("/browser/private", { on }).then((st) => { paint(st); toast(on ? "Private: nothing you open now is saved" : "Private session closed and deleted"); }).catch((e) => toast(e.message));
   };
-  $("#bvTabsBtn").onclick = () => { $("#bvTabs").hidden = !$("#bvTabs").hidden; renderTabs(); };
-  $("#bvMsg").onclick = () => { if (/closed/.test($("#bvMsg").textContent)) open(); };
+  // the browser's own menus (native, so they open over its page): privacy settings, a private window, its own window, extensions
+  const native = (p) => (e) => { const r = e.currentTarget.getBoundingClientRect(); window.albatrossDesktop.browserDo(p, { x: p === "/browser/menu" ? r.right - 240 : r.left, y: r.bottom + 4 }).then(paint).catch(() => {}); };
+  $("#bvShield").onclick = native("/browser/shield");
+  $("#bvMenu").onclick = native("/browser/menu");
+  $("#bvTabsBtn").onclick = () => { $("#bvTabs").hidden = !$("#bvTabs").hidden; renderTabs(); dockNow(); };
+  $("#bvMsg").onclick = () => {
+    if (BV.dock && $("#browserPage").classList.contains("bv-away")) { BV.dock.claim = true; BV.dock.last = ""; dockNow(); setTimeout(() => call("/browser/state", {}).then(paint).catch(() => {}), 300); return; }
+    if (/closed/.test($("#bvMsg").textContent)) open();
+  };
   $("#bvFoot").onclick = () => { if (/Downloaded/i.test($("#bvFoot").textContent) && window.pcFilesOpen) window.pcFilesOpen("browse"); };
   $("#bvDOk").onclick = () => call("/browser/dialog", { accept: true, text: $("#bvDIn").hidden ? undefined : $("#bvDIn").value }).then(paint).catch(() => {});
   $("#bvDNo").onclick = () => call("/browser/dialog", { accept: false }).then(paint).catch(() => {});

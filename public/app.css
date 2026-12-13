@@ -1604,6 +1604,15 @@ body.browser-view .messages, body.browser-view .composer, body.browser-view #hom
 .bv-addr { flex: 1; min-width: 0; }
 .bv-addr input { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
 #bvPriv.on { background: #6E56CF; color: #fff; }
+/* Moonbase Browser shown right here (Windows app): the real browser lies over #bvScreen; only its own toolbar buttons show */
+#bvShield, #bvMenu { display: none; }
+#browserPage.bv-docked #bvShield, #browserPage.bv-docked #bvMenu { display: grid; }
+#browserPage.bv-docked #bvKbd, #browserPage.bv-docked #bvImg, #browserPage.bv-docked:not(.bv-away) #bvMsg { display: none; }
+#browserPage.bv-docked.bv-away #bvMsg { display: block; cursor: pointer; }
+#bvShield { position: relative; color: #30d158; }
+#bvShield.off { color: var(--muted, #8e8e93); }
+#bvShieldN { position: absolute; right: 0; bottom: 0; font-size: 9.5px; line-height: 1; padding: 1px 3px; border-radius: 6px; background: #30d158; color: #fff; }
+#bvShieldN:empty { display: none; }
 #browserPage.private .bv-addr input { border-color: #6E56CF; box-shadow: 0 0 0 1px #6E56CF inset; }
 .bv-tabs .bv-clear { color: var(--muted); border-style: dashed; }
 .bv-count { flex: none; min-width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--fg); background: none; color: var(--fg); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

@@ -188,6 +188,7 @@ function makeTray() {
   const menu = () => Menu.buildFromTemplate([
     { label: "Open Moonbase", click: () => show() },
     { label: "Moonbase Browser", click: () => browser && browser.open() },
+    { label: "New private window", click: () => browser && browser.openPrivate() },
     { label: "Side panel (explain, control my PC)", accelerator: "CommandOrControl+Alt+Space", registerAccelerator: false, click: () => sidePanel && sidePanel.toggle() },
     { type: "separator" },
     { label: "WhatsApp for Windows", submenu: [
@@ -377,6 +378,11 @@ function setUpHelpers() {
     browser.start();
   } catch (e) { log("browser: " + e.message); }
   ipcMain.handle("browser-open", (_e, url) => (browser ? browser.open(typeof url === "string" ? url.slice(0, 4000) : "") : false));
+  // the Browser view docks the browser into this window (rect in CSS pixels, null to hide it), and runs its toolbar through here
+  const rectOf = (r) => (r && typeof r === "object" ? { x: +r.x || 0, y: +r.y || 0, w: Math.max(1, +r.w || 0), h: Math.max(1, +r.h || 0), claim: !!r.claim } : null);
+  ipcMain.handle("browser-dock", (e, r) => (browser ? browser.dock(BrowserWindow.fromWebContents(e.sender), rectOf(r)) : false));
+  ipcMain.handle("browser-do", (_e, p, j) => (browser && /^\/browser\/(nav|tab|menu|shield|window|private|state)$/.test(String(p)) ? browser.dockDo(String(p), j && typeof j === "object" ? j : {}) : null));
+  ipcMain.handle("browser-private", () => (browser ? browser.openPrivate() : false));
   makeTray.refresh && makeTray.refresh();
 }
 app.whenReady().then(async () => {

@@ -45,17 +45,24 @@ function paint(s) {
   if (!editing) $("#url").value = shown(s.url);
   $("#lock").innerHTML = /^https:/.test(s.url) ? IC.lock : s.url && !/^about:/.test(s.url) ? IC.globe : IC.search;
   $("#zoom").hidden = s.zoom === 100; $("#zoom").textContent = s.zoom + "%";
+  const sh = s.shield || {}, sb = $("#shield");
+  sb.className = sh.on ? "" : "off"; $("#shieldN").textContent = sh.on && sh.blocked ? String(sh.blocked) : "";
+  sb.title = sh.on ? `${sh.blocked || 0} trackers and ads blocked on this page · searches go to ${sh.search}` : `Tracker blocking is off · searches go to ${sh.search}`;
+  url.placeholder = `Search ${sh.search || "the web"} or type an address`;
+  $("#priv").hidden = !s.private;
   const ai = $("#ai");
-  ai.className = [s.ai.linked && "linked", s.ai.paused && "paused", s.ai.busy && !s.ai.paused && "busy"].filter(Boolean).join(" ");
-  $("#aiText").textContent = s.ai.paused ? "AI paused" : s.ai.busy ? "AI working" : "AI";
-  ai.title = !s.ai.linked ? "Moonbase isn't connected yet: the AI can't use this browser right now" : s.ai.paused ? "The AI is paused here. Click to let it work in this browser again." : "The AI can use this browser (Moonbase → Settings → Tools → Browser). Click to pause it.";
+  if (s.ai) ai.className = [s.ai.linked && "linked", s.ai.paused && "paused", s.ai.busy && !s.ai.paused && "busy"].filter(Boolean).join(" ");
+  if (s.ai) $("#aiText").textContent = s.ai.paused ? "AI paused" : s.ai.busy ? "AI working" : "AI";
+  if (s.ai) ai.title = !s.ai.linked ? "Moonbase isn't connected yet: the AI can't use this browser right now" : s.ai.paused ? "The AI is paused here. Click to let it work in this browser again." : "The AI can use this browser (Moonbase → Settings → Tools → Browser). Click to pause it.";
   const d = s.download;
   $("#dl").hidden = !d;
   if (d) { $("#dlName").textContent = d.name; $("#dlState").textContent = d.state === "completed" ? "Downloaded" : d.state === "progressing" ? (d.pct >= 0 ? d.pct + "%" : "Downloading…") : d.state === "cancelled" ? "Cancelled" : "Failed"; $("#dlShow").hidden = d.state !== "completed"; }
   if (s.find && !$("#find").hidden) $("#findN").textContent = s.find.text ? (s.find.matches ? `${s.find.at} of ${s.find.matches}` : "No results") : "";
   document.body.style.display = s.full ? "none" : "";
 }
-const shown = (u) => (!u || u === "about:blank" ? "" : u.replace(/^https:\/\/www\.google\.com\/search\?q=([^&]*).*$/, (_m, q) => decodeURIComponent(q.replace(/\+/g, " "))));
+// a search shows as the words you searched for (on any of the search engines)
+const SEARCH = /^https:\/\/(?:duckduckgo\.com\/\?(?:.*&)?q=|www\.startpage\.com\/do\/search\?(?:.*&)?q=|search\.brave\.com\/search\?(?:.*&)?q=|www\.google\.com\/search\?(?:.*&)?q=)([^&#]*).*$/;
+const shown = (u) => (!u || u === "about:blank" ? "" : u.replace(SEARCH, (_m, q) => { try { return decodeURIComponent(q.replace(/\+/g, " ")); } catch { return q; } }));
 // the page starts under the toolbar (and the find bar when it's open)
 function sendLayout() { mb.call("layout", { top: Math.round($("#top").getBoundingClientRect().height) }); $("#panel").style.top = $("#top").getBoundingClientRect().height + "px"; }
 
@@ -98,6 +105,7 @@ url.onkeydown = (e) => {
 };
 $("#ai").onclick = () => mb.call("ai");
 $("#menu").onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); mb.call("menu", { x: r.right - 220, y: r.bottom + 4 }); };
+$("#shield").onclick = (e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); mb.call("shield", { x: r.left, y: r.bottom + 4 }); };
 $("#zoom").onclick = () => mb.call("zoom", { dir: 0 });
 $("#dlShow").onclick = () => S && S.download && mb.call("download-show", { path: S.download.path });
 $("#dlX").onclick = () => mb.call("download-clear");
@@ -136,6 +144,7 @@ mb.onKey((k) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#panel").hidden) closePanel();
 });
+if (/[?&]private=1/.test(location.search)) document.body.classList.add("private");
 mb.onState(paint);
 mb.call("state").then((s) => s && paint(s));
 new ResizeObserver(sendLayout).observe($("#top"));

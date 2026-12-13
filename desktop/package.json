@@ -1,7 +1,7 @@
 {
   "name": "albatross-desktop",
   "productName": "Albatross",
-  "version": "1.0.195",
+  "version": "1.0.196",
   "description": "Moonbase as a Windows app: your own AI, with the host and Ollama started by itself",
   "main": "main.js",
   "private": true,
@@ -10,10 +10,12 @@
     "dist": "node prepare.js && electron-builder --win nsis"
   },
   "devDependencies": {
+    "@electron/fuses": "2.1.3",
     "electron": "44.12.2",
     "electron-builder": "25.1.8"
   },
   "build": {
+    "afterPack": "./afterpack.js",
     "appId": "app.albatross.desktop",
     "productName": "Albatross",
     "directories": {
@@ -82,8 +84,10 @@
     ]
   },
   "dependencies": {
-    "electron-updater": "6.3.9",
+    "@ghostery/adblocker-electron": "2.20.3",
     "electron-chrome-extensions": "4.10.0",
-    "electron-chrome-web-store": "0.13.0"
+    "electron-chrome-web-store": "0.13.0",
+    "electron-updater": "6.3.9",
+    "tldts-experimental": "7.6.8"
   }
 }

@@ -8202,8 +8202,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-13.4";
+const APP_VERSION = "2026-12-13.5";
 const WHATS_NEW = [
+  ["2026-12-13.5", ["Moonbase Browser shows up right inside the side panel when you pick it (Browser), and the AI works there in front of you", "Searches go to DuckDuckGo, trackers and ads are blocked (the shield shows how many), third parties get no cookies, sites are asked not to track you, tracking tags come off links, and DNS is encrypted. Change it under the shield", "Private windows (Ctrl+Shift+N): nothing is kept, everything is wiped when you close it", "Cookies and sign-ins of Moonbase Browser are stored encrypted on your PC"]],
   ["2026-12-13.4", ["Open AI Games and choose Nightjar to play Impostor or Werewolf against five local AI opponents. Each player sees only their own card, private results and the public discussion."]],
   ["2026-12-13.3", ["Chat, Notes and the other pages sit right on the wallpaper now, without the white haze over it"]],
   ["2026-12-13.2", ["Moonbase Browser: a full Chromium browser in the Windows app, with tabs and Chrome extensions from the Chrome Web Store, and the AI can use it all: pages, tabs and extensions (adding or removing one always asks you). Tray → Moonbase Browser, or Settings → Tools → Browser"]],
