@@ -42,13 +42,14 @@ function cleanUrl(u) {
   } catch { return u; }
 }
 
-function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, shell, dialog, clipboard, nativeTheme, assetsDir, filesDir, log }) {
+function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, shell, dialog, clipboard, nativeTheme, safeStorage, assetsDir, filesDir, log }) {
   const STORE_FILE = path.join(app.getPath("userData"), "moonbase-browser.json");
   const EXT_DIR = path.join(app.getPath("userData"), "Browser extensions");
   const BLOCK_CACHE = path.join(app.getPath("userData"), "moonbase-browser-blocklists.bin");
   let store = { unpacked: [], perms: {}, session: [], privacy: {} };
   try { store = { ...store, ...JSON.parse(fs.readFileSync(STORE_FILE, "utf8")) }; } catch {}
   store.privacy = { block: true, search: "duckduckgo", thirdParty: true, doh: true, ...(store.privacy || {}) };
+  store.vpn = { mode: "off", country: "", proxy: "", wgName: "", ...(store.vpn || {}) };
   const save = () => { try { fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); } catch {} };
   const engine = () => ENGINES[store.privacy.search] || ENGINES.duckduckgo;
   const home = () => engine().home;
@@ -61,6 +62,44 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   const make = (kind, ses) => ({ kind, ses, win: null, dock: null, tabs: [], active: 0, top: 84, overlay: false, htmlFull: false, closed: [], ui: { download: null, find: null } });
   const M = make("main", null);   // the normal browser (extensions, the AI, docking); private windows are made as they're opened
   instances.add(M);
+  // the VPN (desktop/vpn.js): every window of the browser goes the same way
+  const vpn = require("./vpn").create({ app, dialog, safeStorage, log });
+  vpn.onChange(() => { for (const I of instances) paint(I); });
+  const vpnRoute = () => vpn.status().rules;
+  const proxyOf = (rules) => (rules ? { proxyRules: rules } : { mode: "direct" });
+  async function applyRoute(rules) {
+    for (const I of instances) if (I.ses) { try { await I.ses.setProxy(proxyOf(rules)); await I.ses.closeAllConnections(); } catch (e) { log("browser: proxy: " + e.message); } }
+    for (const I of instances) for (const t of I.tabs) webrtc(t.wc);
+  }
+  // with a VPN, WebRTC (calls, some games) may only go through it, so it can't give away your own address
+  const webrtc = (wc) => { try { wc.setWebRTCIPHandlingPolicy(vpnRoute() ? "disable_non_proxied_udp" : "default"); } catch {} };
+  async function vpnSet(cfg, parent) {
+    store.vpn = { ...store.vpn, ...cfg }; save();
+    await vpn.start(store.vpn, parent, applyRoute);
+    if (vpn.status().state === "on") vpn.check(M.ses || session.fromPartition(PARTITION));
+    return vpnInfo();
+  }
+  async function vpnFile(parent) {
+    const r = await dialog.showOpenDialog(parent || undefined, { title: "Your VPN's WireGuard file", filters: [{ name: "WireGuard", extensions: ["conf"] }, { name: "All files", extensions: ["*"] }], properties: ["openFile"] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    try { const text = fs.readFileSync(r.filePaths[0], "utf8").slice(0, 20000); store.vpn.wgName = path.basename(r.filePaths[0]) + " · " + vpn.saveWg(text); save(); return store.vpn.wgName; }
+    catch (e) { dialog.showErrorBox("Moonbase Browser · VPN", e.message); return null; }
+  }
+  const vpnInfo = () => ({ ...vpn.status(), country: store.vpn.country, proxy: store.vpn.proxy, wgName: vpn.hasWg() ? store.vpn.wgName || "your WireGuard file" : "", countries: vpn.COUNTRIES });
+  function vpnItems(I) {
+    const v = vpn.status(), w = host(I);
+    const label = v.state === "on" ? `VPN on · ${v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "proxy"}${v.ip ? " · sites see " + v.ip : ""}` : v.state === "connecting" ? "VPN connecting… " + (v.progress || "") : v.state === "error" ? "VPN not connected: " + v.error : "VPN off · sites see your own address";
+    return [
+      { label, enabled: false },
+      { label: "Off", type: "radio", checked: store.vpn.mode === "off", click: () => vpnSet({ mode: "off" }, w) },
+      { label: "Tor (free, most private)", type: "radio", checked: store.vpn.mode === "tor", click: () => vpnSet({ mode: "tor" }, w) },
+      { label: "Tor location", submenu: Object.entries(vpn.COUNTRIES).map(([k, n]) => ({ label: n, type: "radio", checked: (store.vpn.country || "") === k, click: () => vpnSet({ mode: "tor", country: k }, w) })) },
+      { label: vpn.hasWg() ? "Your VPN (" + (store.vpn.wgName || "WireGuard") + ")" : "Your VPN (WireGuard file)…", type: "radio", checked: store.vpn.mode === "wireguard", click: async () => { if (vpn.hasWg() || (await vpnFile(w))) vpnSet({ mode: "wireguard" }, w); else paint(I); } },
+      ...(vpn.hasWg() ? [{ label: "Choose another WireGuard file…", click: async () => { if (await vpnFile(w)) vpnSet({ mode: "wireguard" }, w); } }] : []),
+      { label: "Proxy server and more…", click: async () => { const B = I.win ? I : M; if (!B.win) await openWindow(B, true); setTimeout(() => B.win && B.win.webContents.send("mbb-key", "vpn"), 300); } },
+      ...(v.state === "on" ? [{ label: "Check my address", click: () => vpn.check(I.ses) }] : []),
+    ];
+  }
 
   // ---------- the profile, extensions, the Web Store and the tracker blocker (once, the first time the browser is needed) ----------
   function init() {
@@ -70,6 +109,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       try { getDomain = require("tldts-experimental").getDomain; } catch (e) { log("browser: tldts: " + e.message); }
       privacyFor(ses);
       if (store.privacy.doh) dns(true);
+      if (store.vpn.mode !== "off") { await ses.setProxy(proxyOf("socks5://127.0.0.1:9")); vpn.start(store.vpn, null, applyRoute).then(() => vpnRoute() && vpn.status().state === "on" && vpn.check(ses)); }
       const { ElectronChromeExtensions } = require("electron-chrome-extensions");
       exts = new ElectronChromeExtensions({
         session: ses,
@@ -214,6 +254,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     const view = new WebContentsView({ webPreferences: { session: I.ses, sandbox: true, contextIsolation: true, spellcheck: true } });
     const wc = view.webContents;
     const t = { id: wc.id, view, wc, favicon: "", crashed: false, blocked: 0, host: null };
+    webrtc(wc);
     if (at == null) { const i = I.tabs.findIndex((x) => x.id === I.active); I.tabs.splice(i < 0 ? I.tabs.length : i + 1, 0, t); } else I.tabs.splice(at, 0, t);
     attach(I, t);
     if (I === M && !t.host && BrowserWindow.getAllWindows()[0]) extWindow(wc, BrowserWindow.getAllWindows()[0]);
@@ -274,6 +315,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       zoom: t ? Math.round(t.wc.getZoomFactor() * 100) : 100, full: I.htmlFull,
       ai: I === M ? { linked: link.open, paused: ai.paused, tab: ai.tab, busy: Date.now() - ai.at < 4000 } : null,
       shield: { on: !!(store.privacy.block && blocker), blocked: t ? t.blocked || 0 : 0, search: engine().name },
+      vpn: vpnInfo(),
       download: I.ui.download, find: I.ui.find, dark: dark(),
     };
   }
@@ -316,6 +358,10 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       case "ext-options": { const x = X().getExtension(a.id); const o = x && (x.manifest.options_ui?.page || x.manifest.options_page); if (o) newTab(M, x.url + o, true); return true; }
       case "ext-load": return loadUnpacked();
       case "store": newTab(M, "https://chromewebstore.google.com/", true); return true;
+      case "vpn": return vpnInfo();
+      case "vpn-set": { const c = { mode: ["off", "tor", "wireguard", "proxy"].includes(a.mode) ? a.mode : "off" }; if (typeof a.country === "string" && a.country in vpn.COUNTRIES) c.country = a.country; if (typeof a.proxy === "string") c.proxy = a.proxy.trim().slice(0, 300); return vpnSet(c, I.win); }
+      case "vpn-file": await vpnFile(I.win); return vpnInfo();
+      case "vpn-check": await vpn.check(I.ses); return vpnInfo();
     }
     return null;
   }
@@ -410,6 +456,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       { label: store.privacy.block ? (blocker ? `${n} tracker${n === 1 ? "" : "s"} and ad${n === 1 ? "" : "s"} blocked on this page` : "The blocklists are still loading") : "Tracker blocking is off", enabled: false },
       { type: "separator" },
       ...privacyItems(),
+      { label: "VPN", submenu: vpnItems(I) },
     ]).popup({ window: I.win || undefined, x: Math.round(x || 0), y: Math.round(y || 0) });
   }
   function mainMenu(I, x, y, win) {
@@ -428,6 +475,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       ...(inWindow ? [{ label: "Full screen", accelerator: "F11", click: () => I.win.setFullScreen(!I.win.isFullScreen()) }] : []),
       { type: "separator" },
       { label: "Privacy", submenu: privacyItems() },
+      { label: "VPN", submenu: vpnItems(I) },
       ...(I === M ? [
         { label: "Extensions", click: async () => { await showMain(); setTimeout(() => M.win && M.win.webContents.send("mbb-key", "extensions"), 300); } },
         { label: "Chrome Web Store", click: () => newTab(M, "https://chromewebstore.google.com/", true) },
@@ -478,6 +526,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     const I = make("private", session.fromPartition("moonbase-private-" + (++privateN) + "-" + Date.now()));   // no "persist:": in memory only
     instances.add(I);
     privacyFor(I.ses);
+    await I.ses.setProxy(proxyOf(vpnRoute()));
     if (store.privacy.block) blockIn(I.ses, true);
     makeWindow(I, true);
     newTab(I, url ? fixUrl(url) : home(), true);
@@ -590,7 +639,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   // the Browser view's toolbar, when the browser is docked under it: the same answers as the host's /browser/* (state of the tabs)
   function dockState() {
     const t = cur(M), nav = t && t.wc.navigationHistory;
-    return { app: true, docked: !!(M.dock && !(M.win && !M.win.isDestroyed())), private: false, url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", back: !!(nav && nav.canGoBack()), fwd: !!(nav && nav.canGoForward()), loading: !!(t && t.wc.isLoading()), dialog: null, download: "", active: M.active, tabs: M.tabs.map((x) => ({ id: x.id, title: x.wc.getTitle() || x.wc.getURL() || "New tab", url: x.wc.getURL() })), shield: snapshot(M).shield };
+    return { app: true, docked: !!(M.dock && !(M.win && !M.win.isDestroyed())), private: false, url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", back: !!(nav && nav.canGoBack()), fwd: !!(nav && nav.canGoForward()), loading: !!(t && t.wc.isLoading()), dialog: null, download: "", active: M.active, tabs: M.tabs.map((x) => ({ id: x.id, title: x.wc.getTitle() || x.wc.getURL() || "New tab", url: x.wc.getURL() })), shield: snapshot(M).shield, vpn: vpnInfo() };
   }
   async function dockDo(p, j = {}) {
     await init();
@@ -607,6 +656,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       else if (j.action === "switch") select(M, Number(j.id));
     } else if (p === "/browser/menu") { mainMenu(M, j.x, j.y, M.dock && M.dock.win); }
     else if (p === "/browser/shield") { const w = M.dock && M.dock.win; Menu.buildFromTemplate([{ label: `${(cur(M) && cur(M).blocked) || 0} trackers and ads blocked on this page`, enabled: false }, { type: "separator" }, ...privacyItems()]).popup({ window: w || undefined, x: Math.round(j.x || 0), y: Math.round(j.y || 0) }); }
+    else if (p === "/browser/vpn") { const w = M.dock && M.dock.win; Menu.buildFromTemplate(vpnItems(M)).popup({ window: w || undefined, x: Math.round(j.x || 0), y: Math.round(j.y || 0) }); }
     else if (p === "/browser/window") { await showMain(); }
     else if (p === "/browser/private") { await openPrivate(); }
     await new Promise((r) => setTimeout(r, 120));
@@ -703,7 +753,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
 
   // ---------- the link to the host ----------
   const link = { ws: null, open: false, timer: 0, send: (o) => { if (link.ws && link.open) { try { link.ws.send(JSON.stringify(o)); } catch {} } } };
-  function stateMsg() { const t = cur(M); return { open: !!host(M), paused: ai.paused, tab: t ? tabInfo(M, t) : null, tabs: M.tabs.map((x) => tabInfo(M, x)), vp: vp() }; }
+  function stateMsg() { const t = cur(M), v = vpn.status(); return { open: !!host(M), paused: ai.paused, vpn: v.state === "on" ? v.mode : v.state === "off" ? "off" : v.state, tab: t ? tabInfo(M, t) : null, tabs: M.tabs.map((x) => tabInfo(M, x)), vp: vp() }; }
   let stateT = 0;
   function linkState() { if (stateT) return; stateT = setTimeout(() => { stateT = 0; link.send({ type: "state", ...stateMsg() }); }, 50); }
   function connect() {
@@ -732,7 +782,8 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     open: showMain,
     openPrivate,
     dock, dockDo, dockState,
-    close() { clearTimeout(link.timer); try { link.ws && link.ws.close(); } catch {} for (const I of [...instances]) if (I.win && !I.win.isDestroyed()) I.win.close(); },
+    vpn: { set: vpnSet, info: vpnInfo },
+    close() { vpn.stop(); clearTimeout(link.timer); try { link.ws && link.ws.close(); } catch {} for (const I of [...instances]) if (I.win && !I.win.isDestroyed()) I.win.close(); },
   };
 }
 module.exports = { create, cleanUrl };

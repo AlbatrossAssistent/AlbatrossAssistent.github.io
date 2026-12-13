@@ -72,6 +72,31 @@ browser-action-list::part(action):hover { background-color: var(--soft2); }
 .btn:hover { background: var(--soft); }
 .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
 /* the Extensions panel covers the page area (the page is hidden while it's open) */
+#vpn { -webkit-app-region: no-drag; height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); flex: none; }
+#vpn:hover { background: var(--soft2); }
+#vpn.on { color: #fff; background: #30a14e; }
+#vpn.connecting { color: #ff9f0a; }
+#vpn.connecting svg { animation: pulse 1.2s ease-in-out infinite; }
+#vpn.error { color: #fff; background: #ff453a; }
+#vpnPanel { position: fixed; left: 0; right: 0; bottom: 0; overflow: auto; background: var(--bg); }
+#vpnPanel[hidden] { display: none; }
+#vpnPanel .wrap { max-width: 720px; margin: 0 auto; padding: 28px 24px 60px; }
+#vpnPanel h1 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; }
+#vpnPanel .lead { color: var(--muted); margin: 0 0 16px; font-size: 14px; line-height: 1.45; }
+.vstate { padding: 12px 16px; border-radius: 14px; margin-bottom: 14px; font-weight: 600; background: var(--bar); border: 1px solid var(--line); }
+.vstate.on { border-color: #30a14e; color: #30a14e; }
+.vstate.error { border-color: #ff453a; color: #ff453a; }
+.vstate.connecting { color: #ff9f0a; }
+.opts { display: grid; gap: 8px; margin-bottom: 16px; }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: var(--bar); border: 1px solid var(--line); border-radius: 14px; }
+.opt:has(input:checked) { border-color: var(--accent); }
+.opt input[type=radio] { margin-top: 3px; accent-color: var(--accent); }
+.opt b { font-size: 14px; font-weight: 600; display: block; }
+.opt small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
+.opt .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 12.5px; }
+.opt select, .opt #vpnProxy { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--fg); padding: 0 8px; font: inherit; outline: 0; user-select: text; }
+.opt #vpnProxy { width: 320px; }
+#vpnPanel .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 #panel { position: fixed; left: 0; right: 0; bottom: 0; overflow: auto; background: var(--bg); }
 #panel[hidden] { display: none; }
 #panel .wrap { max-width: 720px; margin: 0 auto; padding: 28px 24px 60px; }
@@ -97,6 +122,7 @@ browser-action-list::part(action):hover { background-color: var(--soft2); }
     <button class="ib" id="reload" title="Reload (Ctrl+R)" aria-label="Reload"></button>
     <label id="addr"><span id="lock"></span><input id="url" spellcheck="false" autocomplete="off" placeholder="Search Google or type an address" aria-label="Address and search bar"><span id="zoom" hidden></span><button id="shield" title="Protection from tracking" aria-label="Protection from tracking"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span id="shieldN"></span></button></label>
     <span id="priv" hidden><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><path d="m2 2 20 20"/></svg>Private</span>
+    <button id="vpn" title="VPN" aria-label="VPN"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><circle cx="12" cy="11" r="3"/><path d="M12 14v3"/></svg><span id="vpnText">VPN</span></button>
     <button id="ai" title="The AI in this browser" aria-label="AI"><svg class="i" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/></svg><span id="aiText">AI</span></button>
     <browser-action-list partition="persist:moonbase-browser" alignment="bottom left"></browser-action-list>
     <button class="ib" id="extBtn" title="Extensions" aria-label="Extensions"><svg class="i" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg></button>
@@ -109,6 +135,19 @@ browser-action-list::part(action):hover { background-color: var(--soft2); }
     <button class="ib" id="findX" title="Close (Esc)" aria-label="Close find"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </div>
 </div>
+<div id="vpnPanel" hidden><div class="wrap">
+  <h1>VPN</h1>
+  <p class="lead">Moonbase Browser's traffic goes through another server: sites see that server's address instead of yours, and your network only sees a connection to it. Only this browser uses it, not the rest of your PC.</p>
+  <div id="vpnState" class="vstate"></div>
+  <div class="opts">
+    <label class="opt"><input type="radio" name="vm" value="off"><span><b>Off</b><small>Sites see your own address. Trackers are still blocked.</small></span></label>
+    <label class="opt"><input type="radio" name="vm" value="tor"><span><b>Tor</b><small>Free, no account, and the most private: your traffic goes through three volunteer servers, and none of them knows both who you are and which site you visit. Slower, and some sites ask for extra checks. Tor (about 20 MB, from torproject.org) is downloaded the first time.</small><span class="row">Appear to be in <select id="vpnCountry" aria-label="Where you appear to be"></select></span></span></label>
+    <label class="opt"><input type="radio" name="vm" value="wireguard"><span><b>Your VPN</b><small>Use the WireGuard file from your VPN service: Proton VPN (it has a free plan), Mullvad, IVPN, Windscribe or your own server. In the service's website, download a WireGuard configuration for Windows. The file is kept encrypted on this PC.</small><span class="row"><button type="button" class="btn" id="vpnWg">Choose WireGuard file…</button><small id="vpnWgName"></small></span></span></label>
+    <label class="opt"><input type="radio" name="vm" value="proxy"><span><b>Proxy server</b><small>A SOCKS5 or HTTP proxy you have.</small><span class="row"><input id="vpnProxy" spellcheck="false" placeholder="socks5://host:1080" aria-label="Proxy address"></span></span></label>
+  </div>
+  <div class="acts"><button class="btn primary" id="vpnGo">Connect</button><button class="btn" id="vpnCheck">Check my address</button><button class="btn" id="vpnX">Done</button></div>
+  <p class="note">Private windows use the VPN too. While the VPN is chosen but not connected, pages don't load, so nothing goes out without it. A VPN hides your address from sites and your network; sites you sign into still know it's you.</p>
+</div></div>
 <div id="panel" hidden><div class="wrap">
   <h1>Extensions</h1>
   <p class="lead">Chrome extensions in Moonbase Browser. Add them from the Chrome Web Store with “Add to Chrome”; Moonbase asks you before anything is added.</p>

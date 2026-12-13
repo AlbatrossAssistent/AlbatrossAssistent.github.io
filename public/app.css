@@ -1605,8 +1605,11 @@ body.browser-view .messages, body.browser-view .composer, body.browser-view #hom
 .bv-addr input { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
 #bvPriv.on { background: #6E56CF; color: #fff; }
 /* Moonbase Browser shown right here (Windows app): the real browser lies over #bvScreen; only its own toolbar buttons show */
-#bvShield, #bvMenu { display: none; }
-#browserPage.bv-docked #bvShield, #browserPage.bv-docked #bvMenu { display: grid; }
+#bvShield, #bvMenu, #bvVpn { display: none; }
+#browserPage.bv-docked #bvShield, #browserPage.bv-docked #bvMenu, #browserPage.bv-docked #bvVpn { display: grid; }
+#bvVpn.on { color: #fff; background: #30a14e; }
+#bvVpn.connecting { color: #ff9f0a; }
+#bvVpn.error { color: #fff; background: #ff453a; }
 #browserPage.bv-docked #bvKbd, #browserPage.bv-docked #bvImg, #browserPage.bv-docked:not(.bv-away) #bvMsg { display: none; }
 #browserPage.bv-docked.bv-away #bvMsg { display: block; cursor: pointer; }
 #bvShield { position: relative; color: #30d158; }

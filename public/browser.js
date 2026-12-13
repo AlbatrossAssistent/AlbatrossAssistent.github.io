@@ -146,6 +146,7 @@ function paint(st) {
   // docked, but the browser went to its own window (its menu): say so here; a click brings it back
   if (BV.dock) { const away = st.docked === false; $("#browserPage").classList.toggle("bv-away", away); if (away) { $("#bvMsg").textContent = "Moonbase Browser is open in its own window. Click here to bring it into this panel."; } }
   if (st.shield) { $("#bvShield").classList.toggle("off", !st.shield.on); $("#bvShieldN").textContent = st.shield.on && st.shield.blocked ? String(Math.min(999, st.shield.blocked)) : ""; $("#bvShield").title = st.shield.on ? `${st.shield.blocked || 0} trackers and ads blocked on this page · searches go to ${st.shield.search}` : "Tracker blocking is off"; if (docked()) $("#bvUrl").placeholder = `Search ${st.shield.search} or type an address`; }
+  if (st.vpn) { const v = st.vpn, b = $("#bvVpn"); b.classList.toggle("on", v.state === "on"); b.classList.toggle("connecting", v.state === "connecting"); b.classList.toggle("error", v.state === "error"); b.title = v.state === "on" ? `VPN on (${v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "proxy"})${v.ip ? " · sites see " + v.ip : ""}` : v.state === "connecting" ? "VPN connecting… " + (v.progress || "") : v.state === "error" ? "VPN not connected: " + v.error : "VPN off"; }
   $("#bvFoot").hidden = !st.download; $("#bvFoot").textContent = st.download || "";
 }
 function renderTabs() {
@@ -238,6 +239,7 @@ function wire() {
   const native = (p) => (e) => { const r = e.currentTarget.getBoundingClientRect(); window.albatrossDesktop.browserDo(p, { x: p === "/browser/menu" ? r.right - 240 : r.left, y: r.bottom + 4 }).then(paint).catch(() => {}); };
   $("#bvShield").onclick = native("/browser/shield");
   $("#bvMenu").onclick = native("/browser/menu");
+  $("#bvVpn").onclick = native("/browser/vpn");
   $("#bvTabsBtn").onclick = () => { $("#bvTabs").hidden = !$("#bvTabs").hidden; renderTabs(); dockNow(); };
   $("#bvMsg").onclick = () => {
     if (BV.dock && $("#browserPage").classList.contains("bv-away")) { BV.dock.claim = true; BV.dock.last = ""; dockNow(); setTimeout(() => call("/browser/state", {}).then(paint).catch(() => {}), 300); return; }
@@ -352,7 +354,8 @@ async function resizeBrowser() {
   } catch { /* The next viewport change retries. */ }
   finally { resizing = false; }
 }
-window.browserOpen = () => { wire(); if (!BV.open) open(); };
+// the AI switched browsers (it was asked for another one): the view follows it
+window.browserOpen = () => { wire(); if (BV.open && BV.via !== viaName()) close(); if (!BV.open) { BV.via = viaName(); open(); } };
 window.browserClose = () => { if (BV.open) close(); };
 
 // ---------- the side panel: the browser and the Agent's work next to the chat (a sheet from the bottom on phones) ----------

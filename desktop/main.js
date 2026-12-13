@@ -6,7 +6,7 @@
 //  - lives in the tray next to the clock; can start with Windows (then it starts hidden, so the host is ready for your phone)
 //  - can make the host start when the PC boots, before anyone signs in (control center → Start at boot)
 //  - updates itself: new versions come from GitHub, download in the background and install when the app restarts
-const { app, BrowserWindow, WebContentsView, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut, clipboard } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut, clipboard, safeStorage } = require("electron");
 const { execFile } = require("child_process");
 // Remote desktop's live video (rtc.js) tells the other device to show every frame the moment it's decoded instead of holding it in a
 // buffer for smoothness (WebRTC's playout delay 0, what game streaming uses): measured here, 33 ms less buffer on the other side
@@ -374,14 +374,14 @@ function setUpHelpers() {
   // Moonbase Browser: Chromium with tabs and Chrome extensions, which the AI can use too (desktop/browser.js). Its link to the host
   // starts now (so the AI can open it); the browser itself only when it's first opened.
   try {
-    browser = require("./browser").create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, shell, dialog, clipboard, nativeTheme, assetsDir: __dirname, filesDir: FILES, log });
+    browser = require("./browser").create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, shell, dialog, clipboard, nativeTheme, safeStorage, assetsDir: __dirname, filesDir: FILES, log });
     browser.start();
   } catch (e) { log("browser: " + e.message); }
   ipcMain.handle("browser-open", (_e, url) => (browser ? browser.open(typeof url === "string" ? url.slice(0, 4000) : "") : false));
   // the Browser view docks the browser into this window (rect in CSS pixels, null to hide it), and runs its toolbar through here
   const rectOf = (r) => (r && typeof r === "object" ? { x: +r.x || 0, y: +r.y || 0, w: Math.max(1, +r.w || 0), h: Math.max(1, +r.h || 0), claim: !!r.claim } : null);
   ipcMain.handle("browser-dock", (e, r) => (browser ? browser.dock(BrowserWindow.fromWebContents(e.sender), rectOf(r)) : false));
-  ipcMain.handle("browser-do", (_e, p, j) => (browser && /^\/browser\/(nav|tab|menu|shield|window|private|state)$/.test(String(p)) ? browser.dockDo(String(p), j && typeof j === "object" ? j : {}) : null));
+  ipcMain.handle("browser-do", (_e, p, j) => (browser && /^\/browser\/(nav|tab|menu|shield|vpn|window|private|state)$/.test(String(p)) ? browser.dockDo(String(p), j && typeof j === "object" ? j : {}) : null));
   ipcMain.handle("browser-private", () => (browser ? browser.openPrivate() : false));
   makeTray.refresh && makeTray.refresh();
 }

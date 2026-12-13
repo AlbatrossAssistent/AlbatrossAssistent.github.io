@@ -1,7 +1,7 @@
 {
   "name": "albatross-desktop",
   "productName": "Albatross",
-  "version": "1.0.197",
+  "version": "1.0.198",
   "description": "Moonbase as a Windows app: your own AI, with the host and Ollama started by itself",
   "main": "main.js",
   "private": true,
@@ -41,6 +41,7 @@
       "glucose.html",
       "hello.html",
       "browser.js",
+      "vpn.js",
       "browser.html",
       "browser-ui.js",
       "browser-ui-preload.js",

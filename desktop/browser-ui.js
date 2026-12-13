@@ -50,6 +50,11 @@ function paint(s) {
   sb.title = sh.on ? `${sh.blocked || 0} trackers and ads blocked on this page · searches go to ${sh.search}` : `Tracker blocking is off · searches go to ${sh.search}`;
   url.placeholder = `Search ${sh.search || "the web"} or type an address`;
   $("#priv").hidden = !s.private;
+  const v = s.vpn || { state: "off" }, vb = $("#vpn");
+  vb.className = v.state === "off" ? "" : v.state;
+  $("#vpnText").textContent = v.state === "on" ? (v.mode === "tor" ? "Tor" : "VPN") : v.state === "connecting" ? "VPN…" : v.state === "error" ? "VPN off!" : "VPN";
+  vb.title = vpnLine(v);
+  if (!$("#vpnPanel").hidden) paintVpn(v);
   const ai = $("#ai");
   if (s.ai) ai.className = [s.ai.linked && "linked", s.ai.paused && "paused", s.ai.busy && !s.ai.paused && "busy"].filter(Boolean).join(" ");
   if (s.ai) $("#aiText").textContent = s.ai.paused ? "AI paused" : s.ai.busy ? "AI working" : "AI";
@@ -120,7 +125,7 @@ $("#findDown").onclick = () => mb.call("find", { text: $("#findIn").value });
 $("#findX").onclick = closeFind;
 
 // ---------- extensions ----------
-async function openPanel() { $("#panel").hidden = false; await mb.call("overlay", { on: true }); renderExt(await mb.call("extensions")); }
+async function openPanel() { if (!$("#vpnPanel").hidden) closeVpn(); $("#panel").hidden = false; await mb.call("overlay", { on: true }); renderExt(await mb.call("extensions")); }
 function closePanel() { $("#panel").hidden = true; mb.call("overlay", { on: false }); }
 function renderExt(list) {
   const box = $("#extList");
@@ -134,15 +139,48 @@ $("#panelX").onclick = closePanel;
 $("#store").onclick = () => { closePanel(); mb.call("store"); };
 $("#unpacked").onclick = async () => renderExt(await mb.call("ext-load"));
 
+// ---------- VPN ----------
+const vpnLine = (v) => v.state === "on" ? `Connected through ${v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "the proxy"}${v.ip ? ` · sites see ${v.ip}${v.tor ? " (a Tor address)" : ""}` : ""}`
+  : v.state === "connecting" ? "Connecting… " + (v.progress || "") : v.state === "error" ? "Not connected: " + v.error : "Off · sites see your own address";
+let vpnMode = "";
+function paintVpn(v) {
+  const box = $("#vpnState"); box.className = "vstate " + (v.state || "off"); box.textContent = vpnLine(v);
+  const sel = $("#vpnCountry");
+  if (!sel.options.length) sel.innerHTML = Object.entries(v.countries || {}).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
+  if (document.activeElement !== sel) sel.value = v.country || "";
+  if (!vpnMode) { vpnMode = v.mode || "off"; document.querySelector(`input[name=vm][value="${vpnMode}"]`).checked = true; }
+  if (document.activeElement !== $("#vpnProxy")) $("#vpnProxy").value = v.proxy || "";
+  $("#vpnWgName").textContent = v.wgName || "No file chosen yet";
+  $("#vpnGo").textContent = vpnMode === "off" ? "Switch off" : v.state === "on" && v.mode === vpnMode ? "Reconnect" : "Connect";
+  $("#vpnCheck").disabled = v.state !== "on";
+}
+async function openVpn() { if (!$("#panel").hidden) closePanel(); vpnMode = ""; $("#vpnPanel").hidden = false; $("#vpnPanel").style.top = $("#top").getBoundingClientRect().height + "px"; await mb.call("overlay", { on: true }); paintVpn(await mb.call("vpn")); }
+function closeVpn() { $("#vpnPanel").hidden = true; mb.call("overlay", { on: false }); }
+$("#vpn").onclick = () => ($("#vpnPanel").hidden ? openVpn() : closeVpn());
+$("#vpnX").onclick = closeVpn;
+document.querySelectorAll("input[name=vm]").forEach((r) => (r.onchange = () => { vpnMode = r.value; if (S) paintVpn(S.vpn || {}); }));
+$("#vpnCountry").onchange = () => { vpnMode = "tor"; document.querySelector('input[name=vm][value="tor"]').checked = true; if (S) paintVpn(S.vpn || {}); };
+$("#vpnProxy").oninput = () => { vpnMode = "proxy"; document.querySelector('input[name=vm][value="proxy"]').checked = true; };
+$("#vpnWg").onclick = async (e) => { e.preventDefault(); const v = await mb.call("vpn-file"); vpnMode = "wireguard"; document.querySelector('input[name=vm][value="wireguard"]').checked = true; paintVpn(v); };
+$("#vpnGo").onclick = async () => {
+  const m = vpnMode || "off";
+  if (m === "wireguard" && S && S.vpn && !S.vpn.wgName) { const v = await mb.call("vpn-file"); if (!v.wgName) return; }
+  $("#vpnGo").disabled = true;
+  try { paintVpn(await mb.call("vpn-set", { mode: m, country: $("#vpnCountry").value, proxy: $("#vpnProxy").value })); } finally { $("#vpnGo").disabled = false; }
+};
+$("#vpnCheck").onclick = async () => { $("#vpnCheck").disabled = true; paintVpn(await mb.call("vpn-check")); };
+
 // ---------- keys from the pages (desktop/browser.js) and here ----------
 mb.onKey((k) => {
   if (k === "address") { if (!$("#panel").hidden) closePanel(); focusAddress(); }
   else if (k === "find") openFind();
   else if (k === "find-close") { $("#find").hidden = true; sendLayout(); }
   else if (k === "extensions") openPanel();
+  else if (k === "vpn") openVpn();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#panel").hidden) closePanel();
+  if (e.key === "Escape" && !$("#vpnPanel").hidden) closeVpn();
 });
 if (/[?&]private=1/.test(location.search)) document.body.classList.add("private");
 mb.onState(paint);
