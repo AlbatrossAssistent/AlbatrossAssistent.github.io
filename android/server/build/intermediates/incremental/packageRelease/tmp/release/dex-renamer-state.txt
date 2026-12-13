@@ -1,4 +1,0 @@
-#Sun Dec 13 17:20:57 CET 2026
-base.0=C\:\\Users\\mail\\AppData\\Local\\Temp\\claude\\s\\611258296927\\scratchpad\\wt2\\android\\server\\build\\intermediates\\dex\\release\\mergeDexRelease\\classes.dex
-renamed.0=classes.dex
-path.0=classes.dex

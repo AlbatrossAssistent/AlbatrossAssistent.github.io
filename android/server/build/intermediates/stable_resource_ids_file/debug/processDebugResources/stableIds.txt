@@ -1,1 +1,0 @@
-io.github.albatrossassistent.server:drawable/ic_server = 0x7f010000
