@@ -26,7 +26,7 @@
     <!-- the link to Albatross Gluco (GlucoLink.kt): only apps signed with the same key; declared in both apps -->
     <permission android:name="io.github.albatrossassistent.permission.GLUCO" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
-    <queries><package android:name="io.github.albatrossassistent.gluco" /></queries>
+    <queries><package android:name="io.github.albatrossassistent.gluco" /><package android:name="io.github.albatrossassistent.glucoapp" /></queries>
 
     <application
         android:label="Moonbase"

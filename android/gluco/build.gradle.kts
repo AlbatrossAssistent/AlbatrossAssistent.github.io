@@ -14,7 +14,7 @@ android {
     namespace = "io.github.albatrossassistent.app"
     compileSdk = 35
     defaultConfig {
-        applicationId = "io.github.albatrossassistent.gluco"
+        applicationId = "io.github.albatrossassistent.glucoapp"
         minSdk = 26
         targetSdk = 35
         versionCode = ver.getProperty("code").toInt()

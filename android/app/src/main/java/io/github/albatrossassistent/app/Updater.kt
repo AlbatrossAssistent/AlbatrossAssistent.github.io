@@ -98,7 +98,7 @@ object Updater {
 
     // gluco = true: installs or updates Albatross Gluco (gluco.apk) instead of Albatross itself; its progress goes to GlucoLink
     fun install(a: Activity, gluco: Boolean = false) {
-        val apk = if (gluco) "gluco.apk" else "albatross.apk"
+        val apk = if (gluco) "glucoapp.apk" else "albatross.apk"
         val say = { st: String, n: String -> if (gluco) { GlucoLink.state = st; GlucoLink.note = n } else { state = st; note = n } }
         // Android 8+: apps may only install other APKs after the person allows it once, in the settings page this opens
         if (!a.packageManager.canRequestPackageInstalls()) {
@@ -128,7 +128,7 @@ object Updater {
     fun commitApk(c: Context, f: File, apk: String, gluco: Boolean) {
         val pi = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(if (gluco) GlucoLink.PKG else c.packageName)
+        params.setAppPackageName(if (gluco) GlucoLink.NEW else c.packageName)
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
@@ -140,9 +140,9 @@ object Updater {
     }
     // Android's confirm window was closed (often by a tap next to it): it opens again after 20 seconds, twice at most. false: no more
     @Volatile var retries = 0; @Volatile var retryGen = 0
-    fun installed(c: Context, gluco: Boolean) { retries = 0; File(File(c.cacheDir, "update"), if (gluco) "gluco.apk" else "albatross.apk").delete() }
+    fun installed(c: Context, gluco: Boolean) { retries = 0; File(File(c.cacheDir, "update"), if (gluco) "glucoapp.apk" else "albatross.apk").delete() }
     fun retryLater(c: Context, gluco: Boolean): Boolean {
-        val apk = if (gluco) "gluco.apk" else "albatross.apk"; val f = File(File(c.cacheDir, "update"), apk)
+        val apk = if (gluco) "glucoapp.apk" else "albatross.apk"; val f = File(File(c.cacheDir, "update"), apk)
         if (retries >= 2 || !f.exists()) { retries = 0; f.delete(); return false }
         retries++
         val app = c.applicationContext; val gen = retryGen

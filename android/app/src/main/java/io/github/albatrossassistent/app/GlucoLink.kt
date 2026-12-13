@@ -11,18 +11,23 @@ import org.json.JSONObject
 // always-on display. Albatross installs and updates it (Updater.install(gluco = true)), mirrors it (its state and settings,
 // through Gluco's provider; only apps signed with the same key get in) and hands it the phone's link to the PC.
 object GlucoLink {
-    const val PKG = "io.github.albatrossassistent.gluco"
-    private val URI = Uri.parse("content://io.github.albatrossassistent.gluco.link")
+    // Gluco moved to a new package name (Google's developer verification): the new one is installed and updated from here;
+    // an old one still on the phone is mirrored until it has handed over (Gluco's Move.kt)
+    const val NEW = "io.github.albatrossassistent.glucoapp"
+    const val OLD = "io.github.albatrossassistent.gluco"
+    private fun has(c: Context, p: String) = try { c.packageManager.getPackageInfo(p, 0); true } catch (_: Exception) { false }
+    fun pkg(c: Context) = if (has(c, NEW) || !has(c, OLD)) NEW else OLD
+    private fun uri(c: Context) = Uri.parse("content://${pkg(c)}.link")
     @Volatile var state = ""; @Volatile var note = ""; @Volatile var progress = -1; @Volatile var latest = ""
 
     fun installed(c: Context) = version(c) != null
-    fun version(c: Context): String? = try { c.packageManager.getPackageInfo(PKG, 0).versionName } catch (_: Exception) { null }
-    fun code(c: Context): Long = try { c.packageManager.getPackageInfo(PKG, 0).longVersionCode } catch (_: Exception) { 0 }
+    fun version(c: Context): String? = try { c.packageManager.getPackageInfo(pkg(c), 0).versionName } catch (_: Exception) { null }
+    fun code(c: Context): Long = try { c.packageManager.getPackageInfo(pkg(c), 0).longVersionCode } catch (_: Exception) { 0 }
     // Gluco 1.1+ runs the alarm itself (1.0 only drew the number)
     fun engine(c: Context) = code(c) >= 2
 
     fun call(c: Context, method: String, arg: String? = null): String? =
-        try { c.contentResolver.call(URI, method, arg, null)?.getString("json") } catch (_: Exception) { null }
+        try { c.contentResolver.call(uri(c), method, arg, null)?.getString("json") } catch (_: Exception) { null }
     fun state(c: Context): JSONObject? = call(c, "state")?.let { try { JSONObject(it) } catch (_: Exception) { null } }
 
     // has Gluco taken over: installed, alarm on, and it reads CamAPS (asked at most once a minute)
@@ -50,8 +55,9 @@ object GlucoLink {
     }
 
     fun ask(a: Activity, what: String) {
-        try { a.startActivity(Intent().setClassName(PKG, "$PKG.AskActivity").putExtra("what", what)) }
-        catch (_: Exception) { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$PKG"))) }
+        val p = pkg(a)
+        try { a.startActivity(Intent().setClassName(p, "io.github.albatrossassistent.gluco.AskActivity").putExtra("what", what)) }
+        catch (_: Exception) { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$p"))) }
     }
 
     fun status(c: Context): JSONObject = JSONObject().put("installed", installed(c)).put("version", version(c) ?: "").put("engine", engine(c))
@@ -61,7 +67,7 @@ object GlucoLink {
     fun check(c: Context) {
         Thread {
             try {
-                val j = JSONObject(java.net.URL(Updater.BASE + "gluco.json").openConnection().apply { connectTimeout = 15000; readTimeout = 15000 }.getInputStream().bufferedReader().use { it.readText() })
+                val j = JSONObject(java.net.URL(Updater.BASE + "glucoapp.json").openConnection().apply { connectTimeout = 15000; readTimeout = 15000 }.getInputStream().bufferedReader().use { it.readText() })
                 latest = if (j.optLong("code") > code(c)) j.optString("name") else ""
             } catch (_: Exception) {}
         }.start()
