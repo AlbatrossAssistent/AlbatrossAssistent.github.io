@@ -266,7 +266,7 @@ open class AlarmActivity : Activity() {
             "dial" -> { Glucose.silence(this); unlockThen(close = false) { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + b.optString("number"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
     }
-    // the buttons answer by touch: a tick when touched, one buzz when pressed, and a steady pulsing while one is held
+    // the buttons answer by touch: a tick when touched, one buzz when pressed, and a steady buzz while one is held
     private fun vib() = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java).defaultVibrator else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
     private val touchAttrs by lazy { android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build() }
     private fun feel(ms: Long) { runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE), touchAttrs) } }
@@ -275,8 +275,9 @@ open class AlarmActivity : Activity() {
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun holdFeel(v: Button) = v.setOnTouchListener { _, e ->
         when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 25, 60), 0), touchAttrs) }
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> runCatching { vib().cancel() }
+            // one steady buzz for as long as the finger stays down (the alarm's own vibration waits meanwhile, see Glucose.holding)
+            android.view.MotionEvent.ACTION_DOWN -> { Glucose.holding = true; runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 10_000), 0), touchAttrs) } }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { Glucose.holding = false; runCatching { vib().cancel() } }
         }
         false
     }
@@ -298,6 +299,7 @@ open class AlarmActivity : Activity() {
         } })
     }
     override fun onDestroy() {
+        Glucose.holding = false
         blinker.removeCallbacksAndMessages(null)
         torchId?.let { id -> runCatching { getSystemService(android.hardware.camera2.CameraManager::class.java).setTorchMode(id, false) } }
         try { unregisterReceiver(closer) } catch (_: Exception) {}; try { unregisterReceiver(power) } catch (_: Exception) {}; super.onDestroy()

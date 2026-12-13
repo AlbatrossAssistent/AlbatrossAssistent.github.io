@@ -34,6 +34,8 @@ import kotlin.math.sin
 // above it stops by itself; after Stop it is quiet for an hour, then rings again if it is still under 70.
 // Under 55 it rings at once (urgent low); after Stop that one is quiet for 15 minutes.
 object Glucose {
+    /** a hold-to-stop button is being held: its steady buzz is not replaced by the alarm's own vibration */
+    @Volatile var holding = false
     const val DROP = 27; const val DROP_MIN = 30
     const val STALE_MIN = 20; const val URGENT_QUIET_MIN = 15
     // settable (Gluco's settings): quiet after Stop (default an hour), ring again every 5 minutes; kept in prefs as tQuiet, tRepeat
@@ -939,7 +941,7 @@ object Glucose {
             if (cut || preview != null || (ring != "vibrate" && !prefs(c).getBoolean("vibrate", true))) return
             // the alarm's own vibration, if its design chose one
             val pattern = LOOK_VIBS[look(c, ringKey)?.optString("vib").orEmpty()]?.takeIf { it.isNotEmpty() || ring != "vibrate" } ?: LOOK_VIBS.getValue("default")
-            if (pattern.isEmpty()) return
+            if (pattern.isEmpty() || holding) return
             @Suppress("DEPRECATION") vibrator(c).vibrate(VibrationEffect.createWaveform(pattern, -1),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
             nap(pattern.sum().coerceAtMost(6000))
