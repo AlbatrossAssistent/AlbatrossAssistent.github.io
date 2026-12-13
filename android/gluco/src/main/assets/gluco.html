@@ -488,17 +488,27 @@ function chart(rs, r) {
 }
 function bindSmall() {
   const sc = $("#smallChart .sc-scroll"); if (!sc) return;
-  sc.scrollLeft = SM.atEnd ? sc.scrollWidth : sc.scrollWidth - SM.fromRight;
+  // set by the page, not by a finger: such scroll events are not a swipe back
+  let own = true; sc.scrollLeft = SM.atEnd ? sc.scrollWidth : sc.scrollWidth - SM.fromRight; requestAnimationFrame(() => requestAnimationFrame(() => (own = false)));
+  let touched = false; sc.onpointerdown = sc.ontouchstart = () => (touched = true);
   sc.onscroll = () => {
+    if (own || !sc.clientWidth) return;
     SM.atEnd = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 8; SM.fromRight = sc.scrollWidth - sc.scrollLeft;
     const n = $("#smNow"); if (n) n.hidden = SM.atEnd;
-    if (sc.scrollLeft < 40 && !SM.busy && SM.from > S.now - 14 * 86400e3) { SM.busy = true; SM.from -= 24 * 3600e3; setTimeout(() => { SM.busy = false; paint(); }, 0); }
+    // swiped to the left edge: one more day, and only the graph is drawn again (not the whole page)
+    if (touched && sc.scrollLeft < 40 && !SM.busy && SM.from > S.now - 14 * 86400e3) {
+      SM.busy = true; SM.from -= 24 * 3600e3;
+      setTimeout(() => {
+        const old = $("#smallChart"), tmp = document.createElement("div"); tmp.innerHTML = chart(S.readings || [], GR());
+        const fresh = tmp.querySelector("#smallChart"); if (old && fresh) { old.replaceWith(fresh); bindPins(fresh); bindSmall(); }
+        SM.busy = false;
+      }, 0);
+    }
   };
   if (SMP) bindXhair(sc, SMP);
   onClick("smNow", () => { SM.atEnd = true; sc.scrollLeft = sc.scrollWidth; });
   onClick("grRange", showRange);
 }
-// tap a graph: a line at that time, with the reading closest to it. The line can then be dragged along by its round handle.
 const XH = {};   // where the line is on each graph (small, full), so it stays when the page redraws
 function bindXhair(root, P, key = "small") {
   const svg = root.querySelector("svg"); if (!svg) return;
