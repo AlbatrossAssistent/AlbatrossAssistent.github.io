@@ -109,7 +109,8 @@ class CamapsScreen : AccessibilityService() {
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
             // the patient's phone switches this phone's wireless debugging on or off (Two phones → Spare phone)
-            if (state == "adbon" || state == "adboff") return@Server (AdbWifi.set(this, state == "adbon")?.let { "error " + it.replace('\n', ' ') } ?: "done").also { log("Wireless debugging " + (if (state == "adbon") "on" else "off") + ", asked by the other phone: " + it) }
+            // it stays wanted: Android switches it off whenever Wi-Fi reconnects, and adbKeep() switches it on again
+            if (state == "adbon" || state == "adboff") return@Server (AdbWifi.also { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("adbKeep", state == "adbon").apply() }.set(this, state == "adbon")?.let { "error " + it.replace('\n', ' ') } ?: "done").also { log("Wireless debugging " + (if (state == "adbon") "on" else "off") + ", asked by the other phone: " + it) }
             if (state != "hello") {
                 val before = peerState
                 peerState = state; peerSeenAt = SystemClock.elapsedRealtime()
@@ -122,7 +123,16 @@ class CamapsScreen : AccessibilityService() {
         if (!on) { peerServer?.stop(); peerServer = null }
     }
     private val peerCheck = object : Runnable {
-        override fun run() { try { peerListen() } catch (_: RuntimeException) {} finally { handler.postDelayed(this, 10_000L) } }
+        override fun run() { try { peerListen(); adbKeep() } catch (_: RuntimeException) {} finally { handler.postDelayed(this, 10_000L) } }
+    }
+    // wireless debugging switched on from the other phone comes back by itself after Wi-Fi reconnected (Android turns it off then)
+    private var adbKeptAt = 0L
+    private fun adbKeep() {
+        if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("adbKeep", false) || AdbWifi.on(this) || !AdbWifi.allowed(this)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - adbKeptAt < 60_000L || CamapsPeer.ip(this) == null) return
+        adbKeptAt = now
+        if (AdbWifi.set(this, true) == null) log("Wireless debugging switched on again after Wi-Fi reconnected")
     }
 
     // Companion phones only (opt-in): open the Information dialog every 5 min and the side menu every 15 min, read
