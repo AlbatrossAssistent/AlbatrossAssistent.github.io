@@ -11,6 +11,12 @@ window.albatrossSelfTest = async function (w) {
   for (const v of ["home", "chat", "notes", "mail", "hub", "monitor", "remote", "agent", "jarvis", "pc", "browser"]) {
     await tryIt("open page: " + v, async () => { w.setView(v); await sleep(120); return true; });
   }
+  await tryIt("AI games opens both Nightjar games from Home", () => {
+    w.setView("home");
+    d.querySelector('[data-go="nightjar"]').click();
+    const root = d.querySelector("#agBody").firstElementChild.shadowRoot;
+    return ["Werewolf", "Impostor"].every(name => !!root.querySelector('[data-game="' + name + '"]'));
+  });
   await tryIt("home is a launcher: the sidebar beside it (no top bar or side panel), one box that finds tools or asks the AI, every tool listed", async () => {
     w.setView("home"); await sleep(60);
     const hidden = (sel) => { const e = d.querySelector(sel); return !e || w.getComputedStyle(e).display === "none"; };

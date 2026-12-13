@@ -6416,6 +6416,7 @@ function renderHome() {
       ["power", I.power, "Power", "sleep, shut down", "owner"],
     ]],
     ["AI games", [
+      ["nightjar", $("#goAigames svg").outerHTML, "Nightjar", "Impostor and Werewolf · social deduction with local AI"],
       ["detect", I.detect, "Detect", "find people and things in the camera, screen or a picture"],
       ["range", I.range, "Target range", "a game where the AI aims at targets"],
     ]],
@@ -6487,7 +6488,7 @@ function renderHome() {
     else if (g === "mail") setView("mail");
     else if (g === "hub") setView("hub");
     else if (g === "shortcuts") setView("shortcuts");
-    else if (g === "detect" || g === "range") setView("aigames", { tab: g });
+    else if (g === "nightjar" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
     else if (g === "remote") setView("remote");
     else if (g === "browser") setView("browser");

@@ -11,7 +11,7 @@
 (() => {
 const TFJS = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
 const COCO = "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
-const A = { open: false, tab: "detect", models: {}, acc: "lite_mobilenet_v2" };
+const A = { open: false, tab: "nightjar", models: {}, acc: "lite_mobilenet_v2" };
 const page = () => $("#aigamesPage");
 const scripts = {};
 const loadOnce = (u) => scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error("Couldn't load the AI (no internet?)")); }; document.head.appendChild(s); }));
@@ -25,13 +25,15 @@ function render() {
   const p = page(); if (!p) return;
   p.innerHTML = `<div class="ag-wrap">
     <div class="ag-head"><h1>AI games</h1><span class="sc-sp"></span>
-      <div class="seg" role="tablist"><button type="button" data-tab="detect" class="${A.tab === "detect" ? "on" : ""}">Detect</button><button type="button" data-tab="teach" class="${A.tab === "teach" ? "on" : ""}">Teach it</button><button type="button" data-tab="range" class="${A.tab === "range" ? "on" : ""}">Target range</button></div>
+      <div class="seg" role="tablist" style="flex-wrap:wrap"><button type="button" data-tab="nightjar" class="${A.tab === "nightjar" ? "on" : ""}">Nightjar</button><button type="button" data-tab="detect" class="${A.tab === "detect" ? "on" : ""}">Detect</button><button type="button" data-tab="teach" class="${A.tab === "teach" ? "on" : ""}">Teach it</button><button type="button" data-tab="range" class="${A.tab === "range" ? "on" : ""}">Target range</button></div>
       <select class="hub-in ag-acc" id="agAcc" aria-label="How the AI looks"><option value="lite_mobilenet_v2">Fast AI</option><option value="mobilenet_v2">Precise AI</option></select></div>
     <div id="agBody"></div></div>`;
+  $("#agAcc").hidden = A.tab === "nightjar";
   $("#agAcc").value = A.acc;
   $("#agAcc").onchange = (e) => { A.acc = e.target.value; if (A.tab === "detect") detectRestart(); };
   p.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { if (A.tab === b.dataset.tab) return; stopAll(); A.tab = b.dataset.tab; render(); }));
-  if (A.tab === "detect") detectPage(); else if (A.tab === "teach") teachPage(); else rangePage();
+  if (A.tab === "nightjar") window.Nightjar.open($("#agBody"));
+  else if (A.tab === "detect") detectPage(); else if (A.tab === "teach") teachPage(); else rangePage();
 }
 
 // ======================================================================
@@ -517,7 +519,7 @@ async function loopGuess(token) {
   } while (K.token === token);
 }
 
-function stopAll() { detectStop(null); teachStop(null); if (R) { R.on = false; cancelAnimationFrame(R.raf); } }
+function stopAll() { window.Nightjar?.pause(); detectStop(null); teachStop(null); if (R) { R.on = false; cancelAnimationFrame(R.raf); } }
 window.aigamesOpen = (tab) => { A.open = true; if (tab) A.tab = tab; render(); };
 window.aigamesClose = () => { if (!A.open) return; A.open = false; stopAll(); };
 window.aigamesTest = { person: (ctx, f) => person(ctx, f, 0), scene: (ctx, figs) => scene(ctx, figs, 0), LANES, SHIRTS, PANTS, SKIN, HAIR, model };
