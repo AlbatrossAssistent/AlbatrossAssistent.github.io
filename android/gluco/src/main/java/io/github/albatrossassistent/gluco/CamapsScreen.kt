@@ -101,6 +101,8 @@ class CamapsScreen : AccessibilityService() {
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
+            // the patient's phone switches this phone's wireless debugging on or off (Two phones → Spare phone)
+            if (state == "adbon" || state == "adboff") return@Server (AdbWifi.set(this, state == "adbon")?.let { "error " + it.replace('\n', ' ') } ?: "done").also { log("Wireless debugging " + (if (state == "adbon") "on" else "off") + ", asked by the other phone: " + it) }
             if (state != "hello") {
                 val before = peerState
                 peerState = state; peerSeenAt = SystemClock.elapsedRealtime()
@@ -389,7 +391,7 @@ class CamapsScreen : AccessibilityService() {
         val now = System.currentTimeMillis()
         fun age(t: Long) = if (t <= 0) "never" else ((now - t) / 60_000).let { if (it < 1) "just now" else if (it < 60) "$it min ago" else "${it / 60} h ${it % 60} min ago" }
         val read = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("inspected", 0)
-        return "${doingNow()} · CamAPS read ${age(read)} · graph read ${age(CamapsWide.readAt(this))}".replace('\n', ' ')
+        return "${doingNow()} · CamAPS read ${age(read)} · graph read ${age(CamapsWide.readAt(this))} · wireless debugging ${if (!AdbWifi.allowed(this)) "not allowed yet" else if (AdbWifi.on(this)) "on" else "off"}".replace('\n', ' ')
     }
     private fun log(text: String) {
         val now = System.currentTimeMillis()

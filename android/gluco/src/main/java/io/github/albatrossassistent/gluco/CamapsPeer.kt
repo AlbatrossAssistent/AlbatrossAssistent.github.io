@@ -80,7 +80,7 @@ internal object CamapsPeer {
             ci.init(Cipher.DECRYPT_MODE, key(code(c), id(c)), GCMParameterSpec(128, iv))
             val j = JSONObject(String(ci.doFinal(ct)))
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status")) return
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff")) return
             newest = at
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"

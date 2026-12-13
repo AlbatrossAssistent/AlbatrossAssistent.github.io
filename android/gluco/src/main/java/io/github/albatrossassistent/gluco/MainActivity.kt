@@ -104,6 +104,13 @@ class MainActivity : Activity() {
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
             say(msg)
         }.start() }
+        // the spare phone's wireless debugging, switched from this phone
+        @JavascriptInterface fun peerAdb(on: Boolean) { Thread {
+            val msg = try { val r = CamapsPeer.sendNow(c, if (on) "adbon" else "adboff")
+                    if (r == "done") "Wireless debugging is ${if (on) "on" else "off"} on the spare phone" else if (r.startsWith("error ")) "The spare phone says: " + r.removePrefix("error ") else "The spare phone needs Gluco 1.2.52 or newer for this" }
+                catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
+            say(msg)
+        }.start() }
         // the full-screen graph: readings between two times (up to 14 days back)
         @JavascriptInterface fun history(from: Double, to: Double): String =
             org.json.JSONArray(GlucoHistory.read(c, from.toLong(), to.toLong()).map { org.json.JSONArray().put(it.first).put(it.second) }).toString()

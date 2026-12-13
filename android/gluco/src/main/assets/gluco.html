@@ -1338,6 +1338,7 @@ function paint() {
         + (pe.qr ? '<div style="text-align:center;padding:12px 0">' + qrSvg(pe.qr, {dark: "#000", light: "#fff"}).replace("<svg", '<svg style="width:200px;height:200px;background:#fff;padding:8px;border-radius:12px"') + '<div style="font:600 21px monospace;letter-spacing:1px;margin-top:8px">' + esc(pe.code) + '</div><small style="color:var(--muted)">The 16 digits are typed by hand, never in the QR code</small></div>' : "");
       else if (pe.paired) link += row("Spare phone", pe.error ? '<span class="err">Last try failed: ' + esc(pe.error) + "</span>" : pe.sentAt ? "Told it " + ago(pe.sentAt) : "Connected", '<button class="btn solid" id="peerWake">Wake it</button> <button class="btn" id="peerForget">Disconnect</button>', pe.error ? "bad" : "ok")
         + row("Spare phone now", pe.doing ? esc(pe.doing) + " <small>(" + ago(pe.doingAt) + ")</small>" : "Asking it…")
+        + row("Wireless debugging on the spare", "So a PC can reach the spare phone over Wi-Fi. The spare needs Developer options on and, once, the permission given from a PC.", '<button class="btn" id="peerAdbOn">On</button> <button class="btn" id="peerAdbOff">Off</button>')
         + sw("camapsSignal", c.signal !== false, "Tell it while CamAPS is open", "The spare phone looks at its CamAPS more often while CamAPS is open here and while a meal or bolus is typed.");
       else if (pe.pending) link += row("Type the 16 digits", "Shown on the spare phone under its QR code.", '<input id="peerDigits" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" style="width:11em"> <button class="btn solid" id="peerGo">Connect</button>');
       else link += row("Spare phone", "Scan the QR code the spare phone shows.", '<button class="btn solid" id="peerScan">Scan</button>');
@@ -1548,6 +1549,7 @@ function wire() {
   on("basalMore", showBasalList);
   on("setupMore", showSetup);
   on("peerWake", () => G.peerWake());
+  on("peerAdbOn", () => G.peerAdb(true)); on("peerAdbOff", () => G.peerAdb(false));
   const small = $("#smallChart"); if (small) { bindPins(small); bindSmall(); }
   if (small) bindTrace(small, $("#traceSmall"));
   if (FS && $("#full")) {
