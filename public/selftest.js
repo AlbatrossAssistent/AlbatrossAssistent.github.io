@@ -26,7 +26,24 @@ window.albatrossSelfTest = async function (w) {
       && shown.length === 1 && shown[0] === "remote" && picked && picked.dataset.go === "remote" && sentence
       && ta.getBoundingClientRect().top < w.innerHeight || JSON.stringify({ shown, sentence });
   });
-  await tryIt("background is flowing waves on black (no old shapes or stars)", () => {
+  await tryIt("live scenes preserve the model wallpaper and hide for plain backgrounds", () => {
+    const previous = ev("({ bgStyle: S.bgStyle, wall: S.wall })");
+    try {
+      ev('S.bgStyle = "waves"; S.wall = { id: "ocean", liveMotion: true }; applyAppearance()');
+      const buttons = d.querySelectorAll("#liveScenes button");
+      buttons[1].click();
+      d.querySelector("#liveScenes input").click();
+      const changed = ev('S.wall.id === "ocean" && S.wall.live === "aurora" && S.wall.liveMotion === false');
+      const selected = buttons[1].getAttribute("aria-pressed") === "true";
+      ev('S.bgStyle = "plain"; applyAppearance()');
+      return buttons.length === 3 && changed && selected &&
+        ["#liveScenes", "#waves"].every(id => w.getComputedStyle(d.querySelector(id)).display === "none");
+    } finally {
+      Object.assign(ev("S"), previous);
+      ev("saveSettings(); applyAppearance()");
+    }
+  });
+  await tryIt("background is a live wallpaper on black (no old shapes or stars)", () => {
     const waves = d.querySelector("#waves"), sky = w.getComputedStyle(d.querySelector("#sky")).display;
     return d.documentElement.dataset.bg === "waves" && w.getComputedStyle(d.body).backgroundColor === "rgb(0, 0, 0)"
       && (!waves || w.getComputedStyle(waves).display === "block") && !d.querySelector("#orbs") && sky === "none"

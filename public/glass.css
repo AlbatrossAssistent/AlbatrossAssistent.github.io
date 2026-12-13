@@ -316,7 +316,7 @@ html:not(.no-lg) .hm-cmd.lg:focus-within { box-shadow: var(--lq-shadow), 0 0 0 3
    listed in it, and Home as a dashboard of widgets.
    ====================================================================== */
 
-/* ---------- the wallpaper: live flowing waves (waves.js) over the static wallpaper-*.svg ---------- */
+/* ---------- the wallpaper: live scenes (waves.js) over the static wallpaper-*.svg ---------- */
 #waves { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; display: block; }
 html[data-bg="plain"] #waves, html[data-bg="wall"] #waves { display: none; }
 
@@ -534,3 +534,48 @@ html[data-bg="plain"] #splash { background: #050507; } html[data-bg="plain"] #sp
 #splash.space.light .sbar { background: rgba(255,255,255,.14); }
 #splash.space .wrap { top: -4vh; }
 #splash.space .word { filter: drop-shadow(0 2px 18px rgba(0,0,0,.5)); }
+
+/* Live scenes share the background layer with the other Appearance choices. */
+#waves { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; }
+html:not([data-bg="waves"]) :is(#waves, #liveScenes),
+html[data-bg="waves"] #orbs,
+html[data-bg="waves"]:not(.effort-max) #sky { display: none; }
+
+/* Temper the saturated glass over detailed scenery. */
+html[data-bg="waves"] .lg {
+  --lq-tint: #ffffff59; --lq-tint-deep: #f6f8ff47;
+}
+html[data-bg="waves"][data-theme="dark"] .lg {
+  --lq-tint: #0e152b70; --lq-tint-deep: #0d14254f;
+}
+html[data-bg="waves"] .hm-card {
+  --glass-blur: blur(12px) saturate(115%);
+  --glass: #ffffff6b;
+}
+html[data-bg="waves"][data-theme="dark"] .hm-card { --glass: #0e152b7a; }
+html[data-bg="waves"] :is(.lg, .hm-card) { --muted: color-mix(in srgb, var(--fg) 72%, transparent); }
+html[data-bg="waves"] .hm-cmd textarea::placeholder { color: var(--muted); opacity: 1; }
+html[data-bg="waves"] .workspace-home .hm-quick .hm-q {
+  color: var(--fg); background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+html[data-bg="waves"] .workspace-home .hm-quick .hm-q:hover { background: var(--surface); }
+
+#liveScenes { margin: 0 0 16px; }
+#liveScenes .live-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#liveScenes button {
+  position: relative; display: flex; flex-direction: column; gap: 7px; align-items: center;
+  font: inherit; font-size: 12px; line-height: 1.25; color: inherit; cursor: pointer;
+  min-width: 0; height: auto; padding: 4px; background: transparent; border: 0;
+  white-space: normal; border-radius: 12px; box-shadow: none;
+}
+#liveScenes canvas { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border-radius: 9px; }
+#liveScenes button:hover canvas { filter: brightness(1.05); }
+#liveScenes button[aria-pressed="true"] { font-weight: 600; }
+#liveScenes button[aria-pressed="true"] canvas { outline: 2px solid var(--accent); outline-offset: 2px; }
+#liveScenes button[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 9px; right: 9px; width: 17px; height: 17px;
+  background: #fff; color: #152038; box-shadow: 0 1px 5px #0003; border-radius: 50%; line-height: 17px;
+}
+#liveScenes label:not([hidden]) { display: flex; align-items: center; gap: 7px; font-size: 13px; margin: 10px 0; cursor: pointer; }
+#liveScenes label[hidden] { display: none; }
+#liveScenes input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }

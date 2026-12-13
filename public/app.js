@@ -5803,6 +5803,7 @@ function applyAppearance() {
   // the old "night sky off" means plain
   const bg = S.bgStyle === "wall" || S.bgStyle === "plain" ? S.bgStyle : S.stars === false && !S.bgStyle ? "plain" : "waves";
   document.documentElement.dataset.bg = bg;
+  window.liveWallpaper?.sync(S.wall);
   paintWall();
   startSky();
   // an accent colour of your own (else the theme's)
@@ -6092,6 +6093,11 @@ $("#bgJobs").onchange = e => { S.bgJobs = e.target.checked; saveSettings(); };
 $("#deviceName").onchange = e => { S.deviceName = e.target.value.trim().slice(0, 40); saveSettings(); };
 $("#persist").onchange = e => { S.persist = e.target.checked; saveSettings(); if (S.persist) saveChats(); else store.del(chatKey("chats")); };
 $("#theme").onchange = e => { S.theme = e.target.value; saveSettings(); applyAppearance(); };
+$("#liveScenes")?.addEventListener("wallpaperchange", e => {
+  S.wall = { ...wallCfg(), ...e.detail };
+  saveSettings();
+  applyAppearance();
+});
 $("#bgStyle").onchange = e => { S.bgStyle = e.target.value; if (S.bgStyle !== "plain") S.stars = true; saveSettings(); applyAppearance(); paintWallBox(); };
 $("#lookSync").onchange = e => { S.lookSync = e.target.checked; saveSettings(); };
 const ACCENTS = [["", "Theme"], ["#007AFF", "Blue"], ["#5E5CE6", "Indigo"], ["#AF52DE", "Purple"], ["#FF2D55", "Pink"], ["#FF3B30", "Red"], ["#FF9500", "Orange"], ["#34C759", "Green"], ["#00A6A6", "Teal"], ["#8E8E93", "Graphite"]];
