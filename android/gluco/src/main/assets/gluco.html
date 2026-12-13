@@ -484,7 +484,7 @@ function chart(rs, r) {
   const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : ""].join("");
   return `<div class="chart sc-wrap" id="smallChart"><div class="sc-y"><svg width="30" height="280">${yl.map((v) => `<text x="26" y="${p.y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}</svg></div><div class="sc-scroll"><div>${p.svg}</div></div></div>`
     + `<div class="legend">${key}<button class="btn" id="grRange" style="padding:2px 8px;font-size:11px">Range ${fmt(r.under)}–${fmt(r.high)}</button><button class="btn" id="smNow" style="padding:2px 8px;font-size:11px"${SM.atEnd ? " hidden" : ""}>Now ›</button><button class="fsbtn" style="margin-left:auto" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>`
-    + `<div class="fc" style="font-size:11px;margin-top:2px">Swipe the graph to go back in time, tap it to see the level.</div>${ins}${basalBlock()}`;
+    + `<div class="fc" style="font-size:11px;margin-top:2px">Swipe the graph to go back in time. Tap it to see the level, then drag the blue handle along the line.</div>${ins}${basalBlock()}`;
 }
 function bindSmall() {
   const sc = $("#smallChart .sc-scroll"); if (!sc) return;
@@ -498,26 +498,43 @@ function bindSmall() {
   onClick("smNow", () => { SM.atEnd = true; sc.scrollLeft = sc.scrollWidth; });
   onClick("grRange", showRange);
 }
-// tap a graph: a line at that time, with the reading closest to it
-function bindXhair(root, P) {
+// tap a graph: a line at that time, with the reading closest to it. The line can then be dragged along by its round handle.
+const XH = {};   // where the line is on each graph (small, full), so it stays when the page redraws
+function bindXhair(root, P, key = "small") {
   const svg = root.querySelector("svg"); if (!svg) return;
-  svg.addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-pin],[data-change]")) return;
-    ev.stopPropagation();
-    const rc = svg.getBoundingClientRect(), X = (ev.clientX - rc.left) * (P.W / rc.width);
+  const holder = svg.parentElement; holder.style.position = "relative";
+  const place = (clientX) => {
+    const rc = svg.getBoundingClientRect(), k = rc.width / P.W, X = (clientX - rc.left) / k;
     const pl = P.x(P.t0), pr = P.x(P.t1), t = P.t0 + (X - pl) / (pr - pl) * (P.t1 - P.t0);
     let best = null; for (const q of P.pts) if (!best || Math.abs(q[0] - t) < Math.abs(best[0] - t)) best = q;
-    svg.querySelector(".xh")?.remove();
     if (!best || Math.abs(best[0] - t) > 20 * 60000) return;
+    svg.querySelector(".xh")?.remove(); XH[key] = best[0];
     const bx = P.x(best[0]), by = P.y(best[1]), day = new Date(best[0]).toDateString() !== new Date(S.now).toDateString();
     const label = (day ? new Date(best[0]).toLocaleDateString([], { weekday: "short" }) + " " : "") + hhmm(best[0]) + " · " + fmt(best[1]) + " " + unit();
     const w = label.length * 6.6 + 14, lx = Math.max(w / 2 + 2, Math.min(P.W - w / 2 - 2, bx)), ly = by - 40 < P.padT ? by + 14 : by - 36;
     const col = best[1] > GR().high ? "var(--amber)" : best[1] < GR().under ? "var(--red)" : "currentColor";
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("class", "xh");
     g.innerHTML = `<line x1="${bx}" x2="${bx}" y1="${P.padT - 6}" y2="${P.base}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="3 3"/><circle cx="${bx}" cy="${by}" r="5.5" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`
+      + `<circle cx="${bx}" cy="${P.base - 10}" r="8" fill="#0A84FF"/><path d="M${bx - 3} ${P.base - 13} l-3 3 l3 3 M${bx + 3} ${P.base - 13} l3 3 l-3 3" stroke="#fff" stroke-width="1.5" fill="none"/>`
       + `<rect x="${lx - w / 2}" y="${ly}" width="${w}" height="22" rx="11" fill="var(--card2, #2a2a2e)" stroke="currentColor" stroke-opacity=".25"/><text x="${lx}" y="${ly + 15}" text-anchor="middle" style="fill:var(--fg);font-size:12px;font-weight:600">${esc(label)}</text>`;
     svg.appendChild(g);
+    // the handle to drag the line: a plain box over the line (so a drag there moves the line instead of scrolling the graph)
+    let hit = holder.querySelector(".xh-hit");
+    if (!hit) { hit = document.createElement("div"); hit.className = "xh-hit"; holder.appendChild(hit); bindDrag(hit); }
+    hit.style.cssText = `position:absolute;left:${(bx - 22) * k}px;top:${(P.padT - 6) * k}px;width:${44 * k}px;height:${(P.base - P.padT + 6) * k}px;touch-action:none;cursor:ew-resize`;
+  };
+  const bindDrag = (hit) => {
+    let on = false;
+    hit.onpointerdown = (e) => { on = true; e.preventDefault(); e.stopPropagation(); try { hit.setPointerCapture(e.pointerId); } catch {} };
+    hit.onpointermove = (e) => { if (on) { e.preventDefault(); place(e.clientX); } };
+    hit.onpointerup = hit.onpointercancel = () => { on = false; };
+    hit.onclick = (e) => e.stopPropagation();
+  };
+  svg.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-pin],[data-change]")) return;
+    ev.stopPropagation(); place(ev.clientX);
   });
+  if (XH[key] != null && XH[key] >= P.t0 && XH[key] <= P.t1) { const rc = svg.getBoundingClientRect(); place(rc.left + P.x(XH[key]) * rc.width / P.W); }
 }
 // what counts as high and low IN THE GRAPH (its colours and band). The alarms keep their own levels.
 function showRange() {
@@ -636,7 +653,7 @@ function drawFull(toNow, keepFrom) {
   $("#fullClose").onclick = closeFull;
   $("#fullNow").onclick = () => drawFull(true);
   $("#fsSpan").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; const c = sc.scrollLeft + sc.clientWidth / 2, frac = c / sc.scrollWidth; FS.span = +b.dataset.v; drawFull(false); const s2 = el.querySelector(".fs-scroll"); s2.scrollLeft = frac * s2.scrollWidth - s2.clientWidth / 2; };
-  bindPins(el); bindXhair(sc, p);
+  bindPins(el); bindXhair(sc, p, "full");
   const why = el.querySelector("#fcWhy"); if (why) why.onclick = showForecastWhy;
   bindTrace(sc, $("#traceFull"));
 }
