@@ -21,9 +21,9 @@ class EntryLiveTest {
     @Test fun showsSuggestionWhatWasSetAndTheDifference() {
         val log = EntryLog()
         log.feed(0, mapOf("calculatorCarbsGrams" to 30.0, "calculatorTotalUnits" to 4.9))
-        assertEquals("4,9 IE" to "CamAPS entry · 30 g carbs · CamAPS 4,9 IE", EntryLog.live(log.current, "IE", de))
+        assertEquals("30 g · 4,9 IE" to "CamAPS entry · 30 g carbs · CamAPS 4,9 IE", EntryLog.live(log.current, "IE", de))
         log.feed(1000, mapOf("bolusReviewUnits" to 5.5))
-        assertEquals("5,5 IE" to "CamAPS entry · 30 g carbs · CamAPS 4,9 IE · set 5,5 IE · you +0,6 IE", EntryLog.live(log.current, "IE", de))
+        assertEquals("30 g · 5,5 IE" to "CamAPS entry · 30 g carbs · CamAPS 4,9 IE · set 5,5 IE · you +0,6 IE", EntryLog.live(log.current, "IE", de))
         log.feed(2000, mapOf("deliveryUnits" to 0.0))
         assertEquals("CamAPS entry · 30 g carbs · CamAPS 4,9 IE · set 5,5 IE · you +0,6 IE · delivery about to start", EntryLog.live(log.current, "IE", de).second)
         log.feed(3000, mapOf("deliveryUnits" to 1.25))
@@ -35,7 +35,7 @@ class EntryLiveTest {
         val log = EntryLog()
         log.feed(0, mapOf("calculatorCarbsGrams" to 20.0, "calculatorTotalUnits" to 3.0))
         log.feed(1000, mapOf("bolusReviewUnits" to 2.0))
-        assertEquals("2,0 IE" to "CamAPS entry · 20 g carbs · CamAPS 3,0 IE · set 2,0 IE · you −1,0 IE", EntryLog.live(log.current, "IE", de))
+        assertEquals("20 g · 2,0 IE" to "CamAPS entry · 20 g carbs · CamAPS 3,0 IE · set 2,0 IE · you −1,0 IE", EntryLog.live(log.current, "IE", de))
     }
 }
 
@@ -47,5 +47,13 @@ class EntryRatiosTest {
         assertEquals(50.0, r["isf"]!!, 0.0)        // (180 - 110) / 1.4 = 50
         val blocks = EntryLog.profile(listOf(7 to 8.0, 8 to 8.0, 8 to 8.0, 12 to 10.0, 13 to 10.0, 19 to 9.0))
         assertEquals(listOf(EntryLog.Companion.Block(7, 8, 8.0, 3), EntryLog.Companion.Block(12, 13, 10.0, 2), EntryLog.Companion.Block(19, 19, 9.0, 1)), blocks)
+    }
+
+    @Test fun showsTheCalculatorsLinesWithTheGlucoseCorrection() {
+        val log = EntryLog()
+        log.feed(0, mapOf("calculatorCarbsGrams" to 30.0, "calculatorTotalUnits" to 4.4, "calcA:Kohlenhydrate" to 30.0, "calcU:Kohlenhydrate" to 3.0,
+            "calcA:Glukose" to 220.0, "calcU:Glukose" to 1.9, "calcU:Aktives Insulin" to -0.5))
+        assertEquals("30 g · 4,4 IE" to "CamAPS entry · 30 g carbs · Kohlenhydrate +3,0 IE · Glukose +1,9 IE · Aktives Insulin −0,5 IE · CamAPS 4,4 IE",
+            EntryLog.live(log.current, "IE", java.util.Locale.GERMANY))
     }
 }

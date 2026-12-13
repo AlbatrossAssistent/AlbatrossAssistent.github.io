@@ -165,6 +165,11 @@
   .lk-stop { border-radius: 30px; padding: 8px; font-weight: 600; margin-top: 6px; }
   .lk-sn { border: 1.5px solid; border-radius: 20px; padding: 2px 8px; font-size: 11px; }
   .lk-own { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .sc-wrap { display: flex; } .sc-y { width: 30px; flex: none; } .sc-y svg { width: 30px !important; height: 280px !important; } .sc-y text { font-size: 11px; fill: var(--muted); }
+  .sc-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; } .sc-scroll::-webkit-scrollbar { display: none; }
+  .sc-scroll svg { width: auto !important; height: auto !important; }
+  .lk-keys { display: flex; flex-wrap: wrap; gap: 6px; } .lk-keys button { border: 1.5px solid var(--line); border-radius: 16px; padding: 4px 10px; font-size: 13px; background: none; color: var(--fg); }
+  .lk-keys button.on { border-color: #0A84FF; background: rgba(10,132,255,.15); }
   .lc-phone { width: min(250px, 72%); aspect-ratio: 9 / 19.5; margin: 6px auto; border: 6px solid #2b2b30; border-radius: 30px; overflow: hidden; position: relative; background: #000; }
   .lc-screen { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
   .lc-el { position: absolute; box-sizing: border-box; border: 1px dashed rgba(255,255,255,.5); display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.12; cursor: grab; touch-action: none; }
@@ -202,6 +207,7 @@ const G = window.Gluco;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let S = {};
+const onClick = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
 const read = () => { try { S = JSON.parse(G.state()); } catch { S = {}; } return S; };
 const set = (o) => { try { G.set(JSON.stringify(o)); } catch {} setTimeout(paint, 250); };
 const L = () => S.lock || {};
@@ -249,9 +255,13 @@ function basalText(c) {
   return what + (g ? " · glucose " + g : "");
 }
 function basalBlock() {
-  const b = S.camapsScreen?.wide?.basal; if (!b?.changes?.length) return "";
-  if (!b.changes.some((c) => c.end > S.now - 3 * 3600e3)) return "";
-  return `<div class="more" id="basalMore"><span>CamAPS on its own, 3 h: <b>+${u2(b.added3h)} U</b> more, <b>−${u2(b.removed3h)} U</b> less</span></div>`;
+  const w = S.camapsScreen?.wide || {}, b = w.basal, at = w.rates?.readAt || 0;
+  // the basal comes from CamAPS's graph: say when it was last read, and why not when that is a while ago
+  const stale = !at || S.now - at > 30 * 60000;
+  const note = !S.camapsScreen?.enabled ? "" : `<div class="fc" style="font-size:12px">${at ? "Basal: CamAPS's graph read " + ago(at) : "Basal: CamAPS's graph not read yet"}${stale && w.status ? " · last try: " + esc(w.status) + (w.statusAt ? " (" + ago(w.statusAt) + ")" : "") : ""}</div>`;
+  if (!b?.changes?.length || !b.changes.some((c) => c.end > S.now - 3 * 3600e3)) return note;
+  return note + 
+  `<div class="more" id="basalMore"><span>CamAPS on its own, 3 h: <b>+${u2(b.added3h)} U</b> more, <b>−${u2(b.removed3h)} U</b> less</span></div>`;
 }
 // ---------- the graph: pins (what was typed and given), CamAPS's changes to the insulin, the forecast ----------
 let PINS = [];
@@ -452,21 +462,75 @@ function plot(o) {
   return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}
     ${[["cHi", "var(--amber)"], ["cIn", "currentColor"], ["cLo", "var(--red)"]].map(([c, col]) => `<path d="${d}" clip-path="url(#${c}${cid})" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}${dots}${peaks}
     ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="9" fill="currentColor" fill-opacity=".15"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="4.5" fill="${last[1] > r.high ? "var(--amber)" : last[1] < r.under ? "var(--red)" : "currentColor"}" stroke="var(--bg)" stroke-width="1.5"/>` : ""}
-    ${traceDrawing(past, x, y)}${marks}</svg>`, y, lo, hi, padT, base };
+    ${traceDrawing(past, x, y)}${marks}</svg>`, x, y, lo, hi, padT, base, t0, t1, W, pts };
 }
+// the graph on the main page: 3 hours wide, swipe back (more days load at the left edge, up to 14), tap it for the level at that time
+const SM = { from: null, atEnd: true, fromRight: 0, busy: false };
+let SMP = null;
+function GR() { let g = {}; try { g = JSON.parse(localStorage.getItem("gluRange") || "{}"); } catch {} return { under: g.under || S.rules?.under || 70, high: g.high || S.rules?.high || 250, own: !!(g.under || g.high) }; }
 function chart(rs, r) {
-  const pts = rs.filter(([t]) => S.now - t < 3 * 3600e3);
-  if (pts.length < 2 && !S.forecastHistory?.[30]?.points?.length) return "";
+  if (SM.from == null) SM.from = S.now - 24 * 3600e3;
+  let hist = []; try { hist = JSON.parse(G.history(SM.from, S.now + 60000)); } catch {}
+  if (hist.length < 2) hist = rs;
+  if (hist.length < 2) return "";
   PINS = [];
-  const fc = S.forecast;
-  const W = Math.max(280, document.body.clientWidth - 44);
-  const t1 = S.now + (fc ? 60 * 60000 : 0);
-  const { svg } = plot({ t0: S.now - 3 * 3600e3, t1, W, H: 280, pts, r, yAxis: true, relative: true });
+  const vw = Math.max(250, document.body.clientWidth - 44 - 30), t1 = S.now + 10 * 60000, pxh = vw / 3, W = Math.round((t1 - SM.from) / 3600e3 * pxh);
+  const p = plot({ t0: SM.from, t1, W, H: 280, pts: hist, r, ticks: 3600e3 });
+  SMP = p;
+  const yl = [...new Set([r.under, r.high, 100, 150, 200, 300])].filter((v) => v > p.lo && v < p.hi);
   const iob = onBoard(S.insulin || [], S.now);
-  const ins = fc ? "" : iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
+  const ins = iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
   const rates = (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length;
-  const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : "", fc ? '<span><i class="f2"></i>Forecast</span>' : ""].join("");
-  return `<div class="chart" id="smallChart">${svg}</div><div class="legend">${key}<button class="fsbtn" style="margin-left:auto" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>${forecastLine()}${ins}${basalBlock()}${traceControl(false)}`;
+  const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : ""].join("");
+  return `<div class="chart sc-wrap" id="smallChart"><div class="sc-y"><svg width="30" height="280">${yl.map((v) => `<text x="26" y="${p.y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}</svg></div><div class="sc-scroll"><div>${p.svg}</div></div></div>`
+    + `<div class="legend">${key}<button class="btn" id="grRange" style="padding:2px 8px;font-size:11px">Range ${fmt(r.under)}–${fmt(r.high)}</button><button class="btn" id="smNow" style="padding:2px 8px;font-size:11px"${SM.atEnd ? " hidden" : ""}>Now ›</button><button class="fsbtn" style="margin-left:auto" id="fullOpen" aria-label="Full screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;width:18px;height:18px"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>`
+    + `<div class="fc" style="font-size:11px;margin-top:2px">Swipe the graph to go back in time, tap it to see the level.</div>${ins}${basalBlock()}`;
+}
+function bindSmall() {
+  const sc = $("#smallChart .sc-scroll"); if (!sc) return;
+  sc.scrollLeft = SM.atEnd ? sc.scrollWidth : sc.scrollWidth - SM.fromRight;
+  sc.onscroll = () => {
+    SM.atEnd = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 8; SM.fromRight = sc.scrollWidth - sc.scrollLeft;
+    const n = $("#smNow"); if (n) n.hidden = SM.atEnd;
+    if (sc.scrollLeft < 40 && !SM.busy && SM.from > S.now - 14 * 86400e3) { SM.busy = true; SM.from -= 24 * 3600e3; setTimeout(() => { SM.busy = false; paint(); }, 0); }
+  };
+  if (SMP) bindXhair(sc, SMP);
+  onClick("smNow", () => { SM.atEnd = true; sc.scrollLeft = sc.scrollWidth; });
+  onClick("grRange", showRange);
+}
+// tap a graph: a line at that time, with the reading closest to it
+function bindXhair(root, P) {
+  const svg = root.querySelector("svg"); if (!svg) return;
+  svg.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-pin],[data-change]")) return;
+    ev.stopPropagation();
+    const rc = svg.getBoundingClientRect(), X = (ev.clientX - rc.left) * (P.W / rc.width);
+    const pl = P.x(P.t0), pr = P.x(P.t1), t = P.t0 + (X - pl) / (pr - pl) * (P.t1 - P.t0);
+    let best = null; for (const q of P.pts) if (!best || Math.abs(q[0] - t) < Math.abs(best[0] - t)) best = q;
+    svg.querySelector(".xh")?.remove();
+    if (!best || Math.abs(best[0] - t) > 20 * 60000) return;
+    const bx = P.x(best[0]), by = P.y(best[1]), day = new Date(best[0]).toDateString() !== new Date(S.now).toDateString();
+    const label = (day ? new Date(best[0]).toLocaleDateString([], { weekday: "short" }) + " " : "") + hhmm(best[0]) + " · " + fmt(best[1]) + " " + unit();
+    const w = label.length * 6.6 + 14, lx = Math.max(w / 2 + 2, Math.min(P.W - w / 2 - 2, bx)), ly = by - 40 < P.padT ? by + 14 : by - 36;
+    const col = best[1] > GR().high ? "var(--amber)" : best[1] < GR().under ? "var(--red)" : "currentColor";
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("class", "xh");
+    g.innerHTML = `<line x1="${bx}" x2="${bx}" y1="${P.padT - 6}" y2="${P.base}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="3 3"/><circle cx="${bx}" cy="${by}" r="5.5" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`
+      + `<rect x="${lx - w / 2}" y="${ly}" width="${w}" height="22" rx="11" fill="var(--card2, #2a2a2e)" stroke="currentColor" stroke-opacity=".25"/><text x="${lx}" y="${ly + 15}" text-anchor="middle" style="fill:var(--fg);font-size:12px;font-weight:600">${esc(label)}</text>`;
+    svg.appendChild(g);
+  });
+}
+// what counts as high and low IN THE GRAPH (its colours and band). The alarms keep their own levels.
+function showRange() {
+  const g = GR(), mm = L().unit === "mmol", inp = (id, v) => `<input id="${id}" class="lvn" inputmode="decimal" style="width:5em" value="${fmt(v)}"> ${unit()}`;
+  showSheet("Graph range", [["Low: under", inp("grLo", g.under)], ["High: over", inp("grHi", g.high)]], "Only the graph's colours and its green band. The alarms keep their own levels (Alarms).");
+  $("#sheet .sh").insertAdjacentHTML("beforeend", '<div class="lvb"><button class="btn solid" id="grSave">Save</button><button class="btn" id="grAlarm">Same as the alarms</button></div>');
+  onClick("grSave", () => {
+    const v = (id) => { const n = parseFloat(String($("#" + id).value).replace(",", ".")); return Number.isFinite(n) ? Math.round(mm ? n * 18 : n) : null; };
+    const lo = v("grLo"), hi = v("grHi");
+    if (lo == null || hi == null || lo < 40 || hi > 400 || hi - lo < 20) { $("#grSave").textContent = "Check the numbers"; return; }
+    localStorage.setItem("gluRange", JSON.stringify({ under: lo, high: hi })); $("#sheet").remove(); paint();
+  });
+  onClick("grAlarm", () => { localStorage.removeItem("gluRange"); $("#sheet").remove(); paint(); });
 }
 // the forecast as one card: three numbers, a warning if any, and one line of what it rests on; tap for why
 function forecastLine() {
@@ -549,7 +613,7 @@ function drawFull(toNow, keepFrom) {
   const el = $("#full"); if (!el || !FS) return;
   let hist = []; try { hist = JSON.parse(G.history(FS.from, S.now + 60000)); } catch {}
   if (!hist.length) hist = S.readings || [];
-  const r = { under: S.rules?.under || 70, high: S.rules?.high || 250 };
+  const r = GR();
   const vw = innerWidth;
   const t1 = S.now + (S.forecast ? 3 * 3600e3 : 30 * 60000), pxh = (vw - 46) / FS.span;
   const W = Math.round((t1 - FS.from) / 3600e3 * pxh);
@@ -558,7 +622,7 @@ function drawFull(toNow, keepFrom) {
   // lay out the header and footer first, then give the graph exactly the height left over (so the time labels show)
   el.innerHTML = `<div class="fs-head"><button class="btn" id="fullClose">✕</button>${seg("fsSpan", String(FS.span), [["3", "3 h"], ["6", "6 h"], ["12", "12 h"], ["24", "24 h"]])}<button class="btn" id="fullNow">Now</button></div>
     <div class="fs-body"><div class="fs-y"></div><div class="fs-scroll"><div class="chart" style="margin:0"></div></div></div>
-    <div class="fs-foot">${forecastLine()}${traceControl(true)}<div class="fc" style="font-size:12px">Swipe back up to 14 days. Tap a pin or a past forecast for details.</div></div>`;
+    <div class="fs-foot">${forecastLine()}${traceControl(true)}<div class="fc" style="font-size:12px">Swipe back up to 14 days. Tap the line for the level then, a pin for details.</div></div>`;
   const sc = el.querySelector(".fs-scroll");
   el.querySelector(".fs-foot").scrollTop = footerTop;
   const H = Math.max(140, Math.floor(el.querySelector(".fs-body").clientHeight) - 4);
@@ -572,7 +636,7 @@ function drawFull(toNow, keepFrom) {
   $("#fullClose").onclick = closeFull;
   $("#fullNow").onclick = () => drawFull(true);
   $("#fsSpan").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; const c = sc.scrollLeft + sc.clientWidth / 2, frac = c / sc.scrollWidth; FS.span = +b.dataset.v; drawFull(false); const s2 = el.querySelector(".fs-scroll"); s2.scrollLeft = frac * s2.scrollWidth - s2.clientWidth / 2; };
-  bindPins(el);
+  bindPins(el); bindXhair(sc, p);
   const why = el.querySelector("#fcWhy"); if (why) why.onclick = showForecastWhy;
   bindTrace(sc, $("#traceFull"));
 }
@@ -641,6 +705,8 @@ function lookEditor() {
   if (!(draft && draft.querySelector("#lookKey").value === lookKey)) { LK.layout = Array.isArray(l.layout) && l.layout.length ? l.layout.map((e) => ({ ...e })) : null; LK.sel = null; }
   return `<div id="lookEditor" class="row col lv${LK.layout ? " free" : ""}">
     <div>Alarm <select id="lookKey" class="snd">${lookKeys().map(([k, n]) => `<option value="${k}"${k === lookKey ? " selected" : ""}>${esc(n)}${(S.looks || {})[k] ? " · own design" : ""}</option>`).join("")}</select></div>
+    <div class="lk-keys">${lookKeys().map(([k, n]) => `<button type="button" data-lk="${esc(k)}"${k === lookKey ? ' class="on"' : ""}>${esc(n)}${(S.looks || {})[k] ? " ✓" : ""}</button>`).join("")}</div>
+    <div class="fc" style="font-size:12px;margin-top:0">Every alarm has its own screen: pick one, design it, Save. ✓ = has its own design.</div>
     <div class="lk-prev" id="lkPrev"></div>
     <label class="lk-b"><input type="checkbox" id="lkFree"${LK.layout ? " checked" : ""}> Arrange the screen freely: drag every part where you want it</label>
     <div class="lk-freebox">
@@ -1094,7 +1160,7 @@ function ownList() {
   const l = S.custom || [], sn = S.sounds || {};
   return l.map((o) => row(esc(o.name) + (S.customNow === o.id ? ' <span class="own-on">· ringing</span>' : ""),
       `${ownDesc(o)}${o.placeMode ? " · only " + (o.placeMode === "at" ? "at " : "away from ") + esc(o.placeName || "the place") : ""} · ${o.popup ? "pop-up" : esc(sn[o.sound] || o.sound)}${o.quiet ? " · quiet " + spLabel(o.quiet) + " after Stop" : ""}`,
-      `<button class="btn" data-own-edit="${esc(o.id)}">Edit</button><label class="sw"><input type="checkbox" data-own-on="${esc(o.id)}"${o.on !== false ? " checked" : ""}><i></i></label><button class="btn" data-own-del="${esc(o.id)}" aria-label="Delete">✕</button>`)).join("")
+      `<button class="btn" data-own-edit="${esc(o.id)}">Edit</button><button class="btn" data-own-look="${esc(o.id)}">Screen</button><label class="sw"><input type="checkbox" data-own-on="${esc(o.id)}"${o.on !== false ? " checked" : ""}><i></i></label><button class="btn" data-own-del="${esc(o.id)}" aria-label="Delete">✕</button>`)).join("")
     + (l.length >= 20 ? row("20 alarms at most", "Delete one to add another") : `
     <div class="row col lv" id="ownDraft">
       <div>New alarm <input class="lvn" id="ownName" placeholder="Name, e.g. Before bed" maxlength="40" style="width:13em;text-align:left;padding:4px 8px"></div>
@@ -1156,7 +1222,7 @@ function paint() {
          ${S.eatG != null ? `<div class="eat-hero">Eat about <b>${gTxt(S.eatG)}</b> of sugar to get to ${fmt(S.eatTarget || 100)}${(S.sportUntil || 0) > S.now ? " · sports" : ""}</div>` : ""}
          `}
     ${bolusSummary()}
-    ${chart(rs, { under: r.under || 70, high: r.high || 250 })}
+    ${chart(rs, GR())}
     ${setupCard()}
     ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
@@ -1228,11 +1294,13 @@ function paint() {
     const rd = (k, src = c.readings) => src?.[k];
     // ---- 1. CamAPS: is it being read, and how ----
     const state = !c.enabled ? row("Screen reader off", "Needed to read the CamAPS screen.", '<button class="btn solid" data-ask="screenReader">Turn on</button>', "bad")
-      : row("Reading CamAPS", c.inspected ? "Last checked " + ago(c.inspected) : "Open CamAPS to start", '<button class="btn" data-ask="screenReader">Settings</button>', "ok");
+      : row("Reading CamAPS", c.inspected ? "Last checked " + ago(c.inspected) : "Open CamAPS to start", '<button class="btn" data-ask="screenReader">Settings</button>', "ok")
+        + row("Doing now", esc(c.doing || "–"), (c.log || []).length ? '<button class="btn" id="camLog">What it did</button>' : "");
     const notif = row("Notifications", !p.notifaccess ? "Allow notification access to read CamAPS while the phone is locked." : c.notificationAt ? "Last CamAPS notification " + ago(c.notificationAt) : "Listening", p.notifaccess ? "" : '<button class="btn" data-ask="notifaccess">Allow</button>', p.notifaccess ? "ok" : "bad");
     const main = '<section data-settings="Connections"><h2>CamAPS</h2>' + state + notif
-      + (c.enabled ? sw("camapsCompanion", c.companion, "Spare phone", "Opens the Information panel every 5 min and the menu every 15 min and reads the graph every 30 s (faster while the patient's phone has CamAPS open). Presses nothing else. Never for the phone that runs the pump.") : "")
+      + (c.enabled ? sw("camapsCompanion", c.companion, "Spare phone", "Opens the Information panel every 5 min and the menu every 15 min and reads the graph every 5 min (every minute while the patient's phone has CamAPS open). Presses nothing else. Never for the phone that runs the pump.") : "")
       + (c.enabled && c.companion ? sw("camapsTrips", c.trips !== false, "Keep the graph fresh", "While Gluco is on screen and nobody touches it for 2 minutes, CamAPS comes up every 15 minutes for about half a minute so its graph (the basal) is read, then Gluco comes back. Never over other apps or during an alarm.") : "")
+      + (c.enabled && c.companion ? sw("camapsKeep", !!c.keepCamaps, "Keep CamAPS open", "When CamAPS goes away (closed, the home screen, or Gluco left alone for a minute), it is opened again and read. Never over another app you are using, never during an alarm or while locked.") : "")
       + (c.enabled ? sw("camapsBlackout", c.blackout, "Black screen", "Screen stays on but pitch black so it can't burn in. Tap to look for a minute. Steps aside during an alarm.") : "")
       + '</section>';
     // ---- 2. two phones ----
@@ -1242,6 +1310,7 @@ function paint() {
       if (c.companion) link += row("Patient's phone", pe.qr ? "On the patient's phone: Gluco → Two phones → Scan, then type the 16 digits. Same Wi-Fi." + (pe.heardAt ? " Heard from it " + ago(pe.heardAt) + "." : "") : "Connect this phone to Wi-Fi first.", pe.code ? '<button class="btn" id="peerRenew">New code</button>' : "")
         + (pe.qr ? '<div style="text-align:center;padding:12px 0">' + qrSvg(pe.qr, {dark: "#000", light: "#fff"}).replace("<svg", '<svg style="width:200px;height:200px;background:#fff;padding:8px;border-radius:12px"') + '<div style="font:600 21px monospace;letter-spacing:1px;margin-top:8px">' + esc(pe.code) + '</div><small style="color:var(--muted)">The 16 digits are typed by hand, never in the QR code</small></div>' : "");
       else if (pe.paired) link += row("Spare phone", pe.error ? '<span class="err">Last try failed: ' + esc(pe.error) + "</span>" : pe.sentAt ? "Told it " + ago(pe.sentAt) : "Connected", '<button class="btn solid" id="peerWake">Wake it</button> <button class="btn" id="peerForget">Disconnect</button>', pe.error ? "bad" : "ok")
+        + row("Spare phone now", pe.doing ? esc(pe.doing) + " <small>(" + ago(pe.doingAt) + ")</small>" : "Asking it…")
         + sw("camapsSignal", c.signal !== false, "Tell it while CamAPS is open", "The spare phone looks at its CamAPS more often while CamAPS is open here and while a meal or bolus is typed.");
       else if (pe.pending) link += row("Type the 16 digits", "Shown on the spare phone under its QR code.", '<input id="peerDigits" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" style="width:11em"> <button class="btn solid" id="peerGo">Connect</button>');
       else link += row("Spare phone", "Scan the QR code the spare phone shows.", '<button class="btn solid" id="peerScan">Scan</button>');
@@ -1366,6 +1435,9 @@ function wire() {
   on("peerGo", () => G.peerCode($("#peerDigits").value));
   if ($("#camapsBlackout")) $("#camapsBlackout").onchange = e => G.camapsBlackout(e.target.checked);
   if ($("#camapsTrips")) $("#camapsTrips").onchange = e => G.camapsTrips(e.target.checked);
+  if ($("#camapsKeep")) $("#camapsKeep").onchange = e => G.camapsKeep(e.target.checked);
+  on("camLog", () => showSheet("What it did", (S.camapsScreen?.log || []).map(([t, x]) => [new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), esc(x)]), "Newest first, since Gluco last started."));
+  document.querySelectorAll("[data-own-look]").forEach((b) => (b.onclick = () => { lookKey = "custom_" + b.dataset.ownLook; const d = $("#lookEditor"); if (d) delete d.dataset.edited; paint(); setTimeout(() => { if (typeof showSettingsGroup === "function") showSettingsGroup("Alarms"); $("#lookEditor")?.scrollIntoView({ block: "start" }); }, 50); }));
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
   if ($("#chartCapture")) $("#chartCapture").src = "data:image/png;base64," + G.chartImage();
   const chk = (id) => { const e = $("#" + id); if (e) e.onchange = () => set({ [id]: e.checked, aodPreview: id.startsWith("aod") && id !== "aod" }); };
@@ -1435,6 +1507,7 @@ function wire() {
       lk.dataset.edited = "1"; lookPreview();
     };
     $("#lookKey").onchange = (e) => { lookKey = e.target.value; delete lk.dataset.edited; paint(); };
+    lk.querySelectorAll("[data-lk]").forEach((b) => (b.onclick = () => { lookKey = b.dataset.lk; delete lk.dataset.edited; paint(); }));
     lk.querySelectorAll("[data-col]").forEach((i) => (i.onclick = () => { $("#" + i.dataset.col).value = i.dataset.v; lk.dataset.edited = "1"; lookPreview(); }));
     on("lkTry", () => G.previewLook(lookKey, JSON.stringify(lookFromForm())));
     on("lkPop", () => G.previewPopup ? G.previewPopup(lookKey, JSON.stringify(lookFromForm())) : null);
@@ -1448,7 +1521,7 @@ function wire() {
   on("basalMore", showBasalList);
   on("setupMore", showSetup);
   on("peerWake", () => G.peerWake());
-  const small = $("#smallChart"); if (small) { bindPins(small); small.onclick = (e) => { if (!e.target.closest("[data-pin],[data-change]")) openFull(); }; }
+  const small = $("#smallChart"); if (small) { bindPins(small); bindSmall(); }
   if (small) bindTrace(small, $("#traceSmall"));
   if (FS && $("#full")) {
     // Keep an ongoing swipe intact between sensor and forecast updates.

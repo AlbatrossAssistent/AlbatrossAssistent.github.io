@@ -122,6 +122,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         @JavascriptInterface fun camapsBlackout(on: Boolean) { CamapsScreen.blackout(c, on) }
         @JavascriptInterface fun camapsTrips(on: Boolean) { CamapsScreen.trips(c, on) }
+        @JavascriptInterface fun camapsKeep(on: Boolean) { CamapsScreen.keepCamaps(c, on) }
         @JavascriptInterface fun clearChart() { runOnUiThread { CamapsScreen.clearChart(); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun shareScreen(on: Boolean) {
             setObservationSharing("screenShareHook", on)

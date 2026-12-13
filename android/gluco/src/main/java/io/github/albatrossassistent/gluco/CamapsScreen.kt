@@ -46,6 +46,7 @@ class CamapsScreen : AccessibilityService() {
                         passiveGraph(root)
                         if (tripping && !charting && SystemClock.elapsedRealtime() > tripUntil) tripBack()   // the graph wasn't read: back anyway
                     } else {
+                        keepCheck(root)
                         tripCheck(root)
                         root?.recycle()
                         if (lastWindow >= 0) windowRoot(lastWindow)?.let {
@@ -58,6 +59,7 @@ class CamapsScreen : AccessibilityService() {
                 lastWindow = -1 // Android can replace a window between lookup and refresh.
             } finally {
                 camapsShown = visible
+                if (visible) outSince = 0L
                 blackout()
                 // none of this may ever stop the loop
                 try { CamapsEntries.tick(this@CamapsScreen, System.currentTimeMillis()); signalTick(visible) } catch (_: RuntimeException) {}
@@ -72,6 +74,7 @@ class CamapsScreen : AccessibilityService() {
     private fun entering() = SystemClock.elapsedRealtime() - enteringAt < 10_000L
     private var sigState = "closed"
     private var sigSentAt = 0L
+    private var askedAt = 0L
     private var closedSince = 0L
     // the patient's phone: tell the paired spare phone (CamapsPeer) what CamAPS is doing here
     private fun signalTick(visible: Boolean) {
@@ -80,6 +83,9 @@ class CamapsScreen : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         var state = if (!visible) "closed" else if (entering()) "entering" else "open"
         if (state == "closed") { if (closedSince == 0L) closedSince = now; if (now - closedSince < 5_000L) state = sigState } else closedSince = 0L
+        // while Gluco is open here, ask the spare phone every 10 s what it is doing (shown under Two phones)
+        if (MainActivity.shown && now - askedAt >= 10_000L) { askedAt = now
+            Thread { try { CamapsPeer.doing(this, CamapsPeer.sendNow(this, "status")) } catch (e: Exception) { CamapsPeer.failed(this, e) } }.start() }
         if (state == sigState && (state == "closed" || now - sigSentAt < 15_000L)) return
         sigState = state; sigSentAt = now
         Thread { try { CamapsPeer.sendNow(this, state) } catch (e: Exception) { sigSentAt = 0; CamapsPeer.failed(this, e) } }.start()
@@ -94,6 +100,7 @@ class CamapsScreen : AccessibilityService() {
         val on = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
             if (state == "wake") return@Server wake()
+            if (state == "status") return@Server statusLine()
             if (state != "hello") {
                 val before = peerState
                 peerState = state; peerSeenAt = SystemClock.elapsedRealtime()
@@ -115,6 +122,8 @@ class CamapsScreen : AccessibilityService() {
     private var menuAt = 0L
     private var chartAt = 0L
     private var backAt = 0L
+    private var backTries = 0
+    private var backPauseUntil = 0L
     private var cycling = false
     private fun companionCycle() {
         if (cycling || !(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) return
@@ -124,18 +133,25 @@ class CamapsScreen : AccessibilityService() {
         if (!home) {
             // left in the landscape graph (a turn-back that did not take): on a companion phone, go back to the main screen
             val b = Rect().also(root::getBoundsInScreen)
-            if (!charting && b.width() > b.height() && now - backAt >= 8_000L && root.packageName?.toString() in packages) { backAt = now; forcePortrait(4000L); press(root, ROTATE) }
+            // tried 3 times without luck: leave it for 5 minutes (turning every few seconds would only flicker)
+            if (!charting && b.width() > b.height() && now - backAt >= 8_000L && now >= backPauseUntil && root.packageName?.toString() in packages) {
+                backAt = now; backTries++
+                if (backTries > 3) { backTries = 0; backPauseUntil = now + 5 * 60_000L; log("CamAPS stays in landscape: trying again in 5 minutes"); return }
+                log("Turning CamAPS back upright"); forcePortrait(4000L); press(root, ROTATE) }
             return
         }
-        // the graph every 30 s; the Information panel (5 min) and menu (15 min) go first when they are due
+        backTries = 0
+        // the graph every 5 minutes (every minute while CamAPS is open on the other phone): each read turns the screen, so not
+        // more often. The Information panel (5 min) and menu (15 min) go first when they are due
         val (open, close) = when {
             now - infoAt >= (if (!boosted()) 5 * 60_000L else if (peerState == "entering") 30_000L else 60_000L) -> { infoAt = now; OPEN_INFO to CLOSE_INFO }
             now - menuAt >= 15 * 60_000L -> { menuAt = now; OPEN_MENU to CLOSE_MENU }
-            Build.VERSION.SDK_INT >= 30 && now - chartAt >= (if (boosted()) 12_000L else 30_000L) && now - infoAt >= 12_000L && now - menuAt >= 12_000L &&
-                find(root, ROTATE) != null -> { chartAt = now; chartCycle(); return }
+            Build.VERSION.SDK_INT >= 30 && now - chartAt >= (if (boosted()) 60_000L else 5 * 60_000L) && now - infoAt >= 12_000L && now - menuAt >= 12_000L &&
+                find(root, ROTATE) != null -> { chartAt = now; log("Reading the graph"); chartCycle(); return }
             else -> return
         }
-        if (!press(root, open)) return
+        if (!press(root, open)) { log(if (open === OPEN_INFO) "The Information button was not found" else "The menu button was not found"); return }
+        log(if (open === OPEN_INFO) "Reading the Information panel" else "Reading the side menu")
         cycling = true
         handler.postDelayed({
             try { rootInActiveWindow?.let { if (it.packageName?.toString() in packages) press(it, close) } }
@@ -173,7 +189,7 @@ class CamapsScreen : AccessibilityService() {
             if (finished) return
             finished = true
             handler.removeCallbacks(timeout)
-            CamapsWide.status(this, status)
+            CamapsWide.status(this, status); log(status)
             try { wm.removeView(lock) } catch (_: RuntimeException) {}
             // CamAPS's graph keeps the phone in landscape until its rotate button is pressed again
             handler.postDelayed({
@@ -198,7 +214,7 @@ class CamapsScreen : AccessibilityService() {
             handler.postDelayed({
                 if (finished) return@postDelayed
                 // the picture is read after CamAPS has been turned back: nothing waits for the text recognition
-                val read = { bitmap: Bitmap, takenAt: Long -> finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it) } }
+                val read = { bitmap: Bitmap, takenAt: Long -> finish("Reading the graph…"); CamapsWide.read(this@CamapsScreen, bitmap, takenAt) { CamapsWide.status(this@CamapsScreen, it); log(it) } }
                 // Android 14 and later: a picture of CamAPS's window alone, so the black screen can stay on over it
                 val win = try { rootInActiveWindow?.takeIf { it.packageName?.toString() in packages }?.windowId } catch (_: IllegalStateException) { null }
                 if (Build.VERSION.SDK_INT >= 34 && win != null) shootWindow(win, read) { shoot(read) { e -> finish(e) } }
@@ -269,8 +285,14 @@ class CamapsScreen : AccessibilityService() {
         val want = camapsShown && (!charting || Build.VERSION.SDK_INT >= 34) && screenReadable() && !Glucose.alarming(this) &&
             SystemClock.elapsedRealtime() >= peekUntil && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("blackout", false)
         val wm = getSystemService(WindowManager::class.java)
-        if (!want) { black?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }; black = null; return }
+        if (!want) {
+            black?.let { try { wm.removeView(it) } catch (_: RuntimeException) {}
+                log("Black screen off: " + when { !camapsShown -> "CamAPS is not in front"; charting -> "reading the graph"; !screenReadable() -> "screen off or locked"
+                    Glucose.alarming(this) -> "an alarm is on"; SystemClock.elapsedRealtime() < peekUntil -> "tapped, for a minute"; else -> "switched off" }) }
+            black = null; return
+        }
         if (black != null) return
+        log("Black screen on")
         val v = View(this).apply {
             setBackgroundColor(Color.BLACK)
             setOnClickListener { peekUntil = SystemClock.elapsedRealtime() + 60_000L; blackout() }
@@ -319,20 +341,61 @@ class CamapsScreen : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (tripping) { if (now > tripUntil) tripBack(); return }
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (!p.getBoolean("companion", false) || !p.getBoolean("trips", true) || charting || cycling || Glucose.alarming(this) || locked()) return
+        if (!p.getBoolean("companion", false) || !p.getBoolean("trips", true) || p.getBoolean("keepCamaps", false) || charting || cycling || Glucose.alarming(this) || locked()) return
         if (root?.packageName?.toString() != packageName || !MainActivity.shown) return
         val wall = System.currentTimeMillis()
         if (wall - CamapsWide.readAt(this) < 15 * 60_000L || wall - MainActivity.touchedAt < 2 * 60_000L || now < tripUntil + 10 * 60_000L) return
-        tripping = true; tripUntil = now + 60_000L
+        tripping = true; tripUntil = now + 60_000L; log("Opening CamAPS to read its graph (every 15 minutes)")
         val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: run { tripping = false; return }
         try { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { tripping = false; return }
         chartAt = 0
     }
     private fun tripBack() {
         if (!tripping) return
-        tripping = false
+        tripping = false; log("Back to Gluco")
         try { startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
     }
+    // KEEP CAMAPS OPEN (spare phone, opt-in): when CamAPS has gone from the screen (closed, the home screen, Gluco left alone),
+    // it is opened again and read. Never over another app someone is using, never during an alarm or when locked.
+    private var outSince = 0L
+    private var outPkg: String? = null
+    private var keptAt = 0L
+    private fun keepCheck(root: AccessibilityNodeInfo?) {
+        val p = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val now = SystemClock.elapsedRealtime()
+        val pkg = root?.packageName?.toString()
+        if (pkg != outPkg || outSince == 0L) { outPkg = pkg; outSince = now }
+        if (!p.getBoolean("companion", false) || !p.getBoolean("keepCamaps", false) || tripping || charting || Glucose.alarming(this) || locked()) return
+        val home = pkg == null || pkg == homePackage || pkg == "com.android.systemui"
+        val glucoIdle = pkg == packageName && System.currentTimeMillis() - MainActivity.touchedAt >= 60_000L
+        if (!(home || glucoIdle) || now - outSince < (if (home) 20_000L else 60_000L) || now - keptAt < 60_000L) return
+        keptAt = now
+        log(if (home) "CamAPS was closed: opening it again" else "Gluco was left alone: back to CamAPS")
+        openCamaps(); menuAt = 0
+    }
+    private val homePackage by lazy { runCatching { packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName }.getOrNull() }
+    /** what this phone is doing right now, in a few words (no glucose values: it is also sent to the other phone) */
+    private fun doingNow(): String = when {
+        !getSystemService(PowerManager::class.java).isInteractive -> "Screen off: not reading"
+        locked() -> "Locked: not reading"
+        Glucose.alarming(this) -> "An alarm is ringing"
+        charting -> "Reading the graph"
+        cycling -> "Reading the Information panel or the menu"
+        tripping -> "Opening CamAPS to read it"
+        camapsShown -> "CamAPS on screen" + (if (black != null) " under the black screen" else "") + ": reading it"
+        else -> "CamAPS not on screen" + (outPkg?.takeIf { it != packageName }?.let { " (another app is in front)" } ?: " (Gluco is in front)")
+    }
+    private fun statusLine(): String {
+        val now = System.currentTimeMillis()
+        fun age(t: Long) = if (t <= 0) "never" else ((now - t) / 60_000).let { if (it < 1) "just now" else if (it < 60) "$it min ago" else "${it / 60} h ${it % 60} min ago" }
+        val read = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("inspected", 0)
+        return "${doingNow()} · CamAPS read ${age(read)} · graph read ${age(CamapsWide.readAt(this))}".replace('\n', ' ')
+    }
+    private fun log(text: String) {
+        val now = System.currentTimeMillis()
+        synchronized(LOG) { if (LOG.lastOrNull()?.second == text && now - LOG.last().first < 60_000L) return; LOG.add(now to text); while (LOG.size > 40) LOG.removeAt(0) }
+    }
+
     // QUICK SETUP (Gluco → Quick setup): once, right away, CamAPS comes up, the Information panel, the side menu and the landscape
     // graph are read one after the other (the same safe controls as on a spare phone: only "i", the menu and rotate are ever
     // pressed), and Gluco comes back. Whatever then still shows as missing is typed in CamAPS by the patient (the calculator).
@@ -343,12 +406,12 @@ class CamapsScreen : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         setupUntil = now + 100_000L
         infoAt = 0; menuAt = 0; chartAt = 0; cycling = false
-        tripping = true; tripUntil = now + 80_000L
+        tripping = true; tripUntil = now + 80_000L; log("Quick setup: reading everything in CamAPS")
         openCamaps()
         return "started"
     }
     private fun openCamaps() {
-        if (locked()) return
+        if (locked()) { log("Locked: CamAPS can't be opened"); return }
         val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: return
         try { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         infoAt = 0; chartAt = 0
@@ -492,6 +555,8 @@ class CamapsScreen : AccessibilityService() {
         private val OPEN_MENU = setOf("offene Optionen", "Open options", "Open navigation drawer")
         private val CLOSE_MENU = setOf("geschlossene Optionen", "Close options", "Close navigation drawer")
         private val ROTATE = setOf("Bildschirm drehen", "Rotate screen", "Rotate")
+        private val LOG = mutableListOf<Pair<Long, String>>()
+        fun keepCamaps(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("keepCamaps", on).apply()
         fun trips(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("trips", on).apply()
         fun blackout(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("blackout", on).apply()
         fun signal(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("signal", on).apply()
@@ -575,7 +640,9 @@ class CamapsScreen : AccessibilityService() {
                 .put("wide", CamapsWide.state(c)).put("signal", p.getBoolean("signal", true))
                 .put("entries", CamapsEntries.state(c)).put("peer", CamapsPeer.state(c, p.getBoolean("companion", false))).put("adbWifi", AdbWifi.state(c))
                 .put("notificationReadings", readings(notices)).put("notificationAt", notices.getLong("inspected", 0))
-                .put("setupRunning", setupRunning()).put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
+                .put("setupRunning", setupRunning()).put("keepCamaps", p.getBoolean("keepCamaps", false))
+                .put("doing", instance?.let { s -> runCatching { s.doingNow() }.getOrNull() } ?: if (enabled(c)) "" else "The screen reader is off")
+                .put("log", org.json.JSONArray(synchronized(LOG) { LOG.reversed().map { org.json.JSONArray().put(it.first).put(it.second) } })).put("canCapture", Build.VERSION.SDK_INT >= 34).put("capturedAt", capturedAt)
                 .put("chartStatus", if (expired) "Timed out waiting for CamAPS in landscape." else chartStatus)
         }
     }

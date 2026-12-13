@@ -98,14 +98,16 @@ internal class EntryLog {
             if (s == null || (s.carbs == null && s.units == null && s.calculated == null && s.delivering == null))
                 return "…" to "CamAPS entry · wait, nothing recognised yet"
             val bits = mutableListOf<String>()
-            s.carbs?.let { bits += "${num(it, loc).removeSuffix(if (loc.language == "de") ",0" else ".0")} g carbs" }
+            val grams = s.carbs?.let { "${num(it, loc).removeSuffix(if (loc.language == "de") ",0" else ".0")} g" }
+            grams?.let { bits += "$it carbs" }
+            // the calculator's own lines: what the carbs, the glucose (correction) and the active insulin each add or take off
+            for ((name, au) in s.parts) { val pu = au.second ?: continue; if (Math.abs(pu) >= 0.005) bits += "$name ${signed(pu, loc)} $unit" }
             s.calculated?.let { bits += "CamAPS ${num(it, loc)} $unit" }
             val u = s.units
             if (u != null && (s.calculated == null || Math.abs(u - s.calculated!!) >= 0.05)) bits += "set ${num(u, loc)} $unit"
             s.addedByPatient?.takeIf { Math.abs(it) >= 0.05 }?.let { bits += "you ${signed(it, loc)} $unit" }
             s.delivering?.let { bits += if (it > 0) "giving ${num(it, loc)} $unit" else "delivery about to start" }
-            val chip = (u ?: s.calculated)?.let { "${num(it, loc)} $unit" }
-                ?: s.carbs?.let { "${num(it, loc).removeSuffix(if (loc.language == "de") ",0" else ".0")} g" } ?: "…"
+            val chip = listOfNotNull(grams, (u ?: s.calculated)?.let { "${num(it, loc)} $unit" }).joinToString(" · ").ifEmpty { "…" }
             return chip to "CamAPS entry · " + bits.joinToString(" · ")
         }
         const val KEEP = 48 * 3_600_000L

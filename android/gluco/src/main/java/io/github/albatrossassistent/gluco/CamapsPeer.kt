@@ -80,7 +80,7 @@ internal object CamapsPeer {
             ci.init(Cipher.DECRYPT_MODE, key(code(c), id(c)), GCMParameterSpec(128, iv))
             val j = JSONObject(String(ci.doFinal(ct)))
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake")) return
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status")) return
             newest = at
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
@@ -129,11 +129,14 @@ internal object CamapsPeer {
             return answer.removePrefix("ok").trim()
         }
     }
+    /** what the spare phone said it is doing (asked every 10 s while Gluco is open on this phone) */
+    fun doing(c: Context, text: String) { if (text.isNotEmpty()) p(c).edit().putString("doing", text.take(300)).putLong("doingAt", System.currentTimeMillis()).apply() }
     fun failed(c: Context, e: Exception) = p(c).edit().putString("error", e.message ?: e.javaClass.simpleName).apply()
 
     fun state(c: Context, companion: Boolean): JSONObject {
         val j = JSONObject().put("paired", paired(c)).put("pending", pending(c)).put("sentAt", p(c).getLong("sentAt", 0))
             .put("error", p(c).getString("error", "")).put("heardAt", p(c).getLong("heardAt", 0))
+            .put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0))
         if (companion) j.put("qr", qr(c) ?: JSONObject.NULL).put("code", spaced(code(c)))
         return j
     }
