@@ -463,3 +463,183 @@ option {
 :host([hidden]) {
   display: none;
 }
+#top {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 104px;
+  color: #fff;
+  background: #27325b;
+  flex: none;
+}
+#top.masks {
+  background:
+    linear-gradient(95deg, #412331 20%, #823a32c4 58%, transparent),
+    url("nightjar-mask.svg") right 42% / 65% auto no-repeat,
+    #943f36;
+}
+.skyline,
+#top::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+#top.village::after {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(90deg, #091531da, transparent 76%);
+}
+#top button {
+  background: #142333a3;
+  border: 1px solid #fff5;
+  color: white;
+}
+.stars {
+  stroke-width: 2;
+  animation: twinkle 3s alternate infinite;
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.skyline,
+.reveal {
+  animation: enter 0.35s ease-out;
+}
+.reveal {
+  max-width: 380px;
+  text-align: center;
+  margin: clamp(18px, 7vh, 65px) auto;
+}
+.reveal h2 {
+  margin: 14px auto;
+}
+.seat.current {
+  background: var(--line);
+  border-radius: 10px;
+  padding: 5px;
+  margin-inline: -5px;
+}
+.seat > div {
+  min-width: 0;
+}
+.seat p {
+  font-size: 13px;
+  font-weight: 400;
+}
+.seat small:empty {
+  display: none;
+}
+#log article {
+  margin: 15px 0;
+}
+article.mine {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+article.mine p {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: 12px 0 12px 12px;
+  padding: 7px 12px;
+  color: var(--fg);
+}
+.chatrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chatrow + form {
+  margin-top: 10px;
+}
+#pulse {
+  color: var(--muted);
+  font-size: 13px;
+}
+#vote {
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.choices button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.choices .avatar {
+  width: 23px;
+  height: 23px;
+  font-size: 13px;
+}
+.choices button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+@container (max-width:700px) {
+  #top {
+    min-height: 70px;
+  }
+  .seat p {
+    white-space: normal;
+    min-width: 70px;
+  }
+  .choices .avatar {
+    display: none;
+  }
+  #action button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  form input {
+    padding: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stars,
+  .skyline,
+  .reveal {
+    animation: none;
+  }
+}
+#table {
+  position: relative;
+}
+#table:has(#film) > :is(section, aside) {
+  visibility: hidden;
+}
+#film {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #0b1120;
+}
+#film canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#film button {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  background: #11192ba3;
+  color: #fff;
+  border: 1px solid #fff4;
+}
+#film span {
+  position: absolute;
+  clip-path: inset(100%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
