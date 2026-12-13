@@ -84,15 +84,18 @@ class MainActivity : Activity() {
         @JavascriptInterface fun captureChart() { runOnUiThread { CamapsScreen.arm(); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun chartImage() = CamapsScreen.preview()
         @JavascriptInterface fun camapsCompanion(on: Boolean) { CamapsScreen.companion(c, on) }
-        // phone to phone (CamapsPeer): the spare phone shows a QR code and 16 digits; the patient's phone scans and types them
+        // phone to phone (CamapsPeer): the spare phone shows a QR code and 16 digits; the patient's phone scans the QR code or types the digits
         @JavascriptInterface fun peerScan() { runOnUiThread {
             try {
                 com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
-                    .addOnSuccessListener { b -> if (CamapsPeer.scanned(c, b.rawValue ?: "")) { say("Scanned. Now type the 16 digits"); web.evaluateJavascript("paint()", null) } else say("That isn't the code from the spare phone") }
+                    .addOnSuccessListener { b -> say("Connecting…"); Thread {
+                        val r = CamapsPeer.scanned(c, b.rawValue ?: "")
+                        runOnUiThread { say(if (r == null) "Connected to the spare phone" else if (r == "digits") "Scanned. Now type the 16 digits" else r); web.evaluateJavascript("paint()", null) }
+                    }.start() }
                     .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
             } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
         } }
-        @JavascriptInterface fun peerCode(digits: String) { Thread {
+        @JavascriptInterface fun peerCode(digits: String) { say("Looking for the spare phone…"); Thread {
             val err = CamapsPeer.finish(c, digits)
             runOnUiThread { say(err ?: "Connected to the spare phone"); web.evaluateJavascript("paint()", null) }
         }.start() }

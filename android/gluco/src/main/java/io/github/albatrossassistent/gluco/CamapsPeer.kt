@@ -18,9 +18,10 @@ import javax.crypto.spec.SecretKeySpec
  * Phone to phone, nothing in between: the spare (companion) phone listens on the home network, the patient's phone tells it
  * whether CamAPS is open there ("open", "entering" while a meal or bolus is typed, "closed").
  *
- * Pairing: the spare phone shows a QR code (its address, port and a pairing id) and, separately, a 16-digit code. The patient's
- * phone scans the QR code and is given the 16 digits by hand. The code is never in the QR code and never sent: it only makes the
- * key (AES-GCM) that seals every message, so someone who sees the QR code, or the network, can neither send nor read anything.
+ * Pairing, either way: the patient's phone scans the spare phone's QR code (address, port, pairing id and the 16-digit code), or
+ * only the 16 digits are typed in, and the patient's phone then looks for the spare phone on the home network by itself. The code
+ * is never sent: it only makes the key (AES-GCM) that seals every message, so someone watching the network can neither send nor
+ * read anything. (Someone who sees the spare phone's screen could pair: keep it where only you see it, or make a new code.)
  * A message also carries its time and must be newer than the last one, so a recording of one is no use.
  */
 internal object CamapsPeer {
@@ -29,6 +30,8 @@ internal object CamapsPeer {
     private fun p(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun sha(t: String) = MessageDigest.getInstance("SHA-256").digest(t.toByteArray())
     private fun key(code: String, id: String) = SecretKeySpec(sha("gluco-peer-v1:$code:$id"), "AES")
+    /** the pairing id when only the 16 digits were typed in: made from the code, so the patient's phone needs nothing else */
+    fun digitsId(code: String) = sha("gluco-peer-id:$code").take(4).joinToString("") { "%02x".format(it) }
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun random(n: Int, digits: Boolean): String {
         val r = SecureRandom()
@@ -44,8 +47,8 @@ internal object CamapsPeer {
         val props = cm.getLinkProperties(cm.activeNetwork ?: return null) ?: return null
         return props.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
     }
-    /** What the QR code holds: address, port and pairing id. Not the 16 digits. */
-    fun qr(c: Context): String? = ip(c)?.let { "gluco-peer:1:$it:$PORT:${id(c)}" }
+    /** What the QR code holds: address, port, pairing id and the 16 digits, so scanning it alone pairs. */
+    fun qr(c: Context): String? = ip(c)?.let { "gluco-peer:2:$it:$PORT:${id(c)}:${code(c)}" }
     fun spaced(code: String) = code.chunked(4).joinToString(" ")
 
     class Server(private val c: Context, private val onSignal: (String) -> String?) {
@@ -76,42 +79,73 @@ internal object CamapsPeer {
                 sb.toString()
             }
             val (iv, ct) = line.trim().split(".").takeIf { it.size == 2 }?.map { Base64.decode(it, Base64.DEFAULT) } ?: return
-            val ci = Cipher.getInstance("AES/GCM/NoPadding")
-            ci.init(Cipher.DECRYPT_MODE, key(code(c), id(c)), GCMParameterSpec(128, iv))
-            val j = JSONObject(String(ci.doFinal(ct)))
+            // sealed with the QR code's pairing id, or (paired by the digits alone) with the one made from the code
+            var used = id(c)
+            val plain = try { decrypt(code(c), used, iv, ct) } catch (_: javax.crypto.AEADBadTagException) { used = digitsId(code(c)); decrypt(code(c), used, iv, ct) }
+            val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
             if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart")) return
             newest = at
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
-            val reply = if (state == "chart") "ok " + seal(code(c), id(c), CamapsWide.export(c).toString())
+            val reply = if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).toString())
                 else onSignal(state)?.let { "ok $it" } ?: "ok"
             client.getOutputStream().apply { write("$reply\n".toByteArray()); flush() }
         }
     }
 
+    private fun decrypt(code: String, id: String, iv: ByteArray, ct: ByteArray): String {
+        val ci = Cipher.getInstance("AES/GCM/NoPadding")
+        ci.init(Cipher.DECRYPT_MODE, key(code, id), GCMParameterSpec(128, iv))
+        return String(ci.doFinal(ct))
+    }
+
     // ---- the patient's phone ----
     private fun spare(c: Context): List<String>? = p(c).getString("spare", null)?.split("|")?.takeIf { it.size == 4 }
     fun paired(c: Context) = spare(c) != null
-    /** The QR code was scanned: remember the address until the 16 digits are entered. */
-    fun scanned(c: Context, raw: String): Boolean {
-        val m = Regex("^gluco-peer:1:((?:\\d{1,3}\\.){3}\\d{1,3}):(\\d{1,5}):([0-9a-f]{8})$").matchEntire(raw.trim()) ?: return false
+    /**
+     * A QR code was scanned. The spare phone's own (Gluco 1.2.57+) holds the digits too: paired right away, returns null or an
+     * error text. An older one holds only the address: kept until the digits are typed in, returns "digits".
+     */
+    fun scanned(c: Context, raw: String): String? {
+        Regex("^gluco-peer:2:((?:\\d{1,3}\\.){3}\\d{1,3}):(\\d{1,5}):([0-9a-f]{8}):(\\d{16})$").matchEntire(raw.trim())?.let { m ->
+            val (ip, port, id, code) = m.destructured
+            return pair(c, ip, port, id, code)
+        }
+        val m = Regex("^gluco-peer:1:((?:\\d{1,3}\\.){3}\\d{1,3}):(\\d{1,5}):([0-9a-f]{8})$").matchEntire(raw.trim()) ?: return "That isn't the code from the spare phone"
         p(c).edit().putString("pending", m.groupValues[1] + "|" + m.groupValues[2] + "|" + m.groupValues[3]).apply()
-        return true
+        return "digits"
     }
     fun pending(c: Context) = p(c).getString("pending", null) != null
-    /** The 16 digits were typed in: pair, and prove it by sending one message. Returns an error text or null. */
+    /** try one spare phone: pair and prove it by sending one message. Returns an error text or null. */
+    private fun pair(c: Context, ip: String, port: String, id: String, code: String): String? {
+        val old = p(c).getString("spare", null)
+        p(c).edit().putString("spare", "$ip|$port|$id|$code").apply()
+        val err = try { sendNow(c, "hello"); null } catch (e: Exception) { e.message ?: "No answer" }
+        if (err != null) { if (old == null) p(c).edit().remove("spare").apply() else p(c).edit().putString("spare", old).apply(); return "The spare phone didn't accept it: $err" }
+        p(c).edit().remove("pending").remove("error").apply()
+        return null
+    }
+    /**
+     * The 16 digits were typed in. After an old QR code: pair with that address. Otherwise look for the spare phone on this
+     * Wi-Fi (every address of the home network, on Gluco's port) and pair with the one that accepts the code.
+     */
     fun finish(c: Context, digits: String): String? {
         val code = digits.filter { it.isDigit() }
         if (code.length != 16) return "The code has 16 digits"
-        val pend = p(c).getString("pending", null)?.split("|") ?: return "Scan the QR code on the spare phone first"
-        val old = p(c).getString("spare", null)
-        p(c).edit().putString("spare", pend.joinToString("|") + "|" + code).apply()
-        val err = try { sendNow(c, "hello"); null } catch (e: Exception) { e.message ?: "No answer" }
-        if (err != null) { if (old == null) p(c).edit().remove("spare").apply() else p(c).edit().putString("spare", old).apply(); return "The spare phone didn't accept it: $err" }
-        p(c).edit().remove("pending").apply()
-        return null
+        p(c).getString("pending", null)?.split("|")?.let { return pair(c, it[0], it[1], it[2], code) }
+        val me = ip(c) ?: return "Connect this phone to Wi-Fi first"
+        val net = me.substringBeforeLast('.')
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+        val open = try {
+            (1..254).map { "$net.$it" }.filter { it != me }.map { host -> pool.submit<String?> {
+                try { Socket().use { s -> s.connect(InetSocketAddress(host, PORT), 700); host } } catch (_: Exception) { null }
+            } }.mapNotNull { runCatching { it.get() }.getOrNull() }
+        } finally { pool.shutdownNow() }
+        if (open.isEmpty()) return "No spare phone found on this Wi-Fi. Is it on the same Wi-Fi, with Gluco set as the spare phone?"
+        for (host in open) if (pair(c, host, PORT.toString(), digitsId(code), code) == null) return null
+        return "Found the spare phone, but the code didn't match: check the 16 digits"
     }
     fun forget(c: Context) = p(c).edit().remove("spare").remove("pending").apply()
 
