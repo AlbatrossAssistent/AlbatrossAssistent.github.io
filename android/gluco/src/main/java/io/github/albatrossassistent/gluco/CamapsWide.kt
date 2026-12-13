@@ -134,10 +134,30 @@ internal object CamapsWide {
             .put("added3h", Math.round(three.first * 100) / 100.0).put("removed3h", Math.round(three.second * 100) / 100.0)
             .put("added24h", Math.round(day.first * 100) / 100.0).put("removed24h", Math.round(day.second * 100) / 100.0)
         val (delivered, usual) = rates(c)
-        val rates = JSONObject().put("delivered", JSONArray(delivered.map(::seg))).put("usual", JSONArray(usual.map(::seg))).put("readAt", readAt(c))
+        val rates = JSONObject().put("delivered", JSONArray(delivered.map(::seg))).put("usual", JSONArray(usual.map(::seg))).put("readAt", readAt(c)).put("fromSpare", fromSpare(c))
         return JSONObject().put("chart", chart ?: JSONObject.NULL).put("events", events).put("basal", basal).put("rates", rates)
             .put("status", p.getString("status", "")).put("statusAt", p.getLong("statusAt", 0))
     }
+
+    private val SHARED = listOf("chart", "events", "basal", "rates")
+    /** for the patient's phone (CamapsPeer "chart"): what this phone has read of CamAPS's graph */
+    fun export(c: Context): JSONObject {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val j = JSONObject().put("readOk", readAt(c))
+        for (k in SHARED) p.getString(k, null)?.let { j.put(k, it) }
+        return j
+    }
+    /** the spare phone's readings: taken when newer than this phone's own, so the basal and markers show here too */
+    fun import(c: Context, j: JSONObject): Boolean {
+        val at = j.optLong("readOk", 0)
+        if (at <= 0 || at <= readAt(c) || at > System.currentTimeMillis() + 300_000L) return false
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (k in SHARED) if (j.has(k)) p.putString(k, j.getString(k))
+        p.putLong("readOk", at).putLong("fromSpare", at).apply()
+        return true
+    }
+    /** when the kept readings came from the spare phone: the time it read them (0: read here) */
+    fun fromSpare(c: Context): Long = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("fromSpare", 0).takeIf { it == readAt(c) } ?: 0
 
     fun status(c: Context, text: String) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putString("status", text).putLong("statusAt", System.currentTimeMillis()).apply()

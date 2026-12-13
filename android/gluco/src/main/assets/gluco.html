@@ -258,7 +258,7 @@ function basalBlock() {
   const w = S.camapsScreen?.wide || {}, b = w.basal, at = w.rates?.readAt || 0;
   // the basal comes from CamAPS's graph: say when it was last read, and why not when that is a while ago
   const stale = !at || S.now - at > 30 * 60000;
-  const note = !S.camapsScreen?.enabled ? "" : `<div class="fc" style="font-size:12px">${at ? "Basal: CamAPS's graph read " + ago(at) : "Basal: CamAPS's graph not read yet"}${stale && w.status ? " · last try: " + esc(w.status) + (w.statusAt ? " (" + ago(w.statusAt) + ")" : "") : ""}</div>`;
+  const note = !S.camapsScreen?.enabled ? "" : `<div class="fc" style="font-size:12px">${at ? "Basal: CamAPS's graph read " + (w.rates?.fromSpare ? "on the spare phone " : "") + ago(at) : "Basal: CamAPS's graph not read yet"}${stale && w.status ? " · last try: " + esc(w.status) + (w.statusAt ? " (" + ago(w.statusAt) + ")" : "") : ""}</div>`;
   if (!b?.changes?.length || !b.changes.some((c) => c.end > S.now - 3 * 3600e3)) return note;
   return note + 
   `<div class="more" id="basalMore"><span>CamAPS on its own, 3 h: <b>+${u2(b.added3h)} U</b> more, <b>−${u2(b.removed3h)} U</b> less</span></div>`;

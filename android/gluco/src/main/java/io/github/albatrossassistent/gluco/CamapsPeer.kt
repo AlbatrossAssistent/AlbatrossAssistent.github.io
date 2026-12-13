@@ -80,11 +80,13 @@ internal object CamapsPeer {
             ci.init(Cipher.DECRYPT_MODE, key(code(c), id(c)), GCMParameterSpec(128, iv))
             val j = JSONObject(String(ci.doFinal(ct)))
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff")) return
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart")) return
             newest = at
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
-            val reply = onSignal(state)?.let { "ok $it" } ?: "ok"
+            // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
+            val reply = if (state == "chart") "ok " + seal(code(c), id(c), CamapsWide.export(c).toString())
+                else onSignal(state)?.let { "ok $it" } ?: "ok"
             client.getOutputStream().apply { write("$reply\n".toByteArray()); flush() }
         }
     }
@@ -132,6 +134,24 @@ internal object CamapsPeer {
     /** what the spare phone said it is doing (asked every 10 s while Gluco is open on this phone) */
     fun doing(c: Context, text: String) { if (text.isNotEmpty()) p(c).edit().putString("doing", text.take(300)).putLong("doingAt", System.currentTimeMillis()).apply() }
     fun failed(c: Context, e: Exception) = p(c).edit().putString("error", e.message ?: e.javaClass.simpleName).apply()
+
+    private fun seal(code: String, id: String, text: String): String {
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val ci = Cipher.getInstance("AES/GCM/NoPadding")
+        ci.init(Cipher.ENCRYPT_MODE, key(code, id), GCMParameterSpec(128, iv))
+        return b64(iv) + "." + b64(ci.doFinal(text.toByteArray()))
+    }
+    private fun open(code: String, id: String, sealed: String): String {
+        val (iv, ct) = sealed.trim().split(".").takeIf { it.size == 2 }?.map { Base64.decode(it, Base64.DEFAULT) } ?: throw IllegalStateException("no graph sent")
+        val ci = Cipher.getInstance("AES/GCM/NoPadding")
+        ci.init(Cipher.DECRYPT_MODE, key(code, id), GCMParameterSpec(128, iv))
+        return String(ci.doFinal(ct))
+    }
+    /** the patient's phone: fetch the spare phone's readings of CamAPS's graph (basal, markers) and keep them if newer than ours */
+    fun fetchChart(c: Context): Boolean {
+        val (_, _, id, code) = spare(c) ?: return false
+        return CamapsWide.import(c, JSONObject(open(code, id, sendNow(c, "chart"))))
+    }
 
     fun state(c: Context, companion: Boolean): JSONObject {
         val j = JSONObject().put("paired", paired(c)).put("pending", pending(c)).put("sentAt", p(c).getLong("sentAt", 0))

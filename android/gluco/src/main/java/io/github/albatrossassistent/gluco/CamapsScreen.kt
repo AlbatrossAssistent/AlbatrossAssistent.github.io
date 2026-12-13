@@ -75,6 +75,7 @@ class CamapsScreen : AccessibilityService() {
     private var sigState = "closed"
     private var sigSentAt = 0L
     private var askedAt = 0L
+    private var chartAskedAt = -3_600_000L
     private var closedSince = 0L
     // the patient's phone: tell the paired spare phone (CamapsPeer) what CamAPS is doing here
     private fun signalTick(visible: Boolean) {
@@ -86,6 +87,9 @@ class CamapsScreen : AccessibilityService() {
         // while Gluco is open here, ask the spare phone every 10 s what it is doing (shown under Two phones)
         if (MainActivity.shown && now - askedAt >= 10_000L) { askedAt = now
             Thread { try { CamapsPeer.doing(this, CamapsPeer.sendNow(this, "status")) } catch (e: Exception) { CamapsPeer.failed(this, e) } }.start() }
+        // the spare phone's readings of CamAPS's graph (basal, markers): every 2 minutes, every 30 s while Gluco is open here
+        if (now - chartAskedAt >= (if (MainActivity.shown) 30_000L else 120_000L)) { chartAskedAt = now
+            Thread { try { if (CamapsPeer.fetchChart(this)) log("Got CamAPS's graph from the spare phone") } catch (_: Exception) {} }.start() }
         if (state == sigState && (state == "closed" || now - sigSentAt < 15_000L)) return
         sigState = state; sigSentAt = now
         Thread { try { CamapsPeer.sendNow(this, state) } catch (e: Exception) { sigSentAt = 0; CamapsPeer.failed(this, e) } }.start()
