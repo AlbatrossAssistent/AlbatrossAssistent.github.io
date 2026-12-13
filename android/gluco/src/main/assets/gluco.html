@@ -621,7 +621,7 @@ function showSetup() {
     showSetup();
   };
 }
-setInterval(() => { if ($("#sheet")?.dataset.setup && !document.hidden) showSetup(); }, 4000);
+setInterval(() => { if ($("#sheet")?.dataset.setup && !document.hidden && !(typeof typing === "function" && typing())) showSetup(); }, 4000);
 function showBasalList() {
   const b = S.camapsScreen?.wide?.basal; if (!b?.changes?.length) return;
   const list = b.changes.filter((c) => c.end > S.now - 3 * 3600e3).slice().reverse();
@@ -1605,9 +1605,12 @@ function wire() {
 }
 const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
 window.paint = paint;
+window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint(); };   // from the app (a message, coming back): not under someone typing
 addEventListener("resize", () => paint());
 // not while a level is being typed in (it would be wiped)
-paint(); setInterval(() => { const a = document.activeElement; if (!document.hidden && !a?.closest("#hoursEditor") && !(a && a.classList && (a.classList.contains("lvn") || a.type === "range"))) paint(); }, 15000);
+// never redraw under someone typing: a text box with the focus would lose what was typed
+const typing = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
+paint(); setInterval(() => { const a = document.activeElement; if (!document.hidden && !typing() && !a?.closest("#hoursEditor") && !(a && a.classList && (a.classList.contains("lvn") || a.type === "range"))) paint(); }, 15000);
 
 </script>
 </body>

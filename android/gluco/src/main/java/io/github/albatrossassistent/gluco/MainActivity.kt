@@ -68,9 +68,9 @@ class MainActivity : Activity() {
     companion object { @Volatile var shown = false; @Volatile var touchedAt = 0L }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { touchedAt = System.currentTimeMillis(); return super.dispatchTouchEvent(ev) }
     override fun onPause() { shown = false; super.onPause() }
-    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paint&&paint()", null) }
+    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
 
-    private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paint&&paint()", null) } }
+    private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) } }
 
     inner class Bridge {
         private val c get() = this@MainActivity
