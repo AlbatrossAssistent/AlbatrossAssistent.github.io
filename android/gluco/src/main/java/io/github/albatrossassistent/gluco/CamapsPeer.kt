@@ -42,11 +42,21 @@ internal object CamapsPeer {
     fun code(c: Context): String = p(c).getString("code", null) ?: random(16, true).also { p(c).edit().putString("code", it).apply() }
     fun id(c: Context): String = p(c).getString("id", null) ?: random(8, false).also { p(c).edit().putString("id", it).apply() }
     fun renew(c: Context) = p(c).edit().remove("code").remove("id").apply()
+    /** the Wi-Fi itself, also when a VPN or mobile data is this phone's way to the internet: the two phones meet there */
+    private fun wifi(c: Context): android.net.Network? {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION") val all = cm.allNetworks.toList()
+        return all.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true }
+    }
     fun ip(c: Context): String? {
         val cm = c.getSystemService(ConnectivityManager::class.java)
-        val props = cm.getLinkProperties(cm.activeNetwork ?: return null) ?: return null
-        return props.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+        for (n in listOfNotNull(wifi(c), cm.activeNetwork)) {
+            val a = cm.getLinkProperties(n)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+            if (a != null) return a
+        }
+        return null
     }
+    private fun socket(c: Context): Socket = runCatching { wifi(c)?.socketFactory?.createSocket() }.getOrNull() ?: Socket()
     /** What the QR code holds: address, port, pairing id and the 16 digits, so scanning it alone pairs. */
     fun qr(c: Context): String? = ip(c)?.let { "gluco-peer:2:$it:$PORT:${id(c)}:${code(c)}" }
     fun spaced(code: String) = code.chunked(4).joinToString(" ")
@@ -111,7 +121,9 @@ internal object CamapsPeer {
     fun scanned(c: Context, raw: String): String? {
         Regex("^gluco-peer:2:((?:\\d{1,3}\\.){3}\\d{1,3}):(\\d{1,5}):([0-9a-f]{8}):(\\d{16})$").matchEntire(raw.trim())?.let { m ->
             val (ip, port, id, code) = m.destructured
-            return pair(c, ip, port, id, code)
+            val err = pair(c, ip, port, id, code) ?: return null
+            // the spare phone may have a new address on the Wi-Fi since: look for it with the same code
+            return if (err.contains("reach")) search(c, code, id) else err
         }
         val m = Regex("^gluco-peer:1:((?:\\d{1,3}\\.){3}\\d{1,3}):(\\d{1,5}):([0-9a-f]{8})$").matchEntire(raw.trim()) ?: return "That isn't the code from the spare phone"
         p(c).edit().putString("pending", m.groupValues[1] + "|" + m.groupValues[2] + "|" + m.groupValues[3]).apply()
@@ -135,16 +147,19 @@ internal object CamapsPeer {
         val code = digits.filter { it.isDigit() }
         if (code.length != 16) return "The code has 16 digits"
         p(c).getString("pending", null)?.split("|")?.let { return pair(c, it[0], it[1], it[2], code) }
-        val me = ip(c) ?: return "Connect this phone to Wi-Fi first"
+        return search(c, code, digitsId(code))
+    }
+    private fun search(c: Context, code: String, id: String): String? {
+        val me = ip(c) ?: return "This phone isn't on Wi-Fi. Connect it to the same Wi-Fi as the spare phone"
         val net = me.substringBeforeLast('.')
         val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
         val open = try {
             (1..254).map { "$net.$it" }.filter { it != me }.map { host -> pool.submit<String?> {
-                try { Socket().use { s -> s.connect(InetSocketAddress(host, PORT), 700); host } } catch (_: Exception) { null }
+                try { socket(c).use { s -> s.connect(InetSocketAddress(host, PORT), 700); host } } catch (_: Exception) { null }
             } }.mapNotNull { runCatching { it.get() }.getOrNull() }
         } finally { pool.shutdownNow() }
-        if (open.isEmpty()) return "No spare phone found on this Wi-Fi. Is it on the same Wi-Fi, with Gluco set as the spare phone?"
-        for (host in open) if (pair(c, host, PORT.toString(), digitsId(code), code) == null) return null
+        if (open.isEmpty()) return "No spare phone found on this phone's Wi-Fi (this phone is $me). The spare phone must be on the same Wi-Fi, not a guest Wi-Fi, with Gluco set as the spare phone"
+        for (host in open) for (i in listOf(id, digitsId(code)).distinct()) if (pair(c, host, PORT.toString(), i, code) == null) return null
         return "Found the spare phone, but the code didn't match: check the 16 digits"
     }
     fun forget(c: Context) = p(c).edit().remove("spare").remove("pending").apply()
@@ -156,8 +171,10 @@ internal object CamapsPeer {
         val ci = Cipher.getInstance("AES/GCM/NoPadding")
         ci.init(Cipher.ENCRYPT_MODE, key(code, id), GCMParameterSpec(128, iv))
         val ct = ci.doFinal(JSONObject().put("s", state).put("t", System.currentTimeMillis()).toString().toByteArray())
-        Socket().use { s ->
-            s.connect(InetSocketAddress(ip, port.toInt()), 2000); s.soTimeout = 3000
+        socket(c).use { s ->
+            try { s.connect(InetSocketAddress(ip, port.toInt()), 2500) }
+            catch (e: java.io.IOException) { throw IllegalStateException("can't reach it at $ip (this phone: ${ip(c) ?: "not on Wi-Fi"}). Both phones must be on the same Wi-Fi") }
+            s.soTimeout = 4000
             s.getOutputStream().apply { write((b64(iv) + "." + b64(ct) + "\n").toByteArray()); flush() }
             val answer = s.getInputStream().bufferedReader().readLine() ?: ""
             if (answer != "ok" && !answer.startsWith("ok ")) throw IllegalStateException("wrong code")
