@@ -39,10 +39,14 @@ class ServerService : Service() {
             val i = Intent(c, ServerService::class.java)
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
         }
+        /** The Wi-Fi itself, not a VPN on top of it (Tailscale's network says "Wi-Fi" too) */
+        private fun wifi(cm: ConnectivityManager) = cm.allNetworks.firstOrNull { n ->
+            cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
+        }
         /** This phone's lasting IPv6 address on Wi-Fi (not a changing privacy one, not a home-only one). */
         fun ipv6(c: Context): String? = runCatching {
             val cm = c.getSystemService(ConnectivityManager::class.java)
-            val n = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true } ?: return null
+            val n = wifi(cm) ?: return null
             cm.getLinkProperties(n)?.linkAddresses?.firstOrNull { la ->
                 val a = la.address
                 a is Inet6Address && !a.isLinkLocalAddress && !a.isSiteLocalAddress && !a.isLoopbackAddress &&
@@ -53,7 +57,7 @@ class ServerService : Service() {
         }.getOrNull()
         fun ipv4(c: Context): String? = runCatching {
             val cm = c.getSystemService(ConnectivityManager::class.java)
-            val n = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true } ?: return null
+            val n = wifi(cm) ?: return null
             cm.getLinkProperties(n)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address }?.hostAddress
         }.getOrNull()
     }
