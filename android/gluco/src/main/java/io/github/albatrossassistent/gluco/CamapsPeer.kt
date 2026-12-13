@@ -63,6 +63,20 @@ internal object CamapsPeer {
         java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>().filter { !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }
     }.getOrDefault(emptyList()).distinct().sortedBy { if (tailnet(it)) 1 else 0 }
+    /**
+     * this phone's own IPv6 address on the Wi-Fi that stays (not a temporary one): with IPv6 port sharing in the router (FRITZ!Box)
+     * the other phone reaches it there from anywhere
+     */
+    fun outside(c: Context): String? = runCatching {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        val n = wifi(c) ?: return null
+        cm.getLinkProperties(n)?.linkAddresses?.firstOrNull { la ->
+            val a = la.address
+            a is java.net.Inet6Address && !a.isLinkLocalAddress && !a.isSiteLocalAddress && !a.isLoopbackAddress &&
+                (a.address[0].toInt() and 0xfe) != 0xfc &&                       // not a home-only (ULA) address
+                (la.flags and android.system.OsConstants.IFA_F_TEMPORARY) == 0     // not one of the changing privacy addresses
+        }?.address?.hostAddress?.substringBefore('%')
+    }.getOrNull()
     /** this phone's Tailscale address, if Tailscale is on */
     fun tailscale(): String? = addrs().firstOrNull(::tailnet)
     private fun socket(c: Context): Socket = runCatching { wifi(c)?.socketFactory?.createSocket() }.getOrNull() ?: Socket()
@@ -79,15 +93,22 @@ internal object CamapsPeer {
             running = true
             Thread {
                 try {
+                    // also reachable from the internet (IPv6 port sharing in the router): each caller gets its own short-lived
+                    // thread, at most 6 at once, 3 s each; one that doesn't send a sealed message in time is dropped
                     val s = ServerSocket(PORT); socket = s
+                    val slots = java.util.concurrent.Semaphore(6)
                     while (running) {
                         val client = try { s.accept() } catch (_: Exception) { break }
-                        try { handle(client) } catch (_: Exception) {} finally { try { client.close() } catch (_: Exception) {} }
+                        if (!slots.tryAcquire()) { try { client.close() } catch (_: Exception) {}; continue }
+                        Thread {
+                            try { handle(client) } catch (_: Exception) {} finally { try { client.close() } catch (_: Exception) {}; slots.release() }
+                        }.start()
                     }
                 } catch (_: Exception) {}
                 running = false
             }.start()
         }
+        @Synchronized private fun fresher(at: Long): Boolean { if (at <= newest) return false; newest = at; return true }
         fun stop() { running = false; try { socket?.close() } catch (_: Exception) {}; socket = null }
 
         private fun handle(client: Socket) {
@@ -103,12 +124,11 @@ internal object CamapsPeer {
             val plain = try { decrypt(code(c), used, iv, ct) } catch (_: javax.crypto.AEADBadTagException) { used = digitsId(code(c)); decrypt(code(c), used, iv, ct) }
             val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || at <= newest || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs")) return
-            newest = at
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs")) return
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
-            val reply = if (state == "addrs") "ok " + addrs().joinToString(",")
+            val reply = if (state == "addrs") "ok " + (addrs() + listOfNotNull(outside(c))).joinToString(",")
                 else if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).toString())
                 else onSignal(state)?.let { "ok $it" } ?: "ok"
             client.getOutputStream().apply { write("$reply\n".toByteArray()); flush() }
@@ -152,11 +172,19 @@ internal object CamapsPeer {
     }
     /** ask the spare phone for its other addresses (its Tailscale one), so it is reached also away from home */
     fun learn(c: Context) = try {
-        val list = sendNow(c, "addrs").split(",").map { it.trim() }.filter { Regex("^(\\d{1,3}\\.){3}\\d{1,3}$").matches(it) }
+        val list = sendNow(c, "addrs").split(",").map { it.trim() }.filter { Regex("^(\\d{1,3}\\.){3}\\d{1,3}$").matches(it) || Regex("^[0-9a-fA-F:]{3,39}$").matches(it) }
         if (list.isNotEmpty()) p(c).edit().putString("addrs", list.joinToString(",")).putLong("addrsAt", System.currentTimeMillis()).apply()
         true
     } catch (_: Exception) { false }
-    private fun others(c: Context, home: String) = p(c).getString("addrs", "")!!.split(",").filter { it.isNotEmpty() && it != home }
+    // the spare phone's other addresses it told (Tailscale, IPv6), and an address typed in by hand (a MyFRITZ name)
+    private fun others(c: Context, home: String) = (listOf(p(c).getString("outside", "")!!) + p(c).getString("addrs", "")!!.split(","))
+        .map { it.trim() }.filter { it.isNotEmpty() && it != home }.distinct()
+    /** the address the spare phone has from outside, typed in on this phone: a MyFRITZ name (or an IPv6 address); "" removes it */
+    fun setOutside(c: Context, host: String): String? {
+        val h = host.trim().removePrefix("https://").removePrefix("http://").trim('/', '[', ']')
+        if (h.isNotEmpty() && !Regex("^[A-Za-z0-9.:-]{3,253}$").matches(h)) return "That isn't an address"
+        p(c).edit().putString("outside", h).remove("lastAddr").apply(); return null
+    }
     /**
      * The 16 digits were typed in. After an old QR code: pair with that address. Otherwise look for the spare phone on this
      * Wi-Fi (every address of the home network, on Gluco's port) and pair with the one that accepts the code.
@@ -236,6 +264,7 @@ internal object CamapsPeer {
             .put("error", p(c).getString("error", "")).put("heardAt", p(c).getLong("heardAt", 0))
             .put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0))
             .put("addrs", p(c).getString("addrs", "")).put("tailscale", tailscale() ?: "")
+            .put("outside", p(c).getString("outside", "")).put("myIpv6", outside(c) ?: "").put("lastAddr", p(c).getString("lastAddr", ""))
         if (companion) j.put("qr", qr(c) ?: JSONObject.NULL).put("code", spaced(code(c)))
         return j
     }

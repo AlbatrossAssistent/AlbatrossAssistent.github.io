@@ -133,6 +133,7 @@ class MainActivity : Activity() {
         } }
         @JavascriptInterface fun previewPopup(key: String, look: String) { io.github.albatrossassistent.app.Glucose.testPopup(c, key, look) }
         @JavascriptInterface fun forecastSet(isf: Double, cr: Double) { Forecast.set(c, isf, cr) }
+        @JavascriptInterface fun peerOutside(host: String) { val err = CamapsPeer.setOutside(c, host); say(err ?: if (host.isBlank()) "Removed" else "Saved: it is tried when the home address doesn't answer") }
         @JavascriptInterface fun peerForget() { CamapsPeer.forget(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err); web.evaluateJavascript("paint()", null) } }
