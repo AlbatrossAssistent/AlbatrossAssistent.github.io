@@ -546,6 +546,7 @@ class CamapsScreen : AccessibilityService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         handler.removeCallbacks(rescan); handler.removeCallbacks(peerCheck); peerServer?.stop(); clearChart()
+        if (unlockWatch) { try { unregisterReceiver(unlocked) } catch (_: RuntimeException) {}; unlockWatch = false }
         black?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; black = null
         super.onDestroy()
     }
