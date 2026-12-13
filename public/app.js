@@ -3724,7 +3724,7 @@ async function webTool(name, args, signal) {
   let err = "";
   // you can watch it: the search runs in a tab of its own in the browser (your page stays); falls back to the quiet search
   const vis = name === "web_search" && connected && !guestMode && window.visibleSearchVia && window.visibleSearchVia();
-  if (vis) { try { const j = await pcCall("/browser/search", { query: args.query, ...(vis === "ext" ? { via: "ext" } : {}) }); if (j.results && j.results.length) return j; } catch (e) { if (e.name === "AbortError") throw e; } }
+  if (vis) { try { const j = await pcCall("/browser/search", { query: args.query, ...(vis !== "pc" ? { via: vis } : {}) }); if (j.results && j.results.length) return j; } catch (e) { if (e.name === "AbortError") throw e; } }
   // SearXNG on your PC (Settings → Tools → Add-ons): many search engines at once, free, no captchas
   // then the PC itself (SearXNG there when it is installed, otherwise its own free search): from a home connection the search
   // sites answer properly, and with a direct connection it doesn't go through the Moonbase server at all. The server's search
@@ -8201,8 +8201,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-13.1";
+const APP_VERSION = "2026-12-13.2";
 const WHATS_NEW = [
+  ["2026-12-13.2", ["Moonbase Browser: a full Chromium browser in the Windows app, with tabs and Chrome extensions from the Chrome Web Store, and the AI can use it all: pages, tabs and extensions (adding or removing one always asks you). Tray → Moonbase Browser, or Settings → Tools → Browser"]],
   ["2026-12-13.1", ["A phone at home can now be your own Moonbase server (the Moonbase Server app): when your PC finds it on its network, your devices connect through it first, over your home internet, and through the Moonbase server on the internet when they can't reach it."]],
   ["2026-12-12.2", ["The app's self-check after an update no longer reports the remote keyboard as broken when the window is in the background."]],
   ["2026-12-12.1", ["Moonbase Remote, the separate Android app, is gone: the remote desktop stays in Moonbase's sidebar (Remote), on your phone too"]],

@@ -6,7 +6,7 @@
 //  - lives in the tray next to the clock; can start with Windows (then it starts hidden, so the host is ready for your phone)
 //  - can make the host start when the PC boots, before anyone signs in (control center → Start at boot)
 //  - updates itself: new versions come from GitHub, download in the background and install when the app restarts
-const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut, clipboard } = require("electron");
 const { execFile } = require("child_process");
 // Remote desktop's live video (rtc.js) tells the other device to show every frame the moment it's decoded instead of holding it in a
 // buffer for smoothness (WebRTC's playout delay 0, what game streaming uses): measured here, 33 ms less buffer on the other side
@@ -47,7 +47,7 @@ const HIDDEN_MARK = path.join(DATA, ".relaunch-hidden");
 let hidden = process.argv.includes("--hidden");
 try { if (fs.existsSync(HIDDEN_MARK)) { fs.unlinkSync(HIDDEN_MARK); hidden = true; } } catch {}
 let win = null, splash = null, splashReady = null, tray = null, quitting = false, update = null, starting = true;     // update: { version, ready }
-let screenHelp = null, health = null, sidePanel = null;     // screen help (looks at the desktop, draws the frames), the slowdown warning and the side panel: set up once the app is ready
+let screenHelp = null, health = null, sidePanel = null, browser = null;     // screen help (looks at the desktop, draws the frames), the slowdown warning and the side panel: set up once the app is ready
 
 // "Albatross.exe --selftest": only runs the self-check against the host on this PC, prints the result and exits (1 = problems)
 const SELFTEST_ONLY = process.argv.includes("--selftest");
@@ -187,6 +187,7 @@ function makeTray() {
   tray.setToolTip("Moonbase");
   const menu = () => Menu.buildFromTemplate([
     { label: "Open Moonbase", click: () => show() },
+    { label: "Moonbase Browser", click: () => browser && browser.open() },
     { label: "Side panel (explain, control my PC)", accelerator: "CommandOrControl+Alt+Space", registerAccelerator: false, click: () => sidePanel && sidePanel.toggle() },
     { type: "separator" },
     { label: "WhatsApp for Windows", submenu: [
@@ -369,6 +370,13 @@ function setUpHelpers() {
   // direct connections: devices talk to this PC over WebRTC instead of through the server (desktop/direct.js)
   try { direct = require("./direct").create({ BrowserWindow, ipcMain, assetsDir: __dirname, log }); } catch (e) { log("direct connections: " + e.message); }
   try { rtc = require("./rtc").create({ directConn: direct, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), log }); } catch (e) { log("remote desktop video: " + e.message); }
+  // Moonbase Browser: Chromium with tabs and Chrome extensions, which the AI can use too (desktop/browser.js). Its link to the host
+  // starts now (so the AI can open it); the browser itself only when it's first opened.
+  try {
+    browser = require("./browser").create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, shell, dialog, clipboard, nativeTheme, assetsDir: __dirname, filesDir: FILES, log });
+    browser.start();
+  } catch (e) { log("browser: " + e.message); }
+  ipcMain.handle("browser-open", (_e, url) => (browser ? browser.open(typeof url === "string" ? url.slice(0, 4000) : "") : false));
   makeTray.refresh && makeTray.refresh();
 }
 app.whenReady().then(async () => {
@@ -427,5 +435,5 @@ app.whenReady().then(async () => {
   }
 });
 app.on("window-all-closed", (e) => { /* keep running in the tray */ });
-app.on("before-quit", () => { quitting = true; if (rtc) rtc.close(); if (direct) direct.close(); if (sidePanel) { sidePanel.stop(); sidePanel.release(); } });
+app.on("before-quit", () => { quitting = true; if (browser) browser.close(); if (rtc) rtc.close(); if (direct) direct.close(); if (sidePanel) { sidePanel.stop(); sidePanel.release(); } });
 app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch {} });

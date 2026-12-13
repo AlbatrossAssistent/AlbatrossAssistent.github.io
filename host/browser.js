@@ -10,6 +10,9 @@ const path = require("path");
 const { spawn } = require("child_process");
 const WebSocket = require("ws");
 const ext = require("./browserext");
+const appb = require("./appbrowser");     // Moonbase Browser, the Windows app's own browser window
+// the browser a request goes to: the hidden one here (null), your Chrome (via "ext") or Moonbase Browser (via "app")
+const linkOf = (j) => (j.via === "app" ? appb : j.via === "ext" ? ext : null);
 const { readTabConsole } = require("../extension/console-log");
 const { websiteLogs } = require("./website-logs");
 const agentFiles = require("./agent");
@@ -344,7 +347,7 @@ const READ_JS = `(() => {
   return { url: location.href, title: document.title, text: (document.body ? document.body.innerText : "").replace(/\\n{3,}/g, "\\n\\n").slice(0, 6000), elements, scrolled, pageHeight, windowHeight: innerHeight };
 })()`;
 async function clearDialogForAi(D = pcD, accept = true, promptText) {
-  const dlg = D === pcD ? B.dialog : ext.status().dialog;
+  const dlg = D === pcD ? B.dialog : D.dialog ? D.dialog() : ext.status().dialog;
   if (!dlg) return null;
   try {
     await D.send("Page.handleJavaScriptDialog", { accept: !!accept, ...(promptText != null ? { promptText: String(promptText) } : {}) });
@@ -496,7 +499,7 @@ async function act(j, D = pcD) {
     const rawKey = String(j.key || "").trim();
     if (/^(back|forward|reload)$/i.test(rawKey)) return navStep(rawKey.toLowerCase(), D);
     const keyName = KEY_ALIAS[rawKey] || rawKey;
-    const dlg = D === pcD ? B.dialog : ext.status().dialog;
+    const dlg = D === pcD ? B.dialog : D.dialog ? D.dialog() : ext.status().dialog;
     if (dlg && (keyName === "Enter" || keyName === "Escape")) { await clearDialogForAi(D, keyName === "Enter"); return { ok: true, key: keyName }; }
     if (j.n != null) {
       await ensureNumbered(D);
@@ -866,15 +869,19 @@ function state() {
 // The same view as for the hidden browser, but the picture is the tab the AI uses in your Chrome (or the one you're on when the
 // sidebar follows your tab), and clicks, typing and the address bar go there. It's one browser: what you see in the app is what
 // the Chrome extension sees.
-async function extState() {
-  const s = ext.status();
-  if (!s.connected) throw new Error("Your Chrome isn't connected. Open Chrome on the PC (the Albatross extension connects by itself), or switch to the PC browser in Settings → Tools → Work on your PC.");
+async function extState(L = ext) {
+  const s = L.status();
+  if (L === appb) {
+    if (!s.connected) throw new Error("Moonbase Browser isn't available: open the Moonbase app on the PC (it's part of the Windows app), or switch to the PC browser in Settings → Tools.");
+    if (s.paused) throw new Error("The AI is paused in Moonbase Browser. Resume it there (the AI button in its toolbar) or in Settings → Tools.");
+  } else if (!s.connected) throw new Error("Your Chrome isn't connected. Open Chrome on the PC (the Albatross extension connects by itself), or switch to the PC browser in Settings → Tools → Work on your PC.");
   if (s.paused) throw new Error("The AI is paused in your Chrome. Resume it in the Chrome sidebar or in Settings → Tools.");
-  if (!s.tab) await ext.driver.open("https://www.google.com/");
-  const t = ext.status().tab || {};
+  if (!s.tab) await L.driver.open("https://www.google.com/");
+  const t = L.status().tab || {};
   let nav = {};
-  try { const h = await ext.driver.send("Page.getNavigationHistory", {}); const e = h.entries[h.currentIndex] || {}; nav = { url: e.url, title: e.title, back: h.currentIndex > 0, fwd: h.currentIndex < h.entries.length - 1 }; } catch {}
-  return { private: false, chrome: true, follow: !!s.follow, url: nav.url || t.url || "", title: nav.title || t.title || "", back: !!nav.back, fwd: !!nav.fwd, loading: ext.driver.loading(), dialog: s.dialog, download: "", active: t.id, tabs: t.id ? [{ id: t.id, title: t.title || t.url, url: t.url }] : [] };
+  try { const h = await L.driver.send("Page.getNavigationHistory", {}); const e = h.entries[h.currentIndex] || {}; nav = { url: e.url, title: e.title, back: h.currentIndex > 0, fwd: h.currentIndex < h.entries.length - 1 }; } catch {}
+  const tabs = L === appb && s.tabs.length ? s.tabs.map((x) => ({ id: x.id, title: x.title || x.url, url: x.url })) : t.id ? [{ id: t.id, title: t.title || t.url, url: t.url }] : [];
+  return { private: false, chrome: L === ext, app: L === appb, follow: !!s.follow, url: nav.url || t.url || "", title: nav.title || t.title || "", back: !!nav.back, fwd: !!nav.fwd, loading: L.driver.loading(), dialog: s.dialog, download: "", active: t.id, tabs };
 }
 // The AI's web search you can watch: it opens a search page in a tab of its own and reads the results there. Bing first
 // (DuckDuckGo asks remote-controlled browsers to solve a captcha), DuckDuckGo if Bing shows nothing.
@@ -905,49 +912,50 @@ async function searchIn(D, openTab, query) {
   }
   throw new Error("The search pages showed no results (they may have asked for a captcha).");
 }
-async function extHandle(p, j) {
-  const D = ext.driver;
-  if (p === "/browser/search") { if (!ext.status().connected) throw new Error("Your Chrome isn't connected."); return searchIn(D, (u) => D.newTab(u), j.query); }
-  if (p === "/browser/start" || p === "/browser/viewport" || p === "/browser/state") return extState();
+async function extHandle(p, j, L = ext) {
+  const D = L.driver;
+  if (p === "/browser/search") { if (!L.status().connected) throw new Error(L === appb ? "Moonbase Browser isn't open." : "Your Chrome isn't connected."); return searchIn(D, (u) => D.newTab(u), j.query); }
+  if (p === "/browser/start" || p === "/browser/viewport" || p === "/browser/state") return extState(L);
   if (p === "/browser/input") { await input(j, D); return { ok: true }; }
   if (p === "/browser/nav") {
     if (j.action === "back" || j.action === "forward") { const h = await D.send("Page.getNavigationHistory", {}), e = h.entries[h.currentIndex + (j.action === "back" ? -1 : 1)]; if (e) await D.send("Page.navigateToHistoryEntry", { entryId: e.id }); }
     else if (j.action === "reload") await D.send("Page.reload", {});
     else if (j.action === "stop") await D.send("Page.stopLoading", {});
     else { const u = fixUrl(j.url); if (!u) throw new Error("That address can't be opened here."); await D.open(u); }
-    await sleep(300); return extState();
+    await sleep(300); return extState(L);
   }
   if (p === "/browser/tab") {
+    if (L === appb) { await appb.handle({ action: "tab", do: j.action, id: j.id, url: j.action === "new" ? fixUrl(j.url) || "" : undefined }); return extState(L); }
     if (j.action === "new") await D.open(fixUrl(j.url) || "https://www.google.com/");
     else if (j.action === "close") await ext.handle({ action: "closetab" });
-    return extState();
+    return extState(L);
   }
-  if (p === "/browser/dialog") { await D.send("Page.handleJavaScriptDialog", { accept: !!j.accept, promptText: j.text != null ? String(j.text) : undefined }); return extState(); }
+  if (p === "/browser/dialog") { await D.send("Page.handleJavaScriptDialog", { accept: !!j.accept, promptText: j.text != null ? String(j.text) : undefined }); return extState(L); }
   if (p === "/browser/stop") return { closed: true };
-  if (p === "/browser/private" || p === "/browser/clearhistory") throw new Error("That's for the PC browser. In your own Chrome use Chrome's own private window and history.");
+  if (p === "/browser/private" || p === "/browser/clearhistory") throw new Error(L === appb ? "That's for the PC browser. Moonbase Browser keeps its own history and sign-ins in its window." : "That's for the PC browser. In your own Chrome use Chrome's own private window and history.");
   return null;
 }
-async function extStream(j, write, signal, busy) {
+async function extStream(j, write, signal, busy, L = ext) {
   const fps = Math.max(1, Math.min(30, Number(j.fps) || 10)), gap = 1000 / fps;
   let seq = -1, st = "", last = 0, castAt = 0, stTick = 0;
-  const cast = async () => { castAt = Date.now(); try { await ext.driver.send("Page.startScreencast", { format: "jpeg", quality: Math.max(30, Math.min(80, Number(j.quality) || 60)), maxWidth: 1920, maxHeight: 1600, everyNthFrame: 1 }); } catch {} };
+  const cast = async () => { castAt = Date.now(); try { await L.driver.send("Page.startScreencast", { format: "jpeg", quality: Math.max(30, Math.min(80, Number(j.quality) || 60)), maxWidth: 1920, maxHeight: 1600, everyNthFrame: 1 }); } catch {} };
   try {
-    write(JSON.stringify({ st: await extState() }) + "\n");
+    write(JSON.stringify({ st: await extState(L) }) + "\n");
     await cast();
     for (;;) {
       if (signal && signal.aborted) return;
-      const { frame, seq: s } = ext.mirror.frame(), now = Date.now();
+      const { frame, seq: s } = L.mirror.frame(), now = Date.now();
       // no picture for a while: the tab changed (follow) or Chrome stopped sending (a background tab doesn't paint): ask again
       if ((!frame || s === seq) && now - castAt > 3000) await cast();
-      if (now - stTick > 1500) { stTick = now; try { const n = JSON.stringify(await extState()); if (n !== st) { st = n; write(JSON.stringify({ st: JSON.parse(n) }) + "\n"); } } catch (e) { write(JSON.stringify({ error: e.message }) + "\n"); } }
+      if (now - stTick > 1500) { stTick = now; try { const n = JSON.stringify(await extState(L)); if (n !== st) { st = n; write(JSON.stringify({ st: JSON.parse(n) }) + "\n"); } } catch (e) { write(JSON.stringify({ error: e.message }) + "\n"); } }
       if (frame && s !== seq && now - last >= gap && !(busy && busy())) { write(JSON.stringify({ img: frame.data, w: frame.w, h: frame.h }) + "\n"); seq = s; last = now; continue; }
-      await ext.mirror.wait(frame && s !== seq ? Math.max(20, gap - (now - last)) : 1500, signal);
+      await L.mirror.wait(frame && s !== seq ? Math.max(20, gap - (now - last)) : 1500, signal);
     }
-  } finally { ext.driver.send("Page.stopScreencast", {}).catch(() => {}); }
+  } finally { L.driver.send("Page.stopScreencast", {}).catch(() => {}); }
 }
 
 async function stream(j, write, signal, busy) {
-  if (j.via === "ext") return extStream(j, write, signal, busy);
+  if (j.via === "ext" || j.via === "app") return extStream(j, write, signal, busy, linkOf(j));
   await start();
   B.watchers++; B.lastUse = Date.now();
   const fps = Math.max(1, Math.min(30, Number(j.fps) || 10)), gap = 1000 / fps;
@@ -984,7 +992,7 @@ async function handle(method, p, body, note) {
   try {
     if (p === "/browser/website-logs") return [200, await websiteLogs(j.source)];
     if (p === "/browser/console") {
-      if (j.via === "ext") return [200, await ext.consoleLog()];
+      if (j.via === "ext" || j.via === "app") return [200, await linkOf(j).consoleLog()];
       const ws = B.ws, targetId = B.active;
       if (!ws || !targetId) throw Error("Open a website in the Browser first.");
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -998,7 +1006,7 @@ async function handle(method, p, body, note) {
       } finally { if (B.ws === ws) await send("Target.detachFromTarget", { sessionId }).catch(() => {}); }
     }
     // the Browser view on your own Chrome (mirror): handled before anything starts the hidden browser
-    if (j.via === "ext" && !["/browser/open", "/browser/read", "/browser/act", "/browser/upload", "/browser/download"].includes(p)) { const r = await extHandle(p, j); if (r) return [200, r]; }
+    if (linkOf(j) && !["/browser/open", "/browser/read", "/browser/act", "/browser/upload", "/browser/download"].includes(p)) { const r = await extHandle(p, j, linkOf(j)); if (r) return [200, r]; }
     if (p === "/browser/start" || p === "/browser/viewport") {
       if (j.w) B.vp = { w: Math.max(240, Math.min(2560, Math.round(j.w))), h: Math.max(240, Math.min(2000, Math.round(j.h))), dpr: Math.max(1, Math.min(2, Number(j.dpr) || 1)), mobile: !!j.mobile };
       if (j.quality) B.quality = Math.max(30, Math.min(90, Math.round(j.quality)));
@@ -1010,9 +1018,10 @@ async function handle(method, p, body, note) {
     if (p === "/browser/stop") { await stop(); return [200, { closed: true }]; }
     if (p === "/browser/clearhistory") { const n = await clearHistory(); B.note("Browser: history cleared"); return [200, { cleared: n }]; }
     if (p === "/browser/ext") { ext.listen(B.note); return [200, await ext.handle(j)]; }
+    if (p === "/browser/app") { appb.listen(B.note); return [200, await appb.handle(j)]; }
     // the Agent set to "My Chrome": the same reading, clicking, file insertion and downloads, in your Chrome through the extension
-    if (j.via === "ext" && (p === "/browser/open" || p === "/browser/read" || p === "/browser/act" || p === "/browser/upload" || p === "/browser/download")) {
-      const D = ext.driver;
+    if (linkOf(j) && (p === "/browser/open" || p === "/browser/read" || p === "/browser/act" || p === "/browser/upload" || p === "/browser/download")) {
+      const D = linkOf(j).driver;
       if (p === "/browser/open") { const u = fixUrl(j.url); if (!u) return [400, { error: "That address can't be opened here." }]; await D.open(u); await settle(10000, D); return [200, await readPage(D)]; }
       if (p === "/browser/read") return [200, await readPage(D)];
       if (p === "/browser/upload") { const r = await uploadFile(j, D); return [200, { ...r, page: await readPage(D) }]; }
@@ -1047,4 +1056,4 @@ async function handle(method, p, body, note) {
   return [404, { error: "Unknown browser request" }];
 }
 
-module.exports = { handle, stream, listenExtension: (note) => ext.listen(note) };
+module.exports = { handle, stream, listenExtension: (note) => { ext.listen(note); appb.listen(note); } };
