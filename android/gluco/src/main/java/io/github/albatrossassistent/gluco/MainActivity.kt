@@ -81,6 +81,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun moveOpen() { runOnUiThread { Move.openOther(c, if (Move.isNew(c)) Move.OLD else Move.NEW) } }
         @JavascriptInterface fun moveOldOff() { Thread { val ok = Move.retireOld(c, now = true); say(if (ok) "The old Gluco is switched off" else "The old Gluco didn't answer") }.start() }
         @JavascriptInterface fun moveRemove() { runOnUiThread { Move.removeOld(c) } }
+        // App info: where "Allow restricted settings" is (⋮ menu), for notification access and accessibility
+        @JavascriptInterface fun appInfo() { runOnUiThread { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))) } }
         @JavascriptInterface fun set(json: String) { try { Glucose.set(c, JSONObject(json)); Glucose.resume(c) } catch (_: Exception) {} }
         @JavascriptInterface fun ask(what: String) { runOnUiThread { startActivity(Intent(c, AskActivity::class.java).putExtra("what", what)) } }
         @JavascriptInterface fun test(low: Boolean) { Glucose.test(c, low) }

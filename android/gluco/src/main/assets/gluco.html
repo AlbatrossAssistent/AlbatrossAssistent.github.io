@@ -1231,6 +1231,8 @@ function hoursEditor() {
 }
 let previousReading, settingsGroup = "Alarms";
 // Gluco moved to a new app name (Move.kt): the old app offers the new one, the new one finishes the move
+// Android blocks notification access and accessibility for apps not installed from a store ("Restricted setting") until it is allowed by hand
+const RESTRICTED = " <small>If Android says “Restricted setting” (or the switch is grey): tap App info → ⋮ at the top right → “Allow restricted settings”, confirm, then allow it again.</small>";
 function moveCard() {
   const m = S.move || {}, up = S.update || {};
   const box = (title, text, btns) => `<section style="border:2px solid var(--accent, #4a8);border-radius:14px"><h2>${title}</h2>${row(text, "", btns)}</section>`;
@@ -1242,7 +1244,7 @@ function moveCard() {
   if (!m.oldInstalled) return "";
   if (m.status === "old") return box("Moving from the old Gluco", "The old Gluco needs one more update (1.2.61) before it can hand everything over. Open it, update it, then open this one again.", '<button class="btn solid" id="moveOpen">Open the old Gluco</button>');
   if (m.status && m.status.startsWith("failed")) return box("Moving from the old Gluco", '<span class="err">The move didn\'t work: ' + esc(m.status.slice(8)) + "</span> Close this app and open it again to retry.", "");
-  if (m.moved && !m.retired) return box("Everything from the old Gluco is here", "Settings, alarms, alarm screens, the spare phone and the history moved over. Allow “Read CamAPS FX” below (and the CamAPS screen reader if you used it): then the old Gluco switches itself off. Until then it keeps watching.", '<button class="btn" id="moveOldOff">Switch the old one off now</button>');
+  if (m.moved && !m.retired) return box("Everything from the old Gluco is here", "Settings, alarms, alarm screens, the spare phone and the history moved over. Allow “Read CamAPS FX” below (and the CamAPS screen reader if you used it): then the old Gluco switches itself off. Until then it keeps watching." + RESTRICTED, '<button class="btn" id="appInfo">App info</button> <button class="btn" id="moveOldOff">Switch the old one off now</button>');
   if (m.retired) return box("The old Gluco is switched off", "Everything runs in this app now. Remove the old one so it doesn't take space.", '<button class="btn solid" id="moveRemove">Remove the old Gluco</button>');
   return "";
 }
@@ -1272,7 +1274,7 @@ function paint() {
   </div>
 
   ${moveCard()}
-  ${missing.length ? `<section><h2>Needs your permission</h2>${missing.map(([k, l, s]) => row(l, s, `<button class="btn solid" data-ask="${k}">Allow</button>`, "bad")).join("")}</section>` : ""}
+  ${missing.length ? `<section><h2>Needs your permission</h2>${missing.map(([k, l, s]) => row(l, s, `<button class="btn solid" data-ask="${k}">Allow</button>`, "bad")).join("")}${row("Switch grey or “Restricted setting”?", RESTRICTED.trim(), '<button class="btn" id="appInfo">App info</button>')}</section>` : ""}
 
   <nav class="glu-groups" aria-label="Settings sections">${["Alarms", "Display", "Connections"].map(name => `<button type="button" data-settings-group="${name}" aria-pressed="${settingsGroup === name}">${name}</button>`).join("")}</nav>
   <section data-settings="Alarms"><h2>Alarm</h2>
@@ -1595,7 +1597,7 @@ function wire() {
   on("pcscan", () => G.scanPc()); on("pcoff", () => { G.disconnectPc(); setTimeout(paint, 250); });
   on("update", () => { G.update(); setTimeout(paint, 400); });
   on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
-  on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
+  on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("appInfo", () => G.appInfo()); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
 const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
