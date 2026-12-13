@@ -171,9 +171,13 @@ internal object CamapsPeer {
         val ci = Cipher.getInstance("AES/GCM/NoPadding")
         ci.init(Cipher.ENCRYPT_MODE, key(code, id), GCMParameterSpec(128, iv))
         val ct = ci.doFinal(JSONObject().put("s", state).put("t", System.currentTimeMillis()).toString().toByteArray())
-        socket(c).use { s ->
-            try { s.connect(InetSocketAddress(ip, port.toInt()), 2500) }
-            catch (e: java.io.IOException) { throw IllegalStateException("can't reach it at $ip (this phone: ${ip(c) ?: "not on Wi-Fi"}). Both phones must be on the same Wi-Fi") }
+        // the usual way first (over a home VPN too, when one is on), then straight over this phone's Wi-Fi (past another VPN)
+        val target = InetSocketAddress(ip, port.toInt())
+        val sock = listOf({ Socket() }, { socket(c) }).firstNotNullOfOrNull { make ->
+            val s = make()
+            try { s.connect(target, 2500); s } catch (_: java.io.IOException) { try { s.close() } catch (_: Exception) {}; null }
+        } ?: throw IllegalStateException("can't reach it at $ip (this phone: ${ip(c) ?: "not on Wi-Fi"}). Both phones must be on the same Wi-Fi, or this phone on a VPN to home")
+        sock.use { s ->
             s.soTimeout = 4000
             s.getOutputStream().apply { write((b64(iv) + "." + b64(ct) + "\n").toByteArray()); flush() }
             val answer = s.getInputStream().bufferedReader().readLine() ?: ""
