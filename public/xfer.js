@@ -40,10 +40,17 @@
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.subarray(0, 12), additionalData: te.encode(aad) }, key, b.subarray(12)));
   }
   // Returns { status, json }. Throws only when the connection itself fails.
-  async function call(base, key, path, body, signal) {
-    const id = crypto.randomUUID();
-    const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: "POST", path, body: JSON.stringify(body) }), "req");
-    const res = await fetch(base + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal });
+  // rec.base may be the PC's home server (a phone at home); when that doesn't answer, rec.fallback (Render) takes it
+  async function call(rec, key, path, body, signal) {
+    let id, res;
+    for (const base of [rec.base, rec.fallback].filter((b, i, a) => b && a.indexOf(b) === i)) {
+      id = crypto.randomUUID();     // sealed anew for each server: the PC never takes one id twice
+      const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: "POST", path, body: JSON.stringify(body) }), "req");
+      try { res = await fetch(base + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal }); }
+      catch (e) { if (e.name === "AbortError" || base === rec.fallback || !rec.fallback) throw e; continue; }
+      if (res.status === 404 && base !== rec.fallback && rec.fallback) continue;
+      break;
+    }
     if (!res.ok) { const e = await res.json().catch(() => ({})); return { status: res.status, json: { error: e.error || "The PC didn't answer (HTTP " + res.status + ")" }, refused: true }; }
     let meta = null, data = "", seq = 0;
     for (const line of (await res.text()).split("\n")) {
@@ -68,7 +75,7 @@
     const start = async () => {
       for (let n = 0; ; n++) {
         try {
-          const r = await call(rec.base, key, "/files/upload-start", { tid: rec.tid, name: rec.name, size: rec.size }, o.signal);
+          const r = await call(rec, key, "/files/upload-start", { tid: rec.tid, name: rec.name, size: rec.size }, o.signal);
           if (r.status !== 200) throw Object.assign(new Error(r.json.error || "HTTP " + r.status), { fatal: !r.refused });
           return r.json;
         } catch (e) { if (e.fatal || n >= 5 || o.signal?.aborted) throw e; await sleep(1000 * 2 ** n); }
@@ -84,7 +91,7 @@
       let sent = false;
       for (let n = 0; !sent; n++) {
         try {
-          const r = await call(rec.base, key, "/files/upload-chunk", { id: s.id, offset: off, data: toB64(buf) }, o.signal);
+          const r = await call(rec, key, "/files/upload-chunk", { id: s.id, offset: off, data: toB64(buf) }, o.signal);
           if (r.status === 200) { off = r.json.got; sent = true; }
           else if (r.status === 409) { off = r.json.got; sent = true; }          // the PC already has more: continue from there
           else if (r.status === 404) { s = await start(); if (s.done) return s.saved; off = s.got || 0; sent = true; }
@@ -99,7 +106,7 @@
     }
     for (let n = 0; ; n++) {
       try {
-        const r = await call(rec.base, key, "/files/upload-end", { id: s.id }, o.signal);
+        const r = await call(rec, key, "/files/upload-end", { id: s.id }, o.signal);
         if (r.status === 200) return r.json.saved;
         throw Object.assign(new Error(r.json.error || "HTTP " + r.status), { fatal: !r.refused });
       } catch (e) { if (e.fatal || n >= 5 || o.signal?.aborted) throw e; await sleep(1000 * 2 ** n); }

@@ -223,6 +223,7 @@ const jobStore = require("./jobs");
 // Update host (hostupdate.js): while handing over to a new version this host stops reconnecting (retiring); if the new one doesn't
 // come, it takes its port and connection back (reclaiming)
 const hostUpdate = require("./hostupdate");
+const homeServer = require("./homeserver");   // Moonbase Server on a phone at home (android/server), tried before Render
 let retiring = false, reclaiming = false, listenedOnce = false;
 const loadTimes = require("./loadtimes");
 const browserTool = require("./browser");
@@ -566,6 +567,7 @@ function setSharing(on) {
     note("Going online");
     retry = 1000; if (!mainWs) connect(); if (state.guestEnabled !== false && !guestWs) connectGuest();
   }
+  homeServer.refresh();
   return hostStatus();
 }
 function hostStatus() {
@@ -595,6 +597,7 @@ function setNoBan(on) {
   state.noBan = !!on;
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
   for (const ws of [mainWs, guestWs]) if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "options", noBan: state.noBan }));
+  homeServer.options(state.noBan);
   note(state.noBan ? "Wrong-code lockout turned off for this PC's codes" : "Wrong-code lockout turned back on");
   return { noBan: state.noBan };
 }
@@ -605,6 +608,7 @@ function toggleGuest(enabled) {
   note(state.guestEnabled ? "Guest mode turned on" : "Guest mode turned off");
   if (!state.guestEnabled && guestWs) { try { guestWs.close(); } catch {} guestWs = null; }
   else if (state.guestEnabled && !guestWs) connectGuest();
+  homeServer.refresh();
   return { guestCode: stats.guestCode, guestLink: stats.guestLink, guestEnabled: stats.guestEnabled, guestConnection: stats.guestConnection };
 }
 function rollGuestCode() {
@@ -615,6 +619,7 @@ function rollGuestCode() {
   note("Reset guest connection code");
   if (guestWs) { try { guestWs.close(); } catch {} guestWs = null; }
   if (state.guestEnabled !== false) connectGuest();
+  homeServer.refresh();
   return { guestCode: stats.guestCode, guestLink: stats.guestLink, guestEnabled: stats.guestEnabled, guestConnection: stats.guestConnection, adminCode: stats.code, adminLink: stats.link };
 }
 function rollAdminCode() {
@@ -629,6 +634,7 @@ function rollAdminCode() {
   mainWs = null;
   if (old) { try { old.close(); } catch {} }
   connect();
+  homeServer.refresh();
   return { code: stats.code, link: stats.link, adminCode: stats.code, adminLink: stats.link, guestCode: stats.guestCode, guestLink: stats.guestLink, guestEnabled: stats.guestEnabled, guestConnection: stats.guestConnection };
 }
 
@@ -926,6 +932,25 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
   }
 }
 
+// The home server: both codes over one connection; its address goes to Render, which tells browsers to try it first.
+let homeStarted = false;
+function startHome() {
+  if (homeStarted) return;
+  homeStarted = true;
+  homeServer.start({
+    codes: () => (state.sharingOff || retiring) ? [] : [
+      { code: state.code, secret: state.secret, name: NAME, noBan: !!state.noBan },
+      ...(state.guestEnabled !== false ? [{ code: state.guestCode, secret: state.guestSecret, name: NAME + " (Guest)", guest: true, noBan: !!state.noBan }] : []),
+    ],
+    request: (send, ws, msg, guest) => handleRelayRequest(send, ws, msg, guest),
+    abort: (id) => { running.get(id)?.abort(); running.delete(id); },
+    note: (t, k) => note(t, k),
+    changed: (url) => { for (const w of [mainWs, guestWs]) if (w && w.readyState === WebSocket.OPEN) w.send(JSON.stringify({ type: "home", url })); },
+    last: state.home,
+    remember: (f) => { state.home = { ip: f.ip, url: f.url }; try { fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2)); } catch {} },
+  });
+}
+
 function connect() {
   if (retiring) return;
   if (state.sharingOff) { setConnection("off"); return; }
@@ -959,6 +984,7 @@ function connect() {
       // After "#" the browser never sends it to any server, so the key stays private.
       stats.link = `${SERVER}/#code=${stats.code}`;
       setConnection("online");
+      if (homeServer.url()) send({ type: "home", url: homeServer.url() });
       note("Connected to the server, sharing is on (end-to-end encrypted)");
       console.log("\n  ┌─────────────────────────────────────────┐");
       console.log(`  │   Guest code:  ${stats.guestCode}      │`);
@@ -1040,6 +1066,7 @@ function connectGuest() {
       stats.guestCode = fullGuestCode(state);
       stats.guestLink = `${SERVER}/#code=${stats.guestCode}`;
       stats.guestConnection = "online";
+      if (homeServer.url()) send({ type: "home", url: homeServer.url() });
       changed();
       return;
     }
@@ -1081,6 +1108,7 @@ hostUpdate.init({
     try { panel.close && panel.close(); } catch {}
     for (const ws of [mainWs, guestWs]) try { if (ws) ws.close(); } catch {}
     mainWs = null; guestWs = null;
+    homeServer.stop();
   },
   unretire: () => { retiring = false; reclaiming = true; note("The new host didn't start: this one carries on", "error"); try { panel.relisten(); } catch {} },
 });
@@ -1251,7 +1279,7 @@ panel = startPanel({
   // Only start sharing once we hold the panel's port, so two hosts never fight over the same code.
   onListening: (url) => {
     reclaiming = false;
-    if (listenedOnce) { console.log("  Took the port back"); connect(); connectGuest(); return; }      // after a handover that didn't happen
+    if (listenedOnce) { console.log("  Took the port back"); connect(); connectGuest(); homeServer.resume(); return; }      // after a handover that didn't happen
     listenedOnce = true;
     console.log(`  Control center: ${url}`);
     if (!args.includes("--no-panel")) openWindow(url);
@@ -1268,6 +1296,7 @@ panel = startPanel({
     setInterval(checkAutostart, 5000);
     connect();
     connectGuest();
+    startHome();
   },
   onBusy: async (url) => {
     // a new version taking over from the running one (Update host), or this one taking its port back after a failed handover

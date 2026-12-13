@@ -511,8 +511,26 @@ $("#splash").style.display = "none"; document.body.classList.remove("intro");   
 const HOST_LOCAL = "http://127.0.0.1:4747/ollama";
 let viaHost = false;
 const isLocalOllama = () => /^https?:\/\/(localhost|127\.0\.0\.1):11434\/?$/.test(S.conn.url || "http://localhost:11434");
+// The PC's home server: Moonbase Server on a phone in the PC's home (android/server). Render's /status names it (host/homeserver.js);
+// when this browser reaches it, the code's requests go through it, over that home's own internet. When it stops answering, they go
+// through Render again at once, and it is asked again every few minutes.
+let homeRelay = null;   // { route, url, ok }
+const renderRoot = () => (S.conn.relay || DEFAULT_SERVER).replace(/\/+$/, "");
+function relayRoot() { return homeRelay && homeRelay.ok && homeRelay.route === splitCode(S.conn.code).route ? homeRelay.url : renderRoot(); }
+const viaHome = (base) => !!(homeRelay && base && base.startsWith(homeRelay.url + "/"));
+async function findHome() {
+  if (S.conn.mode !== "remote" || !S.conn.code) { homeRelay = null; return; }
+  const route = splitCode(S.conn.code).route;
+  let url = homeRelay && homeRelay.route === route ? homeRelay.url : "";
+  try { const st = await (await fetch(renderRoot() + "/relay/" + route + "/status", { signal: AbortSignal.timeout(10000) })).json(); url = /^https:\/\/[a-z0-9.-]+:\d+$/i.test(st.home || "") ? st.home : ""; } catch {}
+  if (!url) { homeRelay = null; return; }
+  let ok = false;
+  try { const r = await fetch(url + "/relay/" + route + "/status", { signal: AbortSignal.timeout(4000) }); ok = r.ok && !!(await r.json()).online; } catch {}
+  homeRelay = { route, url, ok };
+}
+setTimeout(findHome, 1500); setInterval(findHome, 3 * 60e3);
 function baseUrl() {
-  if (S.conn.mode === "remote") return (S.conn.relay || DEFAULT_SERVER).replace(/\/+$/, "") + "/relay/" + splitCode(S.conn.code).route;
+  if (S.conn.mode === "remote") return relayRoot() + "/relay/" + splitCode(S.conn.code).route;
   if (viaHost) return HOST_LOCAL;
   return (S.conn.url || "http://localhost:11434").replace(/\/+$/, "");
 }
@@ -567,7 +585,16 @@ async function e2eFetch(path, opts = {}) {
     catch (e) { if (e.name === "AbortError" || !e.retry) throw e; }    // the channel failed before the PC got it: through the server instead
     if (!res) return e2eFetch(path, { ...opts, relay: true });          // sealed again (a new id), the PC won't take one twice
   }
-  if (!res) res = await fetch((opts.base || baseUrl()) + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal: opts.signal });
+  if (!res) {
+    const base = opts.base || baseUrl();
+    try { res = await fetch(base + "/e2e", { method: "POST", headers: { "Content-Type": "text/plain" }, body: envelope, signal: opts.signal }); }
+    catch (e) { if (e.name === "AbortError" || !viaHome(base)) throw e; }
+    // the home server didn't answer, or the PC isn't on it: through Render (sealed again, a new id)
+    if (viaHome(base) && (!res || res.status === 404)) {
+      homeRelay.ok = false;
+      return e2eFetch(path, { ...opts, relay: true, base: opts.base ? renderRoot() + opts.base.slice(homeRelay.url.length) : undefined });
+    }
+  }
   if (!res.ok) return res; // the server or PC refused before anything was encrypted (offline, wrong code…)
   // The answer is encrypted lines: meta, data…, end. They're numbered, so nothing can be dropped, swapped or added.
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -7021,7 +7048,7 @@ function dismissCard(card) { clearTimeout(card._t); card.classList.add("out"); s
 
 // ---------- your PC (through the host, end-to-end encrypted with the code) ----------
 let hostState = { kind: "", text: "" };
-const hostBase = () => (S.conn.relay || DEFAULT_SERVER).replace(/\/+$/, "") + "/relay/" + splitCode(S.conn.code).route;
+const hostBase = () => relayRoot() + "/relay/" + splitCode(S.conn.code).route;
 async function hostCall(method, path, body) {
   const res = await e2eFetch(path, { method, body: body ? JSON.stringify(body) : undefined, base: hostBase() });
   const j = await res.json().catch(() => ({}));
@@ -7125,7 +7152,7 @@ function sendToPc(list) {
   const route = splitCode(S.conn.code).route, base = hostBase();
   if (canBg()) e2eKey().then(k => AlbatrossXfer.putKey(route, k)).catch(() => {});
   for (const file of list) {
-    const rec = { tid: crypto.randomUUID(), name: file.name, size: file.size, file, base, route, added: Date.now() };
+    const rec = { tid: crypto.randomUUID(), name: file.name, size: file.size, file, base, fallback: renderRoot() + "/relay/" + route, route, added: Date.now() };
     const x = pcXfer(rec); xfers.pc.push(x);
     if (canBg()) AlbatrossXfer.put(rec).catch(() => { x.noStore = true; });
   }
@@ -8168,8 +8195,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-12.2";
+const APP_VERSION = "2026-12-13.1";
 const WHATS_NEW = [
+  ["2026-12-13.1", ["A phone at home can now be your own Moonbase server (the Moonbase Server app): when your PC finds it on its network, your devices connect through it first, over your home internet, and through the Moonbase server on the internet when they can't reach it."]],
   ["2026-12-12.2", ["The app's self-check after an update no longer reports the remote keyboard as broken when the window is in the background."]],
   ["2026-12-12.1", ["Moonbase Remote, the separate Android app, is gone: the remote desktop stays in Moonbase's sidebar (Remote), on your phone too"]],
   ["2026-12-11.8", ["New icons everywhere in the app, from Lucide, an open-source icon set: the sidebar, Home, Settings, the chat box and the menus. On the welcome page the moon now turns the way you drag it, the base is redesigned (a hub with lit corridors out to six domes, a ring road and a landing pad with a blinking beacon), and the computer and phone are a scroll animation: the chat writes itself as you scroll, then the phone slides in and its picture comes into focus."]],

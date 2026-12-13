@@ -260,7 +260,8 @@ function handleRelay(req, res, url) {
     return sendJson(res, 404, { error: "No device is online with that code." });
   }
 
-  if (apiPath === "/status") return sendJson(res, 200, { online: true, name: host.name });
+  // home: the PC's Moonbase Server on a phone at home (host/homeserver.js), which browsers try first
+  if (apiPath === "/status") return sendJson(res, 200, { online: true, name: host.name, ...(host.home ? { home: host.home } : {}) });
 
   const key = `${req.method} ${apiPath}`;
   if (!ALLOWED.has(key)) return sendJson(res, 403, { error: `Not allowed through the relay: ${key}` });
@@ -464,6 +465,7 @@ wss.on("connection", (ws, req) => {
     const host = myCode && hosts.get(myCode);
     if (!host || host.ws !== ws) return;
     if (msg.type === "options") { setNoBan(myCode, msg.noBan === true); return; }
+    if (msg.type === "home") { const u = String(msg.url || ""); host.home = /^https:\/\/[a-z0-9.-]{3,200}:\d{2,5}$/i.test(u) ? u : ""; return; }
     // the PC's answer to a shortcut link or Alexa; a wrong key counts like a wrong code
     if (msg.type === "hook-done") {
       const h = host.hooks.get(msg.id); if (!h) return;
