@@ -8201,8 +8201,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-13.2";
+const APP_VERSION = "2026-12-13.3";
 const WHATS_NEW = [
+  ["2026-12-13.3", ["Chat, Notes and the other pages sit right on the wallpaper now, without the white haze over it"]],
   ["2026-12-13.2", ["Moonbase Browser: a full Chromium browser in the Windows app, with tabs and Chrome extensions from the Chrome Web Store, and the AI can use it all: pages, tabs and extensions (adding or removing one always asks you). Tray → Moonbase Browser, or Settings → Tools → Browser"]],
   ["2026-12-13.1", ["A phone at home can now be your own Moonbase server (the Moonbase Server app): when your PC finds it on its network, your devices connect through it first, over your home internet, and through the Moonbase server on the internet when they can't reach it."]],
   ["2026-12-12.2", ["The app's self-check after an update no longer reports the remote keyboard as broken when the window is in the background."]],
