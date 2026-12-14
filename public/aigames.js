@@ -25,14 +25,15 @@ function render() {
   const p = page(); if (!p) return;
   p.innerHTML = `<div class="ag-wrap">
     <div class="ag-head"><h1>AI games</h1><span class="sc-sp"></span>
-      <div class="seg" role="tablist" style="flex-wrap:wrap"><button type="button" data-tab="nightjar" class="${A.tab === "nightjar" ? "on" : ""}">Nightjar</button><button type="button" data-tab="detect" class="${A.tab === "detect" ? "on" : ""}">Detect</button><button type="button" data-tab="teach" class="${A.tab === "teach" ? "on" : ""}">Teach it</button><button type="button" data-tab="range" class="${A.tab === "range" ? "on" : ""}">Target range</button></div>
+      <div class="seg" role="tablist" style="flex-wrap:wrap"><button type="button" data-tab="nightjar" class="${A.tab === "nightjar" ? "on" : ""}">Nightjar</button><button type="button" data-tab="quartett" class="${A.tab === "quartett" ? "on" : ""}">Quartett</button><button type="button" data-tab="detect" class="${A.tab === "detect" ? "on" : ""}">Detect</button><button type="button" data-tab="teach" class="${A.tab === "teach" ? "on" : ""}">Teach it</button><button type="button" data-tab="range" class="${A.tab === "range" ? "on" : ""}">Target range</button></div>
       <select class="hub-in ag-acc" id="agAcc" aria-label="How the AI looks"><option value="lite_mobilenet_v2">Fast AI</option><option value="mobilenet_v2">Precise AI</option></select></div>
     <div id="agBody"></div></div>`;
-  $("#agAcc").hidden = A.tab === "nightjar";
+  $("#agAcc").hidden = A.tab === "nightjar" || A.tab === "quartett";
   $("#agAcc").value = A.acc;
   $("#agAcc").onchange = (e) => { A.acc = e.target.value; if (A.tab === "detect") detectRestart(); };
   p.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { if (A.tab === b.dataset.tab) return; stopAll(); A.tab = b.dataset.tab; render(); }));
   if (A.tab === "nightjar") window.Nightjar.open($("#agBody"));
+  else if (A.tab === "quartett") window.Quartett.open($("#agBody"));
   else if (A.tab === "detect") detectPage(); else if (A.tab === "teach") teachPage(); else rangePage();
 }
 

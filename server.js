@@ -427,9 +427,10 @@ function safeSend(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch {} }
 // ---------- WebSockets: /host for host PCs, /peer for people sending files to their contacts ----------
 const wss = new WebSocketServer({ noServer: true, maxPayload: 80 * 1024 * 1024 });
 const peerWss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+const quartettWss = require("./quartett-server")();
 server.on("upgrade", (req, socket, head) => {
   const p = new URL(req.url, "http://x").pathname;
-  const target = p === "/host" ? wss : p === "/peer" ? peerWss : null;
+  const target = p === "/host" ? wss : p === "/peer" ? peerWss : p === "/quartett" ? quartettWss : null;
   if (!target) return socket.destroy();
   target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
 });
@@ -660,7 +661,7 @@ peerWss.on("connection", (ws) => {
 
 // keep connections alive through proxies, drop dead ones
 setInterval(() => {
-  for (const ws of [...wss.clients, ...peerWss.clients]) {
+  for (const ws of [...wss.clients, ...peerWss.clients, ...quartettWss.clients]) {
     if (!ws.isAlive) { ws.terminate(); continue; }
     ws.isAlive = false;
     try { ws.ping(); } catch {}

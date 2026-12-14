@@ -1,0 +1,908 @@
+{
+  "id": "despots-1",
+  "title": "Despots & Tyrants",
+  "cover": 26,
+  "source": "https://rochester.edu/college/faculty/hgoemans/data.htm",
+  "edition": "Archigos 2.9",
+  "stats": [
+    {
+      "key": "years",
+      "label": "Time in power",
+      "unit": "yr",
+      "high": true
+    },
+    {
+      "key": "age",
+      "label": "Age at takeover",
+      "unit": "yr",
+      "high": false
+    },
+    {
+      "key": "stash",
+      "label": "Fantasy stash",
+      "unit": "$B",
+      "high": true,
+      "satire": true
+    },
+    {
+      "key": "cult",
+      "label": "Personality cult",
+      "unit": "/100",
+      "high": true,
+      "satire": true
+    },
+    {
+      "key": "ego",
+      "label": "Megalomania",
+      "unit": "/100",
+      "high": true,
+      "satire": true
+    }
+  ],
+  "cards": [
+    {
+      "header": {
+        "name": "Adolf Hitler",
+        "country": "Nazi Germany",
+        "period": "1933–1945",
+        "ref": "GMY-1933",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "black",
+          "cut": "part",
+          "moustache": "square",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": -5,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 12,
+        "age": 43,
+        "stash": 2,
+        "cult": 94,
+        "ego": 99
+      },
+      "line": "The thousand-year plan had a very short warranty."
+    },
+    {
+      "header": {
+        "name": "Benito Mussolini",
+        "country": "Fascist Italy",
+        "period": "1922–1943",
+        "ref": "ITA-1922-2",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 4,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 20,
+        "age": 39,
+        "stash": 3,
+        "cult": 89,
+        "ego": 96
+      },
+      "line": "The balcony would like a word. Just one, for a change."
+    },
+    {
+      "header": {
+        "name": "Francisco Franco",
+        "country": "Spain",
+        "period": "1939–1975",
+        "ref": "SPN-1939-2",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 36,
+        "age": 46,
+        "stash": 4,
+        "cult": 78,
+        "ego": 76
+      },
+      "line": "Even the calendar needed permission to move on."
+    },
+    {
+      "header": {
+        "name": "Nicolae Ceaușescu",
+        "country": "Romania",
+        "period": "1965–1989",
+        "ref": "RUM-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "curls",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": 6,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 24,
+        "age": 47,
+        "stash": 5,
+        "cult": 96,
+        "ego": 97
+      },
+      "line": "A modest little palace, visible from the next budget."
+    },
+    {
+      "header": {
+        "name": "Enver Hoxha",
+        "country": "Albania",
+        "period": "1944–1985",
+        "ref": "ALB-1944",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "sweep",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 40,
+        "age": 36,
+        "stash": 1,
+        "cult": 84,
+        "ego": 82
+      },
+      "line": "One bunker for every constructive criticism."
+    },
+    {
+      "header": {
+        "name": "Erich Honecker",
+        "country": "East Germany",
+        "period": "1971–1989",
+        "ref": "GDR-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "white",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": -6,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 18,
+        "age": 58,
+        "stash": 1,
+        "cult": 55,
+        "ego": 64
+      },
+      "line": "The complaint box is on the other side of the wall."
+    },
+    {
+      "header": {
+        "name": "Josip Broz Tito",
+        "country": "Yugoslavia",
+        "period": "1945–1980",
+        "ref": "YUG-1945",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "sweep",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "square",
+          "tilt": 3,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 35,
+        "age": 52,
+        "stash": 6,
+        "cult": 81,
+        "ego": 83
+      },
+      "line": "The guest list is non-aligned. The mirrors face him."
+    },
+    {
+      "header": {
+        "name": "Leonid Brezhnev",
+        "country": "Soviet Union",
+        "period": "1964–1982",
+        "ref": "RUS-1964",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "part",
+          "moustache": "none",
+          "detail": "brows",
+          "shape": "square",
+          "tilt": -4,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 18,
+        "age": 57,
+        "stash": 3,
+        "cult": 76,
+        "ego": 79
+      },
+      "line": "Two eyebrows. One five-year plan for each."
+    },
+    {
+      "header": {
+        "name": "Fulgencio Batista",
+        "country": "Cuba",
+        "period": "1952–1959",
+        "ref": "CUB-1952",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "slick",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": -5,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 6,
+        "age": 51,
+        "stash": 7,
+        "cult": 53,
+        "ego": 75
+      },
+      "line": "The house always wins. The house has a private exit."
+    },
+    {
+      "header": {
+        "name": "François Duvalier",
+        "country": "Haiti",
+        "period": "1957–1971",
+        "ref": "HAI-1957-7",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "round",
+          "shape": "long",
+          "tilt": 4,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 13,
+        "age": 50,
+        "stash": 4,
+        "cult": 93,
+        "ego": 91
+      },
+      "line": "A family business with a country attached."
+    },
+    {
+      "header": {
+        "name": "Jean-Claude Duvalier",
+        "country": "Haiti",
+        "period": "1971–1986",
+        "ref": "HAI-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": -3,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 14,
+        "age": 19,
+        "stash": 6,
+        "cult": 68,
+        "ego": 72
+      },
+      "line": "Some teenagers inherit a car. This one got the keys to Haiti."
+    },
+    {
+      "header": {
+        "name": "Rafael Trujillo",
+        "country": "Dominican Republic",
+        "period": "1930–1961",
+        "ref": "DOM-1930-2",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "slick",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 6,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 30,
+        "age": 38,
+        "stash": 9,
+        "cult": 95,
+        "ego": 94
+      },
+      "line": "Why put your name on a street when the capital is available?"
+    },
+    {
+      "header": {
+        "name": "Alfredo Stroessner",
+        "country": "Paraguay",
+        "period": "1954–1989",
+        "ref": "PAR-1954-2",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": 0,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 34,
+        "age": 41,
+        "stash": 7,
+        "cult": 73,
+        "ego": 78
+      },
+      "line": "A change of government? Try changing the stationery."
+    },
+    {
+      "header": {
+        "name": "Augusto Pinochet",
+        "country": "Chile",
+        "period": "1973–1990",
+        "ref": "CHL-1973",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "crop",
+          "moustache": "brush",
+          "detail": "shades",
+          "shape": "square",
+          "tilt": -6,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 16,
+        "age": 57,
+        "stash": 5,
+        "cult": 62,
+        "ego": 80
+      },
+      "line": "The sunglasses are dark. The accounts are darker."
+    },
+    {
+      "header": {
+        "name": "Jorge Rafael Videla",
+        "country": "Argentina",
+        "period": "1976–1981",
+        "ref": "ARG-1976",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "slick",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": 3,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 5,
+        "age": 50,
+        "stash": 2,
+        "cult": 33,
+        "ego": 67
+      },
+      "line": "Even the press release has redactions in its margins."
+    },
+    {
+      "header": {
+        "name": "Ernesto Geisel",
+        "country": "Brazil",
+        "period": "1974–1979",
+        "ref": "BRA-1974",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "white",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 5,
+        "age": 66,
+        "stash": 2,
+        "cult": 27,
+        "ego": 46
+      },
+      "line": "Promises a political opening. Supplies a keyhole."
+    },
+    {
+      "header": {
+        "name": "Mao Zedong",
+        "country": "China",
+        "period": "1949–1976",
+        "ref": "CHN-1949",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "mole",
+          "shape": "round",
+          "tilt": -5,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 26,
+        "age": 55,
+        "stash": 6,
+        "cult": 99,
+        "ego": 98
+      },
+      "line": "The little red book comes with very large footnotes."
+    },
+    {
+      "header": {
+        "name": "Kim Il Sung",
+        "country": "North Korea",
+        "period": "1948–1994",
+        "ref": "PRK-1948",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wave",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": 4,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 45,
+        "age": 36,
+        "stash": 8,
+        "cult": 100,
+        "ego": 99
+      },
+      "line": "The family tree has its own department of state."
+    },
+    {
+      "header": {
+        "name": "Pol Pot",
+        "country": "Cambodia",
+        "period": "1975–1979",
+        "ref": "CAM-1975",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 3,
+        "age": 49,
+        "stash": 1,
+        "cult": 41,
+        "ego": 93
+      },
+      "line": "Even the calendar was ordered to start over."
+    },
+    {
+      "header": {
+        "name": "Suharto",
+        "country": "Indonesia",
+        "period": "1966–1998",
+        "ref": "INS-1966",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "part",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": 6,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 32,
+        "age": 45,
+        "stash": 18,
+        "cult": 72,
+        "ego": 85
+      },
+      "line": "The New Order kept renewing itself."
+    },
+    {
+      "header": {
+        "name": "Ferdinand Marcos",
+        "country": "Philippines",
+        "period": "1965–1986",
+        "ref": "PHI-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "wave",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 20,
+        "age": 48,
+        "stash": 12,
+        "cult": 77,
+        "ego": 87
+      },
+      "line": "The national balance sheet has a very large shoe cupboard."
+    },
+    {
+      "header": {
+        "name": "Ne Win",
+        "country": "Burma",
+        "period": "1962–1988",
+        "ref": "MYA-1962",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "slick",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "pear",
+          "tilt": -6,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 26,
+        "age": 50,
+        "stash": 3,
+        "cult": 58,
+        "ego": 81
+      },
+      "line": "The economy would like a second opinion from a calculator."
+    },
+    {
+      "header": {
+        "name": "Saddam Hussein",
+        "country": "Iraq",
+        "period": "1979–2003",
+        "ref": "IRQ-1979",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "curls",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 3,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 23,
+        "age": 42,
+        "stash": 15,
+        "cult": 97,
+        "ego": 98
+      },
+      "line": "Every portrait comes with a spare portrait."
+    },
+    {
+      "header": {
+        "name": "Hafez al-Assad",
+        "country": "Syria",
+        "period": "1971–2000",
+        "ref": "SYR-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wings",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 29,
+        "age": 40,
+        "stash": 8,
+        "cult": 86,
+        "ego": 89
+      },
+      "line": "The succession committee met at the family dinner table."
+    },
+    {
+      "header": {
+        "name": "Mobutu Sese Seko",
+        "country": "Congo / Zaire",
+        "period": "1965–1997",
+        "ref": "DRC-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "leopard",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": -5,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 31,
+        "age": 35,
+        "stash": 16,
+        "cult": 94,
+        "ego": 96
+      },
+      "line": "The hat has a pattern. So do the withdrawals."
+    },
+    {
+      "header": {
+        "name": "Idi Amin",
+        "country": "Uganda",
+        "period": "1971–1979",
+        "ref": "UGA-1971",
+        "approx": true,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 4,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 8,
+        "age": 46,
+        "stash": 5,
+        "cult": 90,
+        "ego": 98
+      },
+      "line": "The business card folds out into a map."
+    },
+    {
+      "header": {
+        "name": "Jean-Bédel Bokassa",
+        "country": "Central African Republic",
+        "period": "1966–1979",
+        "ref": "CEN-1966",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crown",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 13,
+        "age": 44,
+        "stash": 10,
+        "cult": 98,
+        "ego": 100
+      },
+      "line": "Republic, lightly used. Will trade for one crown."
+    },
+    {
+      "header": {
+        "name": "Sani Abacha",
+        "country": "Nigeria",
+        "period": "1993–1998",
+        "ref": "NIG-1993-2",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "cap",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "long",
+          "tilt": 6,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "years": 4,
+        "age": 50,
+        "stash": 14,
+        "cult": 54,
+        "ego": 78
+      },
+      "line": "Not every offshore island needs its own filing cabinet."
+    },
+    {
+      "header": {
+        "name": "Samuel Doe",
+        "country": "Liberia",
+        "period": "1980–1990",
+        "ref": "LBR-1980",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "years": 10,
+        "age": 28,
+        "stash": 4,
+        "cult": 63,
+        "ego": 73
+      },
+      "line": "The suggestion box accepts compliments only."
+    },
+    {
+      "header": {
+        "name": "Mengistu Haile Mariam",
+        "country": "Ethiopia",
+        "period": "1977–1991",
+        "ref": "ETH-1977",
+        "approx": true,
+        "portrait": {
+          "skin": 3,
+          "hair": "black",
+          "cut": "curls",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "long",
+          "tilt": -6,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "years": 14,
+        "age": 40,
+        "stash": 3,
+        "cult": 67,
+        "ego": 82
+      },
+      "line": "The committee has unanimously agreed to agree."
+    },
+    {
+      "header": {
+        "name": "Mohamed Siad Barre",
+        "country": "Somalia",
+        "period": "1969–1991",
+        "ref": "SOM-1969",
+        "approx": true,
+        "portrait": {
+          "skin": 3,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": 3,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "years": 21,
+        "age": 57,
+        "stash": 4,
+        "cult": 80,
+        "ego": 84
+      },
+      "line": "The official portrait is also taking the minutes."
+    },
+    {
+      "header": {
+        "name": "Hastings Banda",
+        "country": "Malawi",
+        "period": "1964–1994",
+        "ref": "MAW-1964",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "gray",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "round",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "years": 29,
+        "age": 58,
+        "stash": 6,
+        "cult": 82,
+        "ego": 88
+      },
+      "line": "The retirement plan was filed under fiction."
+    }
+  ]
+}
