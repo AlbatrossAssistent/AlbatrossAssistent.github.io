@@ -251,6 +251,53 @@ for (const caught of [true, false]) {
   assert(!perspective(game, house).you.suspiciousVisitors);
   assert(!spot(game, watcher));
 }
+// A held sighting uses the countdown result even when the AI roll would disagree.
+for (const exposed of [true, false]) {
+  const { game, house, wolf } = nightCase();
+  assert(peek(game, game.viewer));
+  game.exposed.set(game.viewer, exposed);
+  game.queue.shift();
+  visit(game, wolf, house, () => (exposed ? 0.99 : 0));
+  assert.equal(game.sighting.caught, exposed);
+  assert.equal(game.visits[0].target, exposed ? game.viewer : house);
+}
+const { validGuestMove } = require("../public/nightjar");
+{
+  const g = create("Impostor", "Insider");
+  const guest = g.players.find((p) => p.role === "Impostor");
+  const other = g.players.find((p) => p !== guest && p !== g.viewer);
+  g.guests = new Map([[guest, "remote"]]);
+  assert(!view(g, guest).you.word);
+  assert(!view(g, guest).players.some((p) => p.role));
+  assert.equal(view(g).you.word, g.secret);
+  advance(g);
+  g.queue = [guest];
+  assert(validGuestMove(g, guest, "unrelated"));
+  assert(!validGuestMove(g, other, "unrelated"));
+  assert(!validGuestMove(g, guest, g.secret));
+  g.phase = "Discussion";
+  speak(g, guest, "Anyone here?");
+  assert(!g.queue.includes(guest) && !g.queue.includes(g.viewer));
+  speak(g, g.viewer, "@" + guest.name + " what do you think?");
+  assert(!g.queue.includes(guest) && !g.queue.includes(g.viewer));
+  vote(g);
+  assert(view(g, guest).turn);
+  castBallot(g, guest, other.name);
+  assert(!view(g, guest).turn);
+  assert.deepEqual(view(g).voted, [guest.name]);
+  assert(!view(g).ballots);
+  assert.throws(() => castBallot(g, guest, other.name));
+}
+{
+  const { game, wolf, house } = nightCase();
+  game.guests = new Map([[wolf, "remote"]]);
+  assert(!validGuestMove(game, wolf, house.name));
+  game.checked.add(wolf);
+  assert(validGuestMove(game, wolf, house.name));
+  assert(!validGuestMove(game, wolf, wolf.name));
+  assert(!view(game).windows);
+  assert(!view(game, wolf).you.word);
+}
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
 const victim = role("Villager"),

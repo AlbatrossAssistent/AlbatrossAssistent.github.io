@@ -318,6 +318,7 @@
     g.queue = [];
     return g;
   }
+  const isHuman = (g, p) => p === g.viewer || !!g.guests?.has(p);
   const living = (g) => g.players.filter((p) => p.alive);
   function announce(g, text, name = "") {
     g.events.push({ round: g.round, phase: g.phase, name, text });
@@ -346,6 +347,7 @@
       g.proposal = null;
       g.windows = new Map();
       g.spotted = new Set();
+      g.exposed = new Map();
       g.asked = new Set();
       g.checked = new Set();
       g.sighting = null;
@@ -387,7 +389,7 @@
   async function askSleeper(g, model, signal) {
     const actor = visitor(g);
     if (!actor || g.checked.has(actor)) return;
-    const eligible = living(g).filter((p) => p !== g.viewer && !g.asked.has(p) && canPeek(g, p));
+    const eligible = living(g).filter((p) => !isHuman(g, p) && !g.asked.has(p) && canPeek(g, p));
     if (!eligible.length) {
       g.checked.add(actor);
       return;
@@ -416,9 +418,11 @@
   function visit(g, actor, house, random = Math.random) {
     const watchers = atWindow(g, actor);
     const wolf = actor.role === "Werewolf";
-    const seen = watchers.filter((p) => (actor === g.viewer ? g.spotted.has(p) : random() < 0.5));
+    const seen = watchers.filter(
+      (p) => g.exposed.get(p) ?? (isHuman(g, actor) ? g.spotted.has(p) : random() < 0.5),
+    );
     // Keep a single pack attack. A human wolf retains control over the choice.
-    const pursuit = wolf && actor !== g.viewer ? seen.find((p) => p === g.viewer) || seen[0] : null;
+    const pursuit = wolf && !isHuman(g, actor) ? seen.find((p) => p === g.viewer) || seen[0] : null;
     const target = pursuit || house;
     const prefix = "Night " + g.round + " · ";
     for (const p of watchers) {
@@ -429,11 +433,11 @@
           ? " The wolf spotted you and turned toward your house."
           : " They spotted you."
         : " You stayed hidden.";
-      if (caught && actor === g.viewer) {
+      if (caught && isHuman(g, actor) && !g.exposed.has(p)) {
         p.notes.push(prefix + "Someone noticed you. You shut the window before you could identify them.");
       } else {
         p.notes.push(prefix + "You saw " + detail + warning);
-        if (!caught && p !== g.viewer && p.role !== "Werewolf") {
+        if (!caught && !isHuman(g, p) && p.role !== "Werewolf") {
           p.suspiciousVisitors ??= new Set();
           p.suspiciousVisitors.add(actor.name);
           p.notes.push(
@@ -535,7 +539,7 @@
               note.startsWith("Night " + g.round + " · You suspect "),
           ),
       );
-    return shuffle(living(g).filter((p) => p !== g.viewer))
+    return shuffle(living(g).filter((p) => !isHuman(g, p)))
       .sort((a, b) => priority(b) - priority(a))
       .slice(0, 3);
   }
@@ -589,7 +593,7 @@
       throw Error("Only living players may speak during discussion.");
     if (!validText(g, text)) throw Error("Keep the word hidden and the message under 300 characters.");
     const previous = g.events.at(-1),
-      human = p === g.viewer;
+      human = isHuman(g, p);
     let target = addressed(g, p, text);
     // Keep an unaddressed follow-up attached to the person who just answered.
     if (
@@ -619,14 +623,14 @@
       g.followups = 2;
       if (target?.alive) {
         const mentioned = mentionedSeats(g, text);
-        const listeners = shuffle(living(g).filter((q) => q !== p && q !== target));
+        const listeners = shuffle(living(g).filter((q) => !isHuman(g, q) && q !== target));
         listeners.sort((a, b) => Number(mentioned.includes(b)) - Number(mentioned.includes(a)));
-        g.queue = [target, ...listeners.slice(0, 2)];
+        g.queue = [...(isHuman(g, target) ? [] : [target]), ...listeners.slice(0, 2)];
       } else g.queue = candidates(g, text);
     } else if (target?.alive && text.includes("?") && g.followups > 0) {
       message.to = target.name;
       g.followups--;
-      if (target !== g.viewer) g.queue = [target, ...g.queue.filter((q) => q !== target)];
+      if (!isHuman(g, target)) g.queue = [target, ...g.queue.filter((q) => q !== target)];
     } else if (
       g.directThread &&
       (previous?.to === g.viewer.name ||
@@ -722,10 +726,14 @@
       legalTargets: options(g, p),
     };
   }
-  function view(g) {
-    const p = g.viewer,
-      actor = g.queue[0],
-      turn = p === actor;
+  function validGuestMove(g, p, value) {
+    if (!g.guests?.has(p) || p !== g.queue[0]) return false;
+    if (g.phase === "Night") return (p !== visitor(g) || g.checked.has(p)) && options(g, p).includes(value);
+    return ["Clues", "Guess"].includes(g.phase) && validText(g, value);
+  }
+  function view(g, p = g.viewer) {
+    const actor = g.queue[0],
+      turn = g.phase === "Vote" ? g.queue.includes(p) : p === actor;
     return {
       game: g.mode,
       round: g.round,
@@ -960,6 +968,7 @@
   if (typeof window === "undefined") {
     module.exports = {
       create,
+      validGuestMove,
       view,
       act,
       advance,
@@ -1192,12 +1201,12 @@
 <header><div class="brand"><svg viewBox="0 0 42 42" width="38" aria-hidden="true"><rect width="42" height="42" rx="12" fill="#192f30"/><path fill="#f3ebd5" d="M5 10 21 18 37 10 30 28 21 35 12 28Z"/><path fill="#192f30" d="M11 18 19 21 17 24 14 23ZM31 18 23 21 25 24 28 23Z"/><path fill="#ee784b" d="M18 26H24L21 31Z"/></svg>Nightjar</div>
 <div class="tools"><button id="screen" hidden aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
 <main id="lobby">
-<div class="eyebrow">Social deduction &nbsp; / &nbsp; 6 or 9 seats</div>
+<div class="eyebrow">Social deduction</div>
 <h1>Choose your game<span>.</span></h1>
-<p class="intro">Play against local AI opponents. Each player has their own card and memory.</p>
-<div class="games">
-<button data-game="Impostor"><img src="nightjar-mask.svg" alt=""><div><small>01 &nbsp; / &nbsp; Word bluff</small><h2>Impostor</h2><p>Five people know the word. One has to fake it. Give a clue, compare stories and vote.</p><strong>Set up game <b>↗</b></strong></div></button>
-<button data-game="Werewolf"><img src="nightjar-wolf.svg" alt=""><div><small>02 &nbsp; / &nbsp; Hidden roles</small><h2>Werewolf</h2><p>Two wolves hide among nine players. Debate by day, investigate by night and survive the vote.</p><strong>Set up game <b>↗</b></strong></div></button>
+<p class="intro">One local model. A different memory behind every face.</p>
+<div id="invites"></div><div class="games">
+<button data-game="Impostor"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>6 seats &nbsp; / &nbsp; Word bluff</small><h2>Impostor</h2><p>Five people know the word. One has to fake it. Give a clue, compare stories and vote.</p><strong>Set up game <b>↗</b></strong></div></button>
+<button data-game="Werewolf"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>9 seats &nbsp; / &nbsp; Hidden roles</small><h2>Werewolf</h2><p>Two wolves hide among nine players. Debate by day, investigate by night and survive the vote.</p><strong>Set up game <b>↗</b></strong></div></button>
 </div>
 <footer>Private cards &nbsp; · &nbsp; Separate memories &nbsp; · &nbsp; Uses your connected PC</footer>
 </main>
@@ -1210,7 +1219,7 @@
 <label>Local chat model<select id="models"></select></label>
 <div id="deckOptions" hidden><label>Category<select id="category"></select></label><label>Impostor card<select id="hint"><option value="yes">Category and hint word</option><option value="no">Category only</option></select></label></div>
 <label id="roles">Your role<select id="role"></select></label>
-<p id="notice"></p>
+<details id="friends"><summary>Multiplayer · Invite Beam contacts</summary><div id="friendList"></div></details><p id="notice"></p>
 <div class="tools"><button id="refresh">Refresh models</button><button class="primary" id="start">Deal cards →</button></div>
 </dialog>
 <dialog id="journal" aria-labelledby="journalName"><button id="closeJournal" aria-label="Close notes">×</button><small>Player notes</small><h2 id="journalName"></h2><div id="entries"></div></dialog>`;
@@ -1228,7 +1237,7 @@
     Impostor:
       "Five Insiders share a word. The Impostor gets the category and an optional hint. A random player starts two clockwise rounds of fresh clues. Discuss, then vote once. A wrong vote or a correct last guess wins it for the Impostor.",
     Werewolf:
-      "Each night the wolves attack, the Doctor protects, the Seer investigates and the Watcher tracks visits. Watch once per night. Move the circle to find a visitor. On your turn click any figure in a window before confirming, or they may suspect you. If spotted, you risk suspicion or a wolf attack. Discuss and vote each morning. Eliminate both wolves before they equal or outnumber the village.",
+      "Each night the wolves attack, the Doctor protects, the Seer investigates and the Watcher tracks visits. Hold on the village or hold Space and use the arrows. Release to hide. Stay over a shadow to see a visitor, then release within three seconds to avoid detection. On your turn click any figure in a window before confirming, or they may suspect you. If spotted, you risk suspicion or a wolf attack. Discuss and vote each morning. Eliminate both wolves before they equal or outnumber the village.",
   };
   async function describeModel() {
     const choice = $("#models").value;
@@ -1272,8 +1281,358 @@
       $("#current").textContent = "Connect Ollama";
     }
   }
+  // Beam verifies contact identity and encrypts the envelope. Hosts only send a seat's view.
+  const offered = new Map(),
+    invites = new Map();
+  let room = "",
+    guest = null,
+    outbound = Promise.resolve(),
+    revision = 0;
+  function send(cid, id, kind, data = {}) {
+    const packet = JSON.parse(JSON.stringify({ t: "nightjar", id, kind, ...data }));
+    outbound = outbound
+      .then(() => {
+        const online = peer.online.get(cid);
+        if (!online) throw Error("Offline");
+        return peerSend(online.id, packet);
+      })
+      .catch(() => toast("Nightjar connection lost. Check Beam and reconnect."));
+  }
+  function friends() {
+    const list = $("#friendList");
+    list.replaceChildren();
+    const online = [...peer.online.values()];
+    for (const friend of online) {
+      const b = document.createElement("button"),
+        seat = offered.get(friend.cid);
+      b.textContent = (seat?.ready ? "Joined · " : seat ? "Invited · " : "Invite ") + friend.name;
+      b.disabled = !!seat;
+      b.onclick = () => {
+        if (offered.size >= (mode === "Werewolf" ? 8 : 5)) return;
+        offered.set(friend.cid, { name: friend.name, ready: false });
+        send(friend.cid, room, "invite", { mode });
+        friends();
+      };
+      list.append(b);
+    }
+    const p = document.createElement("p");
+    p.textContent = online.length
+      ? "Wait for friends to join before dealing. Your model plays the remaining seats."
+      : "Add a friend in Beam → People. Both players need to be online.";
+    list.prepend(p);
+  }
+  function endRoom() {
+    for (const cid of offered.keys()) send(cid, room, "end");
+    offered.clear();
+    room = "";
+  }
+  function showInvites() {
+    const box = $("#invites");
+    box.replaceChildren();
+    for (const [cid, item] of invites) {
+      const b = document.createElement("button");
+      b.textContent = "Join " + item.name + " · " + item.mode;
+      b.onclick = () => {
+        if (game || guest || dialog.open) return;
+        guest = { cid, id: item.id, revision: -1 };
+        send(cid, item.id, "join");
+        showInvites();
+      };
+      box.append(b);
+    }
+    if (guest) {
+      const b = document.createElement("button");
+      b.textContent = "Waiting for cards · Leave";
+      b.onclick = leaveGuest;
+      box.replaceChildren(b);
+    }
+    $(".games").hidden = !!guest;
+  }
+  function leaveGuest() {
+    if (!guest) return;
+    stopMap?.();
+    const { cid, id } = guest;
+    send(cid, id, "leave");
+    invites.delete(cid);
+    guest = null;
+    exitScreen();
+    delete host.dataset.story;
+    $("#screen").hidden = $("#leave").hidden = $("#table").hidden = true;
+    $("#lobby").hidden = false;
+    $("#settings").hidden = false;
+    $("#log").replaceChildren();
+    $("#card").replaceChildren();
+    $("#action").replaceChildren();
+    showInvites();
+  }
+  // Guests can watch AI visits. Keep the destination and identity private until a hold begins.
+  const watching = new Map();
+  function endWatch(p, caught = false) {
+    const w = watching.get(p);
+    if (!w) return;
+    clearTimeout(w.timer);
+    if (w.recognized) table.exposed.set(p, caught);
+    else table.windows.delete(p);
+    watching.delete(p);
+    w.finish?.();
+  }
+  function guestWatch(p, m) {
+    const actor = visitor(table);
+    if (!actor || isHuman(table, actor) || m.round !== table.round || m.visit !== table.visits.length) return;
+    const w = watching.get(p);
+    if (m.kind === "hold" && !w && !pendingVisit && peek(table, p)) watching.set(p, {});
+    if (!w) return;
+    if (m.kind === "hide") return endWatch(p);
+    if (m.kind === "identify" && w.finish && !w.recognized) {
+      w.recognized = true;
+      clearTimeout(w.timer);
+      send(table.guests.get(p), room, "face", {
+        name: actor.name,
+        wolf: actor.role === "Werewolf",
+        visit: m.visit,
+      });
+      w.timer = setTimeout(() => endWatch(p, true), 3000);
+    }
+  }
+  let pendingVisit = false;
+  function showGuests(answer) {
+    return Promise.all(
+      [...watching].map(
+        ([p, w]) =>
+          new Promise((resolve) => {
+            w.finish = resolve;
+            w.timer = setTimeout(() => endWatch(p), 15000);
+            send(table.guests.get(p), room, "shadow", { house: answer, visit: table.visits.length });
+          }),
+      ),
+    );
+  }
+  function share() {
+    if (!table?.guests?.size) return;
+    revision++;
+    for (const [p, cid] of table.guests) {
+      const state = view(table, p);
+      if (state.phase === "Night") {
+        state.visit = table.visits.length;
+        state.watch = !isHuman(table, visitor(table)) && canPeek(table, p);
+      }
+      if (state.phase === "Night" && state.turn && !table.checked.has(p) && p === visitor(table)) {
+        state.turn = false;
+        state.targets = [];
+        state.windows = [];
+      }
+      send(cid, room, "state", { revision, state });
+    }
+  }
+  function guestBoard(v) {
+    stopMap?.();
+    const log = $("#log"),
+      action = $("#action"),
+      me = v.you;
+    const draft = action.querySelector("input");
+    const restore = guest.phase === v.phase ? draft?.value : "";
+    const active = draft && root.activeElement === draft;
+    guest.phase = v.phase;
+    host.dataset.story = v.game === "Impostor" ? "Impostor" : "Werewolf";
+    $("#lobby").hidden = true;
+    $("#settings").hidden = true;
+    $("#table").hidden = $("#leave").hidden = $("#screen").hidden = false;
+    $("#table").dataset.phase = "Guest";
+    $("#voting").hidden = true;
+    $("#top").className = v.game === "Impostor" ? "masks" : "village";
+    $("#top").innerHTML = '<canvas width="240" height="96"></canvas><div><small></small><h2></h2></div>';
+    landscape("#top canvas", v.game === "Impostor");
+    $("#top small").textContent = v.game + " / Round " + v.round;
+    $("#top h2").textContent = v.winner ? v.winner + " won" : v.phase;
+    function line(parent, tag, text) {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      parent.append(el);
+      return el;
+    }
+    const card = $("#card"),
+      people = $("#people");
+    card.innerHTML = "<div></div>";
+    people.replaceChildren();
+    const info = card.firstChild;
+    line(info, "small", "Your card · " + me.name);
+    if (!guest.flipped) {
+      line(info, "button", "Reveal card").onclick = () => {
+        guest.flipped = true;
+        guestBoard(v);
+      };
+    } else {
+      line(info, "h2", me.role);
+      line(
+        info,
+        "p",
+        [
+          v.category,
+          me.word,
+          me.hint && "Hint · " + me.hint,
+          me.packmate && "Packmate · " + me.packmate,
+          me.suggestedTarget && "Suggested · " + me.suggestedTarget,
+          ...me.notes,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    }
+    for (const p of v.players)
+      line(people, "div", p.name + (p.role ? " · " + p.role : "") + (p.alive ? "" : " · Out")).className = "seat";
+    log.replaceChildren();
+    for (const e of v.events)
+      line(log, "div", (e.name ? e.name + " · " : "") + e.text).className = e.name ? "speech" : "event";
+    if (v.voted) line(log, "p", "Voted · " + v.voted.join(", "));
+    if (v.reveal) line(log, "p", "Word · " + v.reveal);
+    log.scrollTop = log.scrollHeight;
+    action.replaceChildren();
+    const submit = (value, kind = "play") => {
+      send(guest.cid, guest.id, kind, { phase: v.phase, round: v.round, value });
+      if (kind === "play") action.textContent = "Sent…";
+    };
+    if (v.winner) {
+      line(action, "button", "Back to lobby").onclick = leaveGuest;
+      return;
+    }
+    if (!guest.flipped) {
+      line(action, "p", "Reveal your card to play.");
+      return;
+    }
+    if (v.phase === "Night") {
+      $("#table").dataset.phase = "Night";
+      $("#top").className = "awake";
+      $("#top h2").textContent = v.turn ? me.role + ", wake up" : "Nightfall";
+      return showVillage(v, log, action, !v.turn, submit);
+    }
+    if (v.turn && v.targets.length) {
+      line(action, "p", "Vote out");
+      const buttons = line(action, "div", "");
+      buttons.className = "choices";
+      for (const name of v.targets) line(buttons, "button", name).onclick = () => submit(name);
+    } else if (v.turn || (v.phase === "Discussion" && v.players.some((p) => p.name === me.name && p.alive))) {
+      const form = line(action, "form", ""),
+        input = line(form, "input", "");
+      input.maxLength = 300;
+      input.placeholder =
+        v.phase === "Discussion" ? "Message the table…" : v.phase === "Clues" ? "Give a clue…" : "Guess the word…";
+      input.value = restore || "";
+      line(form, "button", "Send").className = "primary";
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (input.value.trim()) submit(input.value.trim());
+      };
+      if (active) input.focus();
+    } else line(action, "p", v.speaker ? "Waiting for " + v.speaker + "…" : "Waiting for the table…");
+  }
+  function dropSeat(p) {
+    endWatch(p);
+    const cid = table.guests.get(p);
+    table.guests.delete(p);
+    offered.delete(cid);
+    send(cid, room, "end");
+    if (table.phase === "Vote") nextBallot();
+    else if (table.queue[0] === p && !pending) drawBoard();
+  }
+  function receive(from, m) {
+    const cid = from.cid;
+    if (typeof m.id !== "string" || !m.id || m.id.length > 64) return;
+    if (m.kind === "invite" && ["Impostor", "Werewolf"].includes(m.mode) && !game && !guest) {
+      invites.set(cid, { id: m.id, name: from.name, mode: m.mode });
+      showInvites();
+      toast(from.name + " invited you to " + m.mode + ". Open Nightjar to join.");
+      return;
+    }
+    if (m.kind === "end" && invites.get(cid)?.id === m.id) {
+      invites.delete(cid);
+      showInvites();
+    }
+    if (guest?.cid === cid && guest.id === m.id) {
+      if (m.kind === "end") return leaveGuest();
+      if (m.kind === "retry")
+        return toast("Try again. Check the current turn and avoid repeating clues or revealing the word.");
+      if (m.kind === "shadow" && m.visit === guest.state?.visit && names.includes(m.house))
+        guest.shadow?.(m.house);
+      if (m.kind === "face" && m.visit === guest.state?.visit && names.includes(m.name)) guest.face?.(m);
+      if (
+        m.kind === "state" &&
+        Array.isArray(m.state?.players) &&
+        m.state.players.every((p) => names.includes(p.name)) &&
+        Array.isArray(m.state.windows || []) &&
+        (m.state.windows || []).every((n) => names.includes(n)) &&
+        Number.isSafeInteger(m.revision) &&
+        m.revision > guest.revision
+      ) {
+        guest.revision = m.revision;
+        guest.state = m.state;
+        guestBoard(m.state);
+      }
+      return;
+    }
+    if (m.id !== room || !offered.has(cid)) return;
+    if (!table) {
+      if (m.kind === "join") offered.get(cid).ready = true;
+      if (m.kind === "leave") offered.delete(cid);
+      friends();
+      return;
+    }
+    const actor = Array.from(table.guests.keys()).find((p) => table.guests.get(p) === cid);
+    if (!actor) return;
+    if (m.kind === "leave") return dropSeat(actor);
+    if (m.kind === "sync") return share();
+    const rejectMove = () => {
+      share();
+      send(cid, room, "retry");
+    };
+    if (["hold", "hide", "identify"].includes(m.kind)) return guestWatch(actor, m);
+    if (
+      !["play", "spot"].includes(m.kind) ||
+      m.phase !== table.phase ||
+      m.round !== table.round ||
+      typeof m.value !== "string" ||
+      m.value.length > 300
+    )
+      return;
+    const value = m.value.trim();
+    if (m.kind === "spot") {
+      if (table.phase === "Night" && table.queue[0] === actor) {
+        const p = table.players.find((p) => p.name === value);
+        if (p && table.windows.get(p) === actor) table.spotted.add(p);
+      }
+      return;
+    }
+    try {
+      if (table.phase === "Discussion") {
+        if ($("#film")) return share();
+        speak(table, actor, value);
+        cancelTurn();
+        queueChat();
+      } else if (table.phase === "Vote") {
+        castBallot(table, actor, value);
+        game = view(table);
+        nextBallot();
+      } else if (!pending && validGuestMove(table, actor, value)) {
+        clearTimeout(timer);
+        step(value);
+      } else rejectMove();
+    } catch {
+      rejectMove();
+    }
+  }
+  $("#friends").ontoggle = friends;
+  dialog.onclose = () => {
+    if (!table) endRoom();
+  };
   function setup(choice) {
+    if (choice) {
+      room = Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16).padStart(8, "0")).join(
+        "",
+      );
+      friends();
+    }
+    $("#friends").hidden = !choice;
     mode = choice;
+    dialog.dataset.story = choice;
     $("#title").textContent = mode || "Local model";
     $("#rules").textContent =
       guide[mode] ||
@@ -1309,13 +1668,14 @@
     syncScreen();
   }
   async function enterScreen() {
-    const current = table;
+    const current = table || guest;
     try {
       await host.requestFullscreen();
-      if (!current || current !== table || host.parentElement?.hidden || $("#screen").hidden) exitScreen();
+      if (!current || current !== (table || guest) || host.parentElement?.hidden || $("#screen").hidden)
+        exitScreen();
     } catch {
       // Embedded browsers may only support filling the app viewport.
-      if (!current || current !== table || !host.isConnected || $("#screen").hidden) return;
+      if (!current || current !== (table || guest) || !host.isConnected || $("#screen").hidden) return;
       host.setAttribute("data-expanded", "");
       if (host.showPopover) {
         host.setAttribute("popover", "manual");
@@ -1339,6 +1699,16 @@
       $("#start").disabled = true;
       try {
         table = create(mode, $("#role").value, $("#category").value, $("#hint").value === "yes");
+        table.guests = new Map();
+        const seats = shuffle(table.players.filter((p) => p !== table.viewer));
+        for (const [cid, item] of offered) {
+          if (item.ready) table.guests.set(seats.pop(), cid);
+          else {
+            send(cid, room, "end");
+            offered.delete(cid);
+          }
+        }
+        table.multiplayer = table.guests.size > 0;
         game = view(table);
         draw();
       } catch (e) {
@@ -1355,14 +1725,18 @@
     }
   };
   function leave() {
+    if (guest) return leaveGuest();
     if (!game.winner && !confirm("Leave this game and return to the lobby?")) return;
     cancelTurn();
     exitScreen();
     $("#screen").hidden = true;
+    endRoom();
     game = null;
     table = null;
     $("#table").hidden = $("#leave").hidden = true;
+    delete host.dataset.story;
     $("#lobby").hidden = false;
+    showInvites();
   }
   $("#leave").onclick = leave;
   function avatar(name) {
@@ -1422,7 +1796,7 @@
       section("Private notes", player.notes.length ? player.notes : ["No private observations yet."]);
     }
     if (player === table.viewer || table.winner) privateNotes();
-    else {
+    else if (!table.multiplayer) {
       const unlock = document.createElement("button");
       unlock.className = "unlockNotes";
       unlock.textContent = "Reveal private notes · May expose roles";
@@ -1445,34 +1819,101 @@
     if (button && table) showJournal(button.dataset.player);
   });
   // A single illustrated skyline follows the clock from moonlight to sunrise and dusk.
-  function skyline(phase) {
-    const night = phase === "Night" || phase === "Deal",
-      dusk = phase === "Vote" || phase === "Verdict";
-    const [sky, haze, hill, roof, wall, light] = night
-      ? ["#111832", "#565493", "#39386b", "#151930", "#282946", "#ffd892"]
-      : dusk
-        ? ["#723754", "#ffab67", "#914957", "#302339", "#4e3046", "#ffc579"]
-        : ["#477da3", "#ffda96", "#748a87", "#183f49", "#416260", "#ffe2a0"];
-    const trees = Array.from({ length: 36 }, (_, i) => {
-      const x = i * 20,
-        h = 19 + Math.sin(i * 42) * 14;
-      return `<path d="M${x} 117l10 -${h} 10 ${h}Z"/>`;
-    }).join("");
-    const houses = [35, 92, 145, 205, 272, 340, 399, 461, 522, 585, 638]
-      .map((x, i) => {
-        const h = i === 7 ? 52 : 18 + Math.round(Math.sin(i * 46) * 7);
-        return `<g transform="translate(${x} ${136 - h})"><path fill="${wall}" d="M-19 0L0 -19 19 0V${h}H-19Z"/><path fill="${roof}" d="M-25 1L0 -${i === 7 ? 45 : 24} 25 1H17L0 -14 -17 1Z"/><path fill="${light}" d="M-10 4h5v7h-5zM5 4h5v7H5z"/></g>`;
-      })
-      .join("");
-    return `<svg class="skyline" aria-hidden="true" viewBox="0 0 680 148" preserveAspectRatio="xMidYMax slice">
-      <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${haze}"/></linearGradient></defs>
-      <rect width="680" height="148" fill="url(#sky)"/>
-      <g fill="#fff2c2"><circle cx="542" cy="58" r="44" opacity=".12"/><circle cx="542" cy="58" r="31" opacity=".19"/><circle cx="542" cy="58" r="22"/></g>
-      ${night ? '<path class="stars" stroke="#ffeace" d="M310 22h3m12 39h2m29-20h3m58-26h2m-11 38h3m53-24h2m30 30h2m91-25h3m24-10h2m25 37h3"/>' : '<path d="M410 42l7 3 6-5m14 14 7 3 5-6m-27-23 5 2 6-5" fill="none" stroke="#233447" stroke-width="2"/>'}
-      <path fill="${hill}" d="M0 80L90 46 225 90 340 66 387 80 436 59 516 93 568 76 596 83 680 38V148H0Z"/>
-      <g fill="${roof}">${trees}<path d="M0 98Q160 81 360 112T680 90V148H0Z"/></g>
-      ${houses}<path fill="${roof}" d="M0 123Q330 150 680 125V148H0Z"/>
-      </svg>`;
+  // Paint at native pixel resolution. The same landscape frames the table and the deal.
+  function panorama(c, mask) {
+    const fill = (color, x, y, w, h) => {
+      c.fillStyle = color;
+      c.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+    };
+    const ink = mask ? "#190f25" : "#080f20",
+      glow = mask ? "#ffdb85" : "#f6d4ad";
+    const sky = mask
+      ? ["#271635", "#482040", "#7c3048", "#b64549", "#e06e52", "#f99d69"]
+      : ["#101432", "#1d2950", "#334574", "#51618b", "#947199", "#db887d"];
+    sky.forEach((v, i) => fill(v, 0, i * 13, 240, 22));
+    for (let i = 0; i < 83; i++) fill(glow, (i * i * 11 + i * 7) % 239, (i * 17) % 47, 1, 1);
+    function circle(x, y, r, color) {
+      for (let j = -r; j <= r; j++) {
+        const w = Math.round(Math.sqrt(r * r - j * j));
+        fill(color, x - w, y + j, 2 * w + 1, 1);
+      }
+    }
+    circle(120, 43, 38, "#ffab7933");
+    circle(120, 43, 33, mask ? "#ffbe6b" : "#ff8b75");
+    circle(120, 42, 30, mask ? "#ffe491" : "#ffc199");
+    for (let i = 0; i < 19; i++)
+      fill("#fff4d936", (i * 79) % 235, 18 + ((i * 13) % 45), (i % 4) * 7 + 9, 1 + (i % 2));
+    for (let k = 0; k < 3; k++) {
+      const tone = (mask ? ["#983c4b", "#54213e", ink] : ["#414575", "#242e52", ink])[k];
+      for (let x = 0; x < 240; x++) {
+        const y = 55 + 15 * k + Math.sin(x * 0.06 + k) * 6 + Math.sin(x * 0.16) * 4;
+        fill(tone, x, y, 1, 96 - y);
+      }
+      for (let i = 0; i < 26; i++) {
+        const x = i * 10 - k * 4,
+          base = 62 + k * 14,
+          high = 8 + ((i * 29 + 17 * k) % 19) + Math.max(0, 40 - Math.min(x, 240 - x)) * 0.6;
+        if (mask) {
+          fill(tone, x, base - high, 11, high + 5);
+          fill(tone, x + 2, base - high - 3, 6, 4);
+          fill(tone, x + 3, base - high - 8, 1, 8);
+          for (let j = 0; j < high - 4; j += 5)
+            for (let q = 1; q < 9; q += 3)
+              if ((x * j + q * 7 + j) % 9 < 4) fill(k === 2 ? glow : "#ed795a", x + q, base - high + 3 + j, 1, 2);
+        } else {
+          for (let j = 0; j < high; j++) {
+            const wide = Math.floor(j * 0.23 * (0.6 + (j % 8) / 17));
+            fill(tone, x - wide, base - high + j, wide * 2 + 1, 1);
+          }
+          fill(tone, x - 1, base - 3, 3, 11);
+        }
+      }
+    }
+    // A masked guest in a wide brim, or a wolf with a torn ruff.
+    for (let j = 0; j < 34; j++) {
+      const a = 10 + Math.floor(j * 1.36);
+      fill(ink, 120 - a, 64 + j, 2 * a + 1, 1);
+    }
+    if (mask) {
+      fill(ink, 102, 24, 37, 34);
+      fill(ink, 105, 21, 31, 5);
+      fill("#933745", 102, 32, 37, 5);
+      fill(ink, 88, 37, 65, 4);
+      fill(ink, 93, 41, 55, 2);
+      for (let j = 0; j < 21; j++) fill(ink, 102 + j * 0.45, 43 + j, 37 - j * 0.9, 1);
+    }
+    for (const dir of [-1, 1]) {
+      const run = (color, x, y, w) => fill(color, dir < 0 ? 121 - x - w : 120 + x, y, w, 1);
+      if (mask) {
+        for (let j = 0; j < 14; j++) {
+          run(j < 2 ? "#fff1c1" : "#eda762", 0, 44 + j, 19 - Math.floor(j * 0.55));
+          if (j < 7) run(ink, 4 + Math.floor(j * 0.35), 47 + Math.floor(j * 0.65), 10 - j);
+          run("#883447", 12 + j * 0.6, 68 + j, 6);
+        }
+        for (let j = 0; j < 8; j++) run(glow, 0, 56 + j, 8 - j);
+      } else {
+        for (let j = 0; j < 33; j++) {
+          run(ink, Math.max(0, 23 - j), 16 + j, 4 + Math.floor(j * 0.81));
+          if (j > 6 && j < 23) run("#563449", 24 - j * 0.67, 16 + j, Math.floor(j * 0.4));
+        }
+        for (let j = 0; j < 35; j++) {
+          run(ink, 0, 36 + j, 21 + Math.floor((j % 9) * 0.8));
+          run("#182541", 0, 38 + j, Math.max(1, 17 - Math.floor(j * 0.4)));
+        }
+        for (let j = 0; j < 5; j++) run(j < 2 ? "#ff634e" : "#ffca73", 5 + j, 52 - j, 7 - j);
+        for (let j = 0; j < 13; j++) run("#344365", 0, 58 + j, Math.floor(2 + j * 0.45));
+        for (let j = 0; j < 5; j++) run(ink, 0, 66 + j, 6 - j);
+      }
+    }
+    for (let i = 0; i < 46; i++) fill(glow, (i * 71) % 240, 73 + ((i * 13) % 23), 1, 1);
+  }
+  for (const canvas of root.querySelectorAll(".games canvas"))
+    panorama(canvas.getContext("2d"), canvas.parentNode.dataset.game === "Impostor");
+  function landscape(selector, mask) {
+    const dest = $(selector);
+    dest
+      .getContext("2d")
+      .drawImage($(mask ? '[data-game="Impostor"] canvas' : '[data-game="Werewolf"] canvas'), 0, 0);
   }
 
   function preview(name, words) {
@@ -1502,6 +1943,8 @@
   };
   function cancelTurn() {
     stopMap?.();
+    for (const p of watching.keys()) endWatch(p);
+    pendingVisit = false;
     $("#journal").close();
     $("#liveAnswer")?.remove();
     cancelAnimationFrame(filmFrame);
@@ -1550,6 +1993,7 @@
     if (!start || pinned || table.events.at(-1)?.name === game.you.name) log.scrollTop = log.scrollHeight;
   }
   function queueChat() {
+    share();
     history();
     const waiting = table.queue.length > 0;
     const last = table.events.at(-1);
@@ -1559,7 +2003,8 @@
         : "Listening for replies…"
       : "The table is quiet.";
     if (waiting) timer = setTimeout(() => step(), 260);
-    else if (!table.viewer.alive) timer = setTimeout(() => change(vote), 1800);
+    else if (!table.viewer.alive && !Array.from(table.guests.keys()).some((p) => p.alive))
+      timer = setTimeout(() => change(vote), 1800);
   }
   function chat(action, alive) {
     action.innerHTML =
@@ -1597,7 +2042,8 @@
         }
       };
     } else {
-      $("#vote").remove();
+      if (table.multiplayer) $("#vote").onclick = () => change(vote);
+      else $("#vote").remove();
       action.insertAdjacentHTML("beforeend", "<b>Spectating · Voting follows the discussion</b>");
     }
     queueChat();
@@ -1625,6 +2071,7 @@
     }
   }
   function nextBallot() {
+    if (table.phase === "Vote") share();
     if ($("#film")) return;
     if (table.phase !== "Vote") {
       return playFilm(
@@ -1640,13 +2087,13 @@
       );
     }
     showVotes();
-    if (!pending && table.queue.some((p) => p !== table.viewer) && !$("#voteRetry")) {
+    if (!pending && table.queue.some((p) => !isHuman(table, p)) && !$("#voteRetry")) {
       clearTimeout(timer);
       timer = setTimeout(collectBallot, 180);
     }
   }
   async function collectBallot() {
-    const actor = table.queue.find((p) => p !== table.viewer);
+    const actor = table.queue.find((p) => !isHuman(table, p));
     if (!actor || pending || $("#film")) return;
     const turn = epoch;
     pending = true;
@@ -1706,21 +2153,38 @@
           return;
         }
       }
-      const answer = game.turn
-        ? value
-        : await decide(table, model, controller.signal, (name, words) => {
-            if (turn === epoch) preview(name, words);
-          });
+      if (table.guests.has(table.queue[0]) && value === undefined) {
+        pending = false;
+        share();
+        return;
+      }
+      const answer =
+        game.turn || table.guests.has(table.queue[0])
+          ? value
+          : await decide(table, model, controller.signal, (name, words) => {
+              if (turn === epoch) preview(name, words);
+            });
       if (turn !== epoch) return;
       $("#liveAnswer")?.remove();
+      if (table.phase === "Night" && table.queue[0] === visitor(table)) {
+        pendingVisit = true;
+        const tasks = [showGuests(answer)];
+        if (table.windows.get(table.viewer) === visitor(table) && nightLens) tasks.push(nightLens(answer));
+        await Promise.all(tasks);
+        if (turn !== epoch) return;
+        pendingVisit = false;
+      }
+      // Keep pointer capture through the pack's private proposal.
       if (
         table.phase === "Night" &&
-        table.queue[0] === visitor(table) &&
-        table.windows.get(table.viewer) === visitor(table) &&
-        nightLens
+        table.queue[0] !== visitor(table) &&
+        (watching.size || table.windows.get(table.viewer) === visitor(table))
       ) {
-        await nightLens(answer);
-        if (turn !== epoch) return;
+        act(table, answer);
+        pending = false;
+        game = view(table);
+        timer = setTimeout(() => step(), 0);
+        return;
       }
       if (table.phase === "Night") stopMap?.();
       act(table, answer);
@@ -2006,9 +2470,9 @@
   function movieFrame(c, w, h, t, shot) {
     t = Math.max(0, Math.min(1, t));
     const { phase, mask, round, title, subtitle } = shot;
-    const ink = "#0c1025",
+    const ink = mask ? "#1a0e20" : "#090e20",
       cream = "#fff0ca",
-      gold = "#ffc36d",
+      gold = mask ? "#ffbb67" : "#ffcb8f",
       mid = w >> 1;
     const rect = (color, x, y, a, b) => {
       c.fillStyle = color;
@@ -2078,7 +2542,7 @@
         x += 4 * s;
       }
     }
-    const floor = Math.floor(h * 0.65),
+    const floor = Math.min(h - 50, Math.floor(h * 0.72)),
       scale = Math.max(1, Math.min(3, Math.floor(w / 144), Math.floor(h / 98)));
     rect(ink, 0, 0, w, h);
     let caption = subtitle;
@@ -2273,7 +2737,9 @@
         accent = shot.role === "Werewolf" ? red : gold;
       for (let i = 0; i < 6; i++)
         rect(
-          ["#141832", "#1a2043", "#232952", "#313361", "#433d6a", "#514675"][i],
+          (mask
+            ? ["#1b1126", "#391930", "#592238", "#773344", "#8b3e46", "#54213e"]
+            : ["#0c1025", "#141c3b", "#212b4d", "#304169", "#45527c", "#606895"])[i],
           0,
           (i * floor) / 6,
           w,
@@ -2379,14 +2845,26 @@
         }
       }
     } else if (mask) {
-      for (let i = 0; i < 7; i++)
+      // Apartment windows slide past behind the six dealt cards.
+      for (let j = 0; j < 7; j++)
         rect(
-          ["#201730", "#2c1e41", "#402554", "#56305e", "#693462", "#834065", "#9c5068"][i],
-          i * 5,
-          i * 4,
-          w - i * 10,
-          floor - i * 8,
+          ["#271635", "#482040", "#7c3048", "#b64549", "#e06e52", "#f99d69", "#b64549"][j],
+          0,
+          (j * floor) / 7,
+          w,
+          Math.ceil(floor / 7),
         );
+      disc("#ffdd90", mid, floor * 0.46, Math.floor(floor * 0.35));
+      for (let k = 0; k < 2; k++)
+        for (let i = 0; i < w / 15 + 4; i++) {
+          const x = i * 15 - t * (k + 1) * 16,
+            y = floor * (0.34 + k * 0.23 + ((i * 31) % 19) / 70);
+          rect(k ? ink : "#672842", x, y, 16, floor - y);
+          rect(k ? ink : "#672842", x + 5, y - 8, 2, 9);
+          for (let j = 4; j < floor - y; j += 6)
+            for (let q = 2; q < 13; q += 4)
+              if ((i * q + j) % 11 < 4) rect(k ? gold : "#e37962", x + q, y + j, 2, 3);
+        }
       for (let i = 0; i < 96; i++) {
         const x = (i * 89) % w,
           y = (i * 37 + Math.floor(t * 24)) % floor;
@@ -2428,7 +2906,7 @@
       const day = phase === "Dawn" || (phase === "Finished" && !shot.wolfWon);
       const colors = day
         ? ["#45407b", "#6d5792", "#a3638e", "#d87b84", "#ffac79", "#ffd791", "#fff2ba"]
-        : ["#111432", "#1b2050", "#292d68", "#383f87", "#54549a", "#8667a4", "#b779a0"];
+        : ["#0b1026", "#121a38", "#202953", "#39446b", "#5e5c81", "#aa637e", "#e08172"];
       for (let i = 0; i < 7; i++)
         rect(colors[i], 0, Math.floor((i * floor) / 10), w, floor - Math.floor((i * floor) / 10));
       for (let i = 0; i < 90; i++) {
@@ -2445,7 +2923,7 @@
         my = Math.round(floor * (day ? 0.66 - 0.42 * t : 0.39 - 0.12 * t)),
         radius = Math.floor(Math.min(w * 0.09, floor * 0.165));
       disc(day ? "#ffbb7a" : "#7373ac", mx, my, radius + 3);
-      disc(day ? cream : "#ffe5bc", mx, my, radius);
+      disc(day ? cream : "#ff9d87", mx, my, radius);
       if (!day)
         for (const [x, y, r] of [
           [-0.5, 0.2, 0.19],
@@ -2548,7 +3026,29 @@
         rect(cream, x + 10, y - 2, 1, 4);
       }
     }
+    // Close the curtains in the city, or the tree line in the village.
+    const transition = Math.max(0, 1 - Math.min(t, 1 - t) * 10) ** 2;
+    for (const dir of [-1, 1]) {
+      const edge = (x, y, n, height, color) => rect(color, dir < 0 ? x : w - x - n, y, n, height);
+      if (mask) {
+        for (let j = 0; j < floor; j++) {
+          const fold = 2 + Math.floor(10 * (1 - j / floor) ** 3);
+          edge(0, j, fold, 1, "#390f28");
+          edge(fold, j, 1, 1, "#b2544b");
+        }
+      } else if (["Night", "Dawn", "Verdict", "Finished"].includes(phase)) {
+        for (let i = 0; i < 3; i++) {
+          const x = 3 + i * 8,
+            height = Math.floor(floor * (0.84 - i * 0.21));
+          for (let j = 0; j < height; j++)
+            edge(x, floor - height + j, Math.floor(j * 0.16 * (0.48 + (j % 11) * 0.05)) + 1, 1, ink);
+        }
+      }
+      edge(0, 0, Math.ceil(w * 0.5 * transition), floor, ink);
+    }
     rect(ink, 0, floor, w, h - floor);
+    rect(mask ? "#874157" : "#36486e", 0, floor, w, 1);
+    for (let i = -3; i <= 3; i++) rect(gold, mid - 3 + Math.abs(i), floor + i, 7 - 2 * Math.abs(i), 1);
     const lines = [""];
     for (const word of caption.split(" ")) {
       if ((lines.at(-1).length + word.length + 1) * 4 > w - 14) lines.push(word);
@@ -2617,6 +3117,7 @@
   }
   function playFilm(shot, duration, done) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    shot.mask ??= game?.game === "Impostor";
     const film = document.createElement("div");
     film.id = "film";
     film.innerHTML = '<canvas aria-hidden="true"></canvas><span role="status"></span><button>Skip →</button>';
@@ -2675,11 +3176,12 @@
     const mask = g.game === "Impostor",
       me = g.you;
     log.innerHTML =
-      '<button id="flip"><span class="back"><small>Nightjar</small><span class="seal">✦</span><strong>Flip your card</strong><small>' +
+      '<button id="flip"><span class="back"><small>Nightjar</small><canvas width="240" height="96" aria-hidden="true"></canvas><strong>Flip your card</strong><small>' +
       me.name +
       "</small></span></button>";
     action.textContent = mask ? "Category · " + g.category : "Keep your role secret.";
     const flip = $("#flip");
+    landscape("#flip canvas", mask);
     flip.onclick = () => {
       flip.disabled = true;
       const info = mask ? (me.word ? "Your word" : me.hint ? "Your hint" : "Category") : me.name;
@@ -2710,7 +3212,7 @@
   }
   let stopMap;
   let nightLens;
-  function showVillage(g, log, action, asleep = false) {
+  function showVillage(g, log, action, asleep = false, submit = null) {
     const me = g.you;
     const mate = g.players.find((q) => q.name === me.packmate && q.alive);
     const verb = nightAction[me.role];
@@ -2746,8 +3248,8 @@
       action.querySelector(".chatrow div").append(witness);
       for (const name of g.windows) {
         const i = homes.findIndex((home) => home.name === name);
-        const person = table.players[i];
-        if (table.spotted.has(person)) {
+        const person = table?.players[i];
+        if (!submit && table.spotted.has(person)) {
           homes[i].peeking = false;
           continue;
         }
@@ -2755,10 +3257,11 @@
         button.className = "figure";
         button.setAttribute("aria-label", "Catch " + name + " peeking");
         button.onclick = () => {
-          if (!spot(table, person)) return;
+          if (submit) submit(name, "spot");
+          else if (!spot(table, person)) return;
           homes[i].peeking = false;
           button.remove();
-          witness.innerHTML = nameLink(name) + " shut the window. They didn’t recognize you.";
+          witness.innerHTML = (submit ? name : nameLink(name)) + " shut the window. They didn’t recognize you.";
           paint();
         };
         $("#village").append(button);
@@ -2816,10 +3319,18 @@
       for (const [j, button] of Array.from($(".homes").children).entries())
         button.setAttribute("aria-pressed", String(i === j));
       const name = homes[i].name;
-      $("#address").innerHTML = name === me.name ? "Your house · " + nameLink(name) : nameLink(name) + "’s house";
+      if (submit) $("#address").textContent = name + "’s house";
+      else
+        $("#address").innerHTML =
+          name === me.name ? "Your house · " + nameLink(name) : nameLink(name) + "’s house";
       confirmButton.disabled = false;
       confirmButton.textContent = verb + " " + name;
-      confirmButton.onclick = () => confirmNight(g, name, log, action);
+      confirmButton.onclick = () => {
+        if (submit) {
+          stopMap?.();
+          submit(name);
+        } else confirmNight(g, name, log, action);
+      };
       paint();
     }
     for (const [i, home] of homes.entries()) {
@@ -2854,87 +3365,172 @@
     paint();
   }
   function sleepScene(g, action, state, paint) {
-    const map = $("#village"),
-      layer = map.querySelector(".homes");
+    const layer = $("#village .homes");
     action.innerHTML =
-      '<div class="chatrow"><div><b id="address" role="status">The village sleeps</b><p>Waiting for dawn…</p></div><button id="peek" class="primary">Watch</button></div>';
+      '<div class="chatrow"><div><b id="address" role="status">The village sleeps</b><p>Waiting for dawn…</p></div></div>';
+    if (g.turn || (guest ? !g.watch : !canPeek(table, table.viewer) || isHuman(table, visitor(table)))) return;
+    const relay = (kind) => send(guest.cid, guest.id, kind, { round: g.round, visit: g.visit });
     const heading = $("#address"),
       hint = action.querySelector("p"),
-      button = $("#peek");
-    function watch() {
-      state.lens = { x: 0.5, y: 0.53 };
-      layer.classList.add("lens");
-      heading.textContent = "Listening for footsteps…";
-      hint.textContent = "Drag the circle or use arrow keys to search the houses.";
-      button.remove();
-      let focus = 4;
-      function move(x, y) {
-        state.lens = { x, y };
-        state.hover = -1;
-        let best = Infinity;
-        state.homes.forEach((home, i) => {
-          const a = addressOnMap(i),
-            d = Math.hypot((a.x - x) * layer.clientWidth, (a.y - y) * layer.clientHeight);
-          if (d < best) {
-            best = d;
-            focus = i;
-          }
-        });
-        if (best < Math.min(layer.clientWidth, layer.clientHeight) * 0.12) state.hover = focus;
-        if (state.arrival !== undefined) {
-          const found = state.hover === state.arrival;
-          heading.textContent = found
-            ? "A shadow at " + state.homes[focus].name + "’s house"
-            : "Someone is outside";
-          if (state.found || found) hint.textContent = "You found them. Follow the shadow.";
-          else hint.textContent = "Search for a figure with red eyes. Use arrows or drag.";
-          if (found) state.found = true;
-          $("#follow").disabled = !state.found;
-        }
-        paint();
+      events = new AbortController();
+    const idle = "Hold on the village to peek. Release to hide.";
+    hint.textContent = idle;
+    layer.classList.add("lens");
+    layer.tabIndex = 0;
+    layer.setAttribute("aria-label", "Hold Space and use arrows to search. Release to hide.");
+    let input = null,
+      focus = 4,
+      resolveVisit,
+      locked = false,
+      dwell,
+      exposure;
+    const viewer = table?.viewer;
+    function recognize() {
+      if (guest) {
+        relay("identify");
+        return;
       }
-      layer.tabIndex = 0;
-      layer.setAttribute("aria-label", "Search houses with arrow keys");
-      layer.onpointerdown = (e) => {
-        layer.setPointerCapture(e.pointerId);
-        layer.onpointermove(e);
-      };
-      layer.onpointermove = (e) => {
-        const b = layer.getBoundingClientRect();
-        const clamp = (v) => Math.max(0, Math.min(1, v));
-        move(clamp((e.clientX - b.left) / b.width), clamp((e.clientY - b.top) / b.height));
-      };
-      layer.onkeydown = (e) => {
-        const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 3, ArrowUp: -3 }[e.key];
-        if (!delta) return;
-        e.preventDefault();
-        const a = addressOnMap((focus + delta + 9) % 9);
-        move(a.x, a.y);
-      };
-      layer.focus({ preventScroll: true });
-      nightLens = (name) =>
-        new Promise((resolve) => {
-          state.finish = resolve;
-          state.arrival = state.homes.findIndex((h) => h.name === name);
-          const follow = document.createElement("button");
-          follow.id = "follow";
-          follow.className = "primary";
-          follow.textContent = "Follow";
-          follow.onclick = resolve;
-          action.firstChild.append(follow);
-          move(state.lens.x, state.lens.y);
-        });
+      table.exposed.set(viewer, false);
+      reveal(visitor(table));
+    }
+    function reveal(actor) {
+      if (input === null || locked || !state.homes[state.arrival]) return;
+      locked = true;
+      heading.textContent =
+        actor.name +
+        (actor.role === "Werewolf" ? " · Wolf" : "") +
+        " at " +
+        state.homes[state.arrival].name +
+        "’s house";
+      hint.textContent = "Release now to hide!";
+      layer.classList.add("danger");
+      exposure = setTimeout(() => {
+        if (!guest) table.exposed.set(viewer, true);
+        close();
+      }, 3000);
+    }
+    function close() {
+      if (input === null) return;
+      input = null;
+      clearTimeout(dwell);
+      dwell = null;
+      clearTimeout(exposure);
+      layer.classList.remove("danger");
+      if (guest) relay("hide");
+      else if (!locked) table.windows.delete(table.viewer);
+      state.hover = -1;
+      state.lens = null;
+      state.arrival = undefined;
+      heading.textContent = "The village sleeps";
+      hint.textContent = idle;
+      paint();
+      resolveVisit?.();
+    }
+    function move(x, y) {
+      if (input === null || locked) return;
+      state.lens = { x, y };
+      let best = Infinity;
+      state.homes.forEach((home, i) => {
+        const a = addressOnMap(i),
+          d = Math.hypot((a.x - x) * layer.clientWidth, (a.y - y) * layer.clientHeight);
+        if (d < best) {
+          best = d;
+          focus = i;
+        }
+      });
+      state.hover = best < Math.min(layer.clientWidth, layer.clientHeight) * 0.12 ? focus : -1;
+      const found = state.arrival !== undefined && state.hover === state.arrival;
+      heading.textContent = found
+        ? "A shadow at " + state.homes[focus].name + "’s house"
+        : state.arrival === undefined
+          ? "Listening for footsteps…"
+          : "Someone is outside";
+      hint.textContent = found ? "Hold still to identify them." : "Search the houses. A wolf might see you.";
+      if (!found) {
+        clearTimeout(dwell);
+        dwell = null;
+      } else if (!dwell) dwell = setTimeout(recognize, 700);
       paint();
     }
-    if (table.windows.get(table.viewer) === visitor(table)) return watch();
-    if (!canPeek(table, table.viewer)) {
-      button.remove();
+    function begin(id) {
+      if (locked || input !== null || (!guest && (pendingVisit || !peek(table, table.viewer)))) return false;
+      if (guest) relay("hold");
+      input = id;
+      return true;
+    }
+    function track(e) {
+      if (input !== e.pointerId) return;
+      const b = layer.getBoundingClientRect(),
+        clamp = (v) => Math.max(0, Math.min(1, v));
+      move(clamp((e.clientX - b.left) / b.width), clamp((e.clientY - b.top) / b.height));
+    }
+    layer.onpointerdown = (e) => {
+      if (e.button !== 0 || !begin(e.pointerId)) return;
+      layer.focus({ preventScroll: true });
+      try {
+        layer.setPointerCapture(e.pointerId);
+      } catch {
+        // Window listeners also handle release if capture is unavailable.
+      }
+      track(e);
+    };
+    layer.onpointermove = track;
+    layer.onlostpointercapture =
+      layer.onpointerup =
+      layer.onpointercancel =
+        (e) => {
+          if (input === e.pointerId) close();
+        };
+    layer.oncontextmenu = (e) => e.preventDefault();
+    layer.onkeydown = (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat && begin("keyboard")) {
+          const a = addressOnMap(focus);
+          move(a.x, a.y);
+        }
+        return;
+      }
+      const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 3, ArrowUp: -3 }[e.key];
+      if (input !== "keyboard" || !delta) return;
+      e.preventDefault();
+      const a = addressOnMap((focus + delta + state.homes.length) % state.homes.length);
+      move(a.x, a.y);
+    };
+    layer.onkeyup = (e) => {
+      if (input === "keyboard" && e.code === "Space") close();
+    };
+    layer.onblur = close;
+    const release = (e) => {
+      if (e.pointerId === input) close();
+    };
+    window.addEventListener("pointerup", release, { signal: events.signal });
+    window.addEventListener("pointercancel", release, { signal: events.signal });
+    window.addEventListener("blur", close, { signal: events.signal });
+    document.addEventListener("visibilitychange", close, { signal: events.signal });
+    state.finish = () => {
+      events.abort();
+      close();
+      if (guest) {
+        guest.face = null;
+        guest.shadow = null;
+      }
+    };
+    if (guest) {
+      guest.shadow = (name) => {
+        if (input === null) return;
+        state.arrival = state.homes.findIndex((h) => h.name === name);
+        move(state.lens.x, state.lens.y);
+      };
+      guest.face = (m) => reveal({ name: m.name, role: m.wolf ? "Werewolf" : "" });
       return;
     }
-    hint.textContent = "Watch once tonight. A wolf might see you.";
-    button.onclick = () => {
-      if (peek(table, table.viewer)) watch();
-    };
+    nightLens = (name) =>
+      new Promise((resolve) => {
+        resolveVisit = resolve;
+        state.arrival = state.homes.findIndex((h) => h.name === name);
+        move(state.lens.x, state.lens.y);
+      });
   }
   function confirmNight(g, name, log, action) {
     stopMap?.();
@@ -2968,6 +3564,7 @@
   }
   function drawBoard() {
     stopMap?.();
+    share();
     clearTimeout(timer);
     const g = game,
       me = g.you,
@@ -2976,13 +3573,12 @@
     $("#lobby").hidden = true;
     $("#table").hidden = $("#leave").hidden = false;
     const phase = g.phase;
+    host.dataset.story = g.game;
     $("#table").dataset.phase = phase;
     $("#card").innerHTML =
       phase === "Deal" || phase === "Night"
         ? ""
-        : '<img src="nightjar-' +
-          (mask ? "mask" : "wolf") +
-          '.svg" alt=""><div><small>Your private card · ' +
+        : '<canvas width="240" height="96" aria-hidden="true"></canvas><div><small>Your private card · ' +
           me.name +
           "</small><h2>" +
           me.role +
@@ -2999,6 +3595,7 @@
           "</p>" +
           me.notes.map((n) => "<p>" + escapeHTML(n) + "</p>").join("") +
           "</div>";
+    if ($("#card canvas")) landscape("#card canvas", mask);
     const names =
       mask && g.order.length
         ? g.order
@@ -3042,7 +3639,7 @@
     };
     $("#top").className = phase === "Night" ? "awake" : mask ? "masks" : "village";
     $("#top").innerHTML =
-      (mask || (phase === "Night" && g.turn) ? "" : skyline(phase)) +
+      (phase === "Night" ? "" : '<canvas width="240" height="96" aria-hidden="true"></canvas>') +
       "<div><small>" +
       g.game +
       " / Round " +
@@ -3050,6 +3647,17 @@
       "</small><h2>" +
       headline[phase] +
       '</h2></div><button id="help">Rules</button>';
+    if ($("#top canvas")) landscape("#top canvas", mask);
+    if (table.guests.size) {
+      const seats = document.createElement("button");
+      seats.textContent = "Friends";
+      seats.onclick = () => {
+        for (const [p, cid] of table.guests) {
+          if (confirm(offered.get(cid).name + " is " + p.name + ". Replace this player with AI?")) dropSeat(p);
+        }
+      };
+      $("#top").append(seats);
+    }
     $("#help").onclick = () =>
       alert(
         guide[g.game] +
@@ -3081,7 +3689,9 @@
         return showVillage(g, log, action);
       }
       showVillage(g, log, action, true);
-      timer = setTimeout(() => step(), canPeek(table, table.viewer) ? 2400 : 350);
+      const humanVisit = isHuman(table, visitor(table));
+      const canWatch = !humanVisit && [table.viewer, ...table.guests.keys()].some((p) => canPeek(table, p));
+      timer = setTimeout(() => step(), canWatch ? 2400 : 350);
       return;
     }
     if (phase === "Guess" && g.turn) {
@@ -3172,6 +3782,11 @@
   }
 
   window.Nightjar = {
+    reconnect(cid) {
+      if (guest?.cid === cid) send(cid, guest.id, guest.state ? "sync" : "join");
+      if (dialog.open && mode) friends();
+    },
+    receive,
     pause() {
       $("#screen").hidden = true;
       cancelTurn();
@@ -3182,6 +3797,11 @@
       this.pause();
       model ||= localStorage.getItem("nightjar.model") || S.model || "gemma3:1b";
       container.replaceChildren(host);
+      if (guest) {
+        send(guest.cid, guest.id, "sync");
+        if (guest.state) guestBoard(guest.state);
+        return;
+      }
       if (game) {
         $("#screen").hidden = false;
         draw();

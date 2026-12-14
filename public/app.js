@@ -7536,6 +7536,7 @@ async function onPeerMessage(m, socket = peer.ws) {
       if (peer.target === m.cid) peer.target = null;
     } else if (isContact(m.cid) && await verifyPeer(m) === m.cid && socket === peer.ws) {
       peer.online.set(m.cid, m);
+      window.Nightjar?.reconnect(m.cid);
       const c = contacts.find(x => x.cid === m.cid); if (c && c.name !== m.name) { c.name = m.name; saveContacts(); }
     }
     renderPeople(); return;
@@ -7569,6 +7570,7 @@ async function onPeerMessage(m, socket = peer.ws) {
   const from = onlineById(m.from); if (!from) return;
   let o; try { o = JSON.parse(await unseal(await keyFor(from.pub), m.msg, "albatross-peer")); } catch { return; }
   if (socket !== peer.ws || !isContact(from.cid)) return;
+  if (o?.t === "nightjar") return window.Nightjar?.receive(from, o);
   if (["message", "message-received", "beam-read", "beam-read-ack", "beam-delete", "beam-delete-ack", "beam-file-get", "beam-file-data"].includes(o.t)) return window.beamChat?.receive(from, o);
   const out = xfers.peer.find(x => x.tid === o.tid && x.dir === "out");
   const inc = xfers.peer.find(x => x.tid === o.tid && x.dir === "in");
