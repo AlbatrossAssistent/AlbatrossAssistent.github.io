@@ -1975,6 +1975,7 @@
 
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
+  window.AlbatrossLanguage?.register(root);
   root.innerHTML = `<link rel="stylesheet" href="nightjar.css">
 <header><div class="brand"><svg viewBox="0 0 42 42" width="38" aria-hidden="true"><rect width="42" height="42" rx="12" fill="#192f30"/><path fill="#f3ebd5" d="M5 10 21 18 37 10 30 28 21 35 12 28Z"/><path fill="#192f30" d="M11 18 19 21 17 24 14 23ZM31 18 23 21 25 24 28 23Z"/><path fill="#ee784b" d="M18 26H24L21 31Z"/></svg>Nightjar</div>
 <div class="tools"><button id="sound" aria-label="Game sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button><button id="screen" hidden aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
@@ -3054,6 +3055,7 @@
       const clue = e.phase === "Clues";
       const item = document.createElement(e.name ? "article" : "div");
       if (e.name) {
+        item.translate = false;
         item.className = e.name === game.you.name ? "mine" : "";
         item.innerHTML =
           avatar(e.name) +

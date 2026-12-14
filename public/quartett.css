@@ -789,3 +789,57 @@ dialog a {
     animation: none;
   }
 }
+
+.showcase {
+  pointer-events: auto;
+}
+.footnote {
+  line-height: 1.35;
+  padding: 7px 10px;
+}
+.footnote a {
+  color: var(--rust);
+  font-weight: 600;
+}
+.stats button:is([data-stat="birth"], [data-stat="deaths"]) {
+  grid-template-columns: 16px 1fr auto;
+  gap: 4px;
+  padding-inline: 8px;
+}
+.stats button:is([data-stat="birth"], [data-stat="deaths"]) em {
+  display: none;
+}
+.stats button:is([data-stat="birth"], [data-stat="deaths"]) b {
+  font-size: 16px;
+}
+.settings {
+  gap: 8px;
+}
+.settings select {
+  font-size: 13px;
+  padding: 7px 4px;
+}
+.seat b {
+  font-size: 14px;
+}
+@container (max-width:640px) {
+  .group:has(.chosen) .footnote,
+  .cards:has(.chosen) .footnote {
+    display: block;
+  }
+  .stats button {
+    font-size: 12px;
+  }
+  .seat {
+    gap: 6px;
+  }
+}
+
+:host(:lang(de)) .intro h1 {
+  font-size: clamp(39px, 6.6cqw, 76px);
+}
+@container (max-width:750px) {
+  :host(:lang(de)) .intro h1 {
+    font-size: clamp(36px, 11cqw, 60px);
+  }
+}

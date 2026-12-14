@@ -93,6 +93,14 @@
     root = host.attachShadow({ mode: "open" });
   root.innerHTML =
     '<link rel="stylesheet" href="quartett.css"><main></main><dialog aria-labelledby="help"><button data-do="close" class="cross" aria-label="Close">×</button><small>Field guide</small><h2 id="help">How to play</h2><div></div></dialog>';
+  const german = () => window.AlbatrossLanguage?.code === "de";
+  window.AlbatrossLanguage?.register(root);
+  window.addEventListener("albatrosslanguage", () => {
+    if (deck) {
+      render();
+      if (dialog.open) help();
+    }
+  });
   const main = root.querySelector("main"),
     dialog = root.querySelector("dialog");
   const remote = "wss://burrow-72h3.onrender.com/quartett",
@@ -109,6 +117,7 @@
     botTimer,
     limit = 32,
     bots = 1,
+    difficulty = "normal",
     busy = false;
   const num = (n) => String(n).padStart(2, "0");
   const action = (key, text, cl = "") => `<button class="${cl}" data-do="${key}">${text}</button>`;
@@ -116,17 +125,41 @@
   const stamp =
     '<div class="brand"><i>Q</i><div>Despots &amp; Tyrants<small>Quartett · Political satire</small></div></div>';
   function help() {
-    dialog.querySelector("div").innerHTML =
-      `<p>Play against 1–6 bots or one friend. The 32 cards are divided as evenly as possible, with a random starting seat for any extras. The starting player is chosen at random. On your turn, pick a row on your top card. Higher wins except for age, where younger wins.</p>
+    dialog.querySelector("div").innerHTML = german()
+      ? `<p>Spiele gegen 1–6 Bots oder einen Freund. Die 32 Karten werden möglichst gleich verteilt. Wer beginnt, entscheidet das Los. Wähle eine Zeile deiner obersten Karte. Pfeile zeigen, ob die höhere oder niedrigere Zahl gewinnt.</p>
+    <p>Alle decken eine Karte auf. Der beste Wert gewinnt alle aufgedeckten Karten und den Pot. Wer gewinnt, ist am Zug. Bei Gleichstand an der Spitze wandern alle Karten in den Pot. Wähle dann eine andere Kategorie. Wer keine Karten mehr hat, scheidet aus. Falls nötig, ist der nächste Spieler an der Reihe.</p>
+    <p>Wer zuletzt übrig ist, erhält den Pot. Sind alle Stapel leer, endet die Partie unentschieden. Beim Rundenlimit zählt der größte Stapel ohne Pot. Bei Gleichstand gibt es keinen Sieger.</p>
+    <p>Leicht wählt zufällig. Normal wählt manchmal die stärkste Kategorie. Schwer vergleicht dafür die eigene Karte mit dem gesamten Kartensatz. Einladungen verfallen nach 15 Minuten Inaktivität.</p>
+    <h3>Fakten und Satire</h3><p>Skrupellosigkeit ist eine erfundene Wertung. Die Opferzahl bezieht sich auf das jeweils genannte Ereignis oder den Zeitraum. Sie ist keine persönliche Gesamtbilanz. Zahlen und Schätzungen sind unterschiedlich gut belegt. Bei Spannweiten zählt der untere Wert. Weniger Tote gewinnen.</p>
+    <p>Amtsdauer und Alter beziehen sich auf einen ausgewählten Machtzeitraum nach <a href="${deck.source}" target="_blank" rel="noopener noreferrer">Archigos 2.9</a>. Geburtsdaten können umstritten sein. ≈ kennzeichnet ungefähre Jahresangaben. Beim Geburtsdatum gewinnt das frühere Datum.</p>`
+      : `<p>Play against 1–6 bots or one friend. The 32 cards are divided as evenly as possible, with a random starting seat for any extras. The starting player is chosen at random. On your turn, pick a row on your top card. Follow the arrows. Younger takeover age, fewer deaths and earlier birth dates win.</p>
     <p>Everyone with cards reveals one. The best score takes all revealed cards and the pot, then chooses next. A tie for best sends every revealed card to the pot. Pick a different stat next time. The chooser stays the same unless out of cards, when the next remaining player chooses.</p>
     <p>Empty piles drop out. The last player takes any pot. If everyone runs out, it’s a draw. At the round limit the biggest pile wins, tied leaders draw and the pot stays unclaimed.</p>
-    <p>Each bot chooses its strongest percentile against the whole deck. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
-    <h3>Facts and fiction</h3><p>This is political satire about abuses of power. The one-liners are original jokes. Fantasy stash (in imaginary billions of dollars), personality cult and megalomania are invented game scores. They are not financial estimates or diagnoses.</p>
+    <p>Easy picks randomly. Normal sometimes chooses its strongest percentile. Hard always does. Bots never see your hidden card. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
+    <h3>Facts and fiction</h3><p>Ruthlessness is an invented satire score. Each death figure covers the event or period named on the card. They differ in scope, evidence and uncertainty. These are not personal lifetime totals. For ranges the lower end is used. Fewer deaths win.</p>
     <p>Period, completed years and age refer to one selected spell as effective leader, which can differ from formal office dates. Ages marked ≈ use birth year only. Dates follow <a href="https://rochester.edu/college/faculty/hgoemans/data.htm" target="_blank" rel="noopener noreferrer">Goemans, Gleditsch &amp; Chiozza, Archigos 2.9</a>. Historical dates may be disputed.</p>`;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+  }
+  function value(c, key) {
+    const n = c.stats[key],
+      approx = c.header.approx ? "≈" : "";
+    if (key === "age") return approx + n;
+    if (key === "birth") {
+      const raw = String(n);
+      return raw.endsWith("0000")
+        ? "≈" + raw.slice(0, 4)
+        : german()
+          ? raw.slice(6) + "." + raw.slice(4, 6) + "." + raw.slice(0, 4)
+          : raw.slice(0, 4) + "-" + raw.slice(4, 6) + "-" + raw.slice(6);
+    }
+    return n.toLocaleString(german() ? "de-DE" : "en-US");
   }
   function card(id, interactive = false, side = 0, sample = false) {
-    const { header: h, line, stats } = deck.cards[id];
+    const c = deck.cards[id];
+    const { header: h } = c;
+    const line = german() ? c.lineDe : c.line;
+    const scope = german() ? c.scopeDe : c.scope;
+    const link = (url, label) => `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     const result = sample ? null : state?.result;
     const winner = result?.winner === side;
     return `<article class="card ${winner ? "wins" : ""}">
@@ -138,9 +171,11 @@
             blocked = !sample && !result && s.key === state?.blocked;
           const verb = s.high ? "Higher wins" : "Lower wins";
           return `<button data-stat="${s.key}" title="${blocked ? "Choose a different stat after a tie" : verb}" ${interactive && !blocked ? "" : "disabled"} class="${chosen ? "chosen" : ""} ${blocked ? "locked" : ""}">
-          <span class="arrow" aria-label="${verb}">${s.high ? "↑" : "↓"}</span><span>${s.label}${s.satire ? " *" : ""}</span><b>${s.key === "age" && h.approx ? "≈" : ""}${stats[s.key]}</b><em>${s.unit}</em></button>`;
+          <span class="arrow" aria-label="${verb}">${s.high ? "↑" : "↓"}</span><span>${s.label}${s.satire ? " *" : ""}</span><b>${value(c, s.key)}</b><em>${s.unit}</em></button>`;
         })
-        .join("")}</div><div class="footnote">* Invented satire scores</div>
+        .join(
+          "",
+        )}</div><div class="footnote"><div>${link(c.deathSource, german() ? "Todesfälle" : "Deaths")} · ${escape(scope)}</div><span>* Satirical rating</span> · ${link(c.source, german() ? "Anekdote" : "Anecdote")}${c.birthSource ? " · " + link(c.birthSource, german() ? "Geburt" : "Birth") : ""}</div>
     </article>`;
   }
   const back = () =>
@@ -151,9 +186,9 @@
       <h1>Despots<br><span>&amp; Tyrants</span></h1>
       <div class="edition">Q U A R T E T T</div>
       <p>32 rulers. Up to seven players. One spectacular shortage of self-awareness.</p>
-      <div class="settings"><label>AI opponents<select id="bots">${Array.from({ length: 6 }, (_, i) => `<option value="${i + 1}" ${bots === i + 1 ? "selected" : ""}>${i + 1} ${i ? "bots" : "bot"}</option>`).join("")}</select></label><label>Match length<select id="limit">${rules.limits.map((n) => `<option value="${n}" ${limit === n ? "selected" : ""}>${n ? n + " rounds" : "Full deck · no limit"}</option>`).join("")}</select></label></div>
+      <div class="settings"><label>AI opponents<select id="bots">${Array.from({ length: 6 }, (_, i) => `<option value="${i + 1}" ${bots === i + 1 ? "selected" : ""}>${i + 1} ${i ? "bots" : "bot"}</option>`).join("")}</select></label><label>Match length<select id="limit">${rules.limits.map((n) => `<option value="${n}" ${limit === n ? "selected" : ""}>${n ? n + " rounds" : "Full deck · no limit"}</option>`).join("")}</select></label><label>Difficulty<select id="difficulty">${["easy", "normal", "hard"].map((x, i) => `<option value="${x}" ${difficulty === x ? "selected" : ""}>${["Easy", "Normal", "Hard"][i]}</option>`).join("")}</select></label></div>
       <div class="actions">${action("solo", "Play solo →", "hot")}${action("host", "Invite a friend · 1v1")}</div>
-      <p class="fine">The dates are historical. The money and ego scores are made up.</p>
+      <p class="fine">Death figures cover different events. Ruthlessness is satire.</p>
       </section><div class="showcase" aria-hidden="true">${back()}${card(deck.cover ?? 0, false, 0, true)}</div></div>`;
   }
   const seats = ["You", "Ada", "Bruno", "Cleo", "Dante", "Ezra", "Faye"];
@@ -168,7 +203,7 @@
       ${c ? portrait(c.header) : count ? (i === 0 ? "<i>★</i>" : '<i class="hiddenCard">Q</i>') : "<i>—</i>"}
       <div><strong>${seats[i]}</strong> · ${count ? count + " left" : "Out"}
       <span>${c ? escape(c.header.name) : !count ? "Eliminated" : v.turn === i ? "Choosing…" : i === 0 ? "Your card" : "Face down"}</span></div>
-      ${c ? `<b>${win ? "★ " : ""}${c.stats[chosen.key]} <em>${chosen.unit}</em></b>` : ""}
+      ${c ? `<b>${win ? "★ " : ""}${value(c, chosen.key)} <em>${chosen.unit}</em></b>` : ""}
       </div>`;
       })
       .join("");
@@ -201,7 +236,7 @@
     const sub = r
       ? chosen.label + " · " + (r.winner < 0 ? "Tied for best" : chosen.high ? "Higher wins" : "Lower wins")
       : turn
-        ? "↑ Higher wins   /   ↓ Younger wins"
+        ? "↑ Higher wins   /   ↓ Lower wins"
         : !v.counts[0]
           ? "You’re out · Watching the table"
           : "Your top card stays private until the reveal.";
@@ -258,7 +293,7 @@
     if (game && !v.result && v.turn > 0) {
       clearTimeout(botTimer);
       botTimer = setTimeout(
-        () => move("pick", rules.bot(deck, game.hands[v.turn][0], game.blocked), v.turn),
+        () => move("pick", rules.bot(deck, game.hands[v.turn][0], game.blocked, Math.random, difficulty), v.turn),
         1050,
       );
     }
@@ -322,6 +357,7 @@
     };
   }
   root.addEventListener("change", (e) => {
+    if (e.target.id === "difficulty") difficulty = e.target.value;
     if (e.target.id === "bots") bots = Number(e.target.value);
     if (e.target.id === "limit") limit = Number(e.target.value);
   });
@@ -343,7 +379,12 @@
         dialog.close();
         break;
       case "leave":
-        if (!state || state.winner !== null || confirm("Leave this match?")) leave();
+        if (
+          !state ||
+          state.winner !== null ||
+          confirm(window.AlbatrossLanguage?.translate("Leave this match?") ?? "Leave this match?")
+        )
+          leave();
         break;
       case "again":
       case "next":

@@ -41,7 +41,12 @@
     return Math.sign((a.stats[stat.key] - b.stats[stat.key]) * (stat.high ? 1 : -1));
   }
   // This function has no access to the match or the other player's cards.
-  function bot(deck, id, blocked, random = Math.random) {
+  function bot(deck, id, blocked, random = Math.random, difficulty = "hard") {
+    const choices = deck.stats.filter((s) => s.key !== blocked);
+    // Easy picks a random legal row. Normal mixes that with the percentile strategy.
+    if (difficulty === "easy" || (difficulty === "normal" && random() < 0.55)) {
+      return choices[Math.floor(random() * choices.length)].key;
+    }
     let best = -1,
       keys = [];
     for (const stat of deck.stats) {

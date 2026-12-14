@@ -6362,6 +6362,7 @@ function startHomeJarvis(canvas) {
 }
 // Home: a launcher. One box (type to ask the AI, or type a tool's name and press Enter), the tools as a plain list, your recent
 // chats next to them, and the PC's status as one line. No sidebars, no top bar.
+window.addEventListener("albatrosslanguage",()=>{const date=$("#home .hm-date");if(date) date.textContent=new Date().toLocaleDateString(document.documentElement.lang,{weekday:"long",day:"numeric",month:"long"});});
 function renderHome() {
   const home = $("#home");
   const svg = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
@@ -6437,7 +6438,7 @@ function renderHome() {
   const row = ([k, ic, t, hint]) => `<button class="hm-row" type="button" title="${esc(hint)}" data-go="${k}" data-find="${esc((t + " " + hint).toLowerCase())}"><span class="hm-ti">${glyph(k, ic)}</span><span class="hm-tx"><span class="hm-name">${esc(t)}</span><span class="hm-hint">${esc(hint)}</span></span></button>`;
   const h = new Date().getHours(), name = !guestMode && S.files.name ? ", " + S.files.name : "";
   const hello = (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening") + name;
-  const today = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  const today = new Date().toLocaleDateString(document.documentElement.lang, { weekday: "long", day: "numeric", month: "long" });
   // the four things people start most, as big cards; everything else is in the tile grid below
   const quick = [["chat", TYPE_ICON.chat, "New chat", "Ask, write, code"], ["image", I.image, "New picture", "Describe it, get it drawn"], ...(guestMode ? [] : [["jarvis", I.jarvis, "Talk", "Jarvis, by voice"], ["notes", I.notes, "Notes", "Lists and to-dos"]])];
   const gluOn = (() => { try { return !!(window.AlbatrossAndroid && window.AlbatrossAndroid.glucose && JSON.parse(window.AlbatrossAndroid.glucose()).on); } catch { return false; } })();
@@ -6512,7 +6513,7 @@ function renderHome() {
     const q = ta.value.trim().toLowerCase();
     // a short query that matches a tool name filters; a sentence is a question for the AI
     const findMode = q && q.split(/\s+/).length <= 2;
-    rows.forEach((r) => (r.hidden = !!findMode && !r.dataset.find.includes(q)));
+    rows.forEach((r) => (r.hidden = !!findMode && !r.dataset.find.includes(q) && !r.textContent.toLowerCase().includes(q)));
     home.querySelectorAll(".hm-group").forEach((g) => (g.hidden = !g.querySelector(".hm-row:not([hidden])")));
     home.querySelector(".hm-none").hidden = !findMode || visible().length > 0;
     home.querySelector(".hm-quick").hidden = !!findMode;
@@ -8209,8 +8210,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.16";
+const APP_VERSION = "2026-12-14.17";
 const WHATS_NEW = [
+  ["2026-12-14.17", ["Switch between English and German in Settings → Appearance. Quartett now has three bot difficulties, five revised stats and historical anecdotes with sources."]],
   ["2026-12-14.16", ["Choose one to six AI opponents in Quartett. See every revealed card and follow the remaining players if you run out of cards."]],
   ["2026-12-14.15", ["Open AI games and choose Quartett to play Despots & Tyrants. Compare 32 satirical cards against the bot or share a private match link with a friend."]],
   ["2026-12-14.14", ["Give your Nightjar character your own name in Werewolf and Impostor. Type up to 16 characters in Player name and choose Save & use. Matching names get a number for that match."]],

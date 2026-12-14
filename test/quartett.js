@@ -12,7 +12,7 @@ test("all 32 different subjects have complete, comparable cards", () => {
   assert.equal(new Set(deck.cards.map((c) => c.header.name)).size, 32);
   assert.deepEqual(
     deck.stats.filter((s) => !s.high).map((s) => s.key),
-    ["age"],
+    ["age", "deaths", "birth"],
   );
   for (const { header, line, stats } of deck.cards) {
     assert.ok(header.name && header.country && header.period && header.portrait.cut && header.ref && line);
@@ -204,8 +204,8 @@ test("WebSocket invitations, private draws, turns, rematch and disconnection", {
     }
     const active = views[0].turn;
     const key = views[0].blocked === "years" ? "age" : "years";
-    send(seats[1 - active], { type: "pick", round, key: "ego" });
-    send(seats[active], { type: "pick", round: round - 1, key: "ego" });
+    send(seats[1 - active], { type: "pick", round, key: "ruth" });
+    send(seats[active], { type: "pick", round: round - 1, key: "ruth" });
     const result = await action(seats[active], { type: "pick", round, key });
     assert.equal(result[0].theirs, views[1].mine);
     assert.equal(result[1].theirs, views[0].mine);
@@ -239,7 +239,7 @@ test("1–6 bots share a balanced deal, keep draws private and skip empty hands"
         const draws = g.hands.map((h) => h[0] ?? null);
         const k = rules.bot(deck, v.mine, v.blocked, random);
         const scores = draws.map((id) =>
-          id === null ? -Infinity : deck.cards[id].stats[k] * (k === "age" ? -1 : 1),
+          id === null ? -Infinity : deck.cards[id].stats[k] * (deck.stats.find((s) => s.key === k).high ? 1 : -1),
         );
         const best = Math.max(...scores);
         assert.ok(rules.play(deck, g, g.turn, k));
@@ -273,4 +273,45 @@ test("a tie at the top puts every card in the pot and passes an eliminated choos
   assert.equal(g.result.take, 5);
   assert.equal(g.winner, 2);
   assert.equal(g.hands[2].length, 6);
+});
+
+test("each card has bilingual context, evidence links and ordered dates", () => {
+  assert.deepEqual(
+    deck.stats.map((s) => s.key),
+    ["age", "years", "deaths", "ruth", "birth"],
+  );
+  for (const c of deck.cards) {
+    assert.ok(c.lineDe && c.scope && c.scopeDe);
+    for (const url of [c.source, c.deathSource]) assert.equal(new URL(url).protocol, "https:");
+    assert.ok(c.stats.deaths > 0);
+    const date = String(c.stats.birth);
+    assert.ok(/^\d{8}$/.test(date));
+    if (!date.endsWith("0000"))
+      assert.ok(Date.parse(date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6)));
+  }
+});
+test("easy and normal can miss the strongest stat without selecting a locked row", () => {
+  for (const difficulty of ["easy", "normal", "hard"]) {
+    for (const stat of deck.stats)
+      assert.notEqual(
+        rules.bot(deck, 0, stat.key, () => 0, difficulty),
+        stat.key,
+      );
+  }
+  assert.equal(
+    rules.bot(deck, 0, null, () => 0, "easy"),
+    "age",
+  );
+  assert.equal(
+    rules.bot(deck, 0, null, () => 0, "normal"),
+    "age",
+  );
+  assert.notEqual(
+    rules.bot(deck, 0, null, () => 0, "hard"),
+    "age",
+  );
+  assert.equal(
+    rules.bot(deck, 0, null, () => 0.8, "normal"),
+    rules.bot(deck, 0, null, () => 0.8, "hard"),
+  );
 });

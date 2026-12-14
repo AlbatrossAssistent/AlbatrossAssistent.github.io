@@ -19,9 +19,10 @@
   a.btn { display: inline-block; font-weight: 600; padding: 12px 26px; border-radius: 999px; background: #0A84FF; color: #fff; text-decoration: none; margin-bottom: 12px; }
   .ok { color: var(--ok); } .bad { color: var(--bad); }
 </style>
+<script src="de.js"></script><script src="language.js"></script>
 </head>
 <body>
-<main>
+<main><select id="appLanguage" data-language aria-label="Language"><option value="en">English</option><option value="de">Deutsch</option></select>
   <img src="icon-192.png" alt="" onerror="this.remove()">
   <h1>Sign in to Moonbase</h1>
   <p id="t">Continue with Google here, then go back to the Moonbase app on this phone.</p>
