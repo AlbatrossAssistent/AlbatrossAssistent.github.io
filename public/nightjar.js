@@ -290,7 +290,20 @@
       ivory = "#fff4cc";
     box("#252a40", 0, 0, 20, 20);
     box(coat, 0, 1, 20, 18);
-    box("#19173755", 0, 1, 20, 18);
+    box("#19173782", 0, 1, 20, 18);
+    // Warm sunset behind a backlit portrait.
+    for (const [x, y, w] of [
+      [5, 2, 10],
+      [3, 4, 14],
+      [2, 6, 16],
+      [1, 8, 18],
+      [2, 12, 16],
+      [4, 14, 12],
+    ])
+      box("#ffcb905e", x, y, w, y === 8 ? 4 : 2);
+    for (const x of [0, 2, 15, 18]) box("#30213e92", x, 11 + (x % 3), 2, 7 - (x % 3));
+    box("#ffdc99", 1, 5, 1, 1);
+    box("#ffe6a4", 18, 3, 1, 1);
     box(hair, 4, 4, 12, 10);
     if (style === 1 || style === 4) box(hair, 3, 6, 14, 12);
     if (style === 3) for (const x of [2, 6, 10, 14]) box(hair, x, 3 + (x % 3), 4, 6);
@@ -310,6 +323,20 @@
     box(hair, 4, 3, 12, 4);
     box(hair, 6, 2, 8, 2);
     box(shine, 6, 3, 5, 1);
+    box("#ffbc80", 4, 3, 1, 3);
+    box("#fff5d366", 6, 2, 4, 1);
+    box("#16172f88", 12, 4, 4, 3);
+    box("#16172f88", 7, 6, 5, 1);
+    box("#ffe3a7af", 5, 8, 1, 3);
+    box("#ffeac48f", 9, 10, 1, 2);
+    box(shade, 10, 12, 1, 1);
+    box("#ee685a66", 6, 12, 2, 1);
+    box("#ee685a66", 12, 12, 2, 1);
+    box("#15193188", 13, 17, 2, 3);
+    box("#fff0b977", 5, 17, 2, 1);
+    box("#fff0b977", 3, 19, 2, 1);
+    box(ink, 8, 18, 4, 2);
+    box(coat, 9, 18, 2, 1);
     if (style === 4) {
       box(hair, 8, 0, 5, 3);
       box(shine, 9, 0, 3, 1);
@@ -332,6 +359,7 @@
     for (const x of [7, 12]) {
       box(ink, x, 10, 1, 2);
       box(hair, x - 1, 9, 2, 1);
+      if (detail !== "glasses") box("#ffebc4", x - 1, 10, 1, 1);
       if (detail === "glasses") {
         box(ink, x - 2, 9, 5, 1);
         box(ink, x - 2, 12, 5, 1);
@@ -360,6 +388,8 @@
       box(coat, 6, 2, 8, 1);
       box(ink, 3, 6, 14, 2);
       box(ivory, 9, 4, 2, 2);
+      box("#fff1c355", 5, 3, 4, 1);
+      box("#291f4877", 12, 3, 3, 3);
     }
     if (detail === "band") {
       box(coat, 3, 5, 14, 2);
@@ -1110,6 +1140,296 @@
         : "")
     );
   }
+  // Coordinates use the 240 × 96 lobby illustrations. Extend the horizon on
+  // wide displays and crop at the edges on phones, keeping faces square.
+  function titleScene(
+    rect,
+    mask,
+    width,
+    height,
+    { focus = 0.5, person = true, tick = 0, dawn = false, zoom = 1, cover = false } = {},
+  ) {
+    const scale = (height / 96) * zoom;
+    const originX = Math.round(width * focus - 120 * scale);
+    const originY = Math.round((height - 96 * scale) * 0.5);
+    const left = Math.floor(-originX / scale),
+      right = left + Math.ceil(width / scale) + 2;
+    function fill(color, x, y, w, h) {
+      const a = Math.floor(x),
+        b = Math.floor(y);
+      const x1 = Math.round(a * scale) + originX,
+        y1 = Math.round(b * scale) + originY;
+      const x2 = Math.round((a + Math.ceil(w)) * scale) + originX,
+        y2 = Math.round((b + Math.ceil(h)) * scale) + originY;
+      if (x1 >= width || x2 <= 0 || y1 >= height || y2 <= 0) return;
+      rect(color, x1, y1, x2 - x1, y2 - y1);
+    }
+    const ink = mask ? "#190f25" : "#080f20",
+      glow = mask ? "#ffdb85" : "#f6d4ad";
+    const sky = mask
+      ? ["#271635", "#482040", "#7c3048", "#b64549", "#e06e52", "#f99d69"]
+      : dawn
+        ? ["#30345a", "#54537e", "#926689", "#d78083", "#ffac79", "#ffda9d"]
+        : ["#101432", "#1d2950", "#334574", "#51618b", "#947199", "#db887d"];
+    sky.forEach((v, i) => {
+      fill(v, left, i * 13, right - left, 22);
+      if (!i) return;
+      // Break up the sky bands with a sparse two-tone dither.
+      fill(v + "48", left, i * 13 - 5, right - left, 5);
+      fill(v + "77", left, i * 13 - 2, right - left, 2);
+      for (let x = left + (i & 1); x < right; x += 4) fill(v + "70", x, i * 13 - 3, 1, 1);
+    });
+    function repeat(fn) {
+      for (let x = Math.floor(left / 240) * 240; x < right; x += 240) fn(x);
+    }
+    repeat((offset) => {
+      for (let i = 0; i < 83; i++) {
+        const x = offset + ((i * i * 11 + i * 7) % 239),
+          y = (i * 17) % 47;
+        fill(glow, x, y, 1, 1);
+        if (tick > 0 && (i * 23 + Math.floor(tick / 4)) % 67 === 1) {
+          fill("#fff6e090", x - 1, y, 3, 1);
+          fill("#fff6e090", x, y - 1, 1, 3);
+        }
+      }
+    });
+    function circle(x, y, r, color) {
+      for (let j = -r; j <= r; j++) {
+        const w = Math.round(Math.sqrt(r * r - j * j));
+        fill(color, x - w, y + j, 2 * w + 1, 1);
+      }
+    }
+    circle(120, 43, 47, "#ff956012");
+    circle(120, 43, 42, "#ff96641a");
+    circle(120, 43, 38, "#ffab7933");
+    circle(120, 43, 33, mask ? "#ffbe6b" : "#ff8b75");
+    circle(120, 42, 30, mask ? "#ffe491" : "#ffc199");
+    repeat((offset) => {
+      for (let i = 0; i < 13; i++) {
+        const x = offset + ((i * 79 + tick * (0.09 + (i % 3) * 0.03)) % 240) - 20,
+          y = 18 + ((i * 13) % 45);
+        const span = 9 + (i % 4) * 6;
+        fill("#ffcfaa38", x, y, span, 1);
+        fill("#ffdbb028", x + 5, y - 2, span * 0.7, 2);
+        fill("#ff947644", x + span - 5, y + 2, 9, 1);
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = offset + ((i * 53 + 29) % 240),
+          y = 5 + ((i * 7) % 25);
+        fill("#fff0c973", x, y - 1, 1, 3);
+        fill("#fff0c973", x - 1, y, 3, 1);
+        fill("#fff7cc", x, y, 1, 1);
+      }
+    });
+    for (let k = 0; k < 3; k++) {
+      const tone = (mask ? ["#983c4b", "#54213e", ink] : ["#414575", "#242e52", ink])[k];
+      const drift = Math.round(Math.sin(tick / 48) * (k + 1) * 2);
+      for (let x = left; x < right; x++) {
+        const y = 55 + 15 * k + Math.sin((x + drift) * 0.06 + k) * 6 + Math.sin((x + drift) * 0.16) * 4;
+        fill(tone, x, y, 1, 96 - y);
+      }
+      const start = cover ? 0 : Math.floor(left / 10) - 2,
+        end = cover ? 26 : Math.ceil(right / 10) + 3;
+      for (let i = start; i < end; i++) {
+        const x = i * 10 - k * 4 - drift,
+          base = 62 + k * 14;
+        const high =
+          8 + ((((i * 29 + 17 * k) % 19) + 19) % 19) + Math.min(25, Math.max(0, 40 - Math.min(x, 240 - x)) * 0.6);
+        if (mask) {
+          fill(tone, x, base - high, 11, high + 5);
+          fill(tone, x + 2, base - high - 3, 6, 4);
+          fill(tone, x + 3, base - high - 8, 1, 8);
+          if (i % 3 === 0) {
+            fill(tone, x + 6, base - high - 6, 3, 6);
+            fill(glow, x + 3, base - high - 9, 1, 1);
+          }
+          fill("#ffae713f", x, base - high, 1, high);
+          fill("#ffae7166", x + 2, base - high - 3, 6, 1);
+          for (let j = 0; j < high - 4; j += 5)
+            for (let q = 1; q < 9; q += 3)
+              if (Math.abs(i * 11 * j + q * 7 + j) % 11 < 4)
+                fill(k === 2 ? glow : "#ed795a", x + q, base - high + 3 + j, 1, 2);
+          if (k === 2 && i % 4 === 0) {
+            fill("#54213e", x - 2, base - high + 5, 4, 10);
+            fill("#ff8c56", x - 1, base - high + 6, 2, 8);
+            for (let q = 0; q < 3; q++) fill(glow, x - 1, base - high + 7 + q * 2, 2, 1);
+          }
+        } else {
+          for (let j = 0; j < high; j++) {
+            const wide = Math.floor(j * 0.22 * (0.62 + ((j + i * 3 + 1200) % 6) / 10));
+            fill(tone, x - wide, base - high + j, wide * 2 + 1, 1);
+            if (k === 2 && j % 4 === 2 && wide > 1)
+              fill("#5b5073", x + (x < 120 ? wide : -wide), base - high + j, 1, 1);
+          }
+          fill(tone, x - 1, base - 3, 3, 11);
+        }
+      }
+    }
+    if (person) titleFigure(fill, ink, glow, mask);
+    repeat((offset) => {
+      for (let i = 0; i < 46; i++)
+        fill(glow, offset + ((i * 71) % 240), 73 + ((i * 13 + Math.floor(tick / 4)) % 23), 1, 1);
+    });
+  }
+  // Pixel runs are built once. Each shape is specified on the same grid as
+  // the cover, with the origin on the centre line of the face.
+  const figures = new Map();
+  function titleFigure(fill, ink, glow, mask) {
+    const key = mask ? "guest" : "wolf";
+    if (!figures.has(key)) {
+      const runs = [];
+      const line = (color, x, y, n) => runs.push([color, 120 + x, y, n, 1]);
+      function shape(color, points, mirror = false) {
+        const ys = points.filter((_, i) => i % 2);
+        for (let y = Math.min(...ys); y < Math.max(...ys); y++) {
+          const crossings = [];
+          for (let i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
+            const x1 = points[j],
+              y1 = points[j + 1],
+              x2 = points[i],
+              y2 = points[i + 1];
+            if (y1 > y !== y2 > y) crossings.push(Math.round(x1 + ((y + 0.5 - y1) * (x2 - x1)) / (y2 - y1)));
+          }
+          crossings.sort((a, b) => a - b);
+          for (let i = 0; i < crossings.length; i += 2) {
+            const a = crossings[i],
+              b = crossings[i + 1];
+            if (b <= a) continue;
+            line(color, a, y, b - a);
+            if (mirror) line(color, -b, y, b - a);
+          }
+        }
+      }
+      const pair = (color, ...points) => shape(color, points, true);
+      if (mask) {
+        // Folded coat, raised collar and a narrow strip of sunset on the brim.
+        pair(ink, 0, 50, 14, 50, 16, 60, 28, 55, 24, 66, 47, 78, 56, 96, 0, 96);
+        pair("#a84a50", 24, 66, 47, 78, 56, 96, 44, 80, 23, 68);
+        pair("#492039", 15, 63, 27, 56, 18, 74, 27, 72, 8, 94, 12, 76);
+        pair("#7c3048", 15, 63, 27, 56, 21, 63, 15, 68);
+        pair("#68253d", 25, 74, 14, 82, 8, 94);
+        pair("#ffcf83", 0, 72, 10, 64, 5, 81);
+        pair("#97374b", 0, 73, 4, 80, 2, 83, 5, 96, 0, 96);
+        pair("#351934", 0, 40, 17, 40, 14, 55, 5, 66, 0, 68);
+        pair("#ae5044", 0, 42, 19, 42, 15, 51, 13, 56, 3, 61, 0, 65);
+        pair("#ffcd75", 0, 44, 17, 44, 12, 55, 4, 56, 0, 63);
+        pair("#fff1b1", 0, 44, 16, 44, 12, 47, 3, 47, 0, 53);
+        pair("#e89252", 0, 52, 4, 49, 1, 57, 0, 61);
+        pair(ink, 3, 52, 6, 48, 15, 47, 11, 52, 6, 53);
+        for (const x of [-10, 8]) line("#ff7652", x, 50, 2);
+        shape(ink, [-21, 39, -17, 21, -10, 18, 6, 20, 14, 18, 18, 21, 22, 40]);
+        shape("#49213b", [-17, 30, -15, 22, -11, 20, 7, 22, 16, 20, 11, 25, -9, 24]);
+        shape("#321934", [-17, 22, -11, 27, -14, 37, -20, 38]);
+        shape("#a63742", [-20, 33, 19, 30, 22, 38, -21, 40]);
+        shape("#e45b44", [-18, 33, 10, 31, 0, 33, -19, 35]);
+        shape("#fd9264", [-35, 39, -21, 37, 35, 34, 32, 39, -33, 42]);
+        shape(ink, [-36, 40, 35, 35, 30, 41, 12, 45, -17, 45, -34, 43]);
+        shape("#60243b", [-21, 43, 30, 39, 11, 43]);
+        line("#ffe89a", 10, 33, 3);
+        line("#ffbf65", 11, 34, 2);
+      } else {
+        // Jagged cheek fur, a split muzzle and two banks of amber eye light.
+        pair(
+          ink,
+          0,
+          33,
+          5,
+          31,
+          9,
+          33,
+          26,
+          13,
+          27,
+          27,
+          23,
+          41,
+          29,
+          52,
+          24,
+          51,
+          32,
+          63,
+          25,
+          61,
+          35,
+          71,
+          29,
+          70,
+          44,
+          80,
+          37,
+          79,
+          56,
+          96,
+          0,
+          96,
+        );
+        pair("#d26f63", 9, 33, 26, 13, 24, 19, 14, 32);
+        pair("#39436a", 23, 21, 25, 36, 22, 42, 18, 38);
+        pair("#7c4358", 14, 33, 23, 22, 20, 38, 19, 33, 18, 36);
+        pair("#ff986b", 22, 23, 21, 29, 17, 31);
+        pair(
+          "#192644",
+          0,
+          35,
+          6,
+          33,
+          4,
+          37,
+          11,
+          34,
+          22,
+          43,
+          18,
+          43,
+          25,
+          50,
+          17,
+          47,
+          15,
+          54,
+          23,
+          52,
+          28,
+          59,
+          19,
+          57,
+          25,
+          64,
+          14,
+          62,
+          20,
+          69,
+          10,
+          65,
+          6,
+          73,
+          0,
+          74,
+        );
+        pair("#334568", 0, 38, 7, 36, 5, 39, 12, 38, 18, 43, 11, 41, 4, 44, 3, 48);
+        pair("#243457", 0, 42, 5, 47, 2, 56, 0, 61);
+        pair(ink, 0, 56, 4, 48, 16, 44, 23, 47, 18, 48, 16, 54, 9, 56, 14, 57, 6, 60);
+        pair("#853547", 4, 52, 9, 48, 18, 47, 14, 54, 8, 55);
+        pair("#ff5f41", 5, 52, 11, 49, 17, 48, 13, 53, 8, 54);
+        pair("#ffcf72", 6, 52, 13, 49, 12, 52, 9, 53);
+        pair("#fff4b7", 8, 51, 11, 50, 10, 52, 7, 52);
+        pair("#526084", 16, 55, 22, 53, 17, 58, 18, 56, 12, 59);
+        pair("#37476a", 6, 57, 9, 61, 18, 60, 12, 65, 15, 64, 6, 70, 9, 65, 4, 62);
+        pair("#5a6583", 0, 56, 4, 59, 7, 65, 0, 66);
+        pair("#304465", 0, 55, 3, 58, 3, 62, 0, 63);
+        pair(ink, 0, 63, 6, 63, 6, 66, 1, 70, 1, 71, 7, 73, 0, 73);
+        pair("#687091", 0, 64, 4, 64, 1, 65);
+        pair("#223353", 0, 75, 7, 74, 3, 78, 0, 79);
+        pair("#344569", 21, 65, 33, 72, 29, 72, 40, 79, 30, 76, 23, 73, 25, 72);
+        pair("#162341", 10, 71, 18, 68, 17, 73, 27, 76, 22, 76, 35, 86, 19, 81, 21, 86, 12, 82, 6, 94, 5, 81);
+        pair("#ff9a6f", 23, 41, 29, 52, 26, 50);
+        pair("#c26565", 29, 70, 44, 80, 37, 78);
+      }
+      figures.set(key, runs);
+    }
+    for (const run of figures.get(key)) fill(...run);
+  }
   if (typeof window === "undefined") {
     module.exports = {
       create,
@@ -1126,6 +1446,7 @@
       validText,
       decide,
       movieFrame,
+      titleScene,
       castBallot,
       decks,
       reserveClues,
@@ -1359,16 +1680,17 @@
 </main>
 <main id="table" hidden>
 <aside><div id="card"></div><div id="people"></div></aside>
-<section><div id="top"></div><div id="voting" hidden><strong role="status"></strong><div></div></div><div id="log" role="log"></div><div id="action"></div></section>
+<section><canvas id="scenery" aria-hidden="true"></canvas><div id="top"></div><div id="voting" hidden><strong role="status"></strong><div></div></div><div id="log" role="log"></div><div id="action"></div></section>
 </main>
-<dialog><button id="close" aria-label="Close">×</button><div class="eyebrow">Nightjar &nbsp; / &nbsp; Local play</div><h2 id="title"></h2>
-<p id="rules"></p>
+<dialog id="setup"><canvas class="banner" aria-hidden="true"></canvas><button id="close" aria-label="Close">×</button><div class="eyebrow">Nightjar &nbsp; / &nbsp; Local play</div><h2 id="title"></h2>
+<p id="rules"></p><button id="learn">How to play</button>
 <label>Local chat model<select id="models"></select></label>
 <div id="deckOptions" hidden><label>Category<select id="category"></select></label><label>Impostor card<select id="hint"><option value="yes">Category and hint word</option><option value="no">Category only</option></select></label></div>
 <label id="roles">Your role<select id="role"></select></label>
 <details id="friends"><summary>Multiplayer · Invite Beam contacts</summary><div id="friendList"></div></details><p id="notice"></p>
 <div class="tools"><button id="refresh">Refresh models</button><button class="primary" id="start">Deal cards →</button></div>
 </dialog>
+<dialog id="guide" aria-labelledby="guideTitle"><canvas class="banner" aria-hidden="true"></canvas><button id="dismiss" aria-label="Close">×</button><small>How to play</small><h2 id="guideTitle"></h2><p></p><button class="primary">Back to game</button></dialog>
 <dialog id="characters" aria-labelledby="castTitle"><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. If two people pick the same character, one gets a different one.</p><div id="cast"></div><button id="randomFace">Random character</button></dialog>`;
   let table, controller;
   const $ = (s) => root.querySelector(s),
@@ -1775,8 +2097,11 @@
     $("#table").dataset.phase = "Guest";
     $("#voting").hidden = true;
     $("#top").className = v.game === "Impostor" ? "masks" : "village";
-    $("#top").innerHTML = '<canvas width="240" height="96"></canvas><div><small></small><h2></h2></div>';
-    landscape("#top canvas", v.game === "Impostor");
+    unwatchTop();
+    $("#top").innerHTML =
+      '<canvas aria-hidden="true"></canvas><div><small></small><h2></h2></div><button id="help">Rules</button>';
+    $("#help").onclick = () => rulesFor(host.dataset.story);
+    panel($("#top canvas"), v.game === "Impostor", v.phase);
     $("#top small").textContent = v.game + " / Round " + v.round;
     $("#top h2").textContent = v.winner ? v.winner + " won" : v.phase;
     function line(parent, tag, text) {
@@ -1827,7 +2152,9 @@
     if (v.result) line(log, "p", v.result);
     if (v.voted) line(log, "p", "Voted · " + v.voted.join(", "));
     if (v.reveal) line(log, "p", "Word · " + v.reveal);
-    log.scrollTop = log.scrollHeight;
+    queueMicrotask(() => {
+      log.scrollTop = log.scrollHeight;
+    });
     action.replaceChildren();
     const submit = (value, kind = "play") => {
       send(guest.cid, guest.id, kind, { phase: v.phase, round: v.round, value });
@@ -1972,19 +2299,38 @@
   dialog.onclose = () => {
     if (!table) endRoom();
   };
+  function rulesFor(name) {
+    const modal = $("#guide");
+    $("#guideTitle").textContent = name;
+    modal.querySelector("p").textContent =
+      guide[name] +
+      " Votes stay secret until everyone votes. Ties are settled by drawing lots. Eliminated players spectate.";
+    modal.dataset.story = name;
+    modal.showModal();
+    panel(modal.querySelector("canvas"), name === "Impostor");
+  }
+  $("#dismiss").onclick = $("#guide .primary").onclick = () => $("#guide").close();
   function setup(choice) {
+    $("#setup canvas").hidden = !choice;
+    if (choice) panel($("#setup canvas"), choice === "Impostor");
     if (choice) {
       room = Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16).padStart(8, "0")).join(
         "",
       );
       friends();
     }
+    $("#learn").hidden = !choice;
+    $("#learn").onclick = () => rulesFor(choice);
     $("#friends").hidden = !choice;
     mode = choice;
     dialog.dataset.story = choice;
     $("#title").textContent = mode || "Local model";
     $("#rules").textContent =
-      guide[mode] ||
+      (mode === "Werewolf"
+        ? "Nine players. Two wolves. Use the night to gather evidence, then decide who to trust at dawn."
+        : mode === "Impostor"
+          ? "Six players share two rounds of clues. Find the bluff before the Impostor guesses the word."
+          : "") ||
       "One local model plays the other seats, one turn at a time. Choose a chat model that can follow game rules.";
     $("#roles").hidden = !mode;
     $("#deckOptions").hidden = mode !== "Impostor";
@@ -2035,7 +2381,13 @@
   }
   host.addEventListener("fullscreenchange", syncScreen);
   host.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && host.hasAttribute("data-expanded") && !dialog.open && !$("#characters").open)
+    if (
+      event.key === "Escape" &&
+      host.hasAttribute("data-expanded") &&
+      !dialog.open &&
+      !$("#characters").open &&
+      !$("#guide").open
+    )
       exitScreen();
   });
   $("#screen").onclick = () =>
@@ -2094,103 +2446,71 @@
   function playerLabel(name) {
     return '<span class="playerName">' + escapeHTML(name) + "</span>";
   }
-  // Paint at native pixel resolution. The same landscape frames the table and the deal.
-  function panorama(c, mask) {
-    const fill = (color, x, y, w, h) => {
-      c.fillStyle = color;
-      c.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+  function paintPanel(canvas) {
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!w || !h) return;
+    const deal = canvas.id === "scenery",
+      wide = deal && w >= 670;
+    const density = deal ? Math.max(2, Math.floor(Math.min(w / 165, h / 108))) : Math.max(1, Math.floor(h / 96));
+    const cw = Math.round(w / density),
+      ch = Math.round(h / density);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    const ctx = canvas.getContext("2d");
+    const mask = canvas.dataset.story === "Impostor";
+    const header = canvas.parentElement.id === "top";
+    const focus = wide ? 0.28 : header ? (w > 620 ? 0.68 : 0.7) : 0.5;
+    const rect = (color, x, y, a, b) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, a, b);
     };
-    const ink = mask ? "#190f25" : "#080f20",
-      glow = mask ? "#ffdb85" : "#f6d4ad";
-    const sky = mask
-      ? ["#271635", "#482040", "#7c3048", "#b64549", "#e06e52", "#f99d69"]
-      : ["#101432", "#1d2950", "#334574", "#51618b", "#947199", "#db887d"];
-    sky.forEach((v, i) => fill(v, 0, i * 13, 240, 22));
-    for (let i = 0; i < 83; i++) fill(glow, (i * i * 11 + i * 7) % 239, (i * 17) % 47, 1, 1);
-    function circle(x, y, r, color) {
-      for (let j = -r; j <= r; j++) {
-        const w = Math.round(Math.sqrt(r * r - j * j));
-        fill(color, x - w, y + j, 2 * w + 1, 1);
-      }
-    }
-    circle(120, 43, 38, "#ffab7933");
-    circle(120, 43, 33, mask ? "#ffbe6b" : "#ff8b75");
-    circle(120, 42, 30, mask ? "#ffe491" : "#ffc199");
-    for (let i = 0; i < 19; i++)
-      fill("#fff4d936", (i * 79) % 235, 18 + ((i * 13) % 45), (i % 4) * 7 + 9, 1 + (i % 2));
-    for (let k = 0; k < 3; k++) {
-      const tone = (mask ? ["#983c4b", "#54213e", ink] : ["#414575", "#242e52", ink])[k];
-      for (let x = 0; x < 240; x++) {
-        const y = 55 + 15 * k + Math.sin(x * 0.06 + k) * 6 + Math.sin(x * 0.16) * 4;
-        fill(tone, x, y, 1, 96 - y);
-      }
-      for (let i = 0; i < 26; i++) {
-        const x = i * 10 - k * 4,
-          base = 62 + k * 14,
-          high = 8 + ((i * 29 + 17 * k) % 19) + Math.max(0, 40 - Math.min(x, 240 - x)) * 0.6;
-        if (mask) {
-          fill(tone, x, base - high, 11, high + 5);
-          fill(tone, x + 2, base - high - 3, 6, 4);
-          fill(tone, x + 3, base - high - 8, 1, 8);
-          for (let j = 0; j < high - 4; j += 5)
-            for (let q = 1; q < 9; q += 3)
-              if ((x * j + q * 7 + j) % 9 < 4) fill(k === 2 ? glow : "#ed795a", x + q, base - high + 3 + j, 1, 2);
-        } else {
-          for (let j = 0; j < high; j++) {
-            const wide = Math.floor(j * 0.23 * (0.6 + (j % 8) / 17));
-            fill(tone, x - wide, base - high + j, wide * 2 + 1, 1);
-          }
-          fill(tone, x - 1, base - 3, 3, 11);
-        }
-      }
-    }
-    // A masked guest in a wide brim, or a wolf with a torn ruff.
-    for (let j = 0; j < 34; j++) {
-      const a = 10 + Math.floor(j * 1.36);
-      fill(ink, 120 - a, 64 + j, 2 * a + 1, 1);
-    }
-    if (mask) {
-      fill(ink, 102, 24, 37, 34);
-      fill(ink, 105, 21, 31, 5);
-      fill("#933745", 102, 32, 37, 5);
-      fill(ink, 88, 37, 65, 4);
-      fill(ink, 93, 41, 55, 2);
-      for (let j = 0; j < 21; j++) fill(ink, 102 + j * 0.45, 43 + j, 37 - j * 0.9, 1);
-    }
-    for (const dir of [-1, 1]) {
-      const run = (color, x, y, w) => fill(color, dir < 0 ? 121 - x - w : 120 + x, y, w, 1);
-      if (mask) {
-        for (let j = 0; j < 14; j++) {
-          run(j < 2 ? "#fff1c1" : "#eda762", 0, 44 + j, 19 - Math.floor(j * 0.55));
-          if (j < 7) run(ink, 4 + Math.floor(j * 0.35), 47 + Math.floor(j * 0.65), 10 - j);
-          run("#883447", 12 + j * 0.6, 68 + j, 6);
-        }
-        for (let j = 0; j < 8; j++) run(glow, 0, 56 + j, 8 - j);
-      } else {
-        for (let j = 0; j < 33; j++) {
-          run(ink, Math.max(0, 23 - j), 16 + j, 4 + Math.floor(j * 0.81));
-          if (j > 6 && j < 23) run("#563449", 24 - j * 0.67, 16 + j, Math.floor(j * 0.4));
-        }
-        for (let j = 0; j < 35; j++) {
-          run(ink, 0, 36 + j, 21 + Math.floor((j % 9) * 0.8));
-          run("#182541", 0, 38 + j, Math.max(1, 17 - Math.floor(j * 0.4)));
-        }
-        for (let j = 0; j < 5; j++) run(j < 2 ? "#ff634e" : "#ffca73", 5 + j, 52 - j, 7 - j);
-        for (let j = 0; j < 13; j++) run("#344365", 0, 58 + j, Math.floor(2 + j * 0.45));
-        for (let j = 0; j < 5; j++) run(ink, 0, 66 + j, 6 - j);
-      }
-    }
-    for (let i = 0; i < 46; i++) fill(glow, (i * 71) % 240, 73 + ((i * 13) % 23), 1, 1);
+    const sceneHeight = deal && !wide ? Math.min(ch, Math.round(cw * 0.92)) : ch;
+    rect(mask ? "#190f25" : "#080f20", 0, 0, cw, ch);
+    titleScene(rect, mask, cw, sceneHeight, {
+      focus,
+      person: !deal || wide,
+      dawn: canvas.dataset.phase === "Dawn",
+    });
   }
-  for (const canvas of root.querySelectorAll(".games canvas"))
-    panorama(canvas.getContext("2d"), canvas.parentNode.dataset.game === "Impostor");
-  function landscape(selector, mask) {
-    const dest = $(selector);
-    dest
-      .getContext("2d")
-      .drawImage($(mask ? '[data-game="Impostor"] canvas' : '[data-game="Werewolf"] canvas'), 0, 0);
+  const panels = new ResizeObserver((entries) => {
+    for (const entry of entries) paintPanel(entry.target);
+  });
+  function panel(canvas, mask, phase) {
+    canvas.dataset.story = mask ? "Impostor" : "Werewolf";
+    canvas.dataset.phase = phase || "";
+    panels.observe(canvas);
+    paintPanel(canvas);
   }
-
+  function unwatchTop() {
+    const prev = $("#top canvas");
+    if (prev) panels.unobserve(prev);
+  }
+  for (const canvas of root.querySelectorAll(".games canvas")) {
+    const ctx = canvas.getContext("2d");
+    const mask = canvas.parentNode.dataset.game === "Impostor";
+    const draw = (color, x, y, a, b) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, a, b);
+    };
+    titleScene(draw, mask, 240, 96, { cover: true });
+    const horizon = document.createElement("canvas");
+    horizon.width = 480;
+    horizon.height = 96;
+    const bg = horizon.getContext("2d");
+    titleScene(
+      (color, x, y, a, b) => {
+        bg.fillStyle = color;
+        bg.fillRect(x, y, a, b);
+      },
+      mask,
+      480,
+      96,
+      { person: false, focus: 0.8 },
+    );
+    host.style.setProperty(mask ? "--city" : "--forest", 'url("' + horizon.toDataURL() + '")');
+  }
   function preview(name, words) {
     const log = $("#log");
     const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
@@ -2221,6 +2541,7 @@
     for (const p of watching.keys()) endWatch(p);
     pendingVisit = false;
     $("#characters").close();
+    $("#guide").close();
     $("#liveAnswer")?.remove();
     cancelAnimationFrame(filmFrame);
     sounds.stop();
@@ -2517,69 +2838,50 @@
     const { tick, homes, selected, hover } = state;
     const horizon = Math.floor(h * 0.215);
     const unit = Math.max(1, Math.min(w / 150, h / 188));
-    const sky = ["#101331", "#191e47", "#292d62", "#414077", "#63528d", "#a46c98"];
-    rect("#223855", 0, 0, w, h);
-    sky.forEach((color, i) => rect(color, 0, (i * horizon) / 6, w, Math.ceil(horizon / 6) + 1));
-    for (let i = 0; i < 82; i++) {
-      const x = (i * 127 + i * i * 3) % w,
-        y = (i * 47 + i * i) % horizon;
-      const shine = (i + Math.floor(tick / 5)) % 17 === 0;
-      dot(i % 4 ? cream : "#a1bef6", x, y);
-      if (shine) {
-        rect(cream, x - 1, y, 3, 1);
-        rect(cream, x, y - 1, 1, 3);
-      }
-    }
-    const moonX = w * 0.72,
-      moonY = horizon * 0.42,
-      r = Math.max(5, Math.round(horizon * 0.25));
-    disc("#726791", moonX, moonY, r + 2);
-    disc(state.asleep ? "#ef856e" : "#ffe7b0", moonX, moonY, r);
-    disc("#efc28c", moonX - r * 0.4, moonY + r * 0.25, Math.floor(r * 0.2));
-    for (let i = 0; i < 4; i++) {
-      const x = ((tick * 0.14 + i * w * 0.33) % (w + 48)) - 40,
-        y = horizon * (0.25 + i * 0.16);
-      rect("#796695", x, y, 37, 2);
-      rect("#796695", x + 5, y - 2, 14, 2);
-      rect("#ac7aa2", x + 15, y + 3, 18, 1);
-    }
-    for (let x = 0; x < w; x++) {
-      const ridge = horizon * (0.77 + 0.13 * Math.cos(x / 12) + 0.07 * Math.sin(x / 5));
-      rect("#353962", x, ridge, 1, horizon * 0.6);
-      rect("#242d52", x, horizon * (0.91 + 0.1 * Math.sin(x / 8)), 1, horizon * 0.46);
-    }
+    rect("#192342", 0, 0, w, h);
+    titleScene(rect, false, w, horizon + 6, { person: state.asleep, focus: 0.5, tick });
     const pine = (x, y, n) => {
       rect(ink, x - 1, y - n * 0.6, 2, n * 0.6);
       for (let j = 0; j < n; j++) {
-        const d = Math.floor(j * 0.26 + 1 - (j % Math.max(3, Math.floor(n / 4))) * 0.21);
-        rect("#0e2036", x - d, y - n + j, 2 * d + 1, 1);
-        rect("#183448", x - d, y - n + j, d, 1);
+        const d = Math.floor(j * 0.32 * (0.64 + (j % 5) / 9));
+        rect("#080f20", x - d, y - n + j, 2 * d + 1, 1);
+        rect(j % 5 === 4 ? "#354269" : "#1c2b50", x - d, y - n + j, d, 1);
       }
     };
-    for (let i = 0; i < w / 6; i++) pine(i * 6, horizon + 6, 7 + ((i * 13) % 11));
     for (let y = horizon + 5; y < h; y++) {
       const depth = (y - horizon) / (h - horizon);
-      rect(depth < 0.32 ? "#25465d" : depth < 0.7 ? "#213f54" : "#19354a", 0, y, w, 1);
+      rect(depth < 0.32 ? "#28345b" : depth < 0.7 ? "#1d2950" : "#151e3b", 0, y, w, 1);
       const x = w * (0.36 + 0.043 * Math.sin(depth * 8 - 1)),
         d = Math.round(unit * (2 + 5 * depth));
-      rect("#132b42", x - d - 1, y, 2 * d + 2, 1);
-      rect("#687080", x - d, y, 2 * d, 1);
-      rect("#464c64", x - d, y, d, 1);
+      rect("#101432", x - d - 1, y, 2 * d + 2, 1);
+      rect("#796582", x - d, y, 2 * d, 1);
+      rect("#554e71", x - d, y, d, 1);
     }
     for (let i = 0; i < (w * h) / 90; i++) {
       const x = (i * 103 + i * i) % w,
         y = horizon + 6 + ((i * 181 + Math.floor(i / 7)) % (h - horizon - 6));
-      rect(i % 3 ? "#315068" : "#152f42", x, y, (i % 3) + 1, 1);
-      if (i % 11 === 0) dot("#598678", x, y - 1);
+      rect(i % 3 ? "#39446d" : "#101833", x, y, (i % 3) + 1, 1);
+      if (i % 11 === 0) dot("#b87c88", x, y - 1);
     }
     for (let i = 0; i < 3; i++) {
       const y = Math.floor(h * (0.428 + i * 0.255));
       for (let x = Math.floor(w * 0.12); x < w * 0.88; x++) {
         const dy = Math.floor(Math.sin(x * 0.04 + i) * unit);
-        rect("#434962", x, y + dy, 1, 4 * unit);
-        rect("#667181", x, y + dy, 1, 2 * unit);
+        rect("#414575", x, y + dy, 1, 4 * unit);
+        rect("#695a7a", x, y + dy, 1, 2 * unit);
       }
     }
+    // Each front step joins the lane beneath the house.
+    homes.forEach((home, i) => {
+      const pos = addressOnMap(i),
+        end = Math.floor(h * (0.428 + Math.floor(i / 3) * 0.255));
+      const first = Math.floor(pos.y * h + 12 * unit);
+      for (let y = first; y <= end + unit * 2; y++) {
+        const x = pos.x * w + Math.sin((y - first) / 6) * unit * 2;
+        rect("#5d5273", x - unit * 3, y, 6 * unit, 1);
+        if ((y - first) % 4 < 2) rect("#887489", x - unit * 2 + ((y - first) % 3), y, unit * 2, 1);
+      }
+    });
     for (let i = 0; i < 17; i++) {
       const y = horizon + 10 + (i * (h - horizon)) / 16;
       pine((i * 13) % (w * 0.09), y, 12 + (i % 4) * 5);
@@ -2609,44 +2911,73 @@
         );
       };
       const [roof, edge] = [
-        ["#994853", "#f08b62"],
-        ["#466094", "#83b6ca"],
-        ["#4a7b78", "#89cab0"],
-        ["#845987", "#c18da5"],
+        ["#67384e", "#ff9c75"],
+        ["#414575", "#c6919f"],
+        ["#55324e", "#ffa77f"],
+        ["#62496e", "#e48a7a"],
       ][i % 4];
       const light = active ? cream : home.enabled ? gold : "#465068";
       const tiles = home.enabled ? roof : "#374361";
       const trim = active ? gold : home.enabled ? edge : "#5a6485";
       const top = 11 + (i % 3);
-      block("#12263c", -19, -2, 38, 5);
+      const lit = home.enabled || home.peeking;
+      if (lit) {
+        for (const n of [20, 15, 9])
+          disc(active ? "#ffaf5235" : "#e7856016", cx, base - 3 * unit, Math.round(n * unit));
+      }
+      block("#101934", -18, -2, 36, 5);
+      const side = i % 2 ? 1 : -1;
+      block("#795566", side * 17 - 4, -4, 9, 1);
+      for (const post of [-3, 0, 3]) {
+        const x = side * 17 + post;
+        block(ink, x, -6, 2, 7);
+        block(lit ? "#b87a71" : "#5a5978", x, -6, 1, 5);
+      }
       block("#111e36", -16, -4, 32, 5);
       block(ink, -14, -top - 1, 28, top + 2);
-      block(home.enabled ? "#ad7867" : "#48435a", -13, -top, 26, top);
+      block(home.enabled ? "#875363" : "#48435a", -13, -top, 26, top);
       block("#543e55", 8, -top, 5, top);
-      block(ink, 6, -top - 10, 5, 10);
-      block("#965b5f", 7, -top - 8, 3, 8);
-      block(trim, 6, -top - 10, 5, 1);
+      for (const a of [-13, -5, 4, 12]) block("#35263e", a, -top, 1, top);
+      for (const b of [-10, -2]) block("#34243d", -13, b, 26, 1);
+      block(lit ? "#d8886b" : "#5b526a", -13, -top, 1, top);
+      const chimney = i % 3 === 0 ? -10 : 6;
+      block(ink, chimney, -top - 14, 5, 14);
+      block(lit ? "#965b5f" : "#4f4560", chimney + 1, -top - 13, 3, 11);
+      block(trim, chimney - 1, -top - 15, 7, 1);
+      block(ink, chimney - 1, -top - 14, 7, 1);
       if (home.enabled)
         for (let k = 0; k < 3; k++) {
           const age = (Math.floor(tick / 2) + k * 5 + i * 2) % 15;
           if (age < 11)
             block(
               "#90a3be",
-              8 + Math.round(Math.sin(age / 3 + i) * 2),
-              -top - 12 - age,
+              chimney + 2 + Math.round(Math.sin(age / 3 + i) * 2),
+              -top - 16 - age,
               1 + Math.floor(age / 5),
               1,
             );
         }
       for (let j = 0; j < 12; j++) {
-        const width = 5 + j;
-        block(ink, -width - 1, -top - 12 + j, width * 2 + 2, 2);
-        block(j % 3 === 2 ? "#342d48" : tiles, -width, -top - 12 + j, width * 2, 1);
-        block(trim, -width, -top - 12 + j, 2, 1);
+        const width = 16 - Math.floor((11 - j) * [0.8, 1.3, 1][i % 3]);
+        const y = -top - 12 + j;
+        block(ink, -width - 1, y, width * 2 + 2, 2);
+        block(j % 3 === 2 ? "#292642" : tiles, -width, y, width * 2, 1);
+        block(trim, -width, y, 2, 1);
+        block("#171a32", width - 2, y, 2, 1);
+        if (j % 3 === 1) for (let k = -width + 3; k < width - 3; k += 5) block("#ffffff36", k + (j % 2), y, 2, 1);
       }
-      block(trim, -6, -top - 13, 12, 1);
-      block(ink, -4, -top - 6, 8, 7);
-      block(light, -2, -top - 5, 4, 4);
+      const ridge = [7, 2, 5][i % 3];
+      block(trim, -ridge, -top - 13, 2 * ridge, 1);
+      const offset = i % 4 === 0 ? 3 : 0;
+      for (let j = 0; j < 7; j++) {
+        block(ink, offset - j, -top - 9 + j, 2 * j + 1, 2);
+        if (j > 2) block(home.enabled ? "#9f615f" : "#494765", offset - j + 2, -top - 8 + j, 2 * j - 3, 1);
+        block(trim, offset - j, -top - 9 + j, 1, 1);
+      }
+      block(ink, offset - 3, -top - 5, 6, 6);
+      block(light, offset - 2, -top - 4, 4, 4);
+      block("#61394b", offset, -top - 4, 1, 4);
+      block(lit ? "#ffd291" : "#676182", offset - 4, -top, 8, 1);
       block(ink, -3, -9, 6, 9);
       block(active ? "#e59553" : "#473445", -2, -8, 4, 8);
       block(gold, 1, -5, 1, 1);
@@ -2654,6 +2985,8 @@
         const a = side * 8 - 3;
         block(ink, a, -9, 6, 7);
         block(light, a + 1, -8, 4, 5);
+        block(lit ? "#ef8251" : "#353654", a + 1, -8, 4, 1);
+        block(lit ? "#fff0bb" : "#545978", a + 1, -5, 4, 2);
         block("#654052", a + 3, -8, 1, 5);
         block("#654052", a + 1, -6, 4, 1);
         block(trim, a - 1, -2, 8, 1);
@@ -2680,10 +3013,17 @@
         block("#974b4e", -2, -12, 3, 10);
         block(gold, -14, -2, 13, 1);
       }
+      if (home.enabled || home.peeking) {
+        // Lamplight pools underneath the eaves and on the path.
+        for (let j = 0; j < 4; j++) block(active ? "#ffbb6e6e" : "#ff8b7529", -3 - j, j, 6 + j * 2, 1);
+        for (const x of [-10, 6]) block("#ffbb733c", x, -2, 5, 1);
+      }
       block("#796e76", -4, 0, 8, 2);
       block("#575465", -5, 2, 10, 1);
       if (home.enabled) {
         block(ink, 15, -9, 1, 9);
+        block("#ffb16032", 13, -10, 5, 6);
+        block(trim, 15, -11, 1, 2);
         block(ink, 14, -10, 3, 5);
         block(tick % 8 === i ? cream : gold, 15, -9, 1, 3);
       }
@@ -2728,7 +3068,7 @@
     }
     if (!state.asleep) return;
     if (!state.lens) {
-      rect("#09062347", 0, 0, w, h);
+      rect("#09062347", 0, horizon, w, h - horizon);
       return;
     }
     const cx = Math.round(state.lens.x * w),
@@ -2837,32 +3177,41 @@
         roof = "#7b5267",
         wall = "#996863",
         shadow = "#10172e";
-      for (let i = 0; i < 6; i++)
-        rect(
-          ["#141933", "#20214b", "#393464", "#674776", "#394361", "#223651"][i],
-          0,
-          (i * floor) / 8,
-          w,
-          Math.ceil(floor / 8) + 1,
-        );
-      rect("#1a3046", 0, y, w, floor - y);
-      for (let i = 0; i < 60; i++) dot("#c8bce0", (i * 107) % w, (i * 17) % Math.floor(floor * 0.42));
-      disc(moon, mid - 38 * s, y - 27 * s, 7 * s);
-      for (let i = 0; i < 14; i++) {
-        const x = (i * w) / 13;
-        for (let j = 0; j < 20; j++) rect("#182037", x - j * 0.5, y - 16 + j - (i % 3) * 3, j + 1, 2);
+      titleScene(rect, false, w, Math.round(y + 9 * s), { person: false, tick: t * 40, focus: 0.3 });
+      rect("#182541", 0, y + 6 * s, w, floor - y - 6 * s);
+      // Worn cobbles and spill from the two windows.
+      for (let j = 0; j < floor * 0.5; j++) {
+        const d = Math.round(j * 0.68);
+        rect("#3b4056", mid - 12 * s - d, y + 11 * s + j, 24 * s + 2 * d, 1);
+        if (j % 4 === 0) rect("#766078", mid + ((j * 19) % (20 * s)) - 10 * s, y + 11 * s + j, 4 * s, 1);
       }
-      box("#3b4056", -75, 12, 150, 9);
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < 4; j++) {
+          box(ink, side * (36 + j * 10), 0, 3, 14);
+          box("#6c5366", side * (36 + j * 10), 1, 1, 12);
+        }
+        box(ink, side < 0 ? -65 : 36, 3, 32, 2);
+        box(ink, side < 0 ? -65 : 36, 8, 32, 2);
+      }
       box(ink, -20, -17, 46, 29);
       box(wall, -18, -15, 42, 26);
       box(ink, 14, -30, 6, 18);
+      box("#a6756a", 14, -30, 2, 17);
+      box(ink, 13, -32, 8, 3);
+      for (const a of [-18, -5, 9, 22]) box("#51354b", a, -15, 2, 26);
+      box("#49314b", -18, 2, 42, 2);
+      box("#59364d", -18, -16, 42, 3);
+      for (let j = 0; j < 15; j++) box("#523c50", j % 2 ? 13 : -16, 6 + (j % 4), 2 + (j % 3), 1);
       for (let j = 17; j >= 0; j--) {
         box(ink, -24 + j, -16 - j, 54 - j * 2, 2);
         box(j % 4 === 0 ? "#563759" : roof, -23 + j, -16 - j, 52 - j * 2, 1);
         box("#df9473", -24 + j, -16 - j, 3, 1);
+        if (j % 4 === 2) for (let k = -15 + j; k < 22 - j; k += 6) box("#aa7478", k, -16 - j, 3, 1);
       }
       for (const x of [-14, 12]) {
+        disc("#f4876025", mid + (x + 4) * s, y - 5 * s, 11 * s);
         box(ink, x, -11, 9, 12);
+        box("#efae79", x - 1, 1, 11, 1);
         box(gold, x + 1, -10, 7, 10);
         box("#7c454e", x + 4, -10, 1, 10);
         box("#7c454e", x, -6, 9, 1);
@@ -2879,7 +3228,11 @@
       const coat = shot.wolf ? "#11142b" : "#283259";
       box(ink, x - 4 + stride, foot - 6, 3, 6);
       box(ink, x + 1 - stride, foot - 6, 3, 6);
-      for (let i = 0; i < 11; i++) box(coat, x - 3 - i * 0.36, foot - 15 + i, 7 + i * 0.72, 1);
+      for (let i = 0; i < 11; i++) {
+        box(coat, x - 3 - i * 0.36, foot - 15 + i, 7 + i * 0.72, 1);
+        box("#915365", x - 3 - i * 0.36, foot - 15 + i, 1, 1);
+        box("#384267", x + 1 + i * 0.16, foot - 15 + i, 1, 1);
+      }
       disc(shadow, mid + x * s, y + (foot - 18) * s, 6 * s);
       if (shot.wolf)
         for (let i = 0; i < 6; i++) {
@@ -2897,44 +3250,34 @@
       // Cut to the eyes at the window as the shutters snap shut.
       if (shot.pursued && t > 0.72) {
         const rush = Math.min(1, (t - 0.72) * 6);
-        const scale = Math.max(1, Math.floor(Math.min(w / 42, floor / 24) * rush));
-        const center = Math.round(floor * 0.46);
-        disc("#080916", mid, center, scale * 16);
-        for (const side of [-1, 1]) {
-          for (let j = 0; j < 7; j++) {
-            const px = mid + side * (4 + j) * scale;
-            const py = center - Math.floor(j / 3) * scale;
-            rect("#a52432", px, py - scale, scale, 4 * scale);
-            rect(j === 2 ? ink : "#ff743c", px, py, scale, (j === 6 ? 1 : 2) * scale);
-          }
-        }
+        titleScene(rect, false, w, floor, { tick: 40, zoom: 1.1 + 1.5 * rush });
       }
       const open = Math.min(1, t * 7, (1 - t) * (shot.pursued ? 12 : 7));
-      const gap = Math.floor(Math.min(w * 0.49, 79 * s) * open);
+      const gap = Math.floor(w * 0.49 * open);
       rect(ink, 0, 0, mid - gap, floor);
       rect(ink, mid + gap, 0, w - mid - gap, floor);
       for (const edge of [mid - gap, mid + gap - 5]) rect("#493244", edge, 0, 5, floor);
       rect("#36243b", 0, floor - 4, w, 4);
     } else if (phase === "Discussion" || phase === "Guess") {
-      const y = Math.floor(floor * 0.53),
+      const y = Math.floor(floor * (mask ? 0.53 : 0.68)),
         s = Math.max(1, Math.floor(Math.min(w / 144, floor / 94)));
       const box = (color, a, b, width, height) => rect(color, mid + a * s, y + b * s, width * s, height * s);
-      const rose = "#fb896b",
-        mint = "#8acaba",
-        wood = "#553249";
+      const rose = "#ff8b75",
+        mint = "#ffdb85";
+      titleScene(rect, mask, w, floor, { person: false, tick: t * 46, focus: mask ? 0.78 : 0.5 });
       if (mask) {
-        // A pinboard marks the six players. The final guess opens a locked case.
-        for (let i = 0; i < floor; i += 8) rect(i % 16 ? wood : "#4c2b43", 0, i, w, 8);
-        box("#251934", -66, -38, 132, 78);
-        box("#bc7459", -64, -36, 128, 73);
-        box("#865051", -61, -33, 122, 67);
+        // Backlit dossiers on a rooftop above the city.
+        box(ink, -66, -38, 132, 78);
+        box("#eda762", -64, -36, 128, 73);
+        box("#482040", -63, -35, 126, 71);
+        box("#692c41", -60, -32, 120, 65);
         if (phase === "Guess") {
           const lift = Math.round(12 * Math.max(0, Math.min(1, (t - 0.6) * 3)));
           box(ink, -35, -16 - lift, 70, 42);
           box(mint, -33, -14 - lift, 66, 34);
           box(cream, -30, -7 - lift, 60, 15);
           box(ink, -35, 0, 70, 26);
-          box("#234258", -32, 2, 64, 21);
+          box("#7c3048", -32, 2, 64, 21);
           for (let i = -2; i <= 2; i++) {
             box(ink, i * 11 - 4, 5, 9, 13);
             label(
@@ -2974,20 +3317,15 @@
           label("?", x, cy - 5 * s, cream, 2 * s);
         }
       } else {
-        // A village council gathers around a fire at dusk.
-        for (let i = 0; i < 6; i++)
-          rect(
-            ["#191935", "#302653", "#614067", "#b95869", "#e87c59", "#ffc56b"][i],
-            0,
-            (i * floor) / 10,
-            w,
-            Math.ceil(floor / 10),
-          );
-        disc(gold, mid + 35 * s, y - 15 * s, 11 * s);
+        // Firelight along the village treeline.
         for (let x = 0; x < w; x++) {
-          const ridge = Math.floor(floor * (0.54 + 0.06 * Math.sin(x / 12) + 0.045 * Math.cos(x / 5)));
-          rect("#30233f", x, ridge, 1, floor - ridge);
+          const base = Math.floor(y - 4 * s + Math.sin(x * 0.08) * 2 + Math.cos(x * 0.025) * 3);
+          rect("#10152b", x, base, 1, floor - base);
+          if (x % 7 === 0) rect("#354062", x, base + 8 + ((x * 19) % 23), 4, 1);
         }
+        for (let j = 0; j < 4; j++) rect("#844353", mid - (20 - j * 2) * s, y + (20 + j) * s, (40 - 4 * j) * s, 1);
+
+        for (let i = 3; i > 0; i--) disc("#ff9a6326", mid, y + 11 * s, i * 10 * s);
         for (const side of [-1, 1])
           for (let i = 0; i < 3; i++) {
             const x = side * (26 + i * 13 + Math.floor((1 - t) ** 3 * 25)),
@@ -2996,6 +3334,8 @@
             disc(ink, mid + x * s, y + (b - 6) * s, 7 * s);
             box(gold, x - side * 5, b - 7, 1, 2);
             box(i % 2 ? "#733856" : "#325267", x - 5, b, 11, 3);
+            box("#ef9866", x - side * 6, b - 4, 1, 14);
+            box("#a15452", x - side * 5, b - 10, 1, 3);
           }
         for (let i = 0; i < 25; i++) {
           const dx = Math.round(8 * Math.sin(i * 9 + t * 8)),
@@ -3014,20 +3354,10 @@
         s = Math.max(1, Math.floor(Math.min(w / 78, floor / 65)));
       const red = "#ff7059",
         paper = "#ffe3ad",
-        sea = "#81d7cb",
+        sea = mask ? "#ffc3ac" : "#c4c6f4",
         accent = shot.role === "Werewolf" ? red : gold;
-      for (let i = 0; i < 6; i++)
-        rect(
-          (mask
-            ? ["#1b1126", "#391930", "#592238", "#773344", "#8b3e46", "#54213e"]
-            : ["#0c1025", "#141c3b", "#212b4d", "#304169", "#45527c", "#606895"])[i],
-          0,
-          (i * floor) / 6,
-          w,
-          Math.ceil(floor / 6),
-        );
-      for (let i = 0; i < 64; i++)
-        dot(i % 3 ? cream : gold, (i * 97) % w, (i * i * 31 + Math.floor(t * 12)) % floor);
+      titleScene(rect, mask, w, floor, { person: false, focus: 0.5, tick: t * 44 });
+      if (phase === "Tally") rect(mask ? "#190f2599" : "#080f2099", 0, 0, w, floor);
       if (phase === "Tally") {
         const votes = shot.ballots,
           beat = t * (votes.length + 2),
@@ -3063,13 +3393,12 @@
           caption = who + " voted for " + to;
         }
       } else {
-        // Drift layered mountain silhouettes behind each private action.
-        for (let x = 0; x < w; x++) {
-          const y = Math.floor(floor * (0.78 + 0.07 * Math.sin((x + t * 10) / 18) + 0.035 * Math.cos(x / 5)));
-          rect("#27233f", x, y, 1, floor - y);
-          const z = Math.floor(floor * (0.89 + 0.065 * Math.cos((x - t * 20) / 23)));
-          rect("#191932", x, z, 1, floor - z);
-        }
+        for (let j = 0; j < 26; j++)
+          dot(
+            gold,
+            (j * 31 + Math.floor(t * 8)) % w,
+            floor - 1 - ((j * 11 + Math.floor(20 * t)) % Math.max(1, Math.floor(floor * 0.32))),
+          );
         const box = (color, x, y, a, b) => rect(color, mid + x * s, cy + y * s, a * s, b * s);
         if (phase === "Vote") {
           const y = -32 + Math.round(34 * Math.min(1, t * 1.65) ** 2);
@@ -3081,7 +3410,7 @@
             box("#a37562", 11 - i, y + 2 + Math.floor(i * 0.65), 2, 1);
           }
           box(ink, -24, 0, 48, 22);
-          box("#69405a", -21, 3, 42, 17);
+          box(mask ? "#7c3048" : "#334574", -21, 3, 42, 17);
           box(gold, -24, 0, 48, 2);
           const seal = Math.min(1, Math.max(0, (t - 0.5) * 5));
           if (seal) {
@@ -3126,57 +3455,45 @@
         }
       }
     } else if (mask) {
-      // Apartment windows slide past behind the six dealt cards.
-      for (let j = 0; j < 7; j++)
-        rect(
-          ["#271635", "#482040", "#7c3048", "#b64549", "#e06e52", "#f99d69", "#b64549"][j],
-          0,
-          (j * floor) / 7,
-          w,
-          Math.ceil(floor / 7),
-        );
-      disc("#ffdd90", mid, floor * 0.46, Math.floor(floor * 0.35));
-      for (let k = 0; k < 2; k++)
-        for (let i = 0; i < w / 15 + 4; i++) {
-          const x = i * 15 - t * (k + 1) * 16,
-            y = floor * (0.34 + k * 0.23 + ((i * 31) % 19) / 70);
-          rect(k ? ink : "#672842", x, y, 16, floor - y);
-          rect(k ? ink : "#672842", x + 5, y - 8, 2, 9);
-          for (let j = 4; j < floor - y; j += 6)
-            for (let q = 2; q < 13; q += 4)
-              if ((i * q + j) % 11 < 4) rect(k ? gold : "#e37962", x + q, y + j, 2, 3);
-        }
-      for (let i = 0; i < 96; i++) {
-        const x = (i * 89) % w,
-          y = (i * 37 + Math.floor(t * 24)) % floor;
-        dot(i % 4 ? "#c77075" : gold, x, y);
-      }
+      titleScene(rect, true, w, floor, { tick: t * 64, person: false, zoom: 1 + t * 0.055 });
       const cols = w < 245 ? 3 : shot.count,
         rows = Math.ceil(shot.count / cols);
       const a = Math.floor(Math.min(w / (cols + 1), ((floor - 20) / rows) * 0.66)),
         b = Math.floor(a * 1.4);
       for (let i = 0; i < shot.count; i++) {
-        const deal = Math.max(0, 1 - (t * 3 - i * 0.16));
+        const deal = Math.max(0, 1 - (t * 3 - (phase === "Finished" ? 0 : i * 0.16)));
         const active = i === shot.index && t > 0.49;
-        const x = Math.floor(mid + ((i % cols) - (cols - 1) / 2) * (a + 4) * (1 - deal * deal));
-        const y = Math.floor(
-          floor * 0.53 + (Math.floor(i / cols) - (rows - 1) / 2) * (b + 5) + deal * floor - (active ? 4 : 0),
-        );
+        const x =
+          phase === "Finished"
+            ? mid
+            : Math.floor(mid + ((i % cols) - (cols - 1) / 2) * (a + 4) * (1 - deal * deal));
+        const y =
+          phase === "Finished"
+            ? Math.floor(floor * 0.5)
+            : Math.floor(
+                floor * 0.53 + (Math.floor(i / cols) - (rows - 1) / 2) * (b + 5) + deal * floor - (active ? 4 : 0),
+              );
         const d = Math.max(
           1,
           Math.round(a * 0.5 * (active ? Math.abs(Math.cos(Math.min(1, (t - 0.49) * 4) * Math.PI)) : 1)),
         );
+        if (phase === "Finished" && i !== shot.index) continue;
         const face = active && t > 0.615;
         const card = (color, inset) => {
           if (d > inset) rect(color, x - d + inset, y - (b >> 1) + inset, 2 * (d - inset) + 1, b - 2 * inset);
         };
         card(ink, 0);
         card(active ? gold : "#efad97", 1);
-        card(face ? cream : "#35224d", 2);
+        card(face ? cream : "#38172e", 2);
         if (d < 6) continue;
         if (face && d >= 12 && shot.subject) picture(shot.subject, rect, x, y, 2 * d - 4);
         else if (face) label(shot.initial, x, y - 5, ink, 2);
         else {
+          if (d > 10)
+            for (const side of [-1, 1]) {
+              rect("#b75549", x + side * (d - 4), y - b / 2 + 5, 1, b - 10);
+              rect("#b75549", x - d + 4, y + side * (b / 2 - 5), 2 * d - 7, 1);
+            }
           for (let j = -4; j <= 4; j++) rect("#db7781", x - 6 + Math.abs(j), y + j, 13 - 2 * Math.abs(j), 1);
           disc(cream, x, y, 3);
           rect(ink, x - 1, y - 2, 3, 5);
@@ -3186,48 +3503,7 @@
       }
     } else {
       const day = phase === "Dawn" || (phase === "Finished" && !shot.wolfWon);
-      const colors = day
-        ? ["#45407b", "#6d5792", "#a3638e", "#d87b84", "#ffac79", "#ffd791", "#fff2ba"]
-        : ["#0b1026", "#121a38", "#202953", "#39446b", "#5e5c81", "#aa637e", "#e08172"];
-      for (let i = 0; i < 7; i++)
-        rect(colors[i], 0, Math.floor((i * floor) / 10), w, floor - Math.floor((i * floor) / 10));
-      for (let i = 0; i < 90; i++) {
-        const x = (i * 113) % w,
-          y = (i * i * 19 + 5) % Math.floor(floor * 0.5);
-        if (day && i / 90 < t) continue;
-        dot(i % 2 ? cream : "#b2a1cf", x, y);
-        if ((i + Math.floor(t * 9)) % 15 === 0) {
-          rect(cream, x - 1, y, 3, 1);
-          rect(cream, x, y - 1, 1, 3);
-        }
-      }
-      const mx = Math.floor(w * 0.35),
-        my = Math.round(floor * (day ? 0.66 - 0.42 * t : 0.39 - 0.12 * t)),
-        radius = Math.floor(Math.min(w * 0.09, floor * 0.165));
-      disc(day ? "#ffbb7a" : "#7373ac", mx, my, radius + 3);
-      disc(day ? cream : "#ff9d87", mx, my, radius);
-      if (!day)
-        for (const [x, y, r] of [
-          [-0.5, 0.2, 0.19],
-          [0.32, -0.4, 0.15],
-          [-0.2, 0.6, 0.1],
-        ])
-          disc("#efcead", mx + x * radius, my + y * radius, Math.floor(r * radius));
-      for (let i = 0; i < 6; i++) {
-        const x = ((w * 0.24 * i + t * 30) % (w + 50)) - 35,
-          y = floor * (0.19 + (i % 3) * 0.13);
-        rect(colors[4], x, y, 35, 2);
-        rect(colors[4], x + 8, y - 2, 14, 2);
-        rect(colors[5], x + 15, y + 3, 28, 1);
-      }
-      for (let k = 0; k < 2; k++)
-        for (let x = 0; x < w; x++) {
-          const u = x + t * (8 + k * 14);
-          const y = Math.floor(
-            floor * (0.63 + k * 0.1 + 0.08 * Math.sin(u / 24) + 0.045 * Math.cos(u / 7) + 0.018 * Math.sin(u / 2)),
-          );
-          rect(k ? "#343259" : day ? "#945079" : "#4b447c", x, y, 1, floor - y);
-        }
+      titleScene(rect, false, w, floor, { person: false, dawn: day, focus: 0.35 + 0.08 * t, tick: t * 68 });
       for (let i = 0; i < w / 19 + 2; i++) {
         const x = i * 19 - Math.floor(t * 17),
           tower = i === Math.floor(w / 57),
@@ -3258,8 +3534,13 @@
 
       if (phase === "Night" || shot.wolfWon) {
         const walk = Math.min(t * 2, 1),
-          x = Math.floor(w * (1.04 - 0.42 * walk)),
-          y = floor - 19 - 20 * scale;
+          x = Math.floor(w * (1.04 - 0.56 * walk)),
+          y = floor - 5 - 20 * scale;
+        // Silhouette the wolf against low, peach-coloured mist.
+        for (let j = 0; j < 4; j++) {
+          const n = Math.floor((18 + j * 6) * scale);
+          rect("#c497a620", x + 10 * scale - n, y + (5 + j * 3) * scale, n * 2, 4 * scale);
+        }
         const wolf = [
           ".........#.................",
           ".....#..##.................",
@@ -3278,15 +3559,19 @@
         ];
         wolf.forEach((row, i) =>
           [...row].forEach((ch, j) => {
-            if (ch !== ".") rect(ch === "g" ? gold : ink, x + j * scale, y + i * scale, scale, scale);
+            if (ch === ".") return;
+            const rim = !i || wolf[i - 1][j] === ".";
+            const shade = rim ? "#e58d76" : j < 12 && i > 7 ? "#35466c" : "#172541";
+            rect(ch === "g" ? gold : shade, x + j * scale, y + i * scale, scale, scale);
+            if (ch === "g") rect("#fff6ba", x + j * scale, y + i * scale, scale, 1);
           }),
         );
         for (const j of [7, 10, 18, 21])
           for (let i = 0; i < 7; i++) {
             const step = Math.round(Math.sin(t * 44 + j) * i * 0.6 * (1 - walk));
-            rect(ink, x + (j + step) * scale, y + (13 + i) * scale, 2 * scale, scale);
+            rect(j % 2 ? "#253657" : "#172541", x + (j + step) * scale, y + (13 + i) * scale, 2 * scale, scale);
           }
-        if (t > 0.55)
+        if (t > 0.51)
           for (let i = 0; i < 3; i++) {
             const n = Math.floor(((t - 0.55) * 50 + i * 7) % 21);
             rect(cream, x - 3 - n, y - n, 2, 1);
@@ -3307,6 +3592,22 @@
         rect(gold, x + 8, y - 3, 5, 6);
         rect(cream, x + 10, y - 2, 1, 4);
       }
+    }
+    // A close-up of the figure from the cover ends the night or the match.
+    if ((phase === "Night" || shot.wolfWon || (phase === "Finished" && mask)) && t > 0.6) {
+      const cut = Math.min(1, (t - 0.6) / 0.12);
+      const reveal = Math.floor(w * 0.5 * cut);
+      titleScene(
+        (color, x, y, a, b) => {
+          const start = Math.max(mid - reveal, x),
+            end = Math.min(mid + reveal, x + a);
+          if (end > start) rect(color, start, y, end - start, b);
+        },
+        mask,
+        w,
+        floor,
+        { zoom: 1 + (t - 0.6) * 0.55, tick: t * 64 },
+      );
     }
     // Close the curtains in the city, or the tree line in the village.
     const transition = Math.max(0, 1 - Math.min(t, 1 - t) * 10) ** 2;
@@ -3412,6 +3713,7 @@
     film.dataset.scene = shot.phase;
     film.querySelector("button").focus({ preventScroll: true });
     const start = performance.now();
+    let lastFrame = -Infinity;
     function finish() {
       cancelAnimationFrame(filmFrame);
       sounds.stop("effects");
@@ -3436,7 +3738,10 @@
       }
       // A frame timestamp can precede performance.now() from the same refresh.
       const t = (now - start) / duration;
-      movieFrame(c, cw, ch, t, shot);
+      if (t >= 1 || now - lastFrame >= 1000 / 30 - 1) {
+        movieFrame(c, cw, ch, t, shot);
+        lastFrame = now;
+      }
       if (t < 1) filmFrame = requestAnimationFrame(frame);
       else finish();
     }
@@ -3466,7 +3771,20 @@
       "</small></span></button>";
     action.textContent = mask ? "Category · " + g.category : "Keep your role secret.";
     const flip = $("#flip");
-    landscape("#flip canvas", mask);
+    panel($("#scenery"), mask, "Deal");
+    const back = $("#flip canvas");
+    back.width = 112;
+    back.height = 96;
+    const ctx = back.getContext("2d");
+    titleScene(
+      (color, x, y, a, b) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, a, b);
+      },
+      mask,
+      112,
+      96,
+    );
     flip.onclick = () => {
       sounds.cue("paper");
       flip.disabled = true;
@@ -3885,7 +4203,7 @@
     $("#card").innerHTML =
       phase === "Deal" || phase === "Night"
         ? ""
-        : '<canvas width="240" height="96" aria-hidden="true"></canvas><div><small>Your private card · ' +
+        : "<div><small>Your private card · " +
           me.name +
           "</small><h2>" +
           avatar(me.name) +
@@ -3901,7 +4219,7 @@
                   : "Blend in without the word")
             : duties[me.role] + (me.packmate ? " Your packmate is " + me.packmate + "." : "")) +
           "</p></div>";
-    if ($("#card canvas")) landscape("#card canvas", mask);
+
     const names =
       mask && g.order.length
         ? g.order
@@ -3943,9 +4261,10 @@
       Clues: "Clue " + (g.order.indexOf(g.speaker) + 1) + " of " + g.order.length,
       Finished: g.winner + " won",
     };
-    $("#top").className = phase === "Night" ? "awake" : mask ? "masks" : "village";
+    unwatchTop();
+    $("#top").className = phase === "Night" || phase === "Deal" ? "awake" : mask ? "masks" : "village";
     $("#top").innerHTML =
-      (phase === "Night" ? "" : '<canvas width="240" height="96" aria-hidden="true"></canvas>') +
+      (["Night", "Deal"].includes(phase) ? "" : '<canvas aria-hidden="true"></canvas>') +
       "<div><small>" +
       g.game +
       " / Round " +
@@ -3953,7 +4272,7 @@
       "</small><h2>" +
       headline[phase] +
       '</h2></div><button id="help">Rules</button>';
-    if ($("#top canvas")) landscape("#top canvas", mask);
+    if ($("#top canvas")) panel($("#top canvas"), mask, phase);
     if (table.guests.size) {
       const seats = document.createElement("button");
       seats.textContent = "Friends";
@@ -3964,11 +4283,7 @@
       };
       $("#top").append(seats);
     }
-    $("#help").onclick = () =>
-      alert(
-        guide[g.game] +
-          " Votes stay secret until everyone votes. Ties are settled by drawing lots. Eliminated players spectate.",
-      );
+    $("#help").onclick = () => rulesFor(g.game);
     const log = $("#log"),
       action = $("#action");
     $("#voting").hidden = true;
@@ -3976,6 +4291,10 @@
     $("#voteRetry")?.remove();
     log.replaceChildren();
     history();
+    if (!["Deal", "Night"].includes(phase))
+      queueMicrotask(() => {
+        log.scrollTop = log.scrollHeight;
+      });
     if (phase === "Vote") {
       nextBallot();
       if (!g.turn) {

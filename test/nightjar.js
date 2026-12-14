@@ -398,7 +398,29 @@ while (w.queue.length) act(w, w.queue[0] === doctor ? doctor.name : victim.name)
 assert(!victim.alive);
 advance(w);
 assert.throws(() => speak(w, victim, "Hello"));
-const { movieFrame } = require("../public/nightjar");
+const { movieFrame, titleScene } = require("../public/nightjar");
+function titlePixels(mask, person, tick = 0) {
+  const pixels = [];
+  titleScene(
+    (color, ...coords) => {
+      assert(coords.every(Number.isInteger));
+      pixels.push([color, ...coords]);
+    },
+    mask,
+    240,
+    96,
+    { cover: true, person, tick },
+  );
+  return pixels;
+}
+for (const mask of [true, false]) {
+  const art = titlePixels(mask, true);
+  assert.deepEqual(art, titlePixels(mask, true));
+  assert.notDeepEqual(art, titlePixels(mask, false));
+  assert.notDeepEqual(art, titlePixels(mask, true, 31));
+}
+assert.notDeepEqual(titlePixels(true, true), titlePixels(false, true));
+
 // The first animation callback may have a timestamp before the scene started.
 function ballotPixels(t) {
   const pixels = [];
@@ -446,10 +468,13 @@ for (const [width, height] of [
     "Discussion",
     "Guess",
   ])
-    for (const t of [0, 0.24, 0.6, 0.75, 1])
+    for (const t of [0, 0.24, 0.6, 0.75, 0.85, 1])
       movieFrame(canvas, width, height, t, {
         phase,
-        mask: phase === "Clues" || phase === "Guess" || (phase === "Discussion" && t > 0.5),
+        mask:
+          phase === "Clues" ||
+          phase === "Guess" ||
+          (["Discussion", "Finished", "Vote", "Tally"].includes(phase) && t > 0.5),
         role: t > 0.5 ? "Werewolf" : "Doctor",
         homes: w.players.map((p, i) => ({ name: p.name, enabled: i !== 0, peeking: i === 1 })),
         asleep: t > 0.4,

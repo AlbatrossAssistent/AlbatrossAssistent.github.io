@@ -514,24 +514,10 @@ option {
   background: #27325b;
   flex: none;
 }
-#top.masks {
-  background:
-    linear-gradient(95deg, #412331 20%, #823a32c4 58%, transparent),
-    url("nightjar-mask.svg") right 42% / 65% auto no-repeat,
-    #943f36;
-}
-.skyline,
 #top::after {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -2;
-}
-#top.village::after {
-  content: "";
   z-index: -1;
-  background: linear-gradient(90deg, #091531da, transparent 76%);
 }
 #top button {
   background: #142333a3;
@@ -787,11 +773,6 @@ article.mine p {
   text-transform: uppercase;
   letter-spacing: 0.13em;
   font-weight: 600;
-}
-#flip .seal {
-  font:
-    70px Georgia,
-    serif;
 }
 @media (prefers-reduced-motion: reduce) {
   #flip {
@@ -1141,29 +1122,13 @@ dialog {
   font-size: 34px;
   margin: 5px 0;
 }
-#top.masks,
-#top.village {
-  background: var(--paper);
-  min-height: 84px;
-}
 #top canvas {
   position: absolute;
-  right: 0;
-  top: 0;
-  width: 58%;
   height: 100%;
-  object-fit: cover;
   z-index: -2;
 }
 #top:is(.village, .masks)::after {
   content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, var(--paper) 42%, transparent 77%, #0b0b2066);
-}
-#top h2 {
-  letter-spacing: -0.025em;
 }
 #top small,
 .eyebrow {
@@ -1216,26 +1181,6 @@ select:focus-visible {
 .primary,
 .primary:hover {
   color: var(--accent-fg);
-}
-#table[data-phase="Deal"] #log {
-  background: radial-gradient(ellipse at center, var(--paper), #090a14 85%);
-}
-#flip > span {
-  border-radius: 8px;
-  border-color: #0b0b19;
-  outline-color: var(--accent);
-}
-#flip .back {
-  background: var(--paper);
-  padding: 16px;
-}
-#flip .front {
-  background: #ffefcf;
-  outline-color: #ab6b49;
-}
-#flip canvas {
-  width: calc(100% + 10px);
-  border-block: 1px solid var(--accent);
 }
 #village .lens {
   user-select: none;
@@ -1337,5 +1282,459 @@ dialog::backdrop {
   }
   #cast {
     grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Every table uses the same dusk palette and silhouette as its cover. */
+:host {
+  --skyline: var(--forest);
+  --horizon: #334574;
+  --night: #080f20;
+  --ember: #ff8b75;
+  --line: #50628a72;
+}
+:host([data-story="Impostor"]),
+dialog[data-story="Impostor"] {
+  --skyline: var(--city);
+  --horizon: #7c3048;
+  --night: #190f25;
+  --ember: #f68a60;
+  --line: #a65a686b;
+  --accent: #ffcf80;
+}
+:host([data-story]) {
+  background: var(--night);
+}
+#table section {
+  isolation: isolate;
+  position: relative;
+  background: var(--night);
+  border: 1px solid var(--line);
+}
+#table section,
+aside,
+.games button,
+dialog {
+  border-radius: 4px;
+  box-shadow: 0 3px 0 #070a1499;
+}
+#scenery {
+  display: none;
+  pointer-events: none;
+}
+#table[data-phase="Deal"] #scenery {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  image-rendering: pixelated;
+}
+#table[data-phase="Deal"] #top,
+#table[data-phase="Deal"] #action {
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  text-shadow: 0 2px 3px var(--night);
+}
+#table[data-phase="Deal"] #top {
+  background: linear-gradient(to bottom, #080820aa, transparent);
+}
+#table[data-phase="Deal"] #action {
+  background: linear-gradient(to top, #08082099, transparent);
+}
+#table[data-phase="Deal"] #log {
+  background: none;
+  padding: 10px;
+}
+#table[data-phase="Deal"] #action,
+#table[data-phase="Deal"] #log {
+  padding-left: 45%;
+  padding-right: 0;
+}
+#table[data-phase="Deal"] #action {
+  font-size: 14px;
+}
+#table[data-phase="Deal"] #action .primary {
+  text-shadow: none;
+}
+#flip {
+  width: min(252px, 88%);
+  height: clamp(258px, 46vh, 368px);
+  isolation: auto;
+}
+#flip > span {
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 6px var(--night),
+    0 12px 32px #0007;
+  border: 4px solid var(--night);
+  outline: 1px solid color-mix(in srgb, var(--accent) 58%, transparent);
+  outline-offset: -8px;
+  padding: 15px 20px;
+}
+#flip > span::before,
+#flip > span::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  position: absolute;
+  transform: rotate(45deg);
+  left: calc(50% - 3px);
+}
+#flip > span::before {
+  top: 4px;
+}
+#flip > span::after {
+  bottom: 4px;
+}
+#flip .back,
+#flip .front {
+  background: var(--night);
+  color: var(--fg);
+}
+#flip .back canvas {
+  height: 55%;
+  width: auto;
+  max-width: 96%;
+  border: 0;
+  object-fit: cover;
+  clip-path: polygon(
+    15% 0,
+    85% 0,
+    85% 4%,
+    94% 4%,
+    94% 10%,
+    100% 10%,
+    100% 90%,
+    94% 90%,
+    94% 96%,
+    85% 96%,
+    85% 100%,
+    15% 100%,
+    15% 96%,
+    6% 96%,
+    6% 90%,
+    0 90%,
+    0 10%,
+    6% 10%,
+    6% 4%,
+    15% 4%
+  );
+}
+#flip .front {
+  background: linear-gradient(180deg, var(--horizon), var(--night) 46%);
+}
+#flip .front span {
+  font-size: 14px;
+  color: var(--fg);
+}
+#flip .front strong {
+  display: block;
+  width: 100%;
+  font-size: clamp(21px, 3cqw, 26px);
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+}
+#flip small {
+  color: var(--accent);
+  font-size: 10px;
+}
+#flip .avatar {
+  width: clamp(42px, 8vh, 72px);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 1px;
+}
+#top.masks,
+#top.village {
+  min-height: clamp(110px, 16vh, 160px);
+  background: var(--night);
+  align-items: center;
+}
+#top > div {
+  flex: 1;
+}
+#top canvas {
+  width: 100%;
+  inset: 0;
+  object-fit: fill;
+}
+#top.awake canvas {
+  display: none;
+}
+#top.awake {
+  background: var(--night);
+  color: var(--fg);
+}
+#top:is(.village, .masks)::after {
+  background: linear-gradient(
+    90deg,
+    var(--night) 0%,
+    color-mix(in srgb, var(--night) 77%, transparent) 31%,
+    transparent 61%,
+    transparent 78%,
+    #09072366
+  );
+}
+#top h2 {
+  color: var(--fg);
+  font-size: clamp(26px, 3.2cqw, 42px);
+  line-height: 1.08;
+  max-width: 21ch;
+  text-shadow: 0 2px 3px #080718aa;
+}
+#top button,
+#guide #dismiss,
+#setup #close {
+  border: 1px solid #ffe4ae7a;
+  background: #0b0b1ad9;
+  color: var(--fg);
+  font-size: 13px;
+  border-radius: 3px;
+  padding: 8px 12px;
+}
+#top button:hover,
+#guide #dismiss:hover,
+#setup #close:hover {
+  background: var(--horizon);
+}
+#table:not([data-phase="Night"], [data-phase="Deal"]) #log {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--horizon) 19%, var(--night)), var(--night) 120px);
+}
+#table:not([data-phase="Night"], [data-phase="Deal"]) #log::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--skyline) center bottom / max(100%, 520px) auto no-repeat;
+  image-rendering: pixelated;
+  mask-image: linear-gradient(to top, #0006, transparent min(70%, 245px));
+}
+#table aside,
+#action,
+#voting {
+  background: color-mix(in srgb, var(--night) 81%, var(--horizon));
+}
+#card {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--horizon) 62%, var(--night)), var(--night));
+}
+#card h2 {
+  color: var(--fg);
+  line-height: 1.3;
+}
+#card p {
+  color: var(--fg);
+}
+#card h2 .avatar {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  margin-right: 12px;
+}
+#table .avatar {
+  border-radius: 1px;
+}
+#table .seat.current {
+  box-shadow: inset 2px 0 var(--accent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#table .seat.current small {
+  color: var(--accent);
+}
+#log .event {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+#log .event:last-child {
+  color: var(--fg);
+}
+#log .event::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--ember);
+  display: inline-block;
+  transform: rotate(45deg);
+  margin: 0 10px 3px 0;
+}
+#log .event:last-child:not(:first-child) {
+  color: var(--fg);
+}
+#log article.mine p {
+  border-radius: 4px 0 4px 4px;
+}
+#table :is(input, button, select),
+dialog :is(input, button, select) {
+  border-radius: 4px;
+}
+#table .primary,
+dialog .primary {
+  color: var(--night);
+  background: var(--accent);
+  box-shadow: 0 3px 0 var(--ember);
+  font-weight: 700;
+}
+#table .primary:disabled {
+  box-shadow: none;
+}
+#action p {
+  margin-bottom: 6px;
+}
+#action .choices button {
+  padding: 9px 13px;
+  background: var(--night);
+}
+#action .choices button:is(:hover, [aria-pressed="true"]) {
+  background: var(--horizon);
+  border-color: var(--accent);
+}
+#voting > div > span {
+  border-radius: 3px;
+}
+#voting .playerName {
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+#voting .sealed {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--night);
+}
+#table[data-phase="Night"] #action:has(#address) {
+  background: var(--night);
+}
+#table[data-phase="Night"] .reveal,
+#guide {
+  color: var(--fg);
+}
+#guide,
+#setup {
+  --gutter: 24px;
+  padding: var(--gutter);
+  background: var(--night);
+}
+.banner {
+  display: block;
+  image-rendering: pixelated;
+  height: clamp(84px, 15vh, 146px);
+  width: calc(100% + var(--gutter) * 2);
+  margin: calc(-1 * var(--gutter)) calc(-1 * var(--gutter)) 18px;
+}
+#setup #close,
+#guide #dismiss {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 23px;
+}
+#guide .primary {
+  margin-top: 22px;
+}
+#guide p {
+  color: var(--fg);
+}
+#guide small {
+  color: var(--accent);
+}
+#setup label {
+  margin: 12px 0;
+}
+#setup select {
+  padding-block: 8px;
+}
+#setup #rules {
+  font-size: 14px;
+}
+#setup #notice {
+  font-size: 12px;
+}
+#setup h2,
+#guide h2 {
+  font-size: 32px;
+}
+@container (max-width:700px) {
+  #table[data-phase="Deal"] #log,
+  #table[data-phase="Deal"] #action {
+    padding-inline: 10px;
+  }
+  #table[data-phase="Deal"] #log {
+    background: linear-gradient(180deg, transparent 30%, var(--night) 90%);
+  }
+  #table[data-phase="Deal"] #top {
+    background: var(--night);
+  }
+  #top.masks,
+  #top.village {
+    min-height: 84px;
+  }
+  #top h2 {
+    font-size: 22px;
+    max-width: 14ch;
+  }
+  #top small {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  #top button {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  #top:has(button + button) {
+    gap: 4px;
+  }
+  #top:has(button + button) button {
+    padding: 6px;
+    font-size: 11px;
+  }
+  #top:has(button + button)::after {
+    background: #070c216e;
+  }
+  #guide,
+  #setup {
+    --gutter: 16px;
+  }
+  #card h2 .avatar {
+    margin-right: 7px;
+  }
+  #action .choices button {
+    padding: 6px;
+  }
+}
+@media (max-height: 630px) {
+  #table[data-phase="Deal"] #top {
+    min-height: 48px;
+    padding-block: 6px;
+  }
+  #table[data-phase="Deal"] #action {
+    padding-block: 9px;
+  }
+  #flip {
+    height: 240px;
+    width: 188px;
+  }
+  #flip .front strong {
+    font-size: 19px;
+  }
+  #flip .front span {
+    font-size: 12px;
+  }
+  #flip .avatar {
+    width: 36px;
+  }
+  #top.masks,
+  #top.village {
+    min-height: 70px;
   }
 }
