@@ -131,7 +131,7 @@ function setGuestMode(on) {
     if ($("#notesStart")) $("#notesStart").hidden = true;
     if ($("#filesDlg")?.open) $("#filesDlg").close();
     if ($("#sidePanel") && ["browser", "agent", "list"].includes($("#sidePanel").dataset.tab) && window.sideClose) window.sideClose();
-    if (["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
+    if (["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
       setView("home");
     }
   }
@@ -6241,8 +6241,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goList", "goAigames"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Notes|Mail|Hub|Shortcuts|Monitor|Remote|List/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6292,7 +6292,7 @@ loadImgFields();
 function setView(v, opt) {
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
-  if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "shortcuts"].includes(v)) {
+  if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].includes(v)) {
     toast("Not available in guest mode");
     return;
   }
@@ -6316,6 +6316,7 @@ function setView(v, opt) {
   if (wasRemote !== (v === "remote")) {
     if (wasRemote) startSky();
   }
+  document.body.classList.toggle("spare-view", v === "spare");
   document.body.classList.toggle("shortcuts-view", v === "shortcuts");
   document.body.classList.toggle("aigames-view", v === "aigames");
   $("#goHome").classList.toggle("on", v === "home");
@@ -6325,12 +6326,14 @@ function setView(v, opt) {
   $("#goHub").classList.toggle("on", v === "hub");
   $("#goMonitor").classList.toggle("on", v === "monitor");
   $("#goRemote").classList.toggle("on", v === "remote");
+  $("#goSpare").classList.toggle("on", v === "spare");
   $("#goShortcuts").classList.toggle("on", v === "shortcuts");
   $("#goAigames").classList.toggle("on", v === "aigames");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "list", "pc", "shortcuts", "aigames"].includes(v));
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "aigames"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
+  if (v === "spare") window.spareOpen && window.spareOpen(); else window.spareClose && window.spareClose();
   if (v === "shortcuts") window.shortcutsOpen && window.shortcutsOpen(); else window.shortcutsClose && window.shortcutsClose();
   if (v === "aigames") window.aigamesOpen && window.aigamesOpen(opt && opt.tab); else window.aigamesClose && window.aigamesClose();
   if (v === "mail") window.mailOpen && window.mailOpen(opt);
@@ -8130,6 +8133,7 @@ $("#goHub").onclick = () => { setView("hub"); $("#sidebar").classList.remove("op
 $("#goShortcuts").onclick = () => { setView("shortcuts"); $("#sidebar").classList.remove("open"); };
 $("#goAigames").onclick = () => { setView("aigames"); $("#sidebar").classList.remove("open"); };
 $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
+$("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
 $("#loadedPill").onclick = () => { refreshLoaded(); openSettings("models"); };
 $("#menuBtn").onclick = () => { if (S.sideGone && matchMedia("(min-width: 821px)").matches) { S.sideGone = false; saveSettings(); applyRail(); return; } $("#sidebar").classList.toggle("open"); };
@@ -8202,8 +8206,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.3";
+const APP_VERSION = "2026-12-14.4";
 const WHATS_NEW = [
+  ["2026-12-14.4", ["Phone at home: see and use the screen of the phone at home that runs Moonbase Server, from anywhere (sidebar → Phone at home). Apps that block screenshots, like CamAPS FX, show as text, and every touch in CamAPS FX asks you first."]],
   ["2026-12-14.3", ["Flip your private card in Nightjar. A moderator guides Werewolf through each night. Impostor adds category selection, optional hints, two clue rounds and one final guess if caught."]],
   ["2026-12-14.2", ["Moonbase Browser has a new look: menus open as clean popovers, the address bar suggests from your tabs, bookmarks and history, and new tabs show your bookmarks and most visited sites.", "Moonbase Browser has a real Settings page: privacy, VPN, search engine, theme, start page, downloads, site permissions, history, bookmarks, extensions and AI control.", "Moonbase Browser: bookmarks (Ctrl+D) and a bookmarks bar, a downloads list, and tracker blocking can be switched off for a single site."]],
   ["2026-12-14.1", ["Nightjar shows replies as players type. Use @name or Reply to ask one player a question. Werewolf now seats nine with two wolves, a Doctor and a Watcher. Both games have new pixel art cutscenes."]],
