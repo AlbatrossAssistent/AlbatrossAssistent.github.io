@@ -251,6 +251,146 @@
     "Max",
     "Ari",
   ];
+  // Face and palette are tied to the public character, never the secret role.
+  const cast = [
+    ["#ec9070", "#251e39", "#544260", 1, 2, "glasses"],
+    ["#74c5ae", "#572440", "#ae4050", 0, 1, "flower"],
+    ["#d0a6fb", "#ad4629", "#fa9a4c", 2, 3, "freckles"],
+    ["#ffcd72", "#2b1d32", "#674669", 3, 4, "hoops"],
+    ["#84adf4", "#492738", "#86473e", 1, 0, "cap"],
+    ["#e588ac", "#202235", "#345270", 2, 2, "beard"],
+    ["#8eb6bf", "#ddd4c6", "#fff7e2", 0, 4, "glasses"],
+    ["#d89f57", "#281d32", "#4c3445", 3, 3, "band"],
+    ["#84ceb5", "#25434e", "#449587", 1, 1, "hoops"],
+    ["#ed936f", "#9c4929", "#e89055", 0, 0, "beard"],
+    ["#ae9bdf", "#392038", "#83406d", 2, 4, "flower"],
+    ["#72b7e0", "#c26939", "#ffc066", 1, 1, "freckles"],
+    ["#eeae76", "#383348", "#696687", 3, 2, "cap"],
+    ["#c59ae2", "#231b32", "#663857", 2, 0, "glasses"],
+  ];
+  function dressSeats(g, choices) {
+    const used = new Set();
+    for (const [p, name] of choices) {
+      if (!names.includes(name) || used.has(name)) continue;
+      const swap = g.players.find((q) => q.name === name);
+      if (swap) swap.name = p.name;
+      p.name = name;
+      used.add(name);
+    }
+  }
+  function portrait(name, box) {
+    const [coat, hair, shine, skin, style, detail] = cast[Math.max(0, names.indexOf(name))];
+    const [base, shade] = [
+      ["#ffdbb0", "#db8a70"],
+      ["#edac7c", "#ba6152"],
+      ["#ba7050", "#85413c"],
+      ["#8b4e43", "#5e3035"],
+    ][skin];
+    const ink = "#18162c",
+      ivory = "#fff4cc";
+    box("#252a40", 0, 0, 20, 20);
+    box(coat, 0, 1, 20, 18);
+    box("#19173755", 0, 1, 20, 18);
+    box(hair, 4, 4, 12, 10);
+    if (style === 1 || style === 4) box(hair, 3, 6, 14, 12);
+    if (style === 3) for (const x of [2, 6, 10, 14]) box(hair, x, 3 + (x % 3), 4, 6);
+    box(ink, 4, 16, 12, 4);
+    box(ink, 2, 18, 16, 2);
+    box(coat, 5, 17, 10, 3);
+    box(coat, 3, 19, 14, 1);
+    box(shade, 8, 14, 4, 4);
+    box(ivory, 7, 17, 1, 2);
+    box(ivory, 12, 17, 1, 2);
+    box(shade, 4, 10, 12, 3);
+    box(shade, 6, 6, 8, 10);
+    box(base, 5, 6, 10, 8);
+    box(base, 6, 13, 8, 2);
+    box(shade, 13, 7, 2, 6);
+    box(shade, 12, 12, 2, 2);
+    box(hair, 4, 3, 12, 4);
+    box(hair, 6, 2, 8, 2);
+    box(shine, 6, 3, 5, 1);
+    if (style === 4) {
+      box(hair, 8, 0, 5, 3);
+      box(shine, 9, 0, 3, 1);
+    }
+    if (style === 2) {
+      box(hair, 3, 2, 5, 5);
+      box(hair, 5, 1, 7, 3);
+      box(shine, 4, 3, 4, 1);
+    }
+    if (style === 1) {
+      box(hair, 4, 5, 3, 6);
+      box(hair, 6, 6, 3, 2);
+      box(hair, 13, 6, 3, 4);
+    }
+    if (style === 0 || style === 3) {
+      box(hair, 5, 6, 4, 2);
+      box(hair, 12, 6, 3, 2);
+      box(hair, 11, 7, 2, 2);
+    }
+    for (const x of [7, 12]) {
+      box(ink, x, 10, 1, 2);
+      box(hair, x - 1, 9, 2, 1);
+      if (detail === "glasses") {
+        box(ink, x - 2, 9, 5, 1);
+        box(ink, x - 2, 12, 5, 1);
+        box(ink, x - 2, 10, 1, 2);
+        box(ink, x + 2, 10, 1, 2);
+        box(ivory, x - 1, 10, 1, 1);
+      }
+      if (detail === "freckles") {
+        box(shade, x - 1, 12, 1, 1);
+        box(shade, x + 1, 12, 1, 1);
+      }
+    }
+    if (detail === "beard") {
+      box(hair, 6, 13, 8, 2);
+      box(hair, 7, 15, 6, 1);
+    }
+    box(detail === "beard" ? ivory : ink, 9, 13, 2, 1);
+    if (detail === "hoops") for (const x of [4, 15]) box("#ffdd6b", x, 12, 1, 3);
+    if (detail === "flower") {
+      box(ivory, 14, 4, 2, 4);
+      box(ivory, 13, 5, 4, 2);
+      box("#ec6d4e", 14, 5, 2, 2);
+    }
+    if (detail === "cap") {
+      box(coat, 4, 3, 12, 4);
+      box(coat, 6, 2, 8, 1);
+      box(ink, 3, 6, 14, 2);
+      box(ivory, 9, 4, 2, 2);
+    }
+    if (detail === "band") {
+      box(coat, 3, 5, 14, 2);
+      box(ivory, 5, 5, 2, 2);
+    }
+  }
+  const portraitIcons = new Map();
+  function avatar(name) {
+    if (!names.includes(name)) return "";
+    if (!portraitIcons.has(name)) {
+      let art = "";
+      portrait(
+        name,
+        (fill, x, y, w, h) =>
+          (art += '<rect fill="' + fill + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/>'),
+      );
+      portraitIcons.set(
+        name,
+        '<svg class="avatar" aria-hidden="true" viewBox="0 0 20 20" shape-rendering="crispEdges">' +
+          art +
+          "</svg>",
+      );
+    }
+    return portraitIcons.get(name);
+  }
+  function picture(name, rect, cx, cy, size) {
+    const scale = Math.max(1, Math.floor(size / 20));
+    portrait(name, (color, x, y, w, h) =>
+      rect(color, cx + (x - 10) * scale, cy + (y - 10) * scale, w * scale, h * scale),
+    );
+  }
   const styles = [
     "dry and concise",
     "playful but observant",
@@ -345,6 +485,7 @@
       const pack = living(g).filter((p) => p.role === "Werewolf");
       const leader = pack.includes(g.viewer) ? g.viewer : pack[(g.round - 1) % pack.length];
       g.proposal = null;
+      for (const player of g.players) delete player.result;
       g.windows = new Map();
       g.spotted = new Set();
       g.exposed = new Map();
@@ -473,7 +614,10 @@
     const visits = g.visits;
     const victim = visits.find((v) => v.actor.role === "Werewolf").target;
     const protectedPlayer = visits.find((v) => v.actor.role === "Doctor")?.target;
-    const note = (p, text) => p.notes.push("Night " + g.round + " · " + text);
+    const note = (p, text) => {
+      p.result = text;
+      p.notes.push("Night " + g.round + " · " + text);
+    };
     for (const { actor, target } of visits) {
       if (actor.role === "Seer")
         note(actor, target.name + (target.role === "Werewolf" ? " is a wolf." : " is not a wolf."));
@@ -659,19 +803,19 @@
       })
       .map((q) => q.name);
   }
-  function personal(g, p) {
+  function personal(g, p, model = false) {
     return {
       name: p.name,
       role: p.role,
-      notes: p.notes.slice(),
-      ...(p.suspiciousVisitors
+      ...(model ? { notes: p.notes.slice() } : {}),
+      ...(model && p.suspiciousVisitors
         ? {
             suspiciousVisitors: living(g)
               .filter((q) => p.suspiciousVisitors.has(q.name))
               .map((q) => q.name),
           }
         : {}),
-      ...(p.suspects
+      ...(model && p.suspects
         ? {
             suspectedPeekers: living(g)
               .filter((q) => p.suspects.has(q.name))
@@ -718,7 +862,7 @@
       phase: g.phase,
       category: g.category,
       players: g.players.map((q) => ({ name: q.name, alive: q.alive })),
-      you: personal(g, p),
+      you: personal(g, p, true),
       style: p.style,
       publicRecord: g.events.filter((e) => e.phase !== "Discussion" || !e.name).slice(-16),
       ...(["Discussion", "Vote", "Guess"].includes(g.phase) ? { conversation: conversation(g, p) } : {}),
@@ -740,6 +884,7 @@
       phase: g.phase,
       category: g.category,
       you: personal(g, p),
+      ...(g.phase === "Dawn" && p.result ? { result: p.result } : {}),
       players: g.players.map((q) => ({
         name: q.name,
         alive: q.alive,
@@ -968,6 +1113,8 @@
   if (typeof window === "undefined") {
     module.exports = {
       create,
+      dressSeats,
+      portrait,
       validGuestMove,
       view,
       act,
@@ -1199,12 +1346,12 @@
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `<link rel="stylesheet" href="nightjar.css">
 <header><div class="brand"><svg viewBox="0 0 42 42" width="38" aria-hidden="true"><rect width="42" height="42" rx="12" fill="#192f30"/><path fill="#f3ebd5" d="M5 10 21 18 37 10 30 28 21 35 12 28Z"/><path fill="#192f30" d="M11 18 19 21 17 24 14 23ZM31 18 23 21 25 24 28 23Z"/><path fill="#ee784b" d="M18 26H24L21 31Z"/></svg>Nightjar</div>
-<div class="tools"><button id="screen" hidden aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
+<div class="tools"><button id="sound" aria-label="Game sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button><button id="screen" hidden aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
 <main id="lobby">
 <div class="eyebrow">Social deduction</div>
 <h1>Choose your game<span>.</span></h1>
 <p class="intro">One local model. A different memory behind every face.</p>
-<div id="invites"></div><div class="games">
+<button id="chooseCharacter"></button><div id="invites"></div><div class="games">
 <button data-game="Impostor"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>6 seats &nbsp; / &nbsp; Word bluff</small><h2>Impostor</h2><p>Five people know the word. One has to fake it. Give a clue, compare stories and vote.</p><strong>Set up game <b>↗</b></strong></div></button>
 <button data-game="Werewolf"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>9 seats &nbsp; / &nbsp; Hidden roles</small><h2>Werewolf</h2><p>Two wolves hide among nine players. Debate by day, investigate by night and survive the vote.</p><strong>Set up game <b>↗</b></strong></div></button>
 </div>
@@ -1222,11 +1369,196 @@
 <details id="friends"><summary>Multiplayer · Invite Beam contacts</summary><div id="friendList"></div></details><p id="notice"></p>
 <div class="tools"><button id="refresh">Refresh models</button><button class="primary" id="start">Deal cards →</button></div>
 </dialog>
-<dialog id="journal" aria-labelledby="journalName"><button id="closeJournal" aria-label="Close notes">×</button><small>Player notes</small><h2 id="journalName"></h2><div id="entries"></div></dialog>`;
+<dialog id="characters" aria-labelledby="castTitle"><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. If two people pick the same character, one gets a different one.</p><div id="cast"></div><button id="randomFace">Random character</button></dialog>`;
   let table, controller;
   const $ = (s) => root.querySelector(s),
     escapeHTML = (x) => String(x).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const dialog = $("dialog");
+  // Everything is synthesized locally. No media capture or remote audio.
+  function soundscape() {
+    const toggle = $("#sound");
+    if (!window.AudioContext || !window.AudioContext.prototype.createStereoPanner) {
+      toggle.hidden = true;
+      return { stop() {}, cue() {}, heart() {} };
+    }
+    let enabled = localStorage.getItem("nightjar.sound") !== "off",
+      ctx,
+      output,
+      noise;
+    const playing = new Map();
+    function sync() {
+      toggle.setAttribute("aria-pressed", String(enabled));
+      toggle.title = enabled ? "Mute game sounds" : "Enable game sounds";
+    }
+    function unlock() {
+      if (!enabled || !window.AudioContext) return;
+      try {
+        if (!ctx) {
+          ctx = new AudioContext();
+          output = ctx.createGain();
+          output.gain.value = 0.42;
+          output.connect(ctx.destination);
+          noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+          const data = noise.getChannelData(0);
+          let seed = 846;
+          for (let i = 0; i < data.length; i++) {
+            seed = (seed * 16807) % 2147483647;
+            data[i] = seed / 1073741824 - 1;
+          }
+        }
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      } catch {
+        enabled = false;
+        sync();
+      }
+    }
+    function stop(group) {
+      for (const [source, tag] of playing)
+        if (!group || tag === group) {
+          source.stop();
+          playing.delete(source);
+        }
+    }
+    function play(group, pan, frequency, end, volume, length, delay = 0, texture = false) {
+      if (!enabled || !ctx || !output || document.hidden || !host.isConnected) return;
+      const at = ctx.currentTime + delay;
+      const source = texture ? ctx.createBufferSource() : ctx.createOscillator();
+      const panner = ctx.createStereoPanner(),
+        gain = ctx.createGain();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + Math.min(0.03, length * 0.12));
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      let pitch;
+      if (texture) {
+        source.buffer = noise;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 1.6;
+        source.connect(filter).connect(gain);
+        pitch = filter.frequency;
+      } else {
+        source.connect(gain);
+        pitch = source.frequency;
+      }
+      pitch.setValueAtTime(frequency, at);
+      pitch.exponentialRampToValueAtTime(end, at + length);
+      gain.connect(panner).connect(output);
+      playing.set(source, group);
+      source.onended = () => playing.delete(source);
+      source.start(at);
+      source.stop(at + length);
+    }
+    function cue(kind, pan = 0) {
+      const group = kind === "steps" ? "steps" : "effects";
+      const hit = (...args) => play(group, pan, ...args);
+      switch (kind) {
+        case "paper":
+          hit(2200, 550, 0.17, 0.22, 0, true);
+          hit(310, 130, 0.08, 0.11, 0.08);
+          break;
+        case "wood":
+          hit(680, 140, 0.19, 0.24, 0, true);
+          hit(230, 110, 0.14, 0.16);
+          break;
+        case "steps":
+          for (let i = 0; i < 3; i++) {
+            const offset = i * 0.37;
+            play(group, pan * (0.5 + i * 0.25), 380, 110, 0.22, 0.28, offset, true);
+            hit(124, 68, 0.08, 0.17, offset);
+          }
+          break;
+        case "Night":
+          hit(210, 104, 0.09, 1.9);
+          hit(800, 240, 0.12, 1.9, 0, true);
+          break;
+        case "Peek":
+          hit(116, 51, 0.14, 1.1);
+          hit(440, 150, 0.17, 1.3, 0, true);
+          break;
+        case "Vote":
+        case "Tally":
+          hit(145, 76, 0.15, 0.45);
+          hit(1800, 680, 0.15, 0.3, 0, true);
+          break;
+        case "Choice":
+          hit(260, 132, 0.13, 0.43);
+          break;
+        case "Clues":
+        case "Discussion":
+        case "Guess":
+        case "Dawn":
+        case "Finished":
+        case "Verdict":
+          hit(392, 392, 0.09, 0.85);
+          play(group, 0.35, kind === "Dawn" ? 587 : 493, 493, 0.07, 0.87, 0.15);
+          break;
+      }
+    }
+    function heart(danger) {
+      stop("pulse");
+      play("pulse", 0, 116, 48, danger ? 0.36 : 0.24, 0.23);
+      play("pulse", 0, 94, 49, danger ? 0.27 : 0.16, 0.19, 0.15);
+    }
+    toggle.onclick = () => {
+      enabled = !enabled;
+      sync();
+      localStorage.setItem("nightjar.sound", enabled ? "on" : "off");
+      if (enabled) {
+        unlock();
+        cue("wood");
+      } else stop();
+    };
+    for (const type of ["pointerdown", "keydown", "click"]) root.addEventListener(type, unlock, { capture: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stop();
+    });
+    sync();
+    return { stop, cue, heart };
+  }
+  const sounds = soundscape();
+  function seatSound(session, v) {
+    const event = v.events.at(-1);
+    const count = v.events.length;
+    const ballot = v.voted?.length || 0;
+    const speaker =
+      ballot > (session.heardVotes || 0)
+        ? v.voted.at(-1)
+        : count > session.heardEvents && event?.phase === "Clues"
+          ? event.name
+          : null;
+    session.heardEvents = count;
+    session.heardVotes = ballot;
+    if (!speaker) return;
+    const order = v.order.length ? v.order : v.players.map((p) => p.name);
+    const index = order.indexOf(speaker);
+    if (index >= 0) sounds.cue("paper", (1.6 * index) / Math.max(1, order.length - 1) - 0.8);
+  }
+  let preferred = localStorage.getItem("nightjar.character");
+  if (!names.includes(preferred)) preferred = "";
+  function updateCharacter() {
+    $("#chooseCharacter").innerHTML =
+      avatar(preferred || names[0]) + (preferred || "Random character") + " · Change";
+  }
+  function choose(name) {
+    preferred = name;
+    localStorage.setItem("nightjar.character", name);
+    updateCharacter();
+    $("#characters").close();
+  }
+  updateCharacter();
+  $("#chooseCharacter").onclick = () => {
+    $("#cast").replaceChildren();
+    for (const name of names) {
+      const b = document.createElement("button");
+      b.innerHTML = avatar(name) + name;
+      b.setAttribute("aria-pressed", String(name === preferred));
+      b.onclick = () => choose(name);
+      $("#cast").append(b);
+    }
+    $("#characters").showModal();
+  };
+  $("#randomFace").onclick = () => choose("");
   let game,
     mode,
     model,
@@ -1335,7 +1667,7 @@
       b.onclick = () => {
         if (game || guest || dialog.open) return;
         guest = { cid, id: item.id, revision: -1 };
-        send(cid, item.id, "join");
+        send(cid, item.id, "join", { character: preferred });
         showInvites();
       };
       box.append(b);
@@ -1346,11 +1678,12 @@
       b.onclick = leaveGuest;
       box.replaceChildren(b);
     }
-    $(".games").hidden = !!guest;
+    $("#chooseCharacter").hidden = $(".games").hidden = !!guest;
   }
   function leaveGuest() {
     if (!guest) return;
     stopMap?.();
+    sounds.stop();
     const { cid, id } = guest;
     send(cid, id, "leave");
     invites.delete(cid);
@@ -1426,12 +1759,14 @@
   }
   function guestBoard(v) {
     stopMap?.();
+    seatSound(guest, v);
     const log = $("#log"),
       action = $("#action"),
       me = v.you;
     const draft = action.querySelector("input");
     const restore = guest.phase === v.phase ? draft?.value : "";
     const active = draft && root.activeElement === draft;
+    if (guest.phase !== v.phase) sounds.cue(v.phase);
     guest.phase = v.phase;
     host.dataset.story = v.game === "Impostor" ? "Impostor" : "Werewolf";
     $("#lobby").hidden = true;
@@ -1458,11 +1793,12 @@
     line(info, "small", "Your card · " + me.name);
     if (!guest.flipped) {
       line(info, "button", "Reveal card").onclick = () => {
+        sounds.cue("paper");
         guest.flipped = true;
         guestBoard(v);
       };
     } else {
-      line(info, "h2", me.role);
+      line(info, "h2", me.role).insertAdjacentHTML("afterbegin", avatar(me.name));
       line(
         info,
         "p",
@@ -1472,17 +1808,23 @@
           me.hint && "Hint · " + me.hint,
           me.packmate && "Packmate · " + me.packmate,
           me.suggestedTarget && "Suggested · " + me.suggestedTarget,
-          ...me.notes,
         ]
           .filter(Boolean)
           .join(" · "),
       );
     }
-    for (const p of v.players)
-      line(people, "div", p.name + (p.role ? " · " + p.role : "") + (p.alive ? "" : " · Out")).className = "seat";
+    for (const p of v.players) {
+      const row = line(people, "div", p.name + (p.role ? " · " + p.role : "") + (p.alive ? "" : " · Out"));
+      row.className = "seat";
+      row.insertAdjacentHTML("afterbegin", avatar(p.name));
+    }
     log.replaceChildren();
-    for (const e of v.events)
-      line(log, "div", (e.name ? e.name + " · " : "") + e.text).className = e.name ? "speech" : "event";
+    for (const e of v.events) {
+      const row = line(log, "div", (e.name ? e.name + " · " : "") + e.text);
+      row.className = e.name ? "speech" : "event";
+      if (e.name) row.insertAdjacentHTML("afterbegin", avatar(e.name));
+    }
+    if (v.result) line(log, "p", v.result);
     if (v.voted) line(log, "p", "Voted · " + v.voted.join(", "));
     if (v.reveal) line(log, "p", "Word · " + v.reveal);
     log.scrollTop = log.scrollHeight;
@@ -1509,7 +1851,11 @@
       line(action, "p", "Vote out");
       const buttons = line(action, "div", "");
       buttons.className = "choices";
-      for (const name of v.targets) line(buttons, "button", name).onclick = () => submit(name);
+      for (const name of v.targets) {
+        const b = line(buttons, "button", name);
+        b.insertAdjacentHTML("afterbegin", avatar(name));
+        b.onclick = () => submit(name);
+      }
     } else if (v.turn || (v.phase === "Discussion" && v.players.some((p) => p.name === me.name && p.alive))) {
       const form = line(action, "form", ""),
         input = line(form, "input", "");
@@ -1571,7 +1917,10 @@
     }
     if (m.id !== room || !offered.has(cid)) return;
     if (!table) {
-      if (m.kind === "join") offered.get(cid).ready = true;
+      if (m.kind === "join") {
+        offered.get(cid).ready = true;
+        offered.get(cid).character = m.character;
+      }
       if (m.kind === "leave") offered.delete(cid);
       friends();
       return;
@@ -1686,7 +2035,7 @@
   }
   host.addEventListener("fullscreenchange", syncScreen);
   host.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && host.hasAttribute("data-expanded") && !dialog.open && !$("#journal").open)
+    if (event.key === "Escape" && host.hasAttribute("data-expanded") && !dialog.open && !$("#characters").open)
       exitScreen();
   });
   $("#screen").onclick = () =>
@@ -1708,7 +2057,10 @@
             offered.delete(cid);
           }
         }
-        table.multiplayer = table.guests.size > 0;
+        dressSeats(table, [
+          [table.viewer, preferred],
+          ...[...table.guests].map(([p, cid]) => [p, offered.get(cid).character]),
+        ]);
         game = view(table);
         draw();
       } catch (e) {
@@ -1739,86 +2091,9 @@
     showInvites();
   }
   $("#leave").onclick = leave;
-  function avatar(name) {
-    const i = game.players.findIndex((p) => p.name === name);
-    return '<span class="avatar a' + i + '">' + escapeHTML(name[0]) + "</span>";
+  function playerLabel(name) {
+    return '<span class="playerName">' + escapeHTML(name) + "</span>";
   }
-  function nameLink(name) {
-    return (
-      '<button type="button" class="playerName" data-player="' +
-      name +
-      '" aria-label="View ' +
-      name +
-      ' notes">' +
-      escapeHTML(name) +
-      "</button>"
-    );
-  }
-  function showJournal(name) {
-    const player = table.players.find((p) => p.name === name);
-    if (!player) return;
-    const journal = $("#journal"),
-      entries = $("#entries");
-    $("#journalName").textContent = name + (player === table.viewer ? " (you)" : "");
-    entries.replaceChildren();
-    function section(title, lines) {
-      const heading = document.createElement("h3");
-      heading.textContent = title;
-      entries.append(heading);
-      for (const line of lines) {
-        const row = document.createElement("p");
-        row.textContent = line;
-        entries.append(row);
-      }
-    }
-    const spoken = table.events
-      .filter((e) => e.name === name)
-      .map(
-        (e) =>
-          "Round " +
-          e.round +
-          (e.phase === "Clues" ? " · Clue" : "") +
-          (e.to ? " · To " + e.to : "") +
-          " — " +
-          e.text,
-      );
-    const votes = table.events
-      .filter((e) => !e.name && e.phase === "Vote")
-      .flatMap((e) =>
-        e.text
-          .split("  ·  ")
-          .filter((s) => s.startsWith(name + " → "))
-          .map((s) => "Round " + e.round + " · " + s),
-      );
-    const observations = table.viewer.notes.filter((n) => n.includes(name));
-    if (player !== table.viewer && observations.length) section("Your observations", observations);
-    function privateNotes() {
-      section("Private notes", player.notes.length ? player.notes : ["No private observations yet."]);
-    }
-    if (player === table.viewer || table.winner) privateNotes();
-    else if (!table.multiplayer) {
-      const unlock = document.createElement("button");
-      unlock.className = "unlockNotes";
-      unlock.textContent = "Reveal private notes · May expose roles";
-      unlock.onclick = () => {
-        unlock.remove();
-        privateNotes();
-        entries.lastElementChild.scrollIntoView({ block: "nearest" });
-      };
-      entries.append(unlock);
-    }
-    if (votes.length) section("Revealed votes", votes);
-    section("At the table", spoken.length ? spoken : ["No messages yet."]);
-    journal.showModal();
-    journal.scrollTop = 0;
-  }
-  $("#closeJournal").onclick = () => $("#journal").close();
-  $("#journal").onclose = () => $("#entries").replaceChildren();
-  root.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-player]");
-    if (button && table) showJournal(button.dataset.player);
-  });
-  // A single illustrated skyline follows the clock from moonlight to sunrise and dusk.
   // Paint at native pixel resolution. The same landscape frames the table and the deal.
   function panorama(c, mask) {
     const fill = (color, x, y, w, h) => {
@@ -1923,7 +2198,7 @@
     if (!row) {
       row = document.createElement("article");
       row.id = "liveAnswer";
-      row.innerHTML = avatar(name) + "<div>" + nameLink(name) + "<p></p></div>";
+      row.innerHTML = avatar(name) + "<div>" + playerLabel(name) + "<p></p></div>";
       log.append(row);
     }
     row.querySelector("p").textContent = words;
@@ -1945,9 +2220,10 @@
     stopMap?.();
     for (const p of watching.keys()) endWatch(p);
     pendingVisit = false;
-    $("#journal").close();
+    $("#characters").close();
     $("#liveAnswer")?.remove();
     cancelAnimationFrame(filmFrame);
+    sounds.stop();
     $("#film")?.remove();
     clearTimeout(timer);
     epoch++;
@@ -1961,6 +2237,7 @@
     draw();
   }
   function history() {
+    seatSound(table, game);
     const log = $("#log");
     const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
     const start = log.childElementCount;
@@ -1972,9 +2249,9 @@
         item.innerHTML =
           avatar(e.name) +
           "<div>" +
-          nameLink(e.name) +
+          playerLabel(e.name) +
           (clue ? " <small>Clue " + e.round + "/2</small>" : "") +
-          (e.to ? " <small>→ " + nameLink(e.to) + "</small>" : "") +
+          (e.to ? " <small>→ " + playerLabel(e.to) + "</small>" : "") +
           (table.phase === "Discussion" &&
           table.viewer.alive &&
           e.name !== game.you.name &&
@@ -2042,7 +2319,7 @@
         }
       };
     } else {
-      if (table.multiplayer) $("#vote").onclick = () => change(vote);
+      if (table.guests.size) $("#vote").onclick = () => change(vote);
       else $("#vote").remove();
       action.insertAdjacentHTML("beforeend", "<b>Spectating · Voting follows the discussion</b>");
     }
@@ -2051,6 +2328,7 @@
   // Ballot collection is independent of the human's selection. Run only one
   // model at a time and never send the sealed choices to another voter.
   function showVotes() {
+    seatSound(table, game);
     const voters = game.players.filter((p) => p.alive);
     const progress = $("#voting");
     progress.hidden = false;
@@ -2066,7 +2344,7 @@
       const done = game.voted.includes(voter.name);
       item.classList.toggle("sealed", done);
       item.innerHTML =
-        (done ? "✓ " : "○ ") + nameLink(voter.name) + (voter.name === game.you.name ? " (you)" : "");
+        (done ? "✓ " : "○ ") + playerLabel(voter.name) + (voter.name === game.you.name ? " (you)" : "");
       item.setAttribute("aria-label", voter.name + (done ? " voted" : " pending"));
     }
   }
@@ -2224,6 +2502,9 @@
   // Private choice scenes run only for the viewer. Tally scenes are created
   // only after every ballot has been committed.
   // One stable address per seat. The canvas and keyboard buttons share these coordinates.
+  function direction(i) {
+    return (addressOnMap(i).x - 0.5) * 2.5;
+  }
   function addressOnMap(i) {
     const row = Math.floor(i / 3),
       col = i % 3;
@@ -2813,7 +3094,7 @@
           box(accent, -17, -23 + zoom, 34, 47);
           box("#26213b", -16, -22 + zoom, 32, 45);
           disc(paper, mid, cy + (-5 + zoom) * s, 10 * s);
-          label(title[0], mid, cy + (-10 + zoom) * s, ink, 2 * s);
+          picture(title, rect, mid, cy + (-5 + zoom) * s, 20 * s);
           box(paper, -11, 10 + zoom, 22, 7);
           label(title, mid, cy + (11 + zoom) * s, ink, s);
           if (shot.role === "Werewolf") {
@@ -2893,7 +3174,8 @@
         card(active ? gold : "#efad97", 1);
         card(face ? cream : "#35224d", 2);
         if (d < 6) continue;
-        if (face) label(shot.initial, x, y - 5, ink, 2);
+        if (face && d >= 12 && shot.subject) picture(shot.subject, rect, x, y, 2 * d - 4);
+        else if (face) label(shot.initial, x, y - 5, ink, 2);
         else {
           for (let j = -4; j <= 4; j++) rect("#db7781", x - 6 + Math.abs(j), y + j, 13 - 2 * Math.abs(j), 1);
           disc(cream, x, y, 3);
@@ -3083,6 +3365,7 @@
       round: g.round,
       count: seats.length,
       index: seats.findIndex((p) => p.name === subject),
+      subject,
       initial: subject?.[0],
       wolfWon: g.winner === "Werewolves",
       title: g.winner
@@ -3116,6 +3399,7 @@
     playFilm(shot, phase === "Clues" ? 3000 : phase === "Night" ? 4900 : 3800, drawBoard);
   }
   function playFilm(shot, duration, done) {
+    sounds.cue(shot.phase, shot.pan);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
     shot.mask ??= game?.game === "Impostor";
     const film = document.createElement("div");
@@ -3130,6 +3414,7 @@
     const start = performance.now();
     function finish() {
       cancelAnimationFrame(filmFrame);
+      sounds.stop("effects");
       film.remove();
       done();
     }
@@ -3183,6 +3468,7 @@
     const flip = $("#flip");
     landscape("#flip canvas", mask);
     flip.onclick = () => {
+      sounds.cue("paper");
       flip.disabled = true;
       const info = mask ? (me.word ? "Your word" : me.hint ? "Your hint" : "Category") : me.name;
       const detail = mask
@@ -3192,7 +3478,9 @@
         : duties[me.role];
       flip.insertAdjacentHTML(
         "beforeend",
-        '<span class="front"><small>' +
+        '<span class="front">' +
+          avatar(me.name) +
+          "<small>" +
           (mask ? me.role : "Your role") +
           "</small><strong>" +
           (mask ? me.word || me.hint || g.category : me.role) +
@@ -3260,8 +3548,9 @@
           if (submit) submit(name, "spot");
           else if (!spot(table, person)) return;
           homes[i].peeking = false;
+          sounds.cue("wood", direction(i));
           button.remove();
-          witness.innerHTML = (submit ? name : nameLink(name)) + " shut the window. They didn’t recognize you.";
+          witness.innerHTML = (submit ? name : playerLabel(name)) + " shut the window. They didn’t recognize you.";
           paint();
         };
         $("#village").append(button);
@@ -3322,7 +3611,7 @@
       if (submit) $("#address").textContent = name + "’s house";
       else
         $("#address").innerHTML =
-          name === me.name ? "Your house · " + nameLink(name) : nameLink(name) + "’s house";
+          name === me.name ? "Your house · " + playerLabel(name) : playerLabel(name) + "’s house";
       confirmButton.disabled = false;
       confirmButton.textContent = verb + " " + name;
       confirmButton.onclick = () => {
@@ -3357,7 +3646,10 @@
         state.hover = -1;
         paint();
       };
-      button.onclick = () => select(i);
+      button.onclick = () => {
+        sounds.cue("wood", direction(i));
+        select(i);
+      };
       $(".homes").append(button);
     }
     const suggestion = homes.findIndex((p) => p.name === me.suggestedTarget);
@@ -3384,6 +3676,17 @@
       locked = false,
       dwell,
       exposure;
+    let pulse;
+    function beat() {
+      clearTimeout(pulse);
+      sounds.heart(locked);
+      pulse = setTimeout(beat, locked ? 455 : 785);
+    }
+    function arrival(name) {
+      state.arrival = state.homes.findIndex((h) => h.name === name);
+      sounds.cue("steps", direction(state.arrival));
+      move(state.lens.x, state.lens.y);
+    }
     const viewer = table?.viewer;
     function recognize() {
       if (guest) {
@@ -3404,6 +3707,7 @@
         "’s house";
       hint.textContent = "Release now to hide!";
       layer.classList.add("danger");
+      beat();
       exposure = setTimeout(() => {
         if (!guest) table.exposed.set(viewer, true);
         close();
@@ -3412,6 +3716,9 @@
     function close() {
       if (input === null) return;
       input = null;
+      clearTimeout(pulse);
+      sounds.stop("pulse");
+      sounds.stop("steps");
       clearTimeout(dwell);
       dwell = null;
       clearTimeout(exposure);
@@ -3456,6 +3763,7 @@
       if (locked || input !== null || (!guest && (pendingVisit || !peek(table, table.viewer)))) return false;
       if (guest) relay("hold");
       input = id;
+      beat();
       return true;
     }
     function track(e) {
@@ -3519,8 +3827,7 @@
     if (guest) {
       guest.shadow = (name) => {
         if (input === null) return;
-        state.arrival = state.homes.findIndex((h) => h.name === name);
-        move(state.lens.x, state.lens.y);
+        arrival(name);
       };
       guest.face = (m) => reveal({ name: m.name, role: m.wolf ? "Werewolf" : "" });
       return;
@@ -3528,8 +3835,7 @@
     nightLens = (name) =>
       new Promise((resolve) => {
         resolveVisit = resolve;
-        state.arrival = state.homes.findIndex((h) => h.name === name);
-        move(state.lens.x, state.lens.y);
+        arrival(name);
       });
   }
   function confirmNight(g, name, log, action) {
@@ -3545,6 +3851,7 @@
     playFilm(
       {
         phase: "Choice",
+        pan: direction(g.players.findIndex((p) => p.name === name)),
         round: g.round,
         role: me.role,
         title: name,
@@ -3581,6 +3888,7 @@
         : '<canvas width="240" height="96" aria-hidden="true"></canvas><div><small>Your private card · ' +
           me.name +
           "</small><h2>" +
+          avatar(me.name) +
           me.role +
           "</h2><p>" +
           (mask
@@ -3592,9 +3900,7 @@
                   ? "Hint · <b>" + me.hint + "</b>"
                   : "Blend in without the word")
             : duties[me.role] + (me.packmate ? " Your packmate is " + me.packmate + "." : "")) +
-          "</p>" +
-          me.notes.map((n) => "<p>" + escapeHTML(n) + "</p>").join("") +
-          "</div>";
+          "</p></div>";
     if ($("#card canvas")) landscape("#card canvas", mask);
     const names =
       mask && g.order.length
@@ -3617,7 +3923,7 @@
           '">' +
           avatar(p.name) +
           "<div>" +
-          nameLink(p.name) +
+          playerLabel(p.name) +
           (p.name === me.name ? " (you)" : "") +
           (clue ? "<p>" + escapeHTML(clue) + "</p>" : "") +
           "</div><small>" +
@@ -3724,6 +4030,11 @@
       const message =
         phase === "Dawn" ? (player.alive ? "Join discussion" : "Watch discussion") : "Close your eyes";
       action.innerHTML = '<button class="primary">' + message + " →</button>";
+      if (g.result) {
+        const info = document.createElement("p");
+        info.textContent = g.result;
+        action.prepend(info);
+      }
       action.querySelector("button").onclick = () => change(advance);
       return;
     }
@@ -3783,7 +4094,7 @@
 
   window.Nightjar = {
     reconnect(cid) {
-      if (guest?.cid === cid) send(cid, guest.id, guest.state ? "sync" : "join");
+      if (guest?.cid === cid) send(cid, guest.id, guest.state ? "sync" : "join", { character: preferred });
       if (dialog.open && mode) friends();
     },
     receive,

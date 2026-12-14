@@ -10,6 +10,11 @@ for (const mode of ["Impostor", "Werewolf"])
     assert.equal(JSON.stringify(perspective(g, other)), snapshot);
     g.viewer = viewer;
     g.players.forEach((p) => p.notes.push("private-" + p.name));
+    for (const seat of g.players) {
+      assert(!("notes" in view(g, seat).you));
+      assert(!JSON.stringify(view(g, seat)).includes("private-"));
+      assert.deepEqual(perspective(g, seat).you.notes, seat.notes);
+    }
     let steps = 0;
     while (!g.winner) {
       assert(++steps < 300);
@@ -297,6 +302,40 @@ const { validGuestMove } = require("../public/nightjar");
   assert(!validGuestMove(game, wolf, wolf.name));
   assert(!view(game).windows);
   assert(!view(game, wolf).you.word);
+}
+{
+  const { portrait, dressSeats } = require("../public/nightjar");
+  const g = create("Werewolf", "Doctor");
+  const roles = g.players.map((p) => p.role);
+  const [friend, other] = g.players.filter((p) => p !== g.viewer);
+  const wanted = friend.name;
+  dressSeats(g, [
+    [g.viewer, wanted],
+    [friend, wanted],
+    [other, "not a character"],
+  ]);
+  assert.equal(g.viewer.name, wanted);
+  assert.equal(new Set(g.players.map((p) => p.name)).size, g.players.length);
+  assert.deepEqual(
+    g.players.map((p) => p.role),
+    roles,
+  );
+  const pictures = g.players.map((p) => {
+    const blocks = [];
+    portrait(p.name, (color, x, y, w, h) => {
+      assert([x, y, w, h].every(Number.isInteger));
+      assert(x >= 0 && y >= 0 && x + w <= 20 && y + h <= 20);
+      blocks.push([color, x, y, w, h]);
+    });
+    return JSON.stringify(blocks);
+  });
+  assert.equal(new Set(pictures).size, g.players.length);
+  const { game, house } = nightCase("Watcher");
+  while (game.phase === "Night") act(game, house.name);
+  assert.match(view(game).result, /Visitors to/);
+  assert(!view(game, house).result);
+  advance(game);
+  assert(!view(game).result);
 }
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
