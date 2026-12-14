@@ -8206,8 +8206,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.4";
+const APP_VERSION = "2026-12-14.5";
 const WHATS_NEW = [
+  ["2026-12-14.5", ["Nightjar opens fullscreen when you deal cards. New pixel art animations show private night choices, sealed ballots and the vote count after everyone votes."]],
   ["2026-12-14.4", ["Phone at home: see and use the screen of the phone at home that runs Moonbase Server, from anywhere (sidebar → Phone at home). Apps that block screenshots, like CamAPS FX, show as text, and every touch in CamAPS FX asks you first."]],
   ["2026-12-14.3", ["Flip your private card in Nightjar. A moderator guides Werewolf through each night. Impostor adds category selection, optional hints, two clue rounds and one final guess if caught."]],
   ["2026-12-14.2", ["Moonbase Browser has a new look: menus open as clean popovers, the address bar suggests from your tabs, bookmarks and history, and new tabs show your bookmarks and most visited sites.", "Moonbase Browser has a real Settings page: privacy, VPN, search engine, theme, start page, downloads, site permissions, history, bookmarks, extensions and AI control.", "Moonbase Browser: bookmarks (Ctrl+D) and a bookmarks bar, a downloads list, and tracker blocking can be switched off for a single site."]],
