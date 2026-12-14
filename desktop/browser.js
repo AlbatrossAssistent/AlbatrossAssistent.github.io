@@ -50,9 +50,19 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   try { store = { ...store, ...JSON.parse(fs.readFileSync(STORE_FILE, "utf8")) }; } catch {}
   store.privacy = { block: true, search: "duckduckgo", thirdParty: true, doh: true, ...(store.privacy || {}) };
   store.vpn = { mode: "off", country: "", proxy: "", wgName: "", ...(store.vpn || {}) };
+  store.privacy = { cleanLinks: true, ...store.privacy, allow: Array.isArray(store.privacy.allow) ? store.privacy.allow : [] };
+  // theme of the browser's own parts; the bookmarks bar; what opens at the start and in a new tab; the default page zoom; downloads
+  store.settings = { theme: "system", bar: false, startup: "restore", newtab: "moonbase", zoom: 1, askDownload: false, downloadDir: "", ...(store.settings || {}) };
+  store.bookmarks = Array.isArray(store.bookmarks) ? store.bookmarks : [];
+  store.stats = { blocked: 0, since: Date.now(), ...(store.stats || {}) };
   const save = () => { try { fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); } catch {} };
+  let saveT = 0; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 3000); };
   const engine = () => ENGINES[store.privacy.search] || ENGINES.duckduckgo;
-  const home = () => engine().home;
+  const NEWTAB = "moonbase://newtab/";
+  const home = () => (store.settings.newtab === "engine" ? engine().home : NEWTAB);
+  const clean = (u) => (store.privacy.cleanLinks === false ? u : cleanUrl(u));
+  const isBm = (u) => !!u && store.bookmarks.some((b) => b.u === u);
+  const data = require("./browser-data").create({ app, assetsDir });
 
   let exts = null, webStore = null, ready = null, blocker = null, getDomain = null;
   const downloads = new Set();
@@ -64,7 +74,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   instances.add(M);
   // the VPN (desktop/vpn.js): every window of the browser goes the same way
   const vpn = require("./vpn").create({ app, dialog, safeStorage, log });
-  vpn.onChange(() => { for (const I of instances) paint(I); });
+  vpn.onChange(() => { for (const I of instances) paint(I); pagesState(); });
   const vpnRoute = () => vpn.status().rules;
   const proxyOf = (rules) => (rules ? { proxyRules: rules } : { mode: "direct" });
   async function applyRoute(rules) {
@@ -86,20 +96,6 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     catch (e) { dialog.showErrorBox("Moonbase Browser · VPN", e.message); return null; }
   }
   const vpnInfo = () => ({ ...vpn.status(), country: store.vpn.country, proxy: store.vpn.proxy, wgName: vpn.hasWg() ? store.vpn.wgName || "your WireGuard file" : "", countries: vpn.COUNTRIES });
-  function vpnItems(I) {
-    const v = vpn.status(), w = host(I);
-    const label = v.state === "on" ? `VPN on · ${v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "proxy"}${v.ip ? " · sites see " + v.ip : ""}` : v.state === "connecting" ? "VPN connecting… " + (v.progress || "") : v.state === "error" ? "VPN not connected: " + v.error : "VPN off · sites see your own address";
-    return [
-      { label, enabled: false },
-      { label: "Off", type: "radio", checked: store.vpn.mode === "off", click: () => vpnSet({ mode: "off" }, w) },
-      { label: "Tor (free, most private)", type: "radio", checked: store.vpn.mode === "tor", click: () => vpnSet({ mode: "tor" }, w) },
-      { label: "Tor location", submenu: Object.entries(vpn.COUNTRIES).map(([k, n]) => ({ label: n, type: "radio", checked: (store.vpn.country || "") === k, click: () => vpnSet({ mode: "tor", country: k }, w) })) },
-      { label: vpn.hasWg() ? "Your VPN (" + (store.vpn.wgName || "WireGuard") + ")" : "Your VPN (WireGuard file)…", type: "radio", checked: store.vpn.mode === "wireguard", click: async () => { if (vpn.hasWg() || (await vpnFile(w))) vpnSet({ mode: "wireguard" }, w); else paint(I); } },
-      ...(vpn.hasWg() ? [{ label: "Choose another WireGuard file…", click: async () => { if (await vpnFile(w)) vpnSet({ mode: "wireguard" }, w); } }] : []),
-      { label: "Proxy server and more…", click: async () => { const B = I.win ? I : M; if (!B.win) await openWindow(B, true); setTimeout(() => B.win && B.win.webContents.send("mbb-key", "vpn"), 300); } },
-      ...(v.state === "on" ? [{ label: "Check my address", click: () => vpn.check(I.ses) }] : []),
-    ];
-  }
 
   // ---------- the profile, extensions, the Web Store and the tracker blocker (once, the first time the browser is needed) ----------
   function init() {
@@ -134,6 +130,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     return ready;
   }
   function privacyFor(ses) {
+    pagesFor(ses);
     ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|albatross-desktop|Albatross|Moonbase)\/\S+/gi, ""));   // look like the Chrome it is
     ses.on("will-download", (e, item, wc) => onDownload(instanceOf(wc) || M, item));
     ses.setPermissionRequestHandler(onPermission);
@@ -145,6 +142,23 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       cb({ requestHeaders: h });
     });
   }
+  // moonbase://newtab and moonbase://settings/...: the browser's own pages, served from the app (nothing from the internet)
+  function pagesFor(ses) {
+    try {
+      ses.protocol.handle("moonbase", (req) => {
+        const u = new URL(req.url), page = u.hostname;
+        const html = page === "newtab" ? data.newtab(newtabData(ses)) : page === "settings" ? readPage("settings.html").replace('<html lang="en">', `<html lang="en" class="${dark() || ses !== M.ses ? "dark" : ""}${ses !== M.ses ? " private" : ""}">`) : "";
+        return new Response(html || "Not found", { status: html ? 200 : 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      });
+    } catch (e) { log("browser: moonbase pages: " + e.message); }
+    try { ses.registerPreloadScript({ type: "frame", filePath: path.join(assetsDir, "browser-page-preload.js") }); } catch (e) { log("browser: page bridge: " + e.message); }
+  }
+  const readPage = (f) => { try { return fs.readFileSync(path.join(assetsDir, f), "utf8"); } catch { return ""; } };
+  function newtabData(ses) {
+    const priv = !M.ses || ses !== M.ses, v = vpn.status();
+    return { private: priv, dark: dark(), engine: { name: engine().name, action: engine().q.replace(/\?q=$/, "") }, top: priv ? [] : data.top(8), bookmarks: priv ? [] : store.bookmarks.slice(0, 12), block: !!store.privacy.block, blocked: store.stats.blocked, vpn: v.state === "on" ? (v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "proxy") : "" };
+  }
+  const siteOf = (u) => { try { const h = new URL(u).hostname; return (getDomain && getDomain(h)) || h; } catch { return ""; } };
   function thirdParty(d) {
     if (!getDomain) return false;
     let top = "";
@@ -163,7 +177,19 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       if (!blocker) {
         const { ElectronBlocker } = require("@ghostery/adblocker-electron");
         blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, { path: BLOCK_CACHE, read: fs.promises.readFile, write: fs.promises.writeFile });
-        blocker.on("request-blocked", (r) => { const t = tabByWcId(r.tabId); if (t) { t.blocked = (t.blocked || 0) + 1; paint(instanceOfTab(t)); } });
+        blocker.on("request-blocked", (r) => {
+          store.stats.blocked++; saveSoon();
+          const t = tabByWcId(r.tabId); if (!t) return;
+          t.blocked = (t.blocked || 0) + 1;
+          const h = siteOf(r.url); if (h) { t.hosts = t.hosts || new Map(); t.hosts.set(h, (t.hosts.get(h) || 0) + 1); }
+          paint(instanceOfTab(t));
+        });
+        // tracker blocking switched off for a site (the shield): its pages load everything again
+        const allowed = (id, url) => { if (!store.privacy.allow.length) return false; const t = tabByWcId(id); return store.privacy.allow.includes(siteOf(t ? t.wc.getURL() : url)); };
+        const ob = blocker.onBeforeRequest, oh = blocker.onHeadersReceived, oc = blocker.onInjectCosmeticFilters;
+        blocker.onBeforeRequest = (d, cb) => (allowed(d.webContentsId, d.url) ? cb({}) : ob(d, cb));
+        blocker.onHeadersReceived = (d, cb) => (allowed(d.webContentsId, d.url) ? cb({}) : oh(d, cb));
+        blocker.onInjectCosmeticFilters = (ev, url, msg) => (allowed(ev.sender && ev.sender.id, url) ? undefined : oc(ev, url, msg));
       }
       for (const I of instances) blockIn(I.ses, true);
     } catch (e) { log("browser: blocker: " + e.message); }
@@ -184,7 +210,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   }
 
   // ---------- windows ----------
-  const dark = () => nativeTheme.shouldUseDarkColors;
+  const dark = () => store.settings.theme === "dark" || (store.settings.theme !== "light" && nativeTheme.shouldUseDarkColors);
   const bar = (I) => (I.kind === "private" ? { color: "#1e1b2e", symbolColor: "#f5f5f7", height: 40 } : dark() ? { color: "#1c1c1e", symbolColor: "#f5f5f7", height: 40 } : { color: "#f2f2f7", symbolColor: "#1d1d1f", height: 40 });
   function makeWindow(I, show = true) {
     const w = I.win = new BrowserWindow({
@@ -212,7 +238,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       if (I.kind === "private") { instances.delete(I); I.ses.clearStorageData().catch(() => {}); I.ses.clearCache().catch(() => {}); }
       linkState();
     });
-    const theme = () => { if (!w.isDestroyed()) { try { w.setTitleBarOverlay(bar(I)); } catch {} w.setBackgroundColor(bar(I).color); } };
+    const theme = I.retheme = () => { if (!w.isDestroyed()) { try { w.setTitleBarOverlay(bar(I)); } catch {} w.setBackgroundColor(bar(I).color); paint(I); } };
     nativeTheme.on("updated", theme); w.on("closed", () => nativeTheme.off("updated", theme));
     return w;
   }
@@ -251,7 +277,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
 
   // ---------- tabs ----------
   function newTab(I, url, activate = true, at) {
-    const view = new WebContentsView({ webPreferences: { session: I.ses, sandbox: true, contextIsolation: true, spellcheck: true } });
+    const view = new WebContentsView({ webPreferences: { session: I.ses, sandbox: true, contextIsolation: true, spellcheck: true, zoomFactor: Number(store.settings.zoom) || 1 } });
     const wc = view.webContents;
     const t = { id: wc.id, view, wc, favicon: "", crashed: false, blocked: 0, host: null };
     webrtc(wc);
@@ -261,12 +287,22 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     wc.setWindowOpenHandler(({ url: u, disposition, features }) => {
       // a sign-in or payment popup (window.open with a size): a small window of its own, so the site can talk to it
       if (disposition === "new-window" && features) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 680, autoHideMenuBar: true, webPreferences: { session: I.ses, sandbox: true, contextIsolation: true } } };
-      newTab(I, cleanUrl(u), disposition !== "background-tab"); return { action: "deny" };
+      if (/^moonbase:/i.test(u) && !/^moonbase:/i.test(wc.getURL())) return { action: "deny" };
+      newTab(I, clean(u), disposition !== "background-tab"); return { action: "deny" };
     });
     wc.on("did-create-window", (child) => { if (I === M) { try { exts.addTab(child.webContents, child); } catch {} } child.removeMenu(); });
     // tracking parameters come off a link before the page loads
-    wc.on("will-navigate", (e) => { const c = cleanUrl(e.url); if (c !== e.url && e.isMainFrame !== false) { e.preventDefault(); wc.loadURL(c).catch(() => {}); } });
-    wc.on("did-start-navigation", (e) => { if (e.isMainFrame && !e.isSameDocument) { t.blocked = 0; } });
+    wc.on("will-navigate", (e) => {
+      if (/^moonbase:/i.test(e.url) && !/^moonbase:/i.test(wc.getURL())) { e.preventDefault(); return; }     // sites can't open the browser's own pages
+      const c = clean(e.url); if (c !== e.url && e.isMainFrame !== false) { e.preventDefault(); wc.loadURL(c).catch(() => {}); }
+    });
+    wc.on("did-start-navigation", (e) => { if (e.isMainFrame && !e.isSameDocument) { t.blocked = 0; t.hosts = null; } });
+    // the history of the normal browser (private windows keep none)
+    if (I === M) {
+      wc.on("did-navigate", (_e, u) => data.visit(u, wc.getTitle()));
+      wc.on("did-navigate-in-page", (_e, u, main) => { if (main) data.visit(u, wc.getTitle()); });
+      wc.on("page-title-updated", (_e, title) => data.title(wc.getURL(), title));
+    }
     wc.on("before-input-event", (e, i) => { if (keys(I, i, t)) e.preventDefault(); });
     wc.on("context-menu", (_e, p) => contextMenu(I, t, p));
     for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated", "audio-state-changed", "media-started-playing", "media-paused"]) wc.on(ev, () => { if (ev === "did-start-loading") t.crashed = false; paint(I); if (I === M) linkState(); });
@@ -276,7 +312,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     wc.on("leave-html-full-screen", () => { I.htmlFull = false; const h = host(I); if (h) h.setFullScreen(false); layout(I); paint(I); });
     wc.on("render-process-gone", () => { t.crashed = true; paint(I); });
     wc.on("zoom-changed", (_e, dir) => zoom(I, dir === "in" ? 1 : -1, t));
-    wc.loadURL(cleanUrl(url || home())).catch(() => {});
+    wc.loadURL(clean(url || home())).catch(() => {});
     if (activate || !I.active) select(I, t.id); else { layout(I); paint(I); }
     return t;
   }
@@ -314,24 +350,45 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       back: !!(nav && nav.canGoBack()), fwd: !!(nav && nav.canGoForward()),
       zoom: t ? Math.round(t.wc.getZoomFactor() * 100) : 100, full: I.htmlFull,
       ai: I === M ? { linked: link.open, paused: ai.paused, tab: ai.tab, busy: Date.now() - ai.at < 4000 } : null,
-      shield: { on: !!(store.privacy.block && blocker), blocked: t ? t.blocked || 0 : 0, search: engine().name },
+      shield: { on: !!(store.privacy.block && blocker), blocked: t ? t.blocked || 0 : 0, search: engine().name, allowed: !!(t && store.privacy.allow.includes(siteOf(t.wc.getURL()))) },
       vpn: vpnInfo(),
-      download: I.ui.download, find: I.ui.find, dark: dark(),
+      bookmarked: !!(t && isBm(t.wc.getURL())), bar: store.settings.bar ? store.bookmarks.slice(0, 60) : null,
+      dl: dlSummary(), find: I.ui.find, dark: dark(), theme: store.settings.theme,
     };
   }
   function paint(I) {
+    if (I && !I.win && I.dock) { if (!I.paintT) I.paintT = setTimeout(() => { I.paintT = 0; refreshPops(I); }, 30); return; }
     if (!I || !I.win || I.win.isDestroyed() || I.paintT) return;
-    I.paintT = setTimeout(() => { I.paintT = 0; if (I.win && !I.win.isDestroyed()) I.win.webContents.send("mbb-state", snapshot(I)); }, 30);
+    I.paintT = setTimeout(() => { I.paintT = 0; if (I.win && !I.win.isDestroyed()) I.win.webContents.send("mbb-state", snapshot(I)); refreshPops(I); }, 30);
   }
 
   // ---------- the toolbar's requests (browser.html, in any of the browser's windows) ----------
   ipcMain.handle("mbb", async (e, cmd, a = {}) => {
+    const p = [...pops.values()].find((x) => x.view.webContents === e.sender);
+    if (p) {
+      if (cmd === "pop-size") { sizePop(p, a.w, a.h); return true; }
+      if (cmd === "pop-close") { closePop(p); return true; }
+      if (cmd === "pop-refresh") { if (p.open && p.I && p.kind !== "omni") p.view.webContents.send("mbb-pop", { kind: p.kind, data: await popData(p.I, p.kind), dark: dark() || p.I.kind === "private", private: p.I.kind === "private", update: true }); return true; }
+      if (!p.I || !POP_CMDS.has(cmd)) return null;
+      const r = await toolbar(p.I, cmd, a, p);
+      return r;
+    }
     const I = [...instances].find((x) => x.win && !x.win.isDestroyed() && x.win.webContents === e.sender);
     if (!I) return null;
     return toolbar(I, cmd, a);
   });
-  async function toolbar(I, cmd, a) {
-    const t = cur(I);
+  // the browser's own pages (moonbase://settings ...): only what they need, and only from a moonbase:// page
+  const PAGE_CMDS = new Set(["settings", "set", "allow-del", "perm-set", "history", "history-del", "history-clear", "bm-del", "bm-rename", "open", "clear-data", "dl-dir", "dl-folder", "vpn", "vpn-set", "vpn-file", "vpn-check", "extensions", "ext-remove", "ext-options", "ext-load", "store", "ai-set"]);
+  const POP_CMDS = new Set(["newtab", "private", "reopen", "zoom", "find-open", "print", "fullscreen", "settings-open", "devtools", "own-window", "bm-toggle", "open", "allow-site", "set", "site-clear", "perm-set", "vpn-set", "vpn-file", "vpn-check", "dl-open", "dl-show", "dl-cancel", "dl-clear", "dl-folder", "downloads", "omni-pick"]);
+  ipcMain.handle("mbb-page", async (e, cmd, a = {}) => {
+    const url = (e.senderFrame && e.senderFrame.url) || "";
+    if (!/^moonbase:\/\/settings\b/.test(url) || !PAGE_CMDS.has(cmd)) return null;
+    const t = tabByWcId(e.sender.id), I = t ? instanceOfTab(t) : M;
+    return toolbar(I, cmd, a, null, t);
+  });
+  async function toolbar(I, cmd, a, pop, pageTab) {
+    const t = cur(I), w = host(I);
+    const closeIt = () => { if (pop) closePop(pop); };
     switch (cmd) {
       case "state": return snapshot(I);
       case "layout": I.top = Math.max(0, Math.min(200, Number(a.top) || 84)); layout(I); return true;
@@ -346,21 +403,69 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       case "move": { const i = I.tabs.findIndex((x) => x.id === Number(a.id)); if (i >= 0) { const [m] = I.tabs.splice(i, 1); I.tabs.splice(Math.max(0, Math.min(I.tabs.length, Number(a.to))), 0, m); paint(I); } return true; }
       case "mute": { const m = I.tabs.find((x) => x.id === Number(a.id)); if (m) { m.wc.setAudioMuted(!m.wc.isAudioMuted()); paint(I); } return true; }
       case "tabmenu": tabMenu(I, Number(a.id)); return true;
-      case "menu": mainMenu(I, a.x, a.y); return true;
-      case "shield": shieldMenu(I, a.x, a.y); return true;
+      // popovers (browser-pop.html): the window's buttons say where they are
+      case "pop": if (I.win && /^(menu|shield|site|vpn|dl)$/.test(a.kind)) showPop(I, I.win, a.kind, rectOf(a.anchor), a.kind === "menu" || a.kind === "dl" || a.kind === "vpn" ? "right" : "left"); return true;
+      case "omni": return omni(I, a);
+      case "omni-move": return omniMove(I, Number(a.d) || 0);
+      case "omni-go": return omniGo(I, a);
+      case "omni-pick": omniPick(I, Number(a.i), !!a.alt); if (I.win) I.win.webContents.send("mbb-key", "omni-done"); return true;
+      case "omni-close": for (const p of popsOf(I)) if (p.kind === "omni") closePop(p, false); I.omni = null; return true;
+      case "private": closeIt(); openPrivate(); return true;
+      case "reopen": closeIt(); if (I.closed.length) newTab(I, I.closed.shift(), true); return true;
+      case "find-open": closeIt(); if (I.win) I.win.webContents.send("mbb-key", "find"); return true;
+      case "print": closeIt(); t && t.wc.print({}, () => {}); return true;
+      case "fullscreen": closeIt(); if (I.win) I.win.setFullScreen(!I.win.isFullScreen()); return true;
+      case "devtools": closeIt(); t && t.wc.toggleDevTools(); return true;
+      case "own-window": closeIt(); if (I === M) showMain(); return true;
+      case "settings-open": closeIt(); openSettings(I, a.section); return true;
+      case "home": if (t) t.wc.loadURL(home()).catch(() => {}); return true;
+      // bookmarks
+      case "bm-toggle": {
+        const u = a.u || (t && t.wc.getURL()), title = a.t || (t && t.wc.getTitle()) || u;
+        if (!u || !/^(https?|moonbase):/.test(u)) return false;
+        if (isBm(u)) store.bookmarks = store.bookmarks.filter((b) => b.u !== u); else store.bookmarks.unshift({ u, t: String(title).slice(0, 200), at: Date.now() });
+        save(); paintAll(); return isBm(u);
+      }
+      case "bm-del": store.bookmarks = store.bookmarks.filter((b) => b.u !== a.u); save(); paintAll(); return store.bookmarks;
+      case "bm-rename": { const b = store.bookmarks.find((x) => x.u === a.u); if (b && typeof a.t === "string") { b.t = a.t.slice(0, 200); save(); paintAll(); } return store.bookmarks; }
+      case "bm-menu": bmMenu(I, a.u); return true;
+      case "open": { closeIt(); const u = fixUrl(a.u); if (a.tab || !t || pageTab) newTab(I, u, true); else t.wc.loadURL(u).catch(() => {}); return true; }
+      // trackers on this site, the site's data and permissions
+      case "allow-site": {
+        const site = t && siteOf(t.wc.getURL()); if (!site) return false;
+        store.privacy.allow = store.privacy.allow.filter((x) => x !== site); if (a.on) store.privacy.allow.push(site);
+        save(); t.wc.reload(); paintAll(); return true;
+      }
+      case "allow-del": store.privacy.allow = store.privacy.allow.filter((x) => x !== a.site); save(); paintAll(); return settingsState(I);
+      case "site-clear": { if (!t) return false; let o = ""; try { o = new URL(t.wc.getURL()).origin; } catch {} if (!/^https?:/.test(o)) return false; await I.ses.clearStorageData({ origin: o }); closeIt(); t.wc.reload(); return true; }
+      case "perm-set": { if (typeof a.key !== "string" || !(a.key in store.perms) && a.v == null) return settingsState(I); if (a.v == null) delete store.perms[a.key]; else store.perms[a.key] = !!a.v; save(); refreshPops(I); return settingsState(I); }
+      // settings
+      case "settings": return settingsState(I);
+      case "set": return setSetting(I, a.group, a.k, a.v);
+      case "history": return data.list(a.q, 500);
+      case "history-del": data.remove(String(a.u || "")); return data.list(a.q, 500);
+      case "history-clear": { const r = await dialog.showMessageBox(w || undefined, { type: "warning", buttons: ["Clear history", "Cancel"], defaultId: 1, cancelId: 1, title: "Moonbase Browser", message: "Clear all of Moonbase Browser's history?" }); if (r.response === 0) { data.clear(); for (const x of M.tabs) x.wc.navigationHistory.clear(); } return data.list("", 500); }
+      case "clear-data": return clearData(a);
+      case "dl-dir": { const r = await dialog.showOpenDialog(w || undefined, { title: "Where downloads go", properties: ["openDirectory", "createDirectory"], defaultPath: dlDir() }); if (!r.canceled && r.filePaths[0]) { store.settings.downloadDir = r.filePaths[0]; save(); } return settingsState(I); }
+      case "ai-set": if (I === M) { ai.paused = !!a.paused; if (ai.paused) detachAi(); paint(M); linkState(); } return settingsState(I);
+      // downloads
+      case "dl-open": { const d = dls.find((x) => x.id === Number(a.id)); if (d && d.state === "completed") shell.openPath(d.path); closeIt(); return true; }
+      case "dl-show": { const d = dls.find((x) => x.id === Number(a.id)); if (d && d.state === "completed") shell.showItemInFolder(d.path); closeIt(); return true; }
+      case "dl-cancel": { const d = dls.find((x) => x.id === Number(a.id)); if (d && d.item) d.item.cancel(); return true; }
+      case "dl-clear": for (let i = dls.length - 1; i >= 0; i--) if (dls[i].state !== "progressing") dls.splice(i, 1); paintAll(); return true;
+      case "dl-folder": closeIt(); shell.openPath(dlDir()); return true;
+      case "downloads": closeIt(); if (I.win && dls.length) I.win.webContents.send("mbb-key", "downloads"); else shell.openPath(dlDir()); return true;
       case "zoom": zoom(I, a.dir, t); return true;
       case "find": find(I, a); return true;
-      case "download-show": if (downloads.has(a.path)) shell.showItemInFolder(a.path); return true;
-      case "download-clear": I.ui.download = null; paint(I); return true;
       case "ai": if (I !== M) return true; ai.paused = !ai.paused; if (ai.paused) detachAi(); paint(M); linkState(); return true;
       case "extensions": return I === M ? listExtensions() : [];
       case "ext-remove": return removeExtension(a.id, false);
       case "ext-options": { const x = X().getExtension(a.id); const o = x && (x.manifest.options_ui?.page || x.manifest.options_page); if (o) newTab(M, x.url + o, true); return true; }
       case "ext-load": return loadUnpacked();
-      case "store": newTab(M, "https://chromewebstore.google.com/", true); return true;
+      case "store": if (I === M) newTab(M, "https://chromewebstore.google.com/", true); return true;
       case "vpn": return vpnInfo();
-      case "vpn-set": { const c = { mode: ["off", "tor", "wireguard", "proxy"].includes(a.mode) ? a.mode : "off" }; if (typeof a.country === "string" && a.country in vpn.COUNTRIES) c.country = a.country; if (typeof a.proxy === "string") c.proxy = a.proxy.trim().slice(0, 300); return vpnSet(c, I.win); }
-      case "vpn-file": await vpnFile(I.win); return vpnInfo();
+      case "vpn-set": { const c = { mode: ["off", "tor", "wireguard", "proxy"].includes(a.mode) ? a.mode : "off" }; if (typeof a.country === "string" && a.country in vpn.COUNTRIES) c.country = a.country; if (typeof a.proxy === "string") c.proxy = a.proxy.trim().slice(0, 300); if (c.mode === "proxy" && !c.proxy && !store.vpn.proxy) { closeIt(); openSettings(I, "vpn"); return vpnInfo(); } if (c.mode === "wireguard" && !vpn.hasWg() && !(await vpnFile(w))) return vpnInfo(); return vpnSet(c, w); }
+      case "vpn-file": await vpnFile(w); return vpnInfo();
       case "vpn-check": await vpn.check(I.ses); return vpnInfo();
     }
     return null;
@@ -381,6 +486,12 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     if (i.alt && k === "ArrowLeft") { tab && tab.wc.navigationHistory.goBack(); return true; }
     if (i.alt && k === "ArrowRight") { tab && tab.wc.navigationHistory.goForward(); return true; }
     if (c && k === "f" && I.win) { send("find"); return true; }
+    if (c && k === "d" && !i.shift) { toolbar(I, "bm-toggle", {}); return true; }
+    if (c && i.shift && k === "b") { setSetting(I, "settings", "bar", !store.settings.bar); return true; }
+    if (c && k === "h") { openSettings(I, "history"); return true; }
+    if (c && k === "j") { if (I.win) send("downloads"); else shell.openPath(dlDir()); return true; }
+    if (c && i.shift && k === "Delete") { openSettings(I, "privacy"); return true; }
+    if (i.alt && k === "Home") { toolbar(I, "home", {}); return true; }
     if (c && (k === "+" || k === "=")) { zoom(I, 1, tab); return true; }
     if (c && k === "-") { zoom(I, -1, tab); return true; }
     if (c && k === "0") { zoom(I, 0, tab); return true; }
@@ -405,9 +516,10 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   }
   function fixUrl(s) {
     s = String(s || "").trim(); if (!s) return home();
-    if (/^(https?|file|chrome-extension):/i.test(s) || /^about:blank$/i.test(s)) return cleanUrl(s);
+    if (/^(https?|file|chrome-extension):/i.test(s) || /^about:blank$/i.test(s)) return clean(s);
+    if (/^moonbase:\/\/(newtab|settings)\b/i.test(s)) return s;
     if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(s)) return "http://" + s;
-    if (!/\s/.test(s) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(s)) return cleanUrl("https://" + s);
+    if (!/\s/.test(s) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(s)) return clean("https://" + s);
     return engine().q + encodeURIComponent(s);
   }
 
@@ -415,7 +527,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   function contextMenu(I, t, p) {
     const wc = t.wc, items = [];
     if (p.misspelledWord) { for (const s of (p.dictionarySuggestions || []).slice(0, 5)) items.push({ label: s, click: () => wc.replaceMisspelling(s) }); if (items.length) items.push({ type: "separator" }); }
-    if (p.linkURL) items.push({ label: "Open link in new tab", click: () => newTab(I, cleanUrl(p.linkURL), false) }, ...(I === M ? [{ label: "Open link in private window", click: () => openPrivate(cleanUrl(p.linkURL)) }] : []), { label: "Copy link address", click: () => clipboard.writeText(cleanUrl(p.linkURL)) }, { type: "separator" });
+    if (p.linkURL) items.push({ label: "Open link in new tab", click: () => newTab(I, clean(p.linkURL), false) }, ...(I === M ? [{ label: "Open link in private window", click: () => openPrivate(clean(p.linkURL)) }] : []), { label: "Copy link address", click: () => clipboard.writeText(clean(p.linkURL)) }, { type: "separator" });
     if (p.mediaType === "image" && p.srcURL) items.push({ label: "Open image in new tab", click: () => newTab(I, p.srcURL, false) }, { label: "Save image as…", click: () => wc.downloadURL(p.srcURL) }, { label: "Copy image", click: () => wc.copyImageAt(p.x, p.y) }, { label: "Copy image address", click: () => clipboard.writeText(p.srcURL) }, { type: "separator" });
     if (p.isEditable) items.push({ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }, { type: "separator" });
     else if (p.selectionText) { const s = p.selectionText.trim(); items.push({ role: "copy" }, { label: `Search ${engine().name} for “${s.slice(0, 30)}${s.length > 30 ? "…" : ""}”`, click: () => newTab(I, engine().q + encodeURIComponent(s), true) }, { type: "separator" }); }
@@ -441,68 +553,214 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       { label: "Reopen closed tab", enabled: I.closed.length > 0, click: () => newTab(I, I.closed.shift(), true) },
     ]).popup({ window: I.win });
   }
-  function privacyItems() {
-    const p = store.privacy;
-    return [
-      { label: "Block trackers and ads", type: "checkbox", checked: !!p.block, click: (i) => setPrivacy("block", i.checked) },
-      { label: "No cookies for third parties", type: "checkbox", checked: !!p.thirdParty, click: (i) => setPrivacy("thirdParty", i.checked) },
-      { label: "Encrypted DNS (Quad9)", type: "checkbox", checked: !!p.doh, click: (i) => setPrivacy("doh", i.checked) },
-      { label: "Search engine", submenu: Object.entries(ENGINES).map(([k, e]) => ({ label: e.name + (k === "google" ? " (tracks your searches)" : ""), type: "radio", checked: p.search === k, click: () => setPrivacy("search", k) })) },
-    ];
-  }
-  function shieldMenu(I, x, y) {
-    const t = cur(I), n = t ? t.blocked || 0 : 0;
+  function bmMenu(I, u) {
+    const b = store.bookmarks.find((x) => x.u === u); if (!b) return;
     Menu.buildFromTemplate([
-      { label: store.privacy.block ? (blocker ? `${n} tracker${n === 1 ? "" : "s"} and ad${n === 1 ? "" : "s"} blocked on this page` : "The blocklists are still loading") : "Tracker blocking is off", enabled: false },
+      { label: "Open in new tab", click: () => newTab(I, b.u, true) },
+      ...(I === M ? [{ label: "Open in private window", click: () => openPrivate(b.u) }] : []),
+      { label: "Copy address", click: () => clipboard.writeText(b.u) },
       { type: "separator" },
-      ...privacyItems(),
-      { label: "VPN", submenu: vpnItems(I) },
-    ]).popup({ window: I.win || undefined, x: Math.round(x || 0), y: Math.round(y || 0) });
+      { label: "Remove bookmark", click: () => toolbar(I, "bm-del", { u }) },
+      { label: "Hide bookmarks bar", click: () => setSetting(I, "settings", "bar", false) },
+    ]).popup({ window: I.win || undefined });
   }
-  function mainMenu(I, x, y, win) {
-    const t = cur(I), w = win || I.win;
-    const inWindow = !!(I.win && w === I.win);
-    Menu.buildFromTemplate([
-      { label: "New tab", accelerator: "Ctrl+T", click: () => newTab(I, home(), true) },
-      { label: "New private window", accelerator: "Ctrl+Shift+N", click: () => openPrivate() },
-      ...(I === M && !inWindow ? [{ label: "Open in its own window", click: () => showMain() }] : []),
-      { label: "Reopen closed tab", accelerator: "Ctrl+Shift+T", enabled: I.closed.length > 0, click: () => newTab(I, I.closed.shift(), true) },
-      { type: "separator" },
-      ...(inWindow ? [{ label: "Find on page…", accelerator: "Ctrl+F", click: () => I.win.webContents.send("mbb-key", "find") }] : []),
-      { label: "Zoom in", accelerator: "Ctrl+Plus", click: () => zoom(I, 1, t) },
-      { label: "Zoom out", accelerator: "Ctrl+-", click: () => zoom(I, -1, t) },
-      { label: "Actual size", accelerator: "Ctrl+0", click: () => zoom(I, 0, t) },
-      ...(inWindow ? [{ label: "Full screen", accelerator: "F11", click: () => I.win.setFullScreen(!I.win.isFullScreen()) }] : []),
-      { type: "separator" },
-      { label: "Privacy", submenu: privacyItems() },
-      { label: "VPN", submenu: vpnItems(I) },
-      ...(I === M ? [
-        { label: "Extensions", click: async () => { await showMain(); setTimeout(() => M.win && M.win.webContents.send("mbb-key", "extensions"), 300); } },
-        { label: "Chrome Web Store", click: () => newTab(M, "https://chromewebstore.google.com/", true) },
-      ] : []),
-      { label: "Downloads folder", click: () => shell.openPath(app.getPath("downloads")) },
-      { type: "separator" },
-      { label: "Developer tools", accelerator: "F12", enabled: !!t, click: () => t && t.wc.toggleDevTools() },
-      ...(I === M ? [{ label: "Clear browsing data…", click: clearData }] : []),
-    ]).popup({ window: w || undefined, x: Math.round(x || 0), y: Math.round(y || 0) });
-  }
-  async function clearData() {
-    const r = await dialog.showMessageBox(host(M) || undefined, { type: "warning", buttons: ["Clear everything", "Cancel"], defaultId: 1, cancelId: 1, title: "Clear browsing data", message: "Clear history, cookies, sign-ins and cached files of Moonbase Browser?", detail: "You'll be signed out of every site in this browser. Extensions stay." });
-    if (r.response !== 0) return;
-    await M.ses.clearStorageData(); await M.ses.clearCache();
-    for (const t of M.tabs) t.wc.navigationHistory.clear();
+  async function clearData(a = {}) {
+    const what = [a.history && "history", a.cookies && "cookies and sign-ins", a.cache && "cached files"].filter(Boolean);
+    if (!what.length) return settingsState(M);
+    const r = await dialog.showMessageBox(host(M) || undefined, { type: "warning", buttons: ["Clear", "Cancel"], defaultId: 1, cancelId: 1, title: "Clear browsing data", message: "Clear Moonbase Browser's " + what.join(", ") + "?", detail: a.cookies ? "You'll be signed out of the sites in this browser. Extensions and bookmarks stay." : "Extensions and bookmarks stay." });
+    if (r.response !== 0) return settingsState(M);
+    if (a.history) { data.clear(); for (const t of M.tabs) t.wc.navigationHistory.clear(); }
+    if (a.cookies) await M.ses.clearStorageData({ storages: ["cookies", "filesystem", "indexdb", "localstorage", "shadercache", "websql", "serviceworkers", "cachestorage"] });
+    if (a.cache) await M.ses.clearCache();
     paint(M);
+    return { ...settingsState(M), cleared: what };
+  }
+
+  // ---------- settings (moonbase://settings) ----------
+  const ZOOMS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75];
+  function settingsState(I) {
+    return {
+      private: I.kind === "private", main: I === M, dark: dark() || I.kind === "private", settings: { ...store.settings }, dlDir: dlDir(), zooms: ZOOMS,
+      privacy: { ...store.privacy, allow: [...store.privacy.allow] }, engines: Object.entries(ENGINES).map(([k, e]) => ({ k, name: e.name })),
+      stats: { ...store.stats }, ready: !!blocker,
+      vpn: vpnInfo(),
+      perms: Object.entries(store.perms).map(([k, v]) => { const i = k.lastIndexOf("|"), o = k.slice(0, i), perm = k.slice(i + 1); let host = o; try { host = new URL(o).host; } catch {} return { key: k, host, perm, label: ASK[perm] || perm, allow: v }; }).sort((x, y) => x.host.localeCompare(y.host)),
+      bookmarks: store.bookmarks, historyCount: data.size(),
+      extensions: I === M ? listExtensions() : [],
+      ai: { paused: ai.paused, linked: link.open },
+      about: { version: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron },
+    };
+  }
+  function setSetting(I, group, k, v) {
+    if (group === "privacy") {
+      if (["block", "thirdParty", "doh", "cleanLinks"].includes(k)) setPrivacy(k, !!v);
+      else if (k === "search" && ENGINES[v]) setPrivacy("search", v);
+    } else if (group === "settings") {
+      const S = store.settings;
+      if (k === "theme" && ["system", "light", "dark"].includes(v)) S.theme = v;
+      else if (k === "bar") S.bar = !!v;
+      else if (k === "startup" && ["restore", "newtab"].includes(v)) S.startup = v;
+      else if (k === "newtab" && ["moonbase", "engine"].includes(v)) S.newtab = v;
+      else if (k === "zoom" && ZOOMS.includes(Number(v))) S.zoom = Number(v);
+      else if (k === "askDownload") S.askDownload = !!v;
+      else return settingsState(I);
+      save();
+      if (k === "theme") for (const x of instances) if (x.retheme) x.retheme();
+    }
+    paintAll();
+    return settingsState(I);
+  }
+  // Settings opens as a tab (or comes to the front if one is open already)
+  function openSettings(I, section) {
+    const u = "moonbase://settings/" + (/^[a-z]+$/.test(section || "") ? section : "");
+    const open = I.tabs.find((x) => /^moonbase:\/\/settings\b/.test(x.wc.getURL()));
+    if (open) { open.wc.loadURL(u).catch(() => {}); select(I, open.id); }
+    else newTab(I, u, true);
+  }
+  const paintAll = () => { for (const x of instances) paint(x); pagesState(); };
+  // the open Settings pages hear about changes (the VPN connecting, a download dir picked ...)
+  let pageT = 0;
+  function pagesState() {
+    clearTimeout(pageT);
+    pageT = setTimeout(() => { for (const I of instances) for (const t of I.tabs) if (/^moonbase:\/\/settings\b/.test(t.wc.getURL())) { try { t.wc.send("mbb-page-state", settingsState(I)); } catch {} } }, 80);
+  }
+
+  // ---------- popovers: the menu, trackers, the site, the VPN, downloads and the address bar's suggestions. browser-pop.html draws
+  // them in a see-through view above the page, one per window they're shown in (the browser's own, or Moonbase's when docked) ----------
+  const pops = new Map();
+  const rectOf = (r) => ({ x: Number(r && r.x) || 0, y: Number(r && r.y) || 0, w: Number(r && r.w) || 0, h: Number(r && r.h) || 0 });
+  function popOf(w) {
+    let p = pops.get(w.id);
+    if (p && !p.view.webContents.isDestroyed()) return p;
+    const view = new WebContentsView({ webPreferences: { partition: UI_PARTITION, contextIsolation: true, sandbox: false, preload: path.join(assetsDir, "browser-ui-preload.js") } });
+    view.setBackgroundColor("#00000000");
+    view.setVisible(false);
+    const wid = w.id;
+    p = { view, w, I: null, kind: "", anchor: null, align: "left", open: false };
+    p.ready = new Promise((r) => view.webContents.once("did-finish-load", r));
+    view.webContents.loadFile(path.join(assetsDir, "browser-pop.html"));
+    view.webContents.on("will-navigate", (e) => e.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // a click anywhere else closes it (the address bar's list closes with the address bar)
+    view.webContents.on("blur", () => { if (p.open && p.kind !== "omni") setTimeout(() => { if (p.open && !view.webContents.isDestroyed() && !view.webContents.isFocused()) closePop(p); }, 80); });
+    w.contentView.addChildView(view);
+    w.once("closed", () => { pops.delete(wid); try { view.webContents.close(); } catch {} });
+    pops.set(wid, p);
+    return p;
+  }
+  async function showPop(I, w, kind, anchor, align = "left") {
+    if (!w || w.isDestroyed()) return;
+    const p = popOf(w);
+    if (p.open && p.kind === kind && p.I === I && kind !== "omni") { closePop(p); return; }      // its button again: closes it
+    p.I = I; p.kind = kind; p.anchor = anchor; p.align = align; p.open = true; p.at = Date.now();
+    p.view.setVisible(false);
+    w.contentView.addChildView(p.view);          // above the pages
+    await p.ready;
+    if (!p.open || p.kind !== kind) return;
+    p.view.webContents.send("mbb-pop", { kind, data: await popData(I, kind), dark: dark() || I.kind === "private", private: I.kind === "private", width: kind === "omni" ? Math.round(anchor.w) : 0 });
+  }
+  function sizePop(p, wd, ht) {
+    if (!p.open || !p.w || p.w.isDestroyed()) return;
+    const [W, H] = p.w.getContentSize(), m = 14;                 // the popover draws a 14px margin around itself for its shadow
+    const w = Math.min(W, Math.round(Number(wd) || 0) + 2 * m), h = Math.min(H - 4, Math.round(Number(ht) || 0) + 2 * m);
+    let x = p.align === "right" ? p.anchor.x + p.anchor.w - w + m : p.anchor.x - m;
+    let y = p.anchor.y + p.anchor.h + (p.kind === "omni" ? 4 : 6) - m;
+    x = Math.max(0, Math.min(W - w, x)); y = Math.max(0, Math.min(H - h, y));
+    p.view.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
+    if (!p.view.getVisible()) { p.view.setVisible(true); if (p.kind !== "omni") p.view.webContents.focus(); }
+  }
+  function closePop(p, tell = true) {
+    if (!p || !p.open) return;
+    const kind = p.kind;
+    p.open = false; p.kind = "";
+    try { p.view.setVisible(false); } catch {}
+    if (tell && p.I && p.I.win && p.w === p.I.win && !p.I.win.isDestroyed()) p.I.win.webContents.send("mbb-key", "pop-closed:" + kind);
+    if (kind === "omni" && p.I) p.I.omni = null;
+  }
+  const popsOf = (I) => [...pops.values()].filter((p) => p.open && p.I === I);
+  async function refreshPops(I) {
+    for (const p of popsOf(I)) if (/^(shield|vpn|dl|menu)$/.test(p.kind)) { try { p.view.webContents.send("mbb-pop", { kind: p.kind, data: await popData(I, p.kind), dark: dark() || I.kind === "private", private: I.kind === "private", update: true }); } catch {} }
+  }
+  async function popData(I, kind) {
+    const t = cur(I), url = t ? t.wc.getURL() : "";
+    if (kind === "menu") return { zoom: t ? Math.round(t.wc.getZoomFactor() * 100) : 100, own: !!I.win, docked: !I.win, private: I.kind === "private", main: I === M, closed: I.closed.length, bookmarked: isBm(url), canBm: /^https?:|^moonbase:\/\/settings/.test(url), full: !!(I.win && I.win.isFullScreen()), bookmarks: store.bookmarks.slice(0, 10), ai: I === M ? { paused: ai.paused, linked: link.open } : null };
+    if (kind === "shield") {
+      const site = /^https?:/.test(url) ? siteOf(url) : "";
+      return { on: !!store.privacy.block, ready: !!blocker, blocked: t ? t.blocked || 0 : 0, hosts: t && t.hosts ? [...t.hosts].sort((a, b) => b[1] - a[1]).slice(0, 8) : [], more: t && t.hosts ? Math.max(0, t.hosts.size - 8) : 0, site, allowed: !!site && store.privacy.allow.includes(site), total: store.stats.blocked, engine: engine().name, thirdParty: !!store.privacy.thirdParty, doh: !!store.privacy.doh, cleanLinks: store.privacy.cleanLinks !== false };
+    }
+    if (kind === "site") {
+      let origin = "", hostName = ""; try { const x = new URL(url); if (/^https?:/.test(x.protocol)) { origin = x.origin; hostName = x.hostname; } } catch {}
+      let cookies = 0; try { if (origin) cookies = (await I.ses.cookies.get({ url })).length; } catch {}
+      return { url, host: hostName, secure: /^https:/.test(url), internal: /^moonbase:/.test(url), perms: origin ? Object.entries(store.perms).filter(([k]) => k.startsWith(origin + "|")).map(([k, v]) => ({ key: k, label: ASK[k.slice(origin.length + 1)] || k.slice(origin.length + 1), allow: v })) : [], cookies, private: I.kind === "private", bookmarked: isBm(url) };
+    }
+    if (kind === "vpn") return vpnInfo();
+    if (kind === "dl") return { list: dls.map(dlView), dir: dlDir() };
+    if (kind === "omni") return I.omni || { items: [], sel: -1 };
+    return {};
+  }
+
+  // ---------- the address bar: suggestions from open tabs, bookmarks and history, and the search ----------
+  function suggest(I, text) {
+    const q = String(text || "").trim(); if (!q) return [];
+    const out = [], seen = new Set(), add = (x) => { if (x.u && seen.has(x.u)) return; if (x.u) seen.add(x.u); out.push(x); };
+    const search = { kind: "search", u: engine().q + encodeURIComponent(q), t: q, sub: "Search " + engine().name };
+    const go = fixUrl(q);
+    if (go !== search.u) add({ kind: "go", u: go, t: go.replace(/^https?:\/\//, ""), sub: "Go to this address" });
+    add(search);
+    const ws = q.toLowerCase().split(/\s+/).filter(Boolean), m = (s) => ws.every((w) => s.toLowerCase().includes(w));
+    for (const x of I.tabs) if (x.id !== I.active && m(x.wc.getTitle() + " " + x.wc.getURL())) add({ kind: "tab", id: x.id, u: x.wc.getURL(), t: x.wc.getTitle() || x.wc.getURL(), sub: "Switch to this tab" });
+    for (const b of store.bookmarks) if (m(b.t + " " + b.u)) add({ kind: "bm", u: b.u, t: b.t || b.u, sub: b.u });
+    if (I.kind !== "private") for (const e of data.match(q, 6)) add({ kind: "hist", u: e.u, t: e.t || e.u, sub: e.u });
+    return out.slice(0, 8);
+  }
+  async function omni(I, a) {
+    const items = suggest(I, a.text);
+    I.omni = { items, sel: -1 };
+    const open = popsOf(I).find((p) => p.kind === "omni");
+    if (!items.length || !I.win) { if (open) closePop(open, false); I.omni = null; return true; }
+    if (open) { open.anchor = rectOf(a.anchor); open.view.webContents.send("mbb-pop", { kind: "omni", data: I.omni, dark: dark() || I.kind === "private", private: I.kind === "private", width: Math.round(open.anchor.w), update: true }); }
+    else await showPop(I, I.win, "omni", rectOf(a.anchor), "left");
+    return true;
+  }
+  function omniMove(I, d) {
+    if (!I.omni || !I.omni.items.length) return null;
+    const n = I.omni.items.length;
+    I.omni.sel = I.omni.sel + d < -1 ? n - 1 : I.omni.sel + d >= n ? -1 : I.omni.sel + d;
+    const p = popsOf(I).find((x) => x.kind === "omni");
+    if (p) p.view.webContents.send("mbb-pop", { kind: "omni", data: I.omni, dark: dark() || I.kind === "private", private: I.kind === "private", width: Math.round(p.anchor.w), update: true });
+    return I.omni.sel >= 0 ? I.omni.items[I.omni.sel] : null;
+  }
+  function omniGo(I, a) {
+    const sel = I.omni && I.omni.sel >= 0 ? I.omni.sel : -1;
+    if (sel >= 0) omniPick(I, sel, !!a.alt);
+    else { const u = fixUrl(a.text); const t = cur(I); if (a.alt || !t) newTab(I, u, true); else { t.wc.loadURL(u).catch(() => {}); t.wc.focus(); } toolbar(I, "omni-close", {}); }
+    return true;
+  }
+  function omniPick(I, i, alt) {
+    const x = I.omni && I.omni.items[i];
+    toolbar(I, "omni-close", {});
+    if (!x) return;
+    if (x.kind === "tab") return select(I, x.id);
+    const t = cur(I);
+    if (alt || !t) newTab(I, x.u, true); else { t.wc.loadURL(x.u).catch(() => {}); t.wc.focus(); }
   }
 
   // ---------- downloads and permissions ----------
+  const dls = []; let dlN = 0;
+  const dlDir = () => (store.settings.downloadDir && fs.existsSync(store.settings.downloadDir) ? store.settings.downloadDir : app.getPath("downloads"));
+  const dlView = (d) => ({ id: d.id, name: d.name, state: d.state, pct: d.pct, size: d.size, got: d.got, at: d.at, host: d.host });
+  const dlSummary = () => ({ n: dls.length, active: dls.filter((d) => d.state === "progressing").length, pct: (() => { const a = dls.filter((d) => d.state === "progressing" && d.pct >= 0); return a.length ? Math.round(a.reduce((s, d) => s + d.pct, 0) / a.length) : -1; })(), last: dls[0] ? dls[0].id : 0 });
   function onDownload(I, item) {
-    const dir = app.getPath("downloads"), name = item.getFilename().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") || "download";
+    const dir = dlDir(), name = item.getFilename().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") || "download";
     const ext = path.extname(name), stem = name.slice(0, name.length - ext.length);
     let p = path.join(dir, name); for (let i = 2; fs.existsSync(p); i++) p = path.join(dir, `${stem} (${i})${ext}`);
-    item.setSavePath(p); downloads.add(p);
-    I.ui.download = { name: path.basename(p), path: p, state: "progressing", pct: 0 }; paint(I);
-    item.on("updated", () => { const tot = item.getTotalBytes(); if (I.ui.download && I.ui.download.path === p) { I.ui.download.pct = tot ? Math.round(item.getReceivedBytes() / tot * 100) : -1; paint(I); } });
-    item.once("done", (_e2, state) => { if (I.ui.download && I.ui.download.path === p) { I.ui.download.state = state; paint(I); } });
+    if (store.settings.askDownload) item.setSaveDialogOptions({ defaultPath: p }); else item.setSavePath(p);
+    let host = ""; try { host = new URL(item.getURL()).hostname; } catch {}
+    const d = { id: ++dlN, name: path.basename(p), path: p, state: "progressing", pct: 0, size: item.getTotalBytes(), got: 0, item, at: Date.now(), host };
+    dls.unshift(d); if (dls.length > 40) dls.pop();
+    paintAll();
+    item.on("updated", () => { const tot = item.getTotalBytes(); d.size = tot; d.got = item.getReceivedBytes(); d.pct = tot ? Math.round(d.got / tot * 100) : -1; const sp = item.getSavePath(); if (sp) { d.path = sp; d.name = path.basename(sp); } paintAll(); });
+    item.once("done", (_e2, state) => { d.state = state; d.item = null; const sp = item.getSavePath(); if (sp) { d.path = sp; d.name = path.basename(sp); } if (state === "completed") downloads.add(d.path); paintAll(); });
   }
   const ALWAYS = new Set(["fullscreen", "pointerLock", "clipboard-sanitized-write", "keyboardLock"]);
   const ASK = { media: "use your camera and microphone", geolocation: "know your location", notifications: "show notifications", "clipboard-read": "see text and images you copied", midiSysex: "use your MIDI devices", "idle-detection": "know when you're away", "speaker-selection": "choose your speakers" };
@@ -605,7 +863,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     else if (fresh) restore();
     return true;
   }
-  function restore() { const s = store.session.length ? store.session : [home()]; s.forEach((u, i) => newTab(M, u, i === 0)); }
+  function restore() { const s = store.settings.startup === "restore" && store.session.length ? store.session : [home()]; s.forEach((u, i) => newTab(M, u, i === 0)); }
   // the Browser view in Moonbase's side panel (or full page) shows the browser right there: rect is where (CSS pixels of that
   // window), or null to hide it (the panel closed, a menu or dialog is over it). The browser's own window closes: one place at a time.
   async function dock(win, rect) {
@@ -639,7 +897,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
   // the Browser view's toolbar, when the browser is docked under it: the same answers as the host's /browser/* (state of the tabs)
   function dockState() {
     const t = cur(M), nav = t && t.wc.navigationHistory;
-    return { app: true, docked: !!(M.dock && !(M.win && !M.win.isDestroyed())), private: false, url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", back: !!(nav && nav.canGoBack()), fwd: !!(nav && nav.canGoForward()), loading: !!(t && t.wc.isLoading()), dialog: null, download: "", active: M.active, tabs: M.tabs.map((x) => ({ id: x.id, title: x.wc.getTitle() || x.wc.getURL() || "New tab", url: x.wc.getURL() })), shield: snapshot(M).shield, vpn: vpnInfo() };
+    return { app: true, docked: !!(M.dock && !(M.win && !M.win.isDestroyed())), private: false, url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", back: !!(nav && nav.canGoBack()), fwd: !!(nav && nav.canGoForward()), loading: !!(t && t.wc.isLoading()), dialog: null, download: "", active: M.active, tabs: M.tabs.map((x) => ({ id: x.id, title: x.wc.getTitle() || x.wc.getURL() || "New tab", url: x.wc.getURL() })), shield: snapshot(M).shield, vpn: vpnInfo(), bookmarked: !!(t && isBm(t.wc.getURL())), dl: dlSummary() };
   }
   async function dockDo(p, j = {}) {
     await init();
@@ -654,9 +912,11 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
       if (j.action === "new") newTab(M, j.url ? fixUrl(j.url) : home(), true);
       else if (j.action === "close") closeTab(M, Number(j.id));
       else if (j.action === "switch") select(M, Number(j.id));
-    } else if (p === "/browser/menu") { mainMenu(M, j.x, j.y, M.dock && M.dock.win); }
-    else if (p === "/browser/shield") { const w = M.dock && M.dock.win; Menu.buildFromTemplate([{ label: `${(cur(M) && cur(M).blocked) || 0} trackers and ads blocked on this page`, enabled: false }, { type: "separator" }, ...privacyItems()]).popup({ window: w || undefined, x: Math.round(j.x || 0), y: Math.round(j.y || 0) }); }
-    else if (p === "/browser/vpn") { const w = M.dock && M.dock.win; Menu.buildFromTemplate(vpnItems(M)).popup({ window: w || undefined, x: Math.round(j.x || 0), y: Math.round(j.y || 0) }); }
+    } else if (/^\/browser\/(menu|shield|vpn|site|dl)$/.test(p) && M.dock && !M.dock.win.isDestroyed()) {
+      const kind = p.slice(9), w = M.dock.win, z = w.webContents.getZoomFactor() || 1;
+      const r = { x: (Number(j.x) || 0) * z, y: (Number(j.y) || 0) * z, w: (Number(j.w) || 0) * z, h: (Number(j.h) || 0) * z };
+      showPop(M, w, kind, r, kind === "shield" || kind === "site" ? "left" : "right");
+    }
     else if (p === "/browser/window") { await showMain(); }
     else if (p === "/browser/private") { await openPrivate(); }
     await new Promise((r) => setTimeout(r, 120));
@@ -722,7 +982,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     if (m.type === "open" || m.type === "newtab") {
       await aiPlace();
       let t = cur(M);
-      if (!t || m.type === "newtab") t = newTab(M, m.url, true); else t.wc.loadURL(cleanUrl(m.url)).catch(() => {});
+      if (!t || m.type === "newtab") t = newTab(M, m.url, true); else t.wc.loadURL(clean(m.url)).catch(() => {});
       touch(); await attachAi(t); await settle(t.wc); touch(); linkState();
       return { tab: tabInfo(M, t), vp: vp() };
     }
@@ -783,7 +1043,7 @@ function create({ app, BrowserWindow, WebContentsView, session, ipcMain, Menu, s
     openPrivate,
     dock, dockDo, dockState,
     vpn: { set: vpnSet, info: vpnInfo },
-    close() { vpn.stop(); clearTimeout(link.timer); try { link.ws && link.ws.close(); } catch {} for (const I of [...instances]) if (I.win && !I.win.isDestroyed()) I.win.close(); },
+    close() { vpn.stop(); data.flush(); save(); clearTimeout(link.timer); try { link.ws && link.ws.close(); } catch {} for (const I of [...instances]) if (I.win && !I.win.isDestroyed()) I.win.close(); },
   };
 }
 module.exports = { create, cleanUrl };

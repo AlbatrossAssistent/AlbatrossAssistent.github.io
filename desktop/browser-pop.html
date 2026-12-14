@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Moonbase Browser</title>
+<!-- Moonbase Browser's popovers: the ⋯ menu, trackers, the site, the VPN, downloads and the address bar's suggestions. desktop/browser.js
+     shows this see-through view above the page and sizes it to the card (pop-size). Icons: Lucide (ISC license). -->
+<style>
+:root { --card: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08); --soft: rgba(0,0,0,.05); --soft2: rgba(0,0,0,.08); --accent: #0a84ff; --good: #2fa24a; --bad: #ff3b30; color-scheme: light; }
+:root.dark { --card: #2c2c30; --fg: #f5f5f7; --muted: #9a9aa0; --line: rgba(255,255,255,.09); --soft: rgba(255,255,255,.06); --soft2: rgba(255,255,255,.1); --good: #3fc463; --bad: #ff6961; color-scheme: dark; }
+:root.private { --card: #2d2745; --muted: #b0a9cf; --accent: #8e7dff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; overflow: hidden; }
+body { padding: 14px; font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; user-select: none; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: default; }
+#card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.1);   /* stays inside the 14px margin: a wider one would be cut off square */ padding: 6px; display: inline-block; vertical-align: top; animation: in .12s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 9px; text-align: left; }
+button.row:hover, .row.sel { background: var(--soft2); }
+.row .grow { flex: 1; min-width: 0; }
+.row .k { color: var(--muted); font-size: 12px; }
+.row .ic { color: var(--muted); display: grid; place-items: center; width: 18px; }
+.row b { font-weight: 600; }
+.sub { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+hr { border: 0; height: 1px; background: var(--line); margin: 5px 6px; }
+.zoom { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; }
+.zoom .lbl { flex: 1; }
+.pill { min-width: 34px; height: 30px; padding: 0 8px; border-radius: 8px; display: grid; place-items: center; background: var(--soft); }
+.pill:hover { background: var(--soft2); }
+.zoom .val { min-width: 52px; text-align: center; font-weight: 600; font-size: 12.5px; }
+.head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 8px; }
+.head .big { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.head .big svg { width: 22px; height: 22px; }
+.head .big.good { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+.head .big.warn { background: rgba(255,159,10,.16); color: #ff9f0a; }
+.head .big.off { background: var(--soft); color: var(--muted); }
+.head .big.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.head .grow { flex: 1; min-width: 0; }
+.head .t { font-size: 15px; font-weight: 650; }
+.switch { position: relative; width: 36px; height: 21px; border-radius: 999px; background: var(--soft2); flex: none; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.switch.on { background: var(--good); }
+.switch.on::after { transform: translateX(15px); }
+.hosts { margin: 2px 10px 6px; padding: 6px 0; border-radius: 10px; background: var(--soft); max-height: 190px; overflow: auto; }
+.hosts div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 12px; font-size: 12.5px; }
+.hosts span:last-child { color: var(--muted); }
+.note { color: var(--muted); font-size: 12px; padding: 4px 10px 8px; line-height: 1.45; }
+.btn { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--soft); }
+.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+.acts { display: flex; gap: 6px; padding: 6px 10px 8px; flex-wrap: wrap; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 10px 6px; }
+.mode { border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; text-align: left; }
+.mode:hover { background: var(--soft); }
+.mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mode b { display: block; font-weight: 600; }
+.mode small { color: var(--muted); font-size: 11.5px; }
+.country { display: flex; align-items: center; gap: 8px; padding: 2px 10px 6px; color: var(--muted); font-size: 12.5px; }
+select { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); padding: 0 6px; outline: 0; flex: 1; }
+.state { margin: 6px 10px; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-weight: 600; font-size: 12.5px; }
+.state.on { color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
+.state.error { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.state.connecting { color: #ff9f0a; }
+.dl { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; }
+.dl:hover { background: var(--soft); }
+.dl .f { width: 34px; height: 34px; border-radius: 9px; background: var(--soft2); display: grid; place-items: center; color: var(--muted); flex: none; }
+.dl .grow { flex: 1; min-width: 0; }
+.bar { height: 4px; border-radius: 4px; background: var(--soft2); margin-top: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.mini { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.mini:hover { background: var(--soft2); color: var(--fg); }
+.empty { color: var(--muted); padding: 18px 12px; text-align: center; }
+.omni .row { min-height: 40px; }
+.omni .row .ic { color: var(--muted); }
+.omni mark { background: none; color: inherit; font-weight: 700; }
+.title { font-weight: 650; padding: 8px 10px 4px; display: flex; align-items: center; justify-content: space-between; }
+.title a, .link { color: var(--accent); font-weight: 500; font-size: 12.5px; }
+</style>
+</head>
+<body><div id="card"></div>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const card = $("#card");
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const IC = {
+  plus: I('<path d="M5 12h14"/><path d="M12 5v14"/>'), minus: I('<path d="M5 12h14"/>'),
+  priv: I('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><path d="m2 2 20 20"/>'),
+  win: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/>'),
+  full: I('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>'),
+  star: I('<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>'),
+  hist: I('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'),
+  dl: I('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'),
+  reopen: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>'),
+  find: I('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),
+  print: I('<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>'),
+  puzzle: I('<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>'),
+  gear: I('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
+  code: I('<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'),
+  ai: I('<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/>'),
+  shield: I('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'),
+  shieldOff: I('<path d="m2 2 20 20"/><path d="M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71"/><path d="M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264"/>'),
+  lock: I('<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  warn: I('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  cookie: I('<path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01"/><path d="M16 15.5v.01"/><path d="M12 12v.01"/><path d="M11 17v.01"/><path d="M7 14v.01"/>'),
+  vpn: I('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><circle cx="12" cy="11" r="3"/><path d="M12 14v3"/>'),
+  folder: I('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
+  file: I('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'),
+  x: I('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  globe: I('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'),
+  search: I('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),
+  tab: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 3v6"/>'),
+  arrow: I('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'),
+};
+const W = { menu: 290, shield: 330, site: 320, vpn: 340, dl: 370 };
+let M = null;
+const call = (cmd, a) => mb.call(cmd, a || {});
+const act = (cmd, a) => call(cmd, a);                      // desktop/browser.js closes the popover for the actions that should
+const row = (icon, label, key, attrs = "") => `<button class="row" ${attrs}><span class="ic">${icon}</span><span class="grow">${label}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
+const sw = (on) => `<span class="switch${on ? " on" : ""}"></span>`;
+const size = (n) => !n ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+
+const R = {
+  menu(d) {
+    return `<div style="width:${W.menu}px">
+      ${row(IC.plus, "New tab", "Ctrl+T", 'data-c="newtab"')}
+      ${d.private ? "" : row(IC.priv, "New private window", "Ctrl+Shift+N", 'data-c="private"')}
+      ${d.main && d.docked ? row(IC.win, "Open in its own window", "", 'data-c="own-window"') : ""}
+      <hr>
+      <div class="zoom"><span class="lbl">Zoom</span><button class="pill" data-c="zoom" data-a='{"dir":-1}' title="Zoom out (Ctrl+-)">${IC.minus}</button><button class="pill val" data-c="zoom" data-a='{"dir":0}' title="Reset (Ctrl+0)">${d.zoom}%</button><button class="pill" data-c="zoom" data-a='{"dir":1}' title="Zoom in (Ctrl++)">${IC.plus}</button>${d.own ? `<button class="pill" data-c="fullscreen" title="Full screen (F11)">${IC.full}</button>` : ""}</div>
+      <hr>
+      ${d.canBm ? row(IC.star, d.bookmarked ? "Remove bookmark" : "Bookmark this page", "Ctrl+D", 'data-c="bm-toggle" data-keep') : ""}
+      ${(d.bookmarks || []).slice(0, 6).map((b) => `<button class="row" data-c="open" data-a='${esc(JSON.stringify({ u: b.u }))}'><span class="ic">${IC.globe}</span><span class="grow ell">${esc(b.t || b.u)}</span></button>`).join("")}
+      ${row(IC.star, "All bookmarks", "", 'data-c="settings-open" data-a=\'{"section":"bookmarks"}\'')}
+      ${d.private ? "" : row(IC.hist, "History", "Ctrl+H", 'data-c="settings-open" data-a=\'{"section":"history"}\'')}
+      ${row(IC.dl, "Downloads", "Ctrl+J", 'data-c="downloads"')}
+      ${d.closed ? row(IC.reopen, "Reopen closed tab", "Ctrl+Shift+T", 'data-c="reopen"') : ""}
+      <hr>
+      ${d.own ? row(IC.find, "Find on page…", "Ctrl+F", 'data-c="find-open"') : ""}
+      ${row(IC.print, "Print…", "Ctrl+P", 'data-c="print"')}
+      ${d.main ? row(IC.puzzle, "Extensions", "", 'data-c="settings-open" data-a=\'{"section":"extensions"}\'') : ""}
+      ${row(IC.gear, "Settings", "", 'data-c="settings-open"')}
+      ${row(IC.code, "Developer tools", "F12", 'data-c="devtools"')}
+    </div>`;
+  },
+  shield(d) {
+    const on = d.on && !d.allowed;
+    const big = !d.on ? `<span class="big off">${IC.shieldOff}</span>` : d.allowed ? `<span class="big warn">${IC.shieldOff}</span>` : `<span class="big good">${IC.shield}</span>`;
+    const title = !d.on ? "Tracker blocking is off" : d.allowed ? "Off for this site" : !d.ready ? "Getting the blocklists…" : `${d.blocked} blocked on this page`;
+    const sub = d.site ? esc(d.site) : "This page";
+    return `<div style="width:${W.shield}px">
+      <div class="head">${big}<div class="grow"><div class="t">${title}</div><span class="sub">${sub}</span></div></div>
+      ${d.on && d.site ? `<button class="row" data-c="allow-site" data-a='${JSON.stringify({ on: !d.allowed })}'><span class="grow">Block trackers and ads on this site<span class="sub">If the site doesn't work right, switch this off for it</span></span>${sw(!d.allowed)}</button>` : ""}
+      ${on && d.hosts.length ? `<div class="hosts">${d.hosts.map(([h, n]) => `<div><span class="ell">${esc(h)}</span><span>${n}</span></div>`).join("")}${d.more ? `<div><span>and ${d.more} more</span><span></span></div>` : ""}</div>` : ""}
+      <hr>
+      <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "block", v: !d.on })}'><span class="grow">Block trackers and ads everywhere</span>${sw(d.on)}</button>
+      <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "thirdParty", v: !d.thirdParty })}'><span class="grow">No cookies for third parties</span>${sw(d.thirdParty)}</button>
+      <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "cleanLinks", v: !d.cleanLinks })}'><span class="grow">Take tracking tags off links</span>${sw(d.cleanLinks)}</button>
+      <div class="note">${Number(d.total || 0).toLocaleString()} trackers and ads blocked so far · searches go to ${esc(d.engine)}</div>
+      ${row(IC.gear, "Privacy settings", "", 'data-c="settings-open" data-a=\'{"section":"privacy"}\'')}
+    </div>`;
+  },
+  site(d) {
+    return `<div style="width:${W.site}px">
+      <div class="head"><span class="big ${d.secure ? "good" : "warn"}">${d.secure ? IC.lock : IC.warn}</span><div class="grow"><div class="t ell">${esc(d.host)}</div><span class="sub">${d.secure ? "Connection is secure" : "Not secure: what you send can be read on the way"}</span></div></div>
+      ${d.perms.length ? `<hr>${d.perms.map((p) => `<button class="row" data-c="perm-set" data-keep data-a='${esc(JSON.stringify({ key: p.key, v: !p.allow }))}'><span class="grow">May ${esc(p.label)}</span>${sw(p.allow)}</button>`).join("")}` : ""}
+      <hr>
+      <div class="row"><span class="ic">${IC.cookie}</span><span class="grow">${d.private ? "Cookies are wiped with this window" : d.cookies ? `${d.cookies} cookie${d.cookies === 1 ? "" : "s"} from this site` : "No cookies from this site"}</span>${d.cookies ? `<button class="btn" data-c="site-clear">Clear</button>` : ""}</div>
+      ${row(IC.star, d.bookmarked ? "Remove bookmark" : "Bookmark this site", "", 'data-c="bm-toggle" data-keep')}
+      ${row(IC.gear, "Site permissions", "", 'data-c="settings-open" data-a=\'{"section":"permissions"}\'')}
+    </div>`;
+  },
+  vpn(v) {
+    const st = v.state === "on" ? `Connected through ${v.mode === "tor" ? "Tor" : v.mode === "wireguard" ? "your VPN" : "the proxy"}${v.ip ? ` · sites see ${esc(v.ip)}` : ""}` : v.state === "connecting" ? esc(v.progress || "Connecting…") : v.state === "error" ? "Not connected: " + esc(v.error) : "Off · sites see your own address";
+    const mode = (k, name, small) => `<button class="mode${v.mode === k ? " on" : ""}" data-c="vpn-set" data-keep data-a='${JSON.stringify({ mode: k })}'><b>${name}</b><small>${small}</small></button>`;
+    return `<div style="width:${W.vpn}px">
+      <div class="head"><span class="big ${v.state === "on" ? "good" : v.state === "error" ? "bad" : v.state === "connecting" ? "warn" : "off"}">${IC.vpn}</span><div class="grow"><div class="t">VPN</div><span class="sub">Only for this browser</span></div></div>
+      <div class="state ${v.state}">${st}</div>
+      <div class="modes">${mode("off", "Off", "Your own address")}${mode("tor", "Tor", "Free · most private")}${mode("wireguard", "Your VPN", v.wgName ? esc(v.wgName) : "WireGuard file")}${mode("proxy", "Proxy", v.proxy ? esc(v.proxy) : "SOCKS5 or HTTP")}</div>
+      ${v.mode === "tor" ? `<div class="country">Appear in <select id="country">${Object.entries(v.countries || {}).map(([k, n]) => `<option value="${esc(k)}"${(v.country || "") === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>` : ""}
+      <div class="acts">${v.state === "on" ? `<button class="btn" data-c="vpn-check" data-keep>Check my address</button>` : ""}${v.mode === "wireguard" ? `<button class="btn" data-c="vpn-file" data-keep>Choose WireGuard file…</button>` : ""}<button class="btn" data-c="settings-open" data-a='{"section":"vpn"}'>VPN settings</button></div>
+    </div>`;
+  },
+  dl(d) {
+    const st = (x) => x.state === "completed" ? `${size(x.size)}${x.host ? " · " + esc(x.host) : ""}` : x.state === "progressing" ? (x.pct >= 0 ? `${x.pct}% · ${size(x.got)} of ${size(x.size)}` : `${size(x.got)} so far`) : x.state === "cancelled" ? "Cancelled" : "Failed";
+    return `<div style="width:${W.dl}px">
+      <div class="title">Downloads<button class="link" data-c="dl-folder">Open folder</button></div>
+      ${d.list.length ? d.list.slice(0, 8).map((x) => `<div class="dl"${x.state === "completed" ? ` data-c="dl-open" data-a='{"id":${x.id}}' title="Open"` : ""}><span class="f">${IC.file}</span><span class="grow"><span class="ell" style="${x.state === "completed" ? "" : "color:var(--muted)"}">${esc(x.name)}</span><span class="sub">${st(x)}</span>${x.state === "progressing" ? `<div class="bar"><i style="width:${x.pct >= 0 ? x.pct : 30}%"></i></div>` : ""}</span>${x.state === "completed" ? `<button class="mini" data-c="dl-show" data-a='{"id":${x.id}}' title="Show in folder">${IC.folder}</button>` : x.state === "progressing" ? `<button class="mini" data-c="dl-cancel" data-keep data-a='{"id":${x.id}}' title="Cancel">${IC.x}</button>` : ""}</div>`).join("") : `<div class="empty">No downloads yet</div>`}
+      ${d.list.some((x) => x.state !== "progressing") ? `<div class="acts"><button class="btn" data-c="dl-clear" data-keep>Clear list</button></div>` : ""}
+    </div>`;
+  },
+  omni(d, m) {
+    const icon = { search: IC.search, go: IC.arrow, tab: IC.tab, bm: IC.star, hist: IC.hist };
+    return `<div class="omni" style="width:${Math.max(300, (m.width || 500) - 2)}px">${d.items.map((x, i) => `<div class="row${i === d.sel ? " sel" : ""}" data-i="${i}"><span class="ic">${icon[x.kind] || IC.globe}</span><span class="grow"><span class="ell">${esc(x.t)}</span>${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ""}</span></div>`).join("")}</div>`;
+  },
+};
+function render(m) {
+  M = m;
+  document.documentElement.className = (m.dark ? "dark" : "") + (m.private ? " private" : "");
+  card.innerHTML = (R[m.kind] || (() => ""))(m.data || {}, m);
+  card.style.padding = m.kind === "omni" ? "5px" : "6px";
+  const c = $("#country"); if (c) c.onchange = () => act("vpn-set", { mode: "tor", country: c.value });
+  // measured right away: the view is hidden and 0×0 until it has its size, and hidden views get no animation frames
+  const r = card.getBoundingClientRect(); call("pop-size", { w: Math.ceil(r.width), h: Math.ceil(r.height) });
+}
+card.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-c]"); if (!b || M.kind === "omni") return;
+  let a = {}; try { a = JSON.parse(b.dataset.a || "{}"); } catch {}
+  const r = await act(b.dataset.c, a);
+  if (b.hasAttribute("data-keep") || b.dataset.c === "zoom") { if (M.kind === "site" || M.kind === "menu") call("pop-refresh"); return; }
+  call("pop-close");
+});
+// the address bar's list: chosen with the mouse (it never takes the focus from the address bar)
+card.addEventListener("mousedown", (e) => { const r = e.target.closest("[data-i]"); if (r && M.kind === "omni") { e.preventDefault(); act("omni-pick", { i: Number(r.dataset.i), alt: e.altKey || e.button === 1 }); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") call("pop-close"); });
+mb.onPop(render);
+</script>
+</body>
+</html>

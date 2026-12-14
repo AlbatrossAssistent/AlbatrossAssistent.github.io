@@ -132,7 +132,7 @@ function paint(st) {
     ++consoleRead;
     $("#bvConsoleOutput").textContent = "The selected page changed. Refresh to read its console.";
   }
-  if (document.activeElement !== $("#bvUrl")) $("#bvUrl").value = st.url && st.url !== "about:blank" ? st.url : "";
+  if (document.activeElement !== $("#bvUrl")) $("#bvUrl").value = st.url && st.url !== "about:blank" && !/^moonbase:\/\/newtab/.test(st.url) ? st.url : "";
   $("#bvBack").disabled = !st.back; $("#bvFwd").disabled = !st.fwd;
   $("#bvPriv").classList.toggle("on", !!st.private); $("#bvPriv").setAttribute("aria-pressed", String(!!st.private));
   $("#browserPage").classList.toggle("private", !!st.private);
@@ -235,8 +235,8 @@ function wire() {
     if (docked()) { call("/browser/private", {}).then(() => toast("Opened a private window: nothing in it is saved")).catch((e) => toast(e.message)); return; }
     call("/browser/private", { on }).then((st) => { paint(st); toast(on ? "Private: nothing you open now is saved" : "Private session closed and deleted"); }).catch((e) => toast(e.message));
   };
-  // the browser's own menus (native, so they open over its page): privacy settings, a private window, its own window, extensions
-  const native = (p) => (e) => { const r = e.currentTarget.getBoundingClientRect(); window.albatrossDesktop.browserDo(p, { x: p === "/browser/menu" ? r.right - 240 : r.left, y: r.bottom + 4 }).then(paint).catch(() => {}); };
+  // the browser's own popovers (drawn by the desktop app over its page): the menu, trackers, the VPN; anchored under the button
+  const native = (p) => (e) => { const r = e.currentTarget.getBoundingClientRect(); window.albatrossDesktop.browserDo(p, { x: r.left, y: r.top, w: r.width, h: r.height }).then(paint).catch(() => {}); };
   $("#bvShield").onclick = native("/browser/shield");
   $("#bvMenu").onclick = native("/browser/menu");
   $("#bvVpn").onclick = native("/browser/vpn");

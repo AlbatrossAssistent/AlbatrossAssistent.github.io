@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Settings</title>
+<!-- Moonbase Browser's settings (moonbase://settings/<section>). It talks to desktop/browser.js only through window.mbp
+     (browser-page-preload.js), which that file allows only for this page. Icons: Lucide (ISC license). -->
+<style>
+:root { --bg: #f5f5f7; --side: #ececf0; --card: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08); --soft: rgba(0,0,0,.045); --soft2: rgba(0,0,0,.08); --accent: #0a84ff; --good: #2fa24a; --bad: #ff3b30; color-scheme: light; }
+:root.dark { --bg: #1c1c1e; --side: #232326; --card: #2c2c2e; --fg: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.09); --soft: rgba(255,255,255,.05); --soft2: rgba(255,255,255,.1); --good: #3fc463; --bad: #ff6961; color-scheme: dark; }
+:root.private { --bg: #1b1730; --side: #221c3a; --card: #2b2445; --muted: #b0a9cf; --accent: #8e7dff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); background: var(--bg); display: flex; -webkit-font-smoothing: antialiased; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button, input, select { font: inherit; color: inherit; }
+nav { width: 248px; flex: none; background: var(--side); border-right: 1px solid var(--line); padding: 22px 12px; overflow: auto; }
+nav .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 18px; font-size: 17px; font-weight: 650; }
+nav .moon { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fffdf5, #e9e2c8 55%, #cfc6a6); box-shadow: 0 0 14px rgba(255,240,200,.5); }
+:root.private nav .moon { background: radial-gradient(circle at 35% 35%, #e8e2ff, #a99ae8 55%, #6e56cf); }
+nav .search { display: flex; align-items: center; gap: 8px; margin: 0 4px 14px; padding: 0 10px; height: 34px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+nav .search input { border: 0; outline: 0; background: none; flex: 1; min-width: 0; color: var(--fg); }
+nav a { display: flex; align-items: center; gap: 11px; padding: 8px 12px; border-radius: 10px; color: var(--fg); text-decoration: none; margin-bottom: 1px; }
+nav a svg { color: var(--muted); }
+nav a:hover { background: var(--soft2); }
+nav a.on { background: var(--accent); color: #fff; }
+nav a.on svg { color: #fff; }
+main { flex: 1; overflow: auto; padding: 30px 44px 60px; }
+.wrap { max-width: 760px; margin: 0 auto; }
+h1 { font-size: 26px; font-weight: 700; margin: 0 0 4px; letter-spacing: -.01em; }
+.lead { color: var(--muted); margin: 0 0 22px; }
+h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 26px 0 8px 4px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.item { display: flex; align-items: center; gap: 14px; padding: 13px 16px; min-height: 56px; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item .grow { flex: 1; min-width: 0; }
+.item .t { font-weight: 500; }
+.item .s { color: var(--muted); font-size: 12.5px; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item.click { cursor: pointer; }
+.item.click:hover { background: var(--soft); }
+.switch { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--soft2); flex: none; border: 0; padding: 0; cursor: pointer; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
+.switch.on { background: var(--good); }
+.switch.on::after { transform: translateX(16px); }
+.btn { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--soft); }
+.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+.btn.danger { color: var(--bad); }
+.icon { width: 32px; height: 32px; border-radius: 8px; border: 0; background: none; display: grid; place-items: center; color: var(--muted); cursor: pointer; flex: none; }
+.icon:hover { background: var(--soft2); color: var(--fg); }
+select, input.field { height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); padding: 0 10px; outline: 0; min-width: 190px; }
+input.field:focus, select:focus { border-color: var(--accent); }
+.seg { display: inline-flex; background: var(--soft2); padding: 3px; border-radius: 10px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 5px 14px; border-radius: 8px; cursor: pointer; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
+.hero { display: flex; align-items: center; gap: 18px; padding: 20px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.hero .big { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; flex: none; }
+.hero .big svg { width: 26px; height: 26px; }
+.hero .num { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.good { color: var(--good); } .bigGood { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.bigOff { background: var(--soft2); color: var(--muted); } .bigBad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); } .bigWarn { background: rgba(255,159,10,.16); color: #ff9f0a; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.mode { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 14px; cursor: pointer; }
+.mode:hover { background: var(--soft); }
+.mode.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.mode b { display: block; margin: 8px 0 2px; }
+.mode small { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
+.mode svg { color: var(--accent); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 14px 16px; }
+.checks label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.checks input { width: 16px; height: 16px; accent-color: var(--accent); }
+.empty { color: var(--muted); padding: 22px; text-align: center; }
+.fav { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; font-size: 14px; }
+.ext img { width: 32px; height: 32px; border-radius: 6px; flex: none; }
+.day { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 14px 16px 6px; background: var(--soft); }
+.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.toolbar .field { flex: 1; }
+.tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--soft2); color: var(--muted); margin-left: 6px; font-weight: 500; }
+.tag.on { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.tag.off { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); background: var(--fg); color: var(--bg); padding: 10px 18px; border-radius: 999px; opacity: 0; transition: .2s; pointer-events: none; font-weight: 500; }
+.toast.show { opacity: 1; transform: translateX(-50%); }
+.hidden { display: none !important; }
+.foot { color: var(--muted); font-size: 12.5px; margin: 10px 4px 0; }
+a.link { color: var(--accent); text-decoration: none; cursor: pointer; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><span class="moon"></span>Settings</div>
+  <label class="search"><svg class="i" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input id="find" placeholder="Search settings" spellcheck="false"></label>
+  <div id="nav"></div>
+</nav>
+<main><div class="wrap" id="page"></div></main>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const IC = {
+  privacy: I('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'),
+  vpn: I('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'),
+  search: I('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),
+  appearance: I('<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>'),
+  startup: I('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+  downloads: I('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'),
+  permissions: I('<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>'),
+  history: I('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'),
+  bookmarks: I('<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>'),
+  extensions: I('<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>'),
+  ai: I('<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/>'),
+  about: I('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+  x: I('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  trash: I('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'),
+  edit: I('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>'),
+  ext: I('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+  off: I('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>'),
+  tor: I('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>'),
+  key: I('<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>'),
+  server: I('<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>'),
+};
+const SECTIONS = [
+  ["privacy", "Privacy and security", "trackers ads cookies blocking clear data dns https links"],
+  ["vpn", "VPN", "tor wireguard proxy ip address country"],
+  ["search", "Search engine", "duckduckgo google brave startpage address bar"],
+  ["appearance", "Appearance", "theme dark light bookmarks bar zoom"],
+  ["startup", "Start and new tab", "startup restore tabs new tab page"],
+  ["downloads", "Downloads", "folder ask where save"],
+  ["permissions", "Site permissions", "camera microphone location notifications allowed blocked"],
+  ["history", "History", "visited pages delete"],
+  ["bookmarks", "Bookmarks", "favourites favorites saved"],
+  ["extensions", "Extensions", "add-ons chrome web store unpacked"],
+  ["ai", "AI control", "assistant pause moonbase"],
+  ["about", "About", "version chromium electron"],
+];
+let S = null, sec = ((/^moonbase:\/\/settings\/?([a-z]*)/.exec(location.href) || [])[1] || "privacy"), hist = null, histQ = "";
+if (!SECTIONS.some(([k]) => k === sec)) sec = "privacy";
+const call = (cmd, a) => window.mbp ? window.mbp.call(cmd, a || {}) : Promise.resolve(null);
+const toast = (t) => { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); };
+const sw = (on, act) => `<button class="switch${on ? " on" : ""}" role="switch" aria-checked="${!!on}" data-act='${esc(JSON.stringify(act))}'></button>`;
+const item = (t, s, right, cls = "") => `<div class="item ${cls}"><div class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div>${right || ""}</div>`;
+const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+const fav = (u) => `<span class="fav" style="background:hsl(${hue(hostOf(u))} 55% 52%)">${esc((hostOf(u)[0] || "?").toUpperCase())}</span>`;
+
+function navDraw() {
+  const q = $("#find").value.trim().toLowerCase();
+  $("#nav").innerHTML = SECTIONS.filter(([k, n, kw]) => !q || (n + " " + kw).toLowerCase().includes(q)).filter(([k]) => !S || S.main || !["history", "bookmarks", "extensions", "ai"].includes(k))
+    .map(([k, n]) => `<a href="moonbase://settings/${k}" data-sec="${k}" class="${k === sec ? "on" : ""}">${IC[k]}${n}</a>`).join("");
+}
+// each section is its own address (the scheme isn't a standard one, so history.replaceState can't change it): the links load it
+$("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-sec]"); if (!a) return; e.preventDefault(); if (a.dataset.sec !== sec) location.href = "moonbase://settings/" + a.dataset.sec; });
+$("#find").addEventListener("input", navDraw);
+$("#find").addEventListener("keydown", (e) => { if (e.key === "Enter") { const a = $("#nav a"); if (a) a.click(); } });
+function go(k) { sec = k; document.title = (SECTIONS.find((x) => x[0] === k) || [])[1] + " · Settings"; navDraw(); draw(); $("main").scrollTop = 0; if (k === "history") loadHistory(); }
+
+const R = {
+  privacy() {
+    const p = S.privacy, st = S.stats;
+    const since = new Date(st.since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+    return `<h1>Privacy and security</h1><p class="lead">What Moonbase Browser keeps from sites, and what sites can learn about you.</p>
+      <div class="hero"><span class="big ${p.block ? "bigGood" : "bigOff"}">${IC.privacy}</span><div class="grow"><div class="num">${Number(st.blocked || 0).toLocaleString()}</div><div class="s" style="color:var(--muted)">trackers and ads blocked since ${esc(since)}</div></div></div>
+      <h2>Tracking</h2><div class="card">
+        ${item("Block trackers and ads", "Uses the EasyList and EasyPrivacy lists, kept up to date" + (p.block && !S.ready ? " · getting them now…" : ""), sw(p.block, ["set", { group: "privacy", k: "block", v: !p.block }]))}
+        ${item("No cookies for third parties", "Sites can't follow you from one site to the next through cookies", sw(p.thirdParty, ["set", { group: "privacy", k: "thirdParty", v: !p.thirdParty }]))}
+        ${item("Take tracking tags off links", "Removes utm_, fbclid, gclid and the like from addresses before they load", sw(p.cleanLinks !== false, ["set", { group: "privacy", k: "cleanLinks", v: p.cleanLinks === false }]))}
+        ${item("Secure DNS", "Looks up site names over HTTPS, so your network can't see or change them", sw(p.doh, ["set", { group: "privacy", k: "doh", v: !p.doh }]))}
+      </div>
+      <h2>Sites where blocking is off</h2><div class="card">${p.allow.length ? p.allow.map((s) => item(esc(s), "", `<button class="icon" title="Block on this site again" data-act='${esc(JSON.stringify(["allow-del", { site: s }]))}'>${IC.x}</button>`)).join("") : `<div class="empty">None. Turn blocking off for a site from the shield in the address bar.</div>`}</div>
+      ${S.main ? `<h2>Clear browsing data</h2><div class="card"><div class="checks"><label><input type="checkbox" id="cH" checked>History</label><label><input type="checkbox" id="cC">Cookies and sign-ins</label><label><input type="checkbox" id="cK" checked>Cached files</label></div>
+        <div class="item"><div class="grow s">Extensions and bookmarks stay. Private windows keep nothing anyway.</div><button class="btn danger" id="clearBtn">Clear data…</button></div></div>` : ""}
+      <p class="foot">Cookies and site data are encrypted on disk with your Windows account.</p>`;
+  },
+  vpn() {
+    const v = S.vpn;
+    const big = v.state === "on" ? "bigGood" : v.state === "error" ? "bigBad" : v.state === "connecting" ? "bigWarn" : "bigOff";
+    const head = v.state === "on" ? `Connected${v.ip ? ` · sites see ${esc(v.ip)}` : ""}` : v.state === "connecting" ? esc(v.progress || "Connecting…") : v.state === "error" ? "Not connected" : "Off";
+    const sub = v.state === "on" ? (v.mode === "tor" ? "Through the Tor network" + (v.tor ? " · confirmed by check.torproject.org" : "") : v.mode === "wireguard" ? "Through your WireGuard VPN" : "Through your proxy") : v.state === "error" ? esc(v.error) : v.state === "connecting" ? "Pages wait until it's connected" : "Sites see your own address";
+    const mode = (k, icon, name, small) => `<button class="mode${v.mode === k ? " on" : ""}" data-act='${esc(JSON.stringify(["vpn-set", { mode: k }]))}'>${icon}<b>${name}</b><small>${small}</small></button>`;
+    return `<h1>VPN</h1><p class="lead">Only Moonbase Browser goes through it; the rest of the PC doesn't. If it drops, pages stop loading instead of leaking your address.</p>
+      <div class="hero"><span class="big ${big}">${IC.vpn}</span><div class="grow"><div class="t" style="font-size:17px;font-weight:650">${head}</div><div class="s" style="color:var(--muted)">${sub}</div></div>${v.state === "on" ? `<button class="btn" data-act='["vpn-check",{}]'>Check my address</button>` : ""}</div>
+      <h2>Connect through</h2><div class="modes">
+        ${mode("off", IC.off, "Off", "Your own connection")}
+        ${mode("tor", IC.tor, "Tor", "Free and the most private. Slower; some sites ask for captchas")}
+        ${mode("wireguard", IC.key, "Your VPN", "Any provider's WireGuard file (Mullvad, Proton, IVPN …)")}
+        ${mode("proxy", IC.server, "Proxy", "A SOCKS5 or HTTP proxy you have")}
+      </div>
+      <h2>Options</h2><div class="card">
+        ${item("Tor: appear in", "Exit country for Tor. Anywhere is fastest.", `<select id="country">${Object.entries(v.countries || {}).map(([k, n]) => `<option value="${esc(k)}"${(v.country || "") === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`)}
+        ${item("WireGuard file", v.wgName ? esc(v.wgName) + " · stored encrypted" : "None yet. Download a WireGuard config from your VPN provider.", `<button class="btn" data-act='["vpn-file",{}]'>${v.wgName ? "Replace…" : "Choose file…"}</button>`)}
+        ${item("Proxy", "e.g. socks5://127.0.0.1:1080 or http://host:8080", `<input class="field" id="proxy" placeholder="socks5://host:port" value="${esc(v.proxy || "")}" spellcheck="false"><button class="btn primary" id="proxyBtn">Use</button>`)}
+      </div>
+      <p class="foot">Tor and WireGuard are downloaded once from torproject.org and GitHub the first time you choose them, and checked against a fixed hash.</p>`;
+  },
+  search() {
+    const p = S.privacy;
+    return `<h1>Search engine</h1><p class="lead">Used by the address bar and the new tab page.</p>
+      <div class="card">${S.engines.map((e) => `<div class="item click" data-act='${esc(JSON.stringify(["set", { group: "privacy", k: "search", v: e.k }]))}'><div class="grow"><div class="t">${esc(e.name)}${e.k === p.search ? `<span class="tag on">In use</span>` : ""}</div></div><input type="radio" ${e.k === p.search ? "checked" : ""} tabindex="-1" style="accent-color:var(--accent);width:17px;height:17px;pointer-events:none"></div>`).join("")}</div>`;
+  },
+  appearance() {
+    const s = S.settings;
+    const seg = (k, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${s[k] === v ? "on" : ""}" data-act='${esc(JSON.stringify(["set", { group: "settings", k, v }]))}'>${n}</button>`).join("")}</div>`;
+    return `<h1>Appearance</h1><p class="lead">How the browser itself looks. Pages keep their own look.</p>
+      <div class="card">
+        ${item("Theme", "System follows Windows", seg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]]))}
+        ${item("Show bookmarks bar", "Ctrl+Shift+B", sw(s.bar, ["set", { group: "settings", k: "bar", v: !s.bar }]))}
+        ${item("Page zoom", "For new tabs; Ctrl + and Ctrl − change one tab", `<select id="zoom">${S.zooms.map((z) => `<option value="${z}"${z === s.zoom ? " selected" : ""}>${Math.round(z * 100)}%</option>`).join("")}</select>`)}
+      </div>`;
+  },
+  startup() {
+    const s = S.settings;
+    const radio = (k, v, t, sub) => `<div class="item click" data-act='${esc(JSON.stringify(["set", { group: "settings", k, v }]))}'><div class="grow"><div class="t">${t}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div><input type="radio" ${s[k] === v ? "checked" : ""} tabindex="-1" style="accent-color:var(--accent);width:17px;height:17px;pointer-events:none"></div>`;
+    return `<h1>Start and new tab</h1><p class="lead">What you see when the browser opens, and in a new tab.</p>
+      <h2>When the browser starts</h2><div class="card">${radio("startup", "restore", "Continue where you left off", "Your tabs come back")}${radio("startup", "newtab", "Open a new tab", "")}</div>
+      <h2>New tabs show</h2><div class="card">${radio("newtab", "moonbase", "Moonbase new tab", "Search, bookmarks and your most visited sites; nothing loads from the internet")}${radio("newtab", "engine", "The search engine's page", esc((S.engines.find((e) => e.k === S.privacy.search) || {}).name || ""))}</div>`;
+  },
+  downloads() {
+    const s = S.settings;
+    return `<h1>Downloads</h1><p class="lead">Where files you download go.</p>
+      <div class="card">
+        ${item("Save files to", `<span class="ell" style="display:block">${esc(S.dlDir)}</span>`, `<button class="btn" data-act='["dl-folder",{}]'>Open</button><button class="btn" data-act='["dl-dir",{}]'>Change…</button>`)}
+        ${item("Ask where to save each file", "", sw(s.askDownload, ["set", { group: "settings", k: "askDownload", v: !s.askDownload }]))}
+      </div>`;
+  },
+  permissions() {
+    const by = {}; for (const p of S.perms) (by[p.host] = by[p.host] || []).push(p);
+    const hosts = Object.keys(by);
+    return `<h1>Site permissions</h1><p class="lead">What you allowed or blocked when sites asked. A site asks again once you remove its answer.</p>
+      ${hosts.length ? hosts.map((h) => `<h2 style="text-transform:none;letter-spacing:0;font-size:13.5px;color:var(--fg)">${esc(h)}</h2><div class="card">${by[h].map((p) => item(esc(p.label[0].toUpperCase() + p.label.slice(1)), "", `<span class="tag ${p.allow ? "on" : "off"}">${p.allow ? "Allowed" : "Blocked"}</span>${sw(p.allow, ["perm-set", { key: p.key, v: !p.allow }])}<button class="icon" title="Forget: ask again next time" data-act='${esc(JSON.stringify(["perm-set", { key: p.key, v: null }]))}'>${IC.x}</button>`)).join("")}</div>`).join("") : `<div class="card"><div class="empty">No site has asked for anything yet.</div></div>`}`;
+  },
+  history() {
+    const list = hist || [];
+    const day = (t) => { const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); return d.toDateString() === now.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }); };
+    let last = "", rows = "";
+    for (const e of list) { const d = day(e.last); if (d !== last) { rows += `<div class="day">${esc(d)}</div>`; last = d; } rows += `<div class="item click" data-open="${esc(e.u)}">${fav(e.u)}<div class="grow"><div class="t ell">${esc(e.t || e.u)}</div><div class="s ell">${esc(hostOf(e.u))} · ${new Date(e.last).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}${e.n > 1 ? ` · ${e.n} visits` : ""}</div></div><button class="icon" title="Remove from history" data-act='${esc(JSON.stringify(["history-del", { u: e.u, q: histQ }]))}'>${IC.x}</button></div>`; }
+    return `<h1>History</h1><p class="lead">${S.historyCount.toLocaleString()} pages, kept only on this PC. Private windows aren't recorded.</p>
+      <div class="toolbar"><input class="field" id="hq" placeholder="Search history" value="${esc(histQ)}" spellcheck="false"><button class="btn danger" data-act='["history-clear",{}]'>Clear history…</button></div>
+      <div class="card">${hist == null ? `<div class="empty">Loading…</div>` : rows || `<div class="empty">${histQ ? "Nothing matches." : "No history yet."}</div>`}</div>`;
+  },
+  bookmarks() {
+    return `<h1>Bookmarks</h1><p class="lead">Add one with the star in the address bar or Ctrl+D.</p>
+      <div class="card">${S.bookmarks.length ? S.bookmarks.map((b) => `<div class="item click" data-open="${esc(b.u)}">${fav(b.u)}<div class="grow"><div class="t ell">${esc(b.t || b.u)}</div><div class="s ell">${esc(b.u)}</div></div><button class="icon" title="Rename" data-rename="${esc(b.u)}">${IC.edit}</button><button class="icon" title="Remove" data-act='${esc(JSON.stringify(["bm-del", { u: b.u }]))}'>${IC.trash}</button></div>`).join("") : `<div class="empty">No bookmarks yet.</div>`}</div>`;
+  },
+  extensions() {
+    return `<h1>Extensions</h1><p class="lead">From the Chrome Web Store. Their buttons sit next to the address bar.</p>
+      <div class="toolbar"><button class="btn primary" data-act='["store",{}]'>${IC.ext}Chrome Web Store</button><button class="btn" data-act='["ext-load",{}]'>Load unpacked…</button></div>
+      <div class="card">${S.extensions.length ? S.extensions.map((x) => `<div class="item ext">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<span class="fav" style="background:hsl(${hue(x.name)} 50% 50%)">${esc(x.name[0] || "?")}</span>`}<div class="grow"><div class="t">${esc(x.name)}<span class="tag">${esc(x.version)}</span>${x.unpacked ? `<span class="tag">unpacked</span>` : ""}</div><div class="s">${esc(x.description)}</div></div>${x.options ? `<button class="btn" data-act='${esc(JSON.stringify(["ext-options", { id: x.id }]))}'>Options</button>` : ""}<button class="btn danger" data-act='${esc(JSON.stringify(["ext-remove", { id: x.id }]))}'>Remove</button></div>`).join("") : `<div class="empty">No extensions yet.</div>`}</div>`;
+  },
+  ai() {
+    const a = S.ai;
+    return `<h1>AI control</h1><p class="lead">Moonbase's AI can open, read and use pages in this browser when you ask it to. It never sees private windows.</p>
+      <div class="card">
+        ${item("Let the AI use this browser", a.paused ? "Paused: the AI can't see or touch any tab" : a.linked ? "On · Moonbase is connected" : "On · Moonbase isn't connected right now", sw(!a.paused, ["ai-set", { paused: !a.paused }]))}
+      </div><p class="foot">You can also pause it from the AI chip in the toolbar.</p>`;
+  },
+  about() {
+    const a = S.about;
+    return `<h1>About</h1><p class="lead">Moonbase Browser is part of the Moonbase app.</p>
+      <div class="card">${item("Moonbase", "", `<span class="tag">${esc(a.version)}</span>`)}${item("Chromium", "", `<span class="tag">${esc(a.chrome)}</span>`)}${item("Electron", "", `<span class="tag">${esc(a.electron)}</span>`)}</div>
+      <p class="foot">Updates come with the Moonbase app.</p>`;
+  },
+};
+function draw() {
+  if (!S) return;
+  document.documentElement.className = (S.dark ? "dark" : "") + (S.private ? " private" : "");
+  const keep = document.activeElement && document.activeElement.id, pos = keep && document.activeElement.selectionStart;
+  $("#page").innerHTML = (R[sec] || R.privacy)();
+  if (keep && $("#" + keep)) { const el = $("#" + keep); el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+  const c = $("#country"); if (c) c.onchange = () => run(["vpn-set", { mode: "tor", country: c.value }]);
+  const z = $("#zoom"); if (z) z.onchange = () => run(["set", { group: "settings", k: "zoom", v: Number(z.value) }]);
+  const pb = $("#proxyBtn"); if (pb) pb.onclick = () => { const v = $("#proxy").value.trim(); if (!/^(socks5?|https?):\/\/[^\s]+:\d+$/i.test(v)) return toast("Write it as socks5://host:port or http://host:port"); run(["vpn-set", { mode: "proxy", proxy: v }]); };
+  const hq = $("#hq"); if (hq) hq.oninput = () => { histQ = hq.value; clearTimeout(hq.t); hq.t = setTimeout(loadHistory, 150); };
+  const cb = $("#clearBtn"); if (cb) cb.onclick = async () => { const r = await call("clear-data", { history: $("#cH").checked, cookies: $("#cC").checked, cache: $("#cK").checked }); if (r) { S = r; draw(); if (r.cleared) toast("Cleared " + r.cleared.join(", ")); } };
+}
+async function run([cmd, a]) {
+  const r = await call(cmd, a);
+  if (cmd === "history-del" || cmd === "history-clear") { hist = r || []; S.historyCount = hist.length && !histQ ? hist.length : S.historyCount; return draw(); }
+  if (cmd === "bm-del") { S.bookmarks = r || S.bookmarks; return draw(); }
+  if (cmd === "ext-remove" || cmd === "ext-load") { if (Array.isArray(r)) S.extensions = r; return draw(); }
+  if (cmd.startsWith("vpn")) { if (r && r.state) S.vpn = { ...S.vpn, ...r }; return draw(); }
+  if (r && r.settings) { S = r; draw(); }
+}
+async function loadHistory() { hist = await call("history", { q: histQ }) || []; if (sec === "history") draw(); }
+document.addEventListener("click", async (e) => {
+  const sw = e.target.closest("[data-act]");
+  if (sw) { e.stopPropagation(); let a; try { a = JSON.parse(sw.dataset.act); } catch { return; } return run(a); }
+  const rn = e.target.closest("[data-rename]");
+  if (rn) { const u = rn.dataset.rename, b = S.bookmarks.find((x) => x.u === u); const row = rn.closest(".item"), t = $(".t", row); t.innerHTML = `<input class="field" style="width:100%" value="${esc(b ? b.t : "")}">`; const inp = $("input", t); inp.focus(); inp.select(); const done = async (ok) => { if (ok) S.bookmarks = await call("bm-rename", { u, t: inp.value.trim() || u }) || S.bookmarks; draw(); }; inp.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); }; inp.onblur = () => done(true); inp.onclick = (k) => k.stopPropagation(); return; }
+  const op = e.target.closest("[data-open]");
+  if (op) call("open", { u: op.dataset.open, tab: true });
+});
+if (window.mbp) {
+  window.mbp.onState((s) => { const h = S && S.historyCount; S = s; navDraw(); if (sec === "history" && h !== s.historyCount) loadHistory(); draw(); });
+  call("settings").then((s) => { S = s; go(S && !S.main && ["history", "bookmarks", "extensions", "ai"].includes(sec) ? "privacy" : sec); });
+} else $("#page").innerHTML = `<div class="empty">Settings only open inside Moonbase Browser.</div>`;
+</script>
+</body>
+</html>

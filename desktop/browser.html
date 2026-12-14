@@ -4,113 +4,107 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: http: crx:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
 <title>Moonbase Browser</title>
-<!-- Moonbase Browser's tab strip, toolbar, find bar and Extensions panel (desktop/browser.js draws the tabs' pages below it).
-     Icons: Lucide (ISC license). -->
+<!-- Moonbase Browser's tab strip, toolbar, bookmarks bar and find bar (desktop/browser.js draws the pages below it, and the menus and
+     panels in browser-pop.html above them). Icons: Lucide (ISC license). -->
 <style>
-:root { --bg: #f2f2f7; --bar: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.1); --soft: rgba(0,0,0,.05); --soft2: rgba(0,0,0,.09); --accent: #0a84ff; --ai: #5e5ce6; --field: #f2f2f7; color-scheme: light; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --bar: #2c2c2e; --fg: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --soft: rgba(255,255,255,.06); --soft2: rgba(255,255,255,.12); --accent: #0a84ff; --ai: #7d7aff; --field: #1c1c1e; color-scheme: dark; } }
+:root { --bg: #eceef3; --bar: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.09); --soft: rgba(0,0,0,.045); --soft2: rgba(0,0,0,.085); --accent: #0a84ff; --ai: #5e5ce6; --field: #f1f2f6; --good: #2fa24a; color-scheme: light; }
+:root[data-theme=dark] { --bg: #1b1b1f; --bar: #2a2a2e; --fg: #f5f5f7; --muted: #9a9aa0; --line: rgba(255,255,255,.09); --soft: rgba(255,255,255,.055); --soft2: rgba(255,255,255,.11); --ai: #8b88ff; --field: #1f1f23; --good: #3fc463; color-scheme: dark; }
+:root[data-theme=private] { --bg: #1e1b2e; --bar: #2a2540; --fg: #f5f5f7; --muted: #aaa3c8; --line: rgba(255,255,255,.1); --soft: rgba(255,255,255,.06); --soft2: rgba(255,255,255,.12); --accent: #8e7dff; --field: #1b1829; --good: #3fc463; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
 svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default; padding: 0; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #top { position: fixed; inset: 0 0 auto 0; }
-/* the tab strip sits in the title bar: drag the window by its empty parts; Windows' own buttons are on the right */
-#strip { height: 40px; display: flex; align-items: flex-end; gap: 2px; padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px)) + 8px) 0 8px; -webkit-app-region: drag; }
-#tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
-.tab { -webkit-app-region: no-drag; position: relative; display: flex; align-items: center; gap: 8px; height: 32px; width: 220px; min-width: 44px; flex: 0 1 220px; padding: 0 6px 0 12px; border-radius: 10px 10px 0 0; color: var(--muted); }
-.tab:hover { background: var(--soft); }
+
+/* ---------- tabs: in the title bar; drag the window by the empty part; Windows' buttons are on the right ---------- */
+#strip { height: 40px; display: flex; align-items: flex-end; padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px)) + 8px) 0 8px; -webkit-app-region: drag; }
+#tabs { display: flex; align-items: flex-end; min-width: 0; flex: 0 1 auto; overflow: hidden; padding: 0 10px; }
+.tab { -webkit-app-region: no-drag; position: relative; display: flex; align-items: center; gap: 8px; height: 34px; width: 232px; min-width: 40px; flex: 0 1 232px; padding: 0 6px 0 12px; border-radius: 10px 10px 0 0; color: var(--muted); }
+.tab::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
+.tab:first-child::before, .tab.on::before, .tab.on + .tab::before { opacity: 0; }
+.tab:hover:not(.on) .hov { position: absolute; inset: 3px 2px 4px; border-radius: 9px; background: var(--soft); z-index: -1; }
 .tab.on { background: var(--bar); color: var(--fg); }
-.tab .fav { width: 16px; height: 16px; border-radius: 3px; flex: none; display: grid; place-items: center; }
+/* the active tab flows into the toolbar with rounded feet */
+.tab.on::after { content: ""; position: absolute; bottom: 0; left: -10px; right: -10px; height: 10px; pointer-events: none; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px) left bottom / 10px 10px no-repeat, radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px) right bottom / 10px 10px no-repeat; }
+.tab .fav { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; }
 .tab .fav img { width: 16px; height: 16px; }
-.tab .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.tab .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); }
 .tab .x, .tab .snd { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; flex: none; }
+.tab .x { opacity: 0; }
+.tab:hover .x, .tab.on .x { opacity: 1; }
 .tab .x:hover, .tab .snd:hover { background: var(--soft2); }
 .tab .x svg, .tab .snd svg { width: 14px; height: 14px; }
-.tab.ai::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--ai); }
+.tab.narrow { padding: 0 2px; justify-content: center; gap: 2px; }
+.tab.narrow .t, .tab.narrow .snd { display: none; }
+.tab.narrow:not(.on) .x { display: none; }
+.tab.ai .fav { box-shadow: 0 0 0 2px var(--ai); border-radius: 50%; }
 .spin { width: 14px; height: 14px; border: 2px solid var(--soft2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#newTab { -webkit-app-region: no-drag; width: 30px; height: 30px; margin: 0 0 1px 4px; border-radius: 8px; display: grid; place-items: center; flex: none; }
-#newTab:hover { background: var(--soft2); }
-#bar { height: 44px; background: var(--bar); display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--line); }
-.ib { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; }
-.ib:hover:not(:disabled) { background: var(--soft2); }
-.ib:disabled { opacity: .35; }
-#addr { flex: 1; min-width: 80px; height: 32px; margin: 0 4px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 999px; background: var(--field); border: 1px solid transparent; }
-#addr:focus-within { border-color: var(--accent); background: var(--bar); }
-#addr svg { color: var(--muted); width: 14px; height: 14px; }
-#url { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; user-select: text; }
-#zoom { font-size: 12px; color: var(--muted); padding: 2px 8px; border-radius: 999px; background: var(--soft); }
-#ai { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); flex: none; }
-#ai:hover { background: var(--soft2); }
+#newTab { -webkit-app-region: no-drag; width: 30px; height: 30px; margin: 0 0 2px 0; border-radius: 9px; display: grid; place-items: center; flex: none; color: var(--muted); }
+#newTab:hover { background: var(--soft2); color: var(--fg); }
+
+/* ---------- the toolbar ---------- */
+#bar { height: 46px; background: var(--bar); display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+#top:not(.hasbar) #bar { border-bottom: 1px solid var(--line); }
+.ib { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; position: relative; color: var(--fg); }
+.ib:hover:not(:disabled), .ib.open { background: var(--soft2); }
+.ib:disabled { opacity: .3; }
+#addr { flex: 1; min-width: 120px; height: 36px; margin: 0 6px; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 999px; background: var(--field); border: 1px solid transparent; transition: background .12s, box-shadow .12s; }
+#addr:hover { background: color-mix(in srgb, var(--field) 70%, var(--soft2)); }
+#addr:focus-within { border-color: var(--accent); background: var(--bar); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ab { height: 28px; min-width: 28px; padding: 0 6px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 4px; flex: none; color: var(--muted); }
+.ab:hover, .ab.open { background: var(--soft2); color: var(--fg); }
+.ab svg { width: 15px; height: 15px; }
+#site.warn { color: #ff9f0a; }
+#url { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; padding: 0 6px; user-select: text; }
+#url::placeholder { color: var(--muted); }
+#zoom { font-size: 12px; font-weight: 600; }
+#star.on { color: #f5b301; }
+#star.on svg { fill: currentColor; }
+#shield { color: var(--good); font-size: 11.5px; font-weight: 700; }
+#shield.off { color: var(--muted); }
+#shield.paused { color: #ff9f0a; }
+.chip { -webkit-app-region: no-drag; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); flex: none; }
+.chip:hover, .chip.open { background: var(--soft2); }
+#vpn.on { color: #fff; background: var(--good); }
+#vpn.connecting { color: #ff9f0a; }
+#vpn.connecting svg { animation: pulse 1.2s ease-in-out infinite; }
+#vpn.error { color: #fff; background: #ff453a; }
 #ai.linked { color: var(--ai); }
 #ai.busy { background: color-mix(in srgb, var(--ai) 16%, transparent); }
 #ai.busy svg { animation: pulse 1.2s ease-in-out infinite; }
 #ai.paused { color: #ff9f0a; }
 @keyframes pulse { 50% { opacity: .35; } }
-#shield { -webkit-app-region: no-drag; height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 6px; margin-right: -6px; border-radius: 999px; color: #30d158; font-size: 11.5px; font-weight: 600; flex: none; }
-#shield:hover { background: var(--soft2); }
-#shield.off { color: var(--muted); }
-#addr #shield svg { color: inherit; }
-#priv { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #fff; background: #6e56cf; flex: none; }
-#priv[hidden] { display: none; }
-/* a private window: its own darker violet look, so it's never mistaken for the normal browser; no AI, no extensions */
-body.private { --bg: #1e1b2e; --bar: #2a2540; --fg: #f5f5f7; --muted: #a59fc0; --line: rgba(255,255,255,.1); --soft: rgba(255,255,255,.06); --soft2: rgba(255,255,255,.12); --field: #1e1b2e; color-scheme: dark; }
-body.private #ai, body.private #extBtn, body.private browser-action-list { display: none; }
+#priv { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #fff; background: #6e56cf; flex: none; }
+#priv[hidden], #dlBtn[hidden], #zoom[hidden], #star[hidden] { display: none; }
+#dlBtn .ring { position: absolute; inset: 4px; width: 26px; height: 26px; transform: rotate(-90deg); }
+#dlBtn .ring circle { fill: none; stroke-width: 2.4; }
+#dlBtn .ring .bg { stroke: transparent; }
+#dlBtn.active .ring .bg { stroke: var(--soft2); }
+#dlBtn .ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .3s; }
+#dlBtn.new { animation: bump .7s ease; }
+@keyframes bump { 30% { transform: scale(1.22); color: var(--accent); } }
 browser-action-list { display: flex; gap: 2px; -webkit-app-region: no-drag; }
-browser-action-list::part(action) { width: 32px; height: 32px; border-radius: 8px; }
+browser-action-list::part(action) { width: 34px; height: 34px; border-radius: 10px; }
 browser-action-list::part(action):hover { background-color: var(--soft2); }
-#find { height: 40px; background: var(--bar); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+:root[data-theme=private] #ai, :root[data-theme=private] #extBtn, :root[data-theme=private] browser-action-list { display: none; }
+
+/* ---------- the bookmarks bar ---------- */
+#bmBar { height: 34px; background: var(--bar); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 2px; padding: 0 10px 2px; overflow: hidden; }
+#bmBar[hidden] { display: none; }
+.bm { height: 26px; max-width: 190px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 7px; border-radius: 999px; color: var(--fg); font-size: 12.5px; flex: none; }
+.bm:hover { background: var(--soft2); }
+.bm .av { width: 16px; height: 16px; border-radius: 5px; display: grid; place-items: center; color: #fff; font-size: 9.5px; font-weight: 700; flex: none; }
+.bm span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bmBar .hint { color: var(--muted); font-size: 12px; padding: 0 6px; }
+
+/* ---------- find: a row under the toolbar, on the right ---------- */
+#find { height: 42px; background: var(--bar); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 10px; }
+#find .box { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--field); border: 1px solid var(--accent); }
 #find[hidden] { display: none; }
-#findIn { width: 260px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--fg); padding: 0 10px; outline: 0; font: inherit; user-select: text; }
-#findIn:focus { border-color: var(--accent); }
-#findN { color: var(--muted); min-width: 60px; font-size: 12px; }
-#dl { position: fixed; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bar); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.18); }
-#dl[hidden] { display: none; }
-#dl b { font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-#dl small { color: var(--muted); }
-.btn { height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
-.btn:hover { background: var(--soft); }
-.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
-/* the Extensions panel covers the page area (the page is hidden while it's open) */
-#vpn { -webkit-app-region: no-drag; height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); flex: none; }
-#vpn:hover { background: var(--soft2); }
-#vpn.on { color: #fff; background: #30a14e; }
-#vpn.connecting { color: #ff9f0a; }
-#vpn.connecting svg { animation: pulse 1.2s ease-in-out infinite; }
-#vpn.error { color: #fff; background: #ff453a; }
-#vpnPanel { position: fixed; left: 0; right: 0; bottom: 0; overflow: auto; background: var(--bg); }
-#vpnPanel[hidden] { display: none; }
-#vpnPanel .wrap { max-width: 720px; margin: 0 auto; padding: 28px 24px 60px; }
-#vpnPanel h1 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; }
-#vpnPanel .lead { color: var(--muted); margin: 0 0 16px; font-size: 14px; line-height: 1.45; }
-.vstate { padding: 12px 16px; border-radius: 14px; margin-bottom: 14px; font-weight: 600; background: var(--bar); border: 1px solid var(--line); }
-.vstate.on { border-color: #30a14e; color: #30a14e; }
-.vstate.error { border-color: #ff453a; color: #ff453a; }
-.vstate.connecting { color: #ff9f0a; }
-.opts { display: grid; gap: 8px; margin-bottom: 16px; }
-.opt { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: var(--bar); border: 1px solid var(--line); border-radius: 14px; }
-.opt:has(input:checked) { border-color: var(--accent); }
-.opt input[type=radio] { margin-top: 3px; accent-color: var(--accent); }
-.opt b { font-size: 14px; font-weight: 600; display: block; }
-.opt small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
-.opt .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 12.5px; }
-.opt select, .opt #vpnProxy { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--fg); padding: 0 8px; font: inherit; outline: 0; user-select: text; }
-.opt #vpnProxy { width: 320px; }
-#vpnPanel .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-#panel { position: fixed; left: 0; right: 0; bottom: 0; overflow: auto; background: var(--bg); }
-#panel[hidden] { display: none; }
-#panel .wrap { max-width: 720px; margin: 0 auto; padding: 28px 24px 60px; }
-#panel h1 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; }
-#panel .lead { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
-#panel .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-.ext { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--bar); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; }
-.ext img, .ext .noimg { width: 36px; height: 36px; border-radius: 8px; flex: none; }
-.ext .noimg { display: grid; place-items: center; background: var(--soft); color: var(--muted); }
-.ext .t { flex: 1; min-width: 0; }
-.ext b { font-size: 14px; font-weight: 600; }
-.ext small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { color: var(--muted); padding: 28px; text-align: center; background: var(--bar); border: 1px dashed var(--line); border-radius: 14px; }
-.note { color: var(--muted); font-size: 12.5px; margin-top: 18px; line-height: 1.5; }
+#findIn { width: 230px; height: 30px; border: 0; background: none; color: var(--fg); outline: 0; font: inherit; font-size: 13.5px; user-select: text; }
+#findN { color: var(--muted); min-width: 64px; font-size: 12px; text-align: right; padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
 </style>
 </head>
 <body>
@@ -120,46 +114,29 @@ browser-action-list::part(action):hover { background-color: var(--soft2); }
     <button class="ib" id="back" title="Back (Alt+Left)" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
     <button class="ib" id="fwd" title="Forward (Alt+Right)" aria-label="Forward"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
     <button class="ib" id="reload" title="Reload (Ctrl+R)" aria-label="Reload"></button>
-    <label id="addr"><span id="lock"></span><input id="url" spellcheck="false" autocomplete="off" placeholder="Search Google or type an address" aria-label="Address and search bar"><span id="zoom" hidden></span><button id="shield" title="Protection from tracking" aria-label="Protection from tracking"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span id="shieldN"></span></button></label>
+    <label id="addr">
+      <button class="ab" id="site" title="About this site" aria-label="About this site"></button>
+      <input id="url" spellcheck="false" autocomplete="off" aria-label="Address and search bar" aria-autocomplete="list">
+      <button class="ab" id="zoom" hidden title="Zoom: click for 100%"></button>
+      <button class="ab" id="star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark this page"><svg class="i" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg></button>
+      <button class="ab" id="shield" title="Protection from tracking" aria-label="Protection from tracking"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span id="shieldN"></span></button>
+    </label>
+    <button class="chip" id="vpn" title="VPN" aria-label="VPN"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><circle cx="12" cy="11" r="3"/><path d="M12 14v3"/></svg><span id="vpnText">VPN</span></button>
     <span id="priv" hidden><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><path d="m2 2 20 20"/></svg>Private</span>
-    <button id="vpn" title="VPN" aria-label="VPN"><svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><circle cx="12" cy="11" r="3"/><path d="M12 14v3"/></svg><span id="vpnText">VPN</span></button>
-    <button id="ai" title="The AI in this browser" aria-label="AI"><svg class="i" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/></svg><span id="aiText">AI</span></button>
+    <button class="chip" id="ai" title="The AI in this browser" aria-label="AI"><svg class="i" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/></svg><span id="aiText">AI</span></button>
     <browser-action-list partition="persist:moonbase-browser" alignment="bottom left"></browser-action-list>
     <button class="ib" id="extBtn" title="Extensions" aria-label="Extensions"><svg class="i" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg></button>
+    <button class="ib" id="dlBtn" hidden title="Downloads (Ctrl+J)" aria-label="Downloads"><svg class="ring" viewBox="0 0 26 26"><circle class="bg" cx="13" cy="13" r="11"/><circle class="fg" cx="13" cy="13" r="11" stroke-dasharray="69.1" stroke-dashoffset="69.1"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button>
     <button class="ib" id="menu" title="Menu" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg></button>
   </div>
-  <div id="find" hidden>
+  <div id="bmBar" hidden></div>
+  <div id="find" hidden><div class="box">
     <input id="findIn" placeholder="Find on page" spellcheck="false" aria-label="Find on page"><span id="findN"></span>
     <button class="ib" id="findUp" title="Previous (Shift+Enter)" aria-label="Previous"><svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
     <button class="ib" id="findDown" title="Next (Enter)" aria-label="Next"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button class="ib" id="findX" title="Close (Esc)" aria-label="Close find"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-  </div>
+  </div></div>
 </div>
-<div id="vpnPanel" hidden><div class="wrap">
-  <h1>VPN</h1>
-  <p class="lead">Moonbase Browser's traffic goes through another server: sites see that server's address instead of yours, and your network only sees a connection to it. Only this browser uses it, not the rest of your PC.</p>
-  <div id="vpnState" class="vstate"></div>
-  <div class="opts">
-    <label class="opt"><input type="radio" name="vm" value="off"><span><b>Off</b><small>Sites see your own address. Trackers are still blocked.</small></span></label>
-    <label class="opt"><input type="radio" name="vm" value="tor"><span><b>Tor</b><small>Free, no account, and the most private: your traffic goes through three volunteer servers, and none of them knows both who you are and which site you visit. Slower, and some sites ask for extra checks. Tor (about 20 MB, from torproject.org) is downloaded the first time.</small><span class="row">Appear to be in <select id="vpnCountry" aria-label="Where you appear to be"></select></span></span></label>
-    <label class="opt"><input type="radio" name="vm" value="wireguard"><span><b>Your VPN</b><small>Use the WireGuard file from your VPN service: Proton VPN (it has a free plan), Mullvad, IVPN, Windscribe or your own server. In the service's website, download a WireGuard configuration for Windows. The file is kept encrypted on this PC.</small><span class="row"><button type="button" class="btn" id="vpnWg">Choose WireGuard file…</button><small id="vpnWgName"></small></span></span></label>
-    <label class="opt"><input type="radio" name="vm" value="proxy"><span><b>Proxy server</b><small>A SOCKS5 or HTTP proxy you have.</small><span class="row"><input id="vpnProxy" spellcheck="false" placeholder="socks5://host:1080" aria-label="Proxy address"></span></span></label>
-  </div>
-  <div class="acts"><button class="btn primary" id="vpnGo">Connect</button><button class="btn" id="vpnCheck">Check my address</button><button class="btn" id="vpnX">Done</button></div>
-  <p class="note">Private windows use the VPN too. While the VPN is chosen but not connected, pages don't load, so nothing goes out without it. A VPN hides your address from sites and your network; sites you sign into still know it's you.</p>
-</div></div>
-<div id="panel" hidden><div class="wrap">
-  <h1>Extensions</h1>
-  <p class="lead">Chrome extensions in Moonbase Browser. Add them from the Chrome Web Store with “Add to Chrome”; Moonbase asks you before anything is added.</p>
-  <div class="acts">
-    <button class="btn primary" id="store"><svg class="i" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>Chrome Web Store</button>
-    <button class="btn" id="unpacked"><svg class="i" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>Load from a folder…</button>
-    <button class="btn" id="panelX">Done</button>
-  </div>
-  <div id="extList"></div>
-  <p class="note">Most extensions work: ad blockers like uBlock Origin Lite, password managers, dark mode, translators. Ones that need a Google account sync or Chrome's own settings pages may not. The AI can list, add and remove extensions too, but adding or removing always asks you here first.</p>
-</div></div>
-<div id="dl" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg><span><b id="dlName"></b><small id="dlState"></small></span><button class="btn" id="dlShow">Show in folder</button><button class="ib" id="dlX" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <script src="browser-ui.js"></script>
 </body>
 </html>
