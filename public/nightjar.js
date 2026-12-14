@@ -1760,6 +1760,8 @@
       instruction,
       validText,
       decide,
+      collectVotes,
+      nightChoices,
       movieFrame,
       titleScene,
       castBallot,
@@ -1807,6 +1809,41 @@
       .replace(/[\r\n]+/g, " ");
     return validText(g, prefix) ? prefix : "";
   }
+  // Balanced play: keep two independent requests in flight. A voter can only
+  // commit their own answer, and retries never repeat a sealed ballot.
+  async function collectVotes(g, model, signal, progress) {
+    const actors = g.queue.filter(p => !isHuman(g, p));
+    let failure;
+    async function worker() {
+      while (!signal.aborted && !failure && actors.length && g.phase === "Vote") {
+        const actor = actors.shift();
+        try {
+          const value = await decide({ ...g, queue: [actor] }, model, signal);
+          if (signal.aborted || g.phase !== "Vote") return;
+          if (!g.queue.includes(actor) || isHuman(g, actor)) continue;
+          castBallot(g, actor, value);
+          progress();
+        } catch (error) {
+          if (!signal.aborted) failure ??= { actor, error };
+        }
+      }
+    }
+    await Promise.all([worker(), worker()]);
+    return failure;
+  }
+  async function nightChoices(g, model, signal) {
+    // Cupid and the pack have dependent choices. Only the Doctor and Seer
+    // can choose together, after the marriage and pack decisions are settled.
+    const [first, second] = g.queue;
+    if (first.role !== "Doctor" || second?.role !== "Seer" || isHuman(g, first) || isHuman(g, second))
+      return [await decide(g, model, signal)];
+    const results = await Promise.allSettled([first, second].map(actor =>
+      decide({ ...g, queue: [actor] }, model, signal)));
+    return results.map(result => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
+  }
   async function decide(g, model, signal, progress = () => {}) {
     const p = g.queue[0],
       v = perspective(g, p),
@@ -1815,7 +1852,8 @@
       clue = g.phase === "Clues",
       stream = chat || clue;
     const optional = chat && !v.conversation.directedToYou;
-    const strategic = ["Night", "Vote", "Guess"].includes(v.phase);
+    // Reserve extended reasoning for the single open-ended final word guess.
+    const strategic = v.phase === "Guess";
     const reasoning = strategic && typeof getCaps === "function" && (await getCaps(model)).includes("thinking");
     if (signal?.aborted) throw signal.reason;
     const evidence =
@@ -1901,7 +1939,7 @@
         },
         options: {
           num_ctx: 4096,
-          num_predict: reasoning && attempt === 0 ? 768 : chat ? 120 : 48,
+          num_predict: reasoning && attempt === 0 ? 384 : chat ? 120 : 48,
           temperature: chat ? 0.55 : 0.75,
         },
       };
@@ -2388,24 +2426,10 @@
     Werewolf:
       "On night one, Cupid chooses two spouses, possibly including Cupid. They keep their cards and die together. A wolf married to a non-wolf wins with their partner only if they are the last two alive. Other couples share their team’s goal. Each night the pack attacks one house. The Doctor protects one house and must switch each night. The Seer learns one player’s exact role and marriage status. Masons know each other. Discuss and vote at dawn. The Mayor’s ballot counts twice. The Prince survives their first vote out. Ties are settled by lot. The village wins by eliminating every wolf. Wolves win at parity unless only a mixed couple remains.",
   };
-  async function describeModel() {
-    const choice = $("#models").value;
-    if (!choice || !dialog.open) return;
-    const caps = await getCaps(choice);
-    if (choice !== $("#models").value || !dialog.open || $("#start").disabled) return;
-    const decision =
-      mode === "Werewolf"
-        ? "votes and night actions"
-        : mode === "Impostor"
-          ? "votes and final guesses"
-          : "votes, night actions and final guesses";
+  function describeModel() {
+    if (!$("#models").value || !dialog.open || $("#start").disabled) return;
     $("#notice").textContent =
-      (caps.includes("thinking")
-        ? "Private thinking enabled for " + decision + "."
-        : caps.length
-          ? "This model makes direct decisions without a separate thinking mode."
-          : "Model capabilities unavailable. Using direct decisions.") +
-      " Each player sees their own card, private results and public chat. Ties are settled by drawing lots.";
+      "Balanced · Fast private votes and night actions. Final guesses get extra thinking when supported. Each player sees only their own information and public chat.";
   }
   $("#models").onchange = describeModel;
   async function loadModels() {
@@ -3136,8 +3160,7 @@
     }
     queueChat();
   }
-  // Ballot collection is independent of the human's selection. Run only one
-  // model at a time and never send the sealed choices to another voter.
+  // The host and guests can vote while AI ballots are being collected.
   function showVotes() {
     seatSound(table, game);
     const voters = game.players.filter((p) => p.alive);
@@ -3178,26 +3201,25 @@
     showVotes();
     if (!pending && table.queue.some((p) => !isHuman(table, p)) && !$("#voteRetry")) {
       clearTimeout(timer);
-      timer = setTimeout(collectBallot, 180);
+      timer = setTimeout(collectBallot, 0);
     }
   }
   async function collectBallot() {
-    const actor = table.queue.find((p) => !isHuman(table, p));
-    if (!actor || pending || $("#film")) return;
+    if (pending || $("#film") || table.phase !== "Vote") return;
     const turn = epoch;
     pending = true;
     controller = new AbortController();
-    try {
-      // Keep the selected button and chat scroll position intact while the model works.
-      const answer = await decide({ ...table, queue: [actor] }, model, controller.signal);
-      if (turn !== epoch) return;
-      castBallot(table, actor, answer);
-      pending = false;
+    const failure = await collectVotes(table, model, controller.signal, () => {
       game = view(table);
-      nextBallot();
-    } catch (error) {
-      if (turn !== epoch) return;
-      pending = false;
+      if (table.phase === "Vote") {
+        share();
+        if (!$("#film")) showVotes();
+      }
+    });
+    if (turn !== epoch) return;
+    pending = false;
+    if (failure) {
+      const { actor, error } = failure;
       const retry = document.createElement("button");
       retry.id = "voteRetry";
       retry.textContent = "Retry " + actor.name + "'s vote";
@@ -3207,7 +3229,7 @@
         nextBallot();
       };
       $("#voting").append(retry);
-    }
+    } else nextBallot();
   }
   function sealVote(name) {
     if (!game.turn || $("#film")) return;
@@ -3238,17 +3260,17 @@
         share();
         return;
       }
-      const answer =
-        game.turn || table.guests.has(table.queue[0])
-          ? value
-          : await decide(table, model, controller.signal, (name, words) => {
-              if (turn === epoch) preview(name, words);
-            });
+      const human = game.turn || table.guests.has(table.queue[0]);
+      const answers = human ? [value] : table.phase === "Night"
+        ? await nightChoices(table, model, controller.signal)
+        : [await decide(table, model, controller.signal, (name, words) => {
+            if (turn === epoch) preview(name, words);
+          })];
       if (turn !== epoch) return;
       $("#liveAnswer")?.remove();
 
       if (table.phase === "Night") stopMap?.();
-      act(table, answer);
+      for (const answer of answers) act(table, answer);
       pending = false;
       game = view(table);
 

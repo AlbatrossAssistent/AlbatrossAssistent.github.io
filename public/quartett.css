@@ -843,3 +843,38 @@ dialog a {
     font-size: clamp(36px, 11cqw, 60px);
   }
 }
+
+.brain {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.brain label {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.brain select {
+  max-width: min(240px, 55cqw);
+  min-width: 0;
+}
+.brain button {
+  padding: 7px;
+  font-size: 13px;
+}
+.engine {
+  display: block;
+  color: var(--rust);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.intro h1 {
+  font-size: clamp(44px, 7.8cqw, 82px);
+}
+@container (max-width:750px) {
+  .intro h1 {
+    font-size: clamp(42px, 12cqw, 74px);
+  }
+}

@@ -1,5 +1,13 @@
 // German interface strings. Unlisted labels keep their English text.
 window.AlbatrossGerman = {
+  "AI model": "KI-Modell",
+  "Balanced decisions in Nightjar. Play Lies or Quartett with up to six opponents using your local AI model.": "Ausgewogene Entscheidungen in Nightjar. Spiele Lügen oder Quartett mit bis zu sechs Gegnern über dein lokales KI-Modell.",
+  "Lies": "Lügen",
+  "Bluff and challenge 1–6 opponents with a local AI model": "Bluffe gegen 1–6 Gegner mit lokaler KI",
+  "Use offline rules": "Offline weiterspielen",
+  "Refresh models": "Modelle aktualisieren",
+  "Model unavailable or invalid move. Retry or switch to offline rules.": "Modell nicht verfügbar oder ungültiger Zug. Erneut versuchen oder offline spielen.",
+  "Balanced · Fast private votes and night actions. Final guesses get extra thinking when supported. Each player sees only their own information and public chat.": "Ausgewogen · Schnelle geheime Abstimmungen und Nachtaktionen. Beim letzten Rateversuch darf die KI länger nachdenken, wenn das Modell es unterstützt. Jeder sieht nur seine eigenen Informationen und den öffentlichen Chat.",
   "& Tyrants": "& Tyrannen",
   "&middot; PC controls and private items are off. After each chat, the AI makes a recap for the PC's owner (including files made by the PC, not files you attach).": "&middot; PC-Steuerung und private Elemente sind deaktiviert. Nach jedem Chat fasst die KI für den PC-Besitzer zusammen (einschließlich Dateien des PCs, nicht der von dir angehängten).",
   "(2 GB, sounds the same, no download).": "(2 GB, klingt gleich, kein Download).",

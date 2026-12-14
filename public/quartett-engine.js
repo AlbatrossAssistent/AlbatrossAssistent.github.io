@@ -61,6 +61,39 @@
     }
     return keys[Math.floor(random() * keys.length)];
   }
+  function modelPick(deck, g, seat, difficulty, ai, model, signal) {
+    const card = deck.cards[g.hands[seat][0]];
+    const choices = deck.stats.filter((s) => s.key !== g.blocked);
+    const rows = choices.map((s) => ({
+      key: s.key,
+      value: card.stats[s.key],
+      wins: s.high ? "higher" : "lower",
+      ...(difficulty === "hard"
+        ? { beats: deck.cards.filter((c) => compare(card, c, s) > 0).length }
+        : difficulty === "normal"
+          ? { average: Math.round(deck.cards.reduce((sum, c) => sum + c.stats[s.key], 0) / deck.cards.length) }
+          : {}),
+    }));
+    return ai.choose(
+      model,
+      "You play Quartett against other people. Choose the most competitive category on your top card. Respect the winning direction. Birth is YYYYMMDD, earlier wins. The winner takes all exposed cards and the pot. A tie puts cards in the pot. " +
+        (difficulty === "hard"
+          ? "Maximize how many deck cards you beat."
+          : difficulty === "normal"
+            ? "Compare your values with the deck averages."
+            : "Play casually. Try interesting options."),
+      {
+        seat,
+        round: g.round,
+        pot: g.pot.length,
+        counts: g.hands.map((h) => h.length),
+        yourCard: card.header.name,
+        rows,
+      },
+      choices.map((s) => s.key),
+      signal,
+    );
+  }
   function play(deck, g, seat, key) {
     const stat = deck.stats.find((s) => s.key === key);
     if (!stat || key === g.blocked || seat !== g.turn || g.result || g.winner !== null) return false;
@@ -133,7 +166,7 @@
         : {}),
     };
   }
-  const rules = { limits, create, play, bot, view, next };
+  const rules = { limits, create, play, bot, modelPick, view, next };
   if (typeof module !== "undefined" && module.exports) module.exports = rules;
   else window.QuartettRules = rules;
 })();

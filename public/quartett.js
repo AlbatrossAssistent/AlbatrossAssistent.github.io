@@ -118,6 +118,9 @@
     limit = 32,
     bots = 1,
     difficulty = "normal",
+    model = CardAI.offline,
+    request,
+    failed = false,
     busy = false;
   const num = (n) => String(n).padStart(2, "0");
   const action = (key, text, cl = "") => `<button class="${cl}" data-do="${key}">${text}</button>`;
@@ -129,13 +132,13 @@
       ? `<p>Spiele gegen 1–6 Bots oder einen Freund. Die 32 Karten werden möglichst gleich verteilt. Wer beginnt, entscheidet das Los. Wähle eine Zeile deiner obersten Karte. Pfeile zeigen, ob die höhere oder niedrigere Zahl gewinnt.</p>
     <p>Alle decken eine Karte auf. Der beste Wert gewinnt alle aufgedeckten Karten und den Pot. Wer gewinnt, ist am Zug. Bei Gleichstand an der Spitze wandern alle Karten in den Pot. Wähle dann eine andere Kategorie. Wer keine Karten mehr hat, scheidet aus. Falls nötig, ist der nächste Spieler an der Reihe.</p>
     <p>Wer zuletzt übrig ist, erhält den Pot. Sind alle Stapel leer, endet die Partie unentschieden. Beim Rundenlimit zählt der größte Stapel ohne Pot. Bei Gleichstand gibt es keinen Sieger.</p>
-    <p>Leicht wählt zufällig. Normal wählt manchmal die stärkste Kategorie. Schwer vergleicht dafür die eigene Karte mit dem gesamten Kartensatz. Einladungen verfallen nach 15 Minuten Inaktivität.</p>
+    <p>Lokale KI wählt anhand der eigenen Karte. Normal zeigt ihr Durchschnittswerte, Schwer die Anzahl schwächerer Karten. Offline wählt Leicht zufällig. Normal wählt manchmal die stärkste Kategorie. Schwer vergleicht dafür die eigene Karte mit dem gesamten Kartensatz. Einladungen verfallen nach 15 Minuten Inaktivität.</p>
     <h3>Fakten und Satire</h3><p>Skrupellosigkeit ist eine erfundene Wertung. Die Opferzahl bezieht sich auf das jeweils genannte Ereignis oder den Zeitraum. Sie ist keine persönliche Gesamtbilanz. Zahlen und Schätzungen sind unterschiedlich gut belegt. Bei Spannweiten zählt der untere Wert. Weniger Tote gewinnen.</p>
     <p>Amtsdauer und Alter beziehen sich auf einen ausgewählten Machtzeitraum nach <a href="${deck.source}" target="_blank" rel="noopener noreferrer">Archigos 2.9</a>. Geburtsdaten können umstritten sein. ≈ kennzeichnet ungefähre Jahresangaben. Beim Geburtsdatum gewinnt das frühere Datum.</p>`
       : `<p>Play against 1–6 bots or one friend. The 32 cards are divided as evenly as possible, with a random starting seat for any extras. The starting player is chosen at random. On your turn, pick a row on your top card. Follow the arrows. Younger takeover age, fewer deaths and earlier birth dates win.</p>
     <p>Everyone with cards reveals one. The best score takes all revealed cards and the pot, then chooses next. A tie for best sends every revealed card to the pot. Pick a different stat next time. The chooser stays the same unless out of cards, when the next remaining player chooses.</p>
     <p>Empty piles drop out. The last player takes any pot. If everyone runs out, it’s a draw. At the round limit the biggest pile wins, tied leaders draw and the pot stays unclaimed.</p>
-    <p>Easy picks randomly. Normal sometimes chooses its strongest percentile. Hard always does. Bots never see your hidden card. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
+    <p>Local AI chooses a category using its own card. Normal adds deck averages and Hard adds matchup counts. With offline rules, Easy picks randomly. Normal sometimes chooses its strongest percentile. Hard always does. Bots never see your hidden card. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
     <h3>Facts and fiction</h3><p>Ruthlessness is an invented satire score. Each death figure covers the event or period named on the card. They differ in scope, evidence and uncertainty. These are not personal lifetime totals. For ranges the lower end is used. Fewer deaths win.</p>
     <p>Period, completed years and age refer to one selected spell as effective leader, which can differ from formal office dates. Ages marked ≈ use birth year only. Dates follow <a href="https://rochester.edu/college/faculty/hgoemans/data.htm" target="_blank" rel="noopener noreferrer">Goemans, Gleditsch &amp; Chiozza, Archigos 2.9</a>. Historical dates may be disputed.</p>`;
     if (!dialog.open) dialog.showModal();
@@ -187,7 +190,7 @@
       <div class="edition">Q U A R T E T T</div>
       <p>32 rulers. Up to seven players. One spectacular shortage of self-awareness.</p>
       <div class="settings"><label>AI opponents<select id="bots">${Array.from({ length: 6 }, (_, i) => `<option value="${i + 1}" ${bots === i + 1 ? "selected" : ""}>${i + 1} ${i ? "bots" : "bot"}</option>`).join("")}</select></label><label>Match length<select id="limit">${rules.limits.map((n) => `<option value="${n}" ${limit === n ? "selected" : ""}>${n ? n + " rounds" : "Full deck · no limit"}</option>`).join("")}</select></label><label>Difficulty<select id="difficulty">${["easy", "normal", "hard"].map((x, i) => `<option value="${x}" ${difficulty === x ? "selected" : ""}>${["Easy", "Normal", "Hard"][i]}</option>`).join("")}</select></label></div>
-      <div class="actions">${action("solo", "Play solo →", "hot")}${action("host", "Invite a friend · 1v1")}</div>
+      ${CardAI.picker()}<div class="actions">${action("solo", "Play solo →", "hot")}${action("host", "Invite a friend · 1v1")}</div>
       <p class="fine">Death figures cover different events. Ruthlessness is satire.</p>
       </section><div class="showcase" aria-hidden="true">${back()}${card(deck.cover ?? 0, false, 0, true)}</div></div>`;
   }
@@ -272,7 +275,11 @@
         ? `<div class="wait"><small>Private table · ${cap()}</small><h2>${invite ? "Invite a friend" : "Connecting…"}</h2>
       ${invite ? `<p>Send this single-use link to one friend. Keep this table open.</p><input readonly aria-label="Invite link" value="${escape(invite)}">${action("copy", "Copy invite link", "hot")}<p role="status">Waiting for your friend…</p>` : "<p>The server may take a moment to wake up.</p>"}</div>`
         : home();
-    main.innerHTML = `<header>${stamp}<div>${action("help", "Rules &amp; sources", "plain")}${live ? action("leave", state ? "Leave" : "Cancel", "plain") : ""}</div></header>${notice ? '<p role="alert">' + escape(notice) + "</p>" : ""}${page}`;
+    main.innerHTML = `<header>${stamp}<div>${action("help", "Rules &amp; sources", "plain")}${live ? action("leave", state ? "Leave" : "Cancel", "plain") : ""}</div></header>${notice ? '<p role="alert">' + escape(notice) + "</p>" : ""}${failed ? action("retry", "Retry", "hot") + " " + action("offline", "Use offline rules") : ""}${game ? '<small class="engine" translate="no">' + escape(model === "offline" ? (german() ? "Offline · Regeln" : "Offline · rules") : model) + "</small>" : ""}${page}`;
+    if (!live)
+      CardAI.mount(root, (m) => {
+        model = m;
+      });
   }
   function display(v) {
     const reveal = v.result && state && !state.result && v.round === state.round;
@@ -292,10 +299,24 @@
     } else render();
     if (game && !v.result && v.turn > 0) {
       clearTimeout(botTimer);
-      botTimer = setTimeout(
-        () => move("pick", rules.bot(deck, game.hands[v.turn][0], game.blocked, Math.random, difficulty), v.turn),
-        1050,
-      );
+      botTimer = setTimeout(playBot, model === CardAI.offline ? 700 : 250);
+    }
+  }
+  async function playBot() {
+    const match = game,
+      seat = match.turn;
+    request = new AbortController();
+    try {
+      const key =
+        model === CardAI.offline
+          ? rules.bot(deck, match.hands[seat][0], match.blocked, Math.random, difficulty)
+          : await rules.modelPick(deck, match, seat, difficulty, CardAI, model, request.signal);
+      if (game === match) move("pick", key, seat);
+    } catch {
+      if (game !== match) return;
+      failed = true;
+      notice = "Model unavailable or invalid move. Retry or switch to offline rules.";
+      render();
     }
   }
   function solo() {
@@ -321,6 +342,8 @@
   }
   function leave(reason = "") {
     clearTimeout(botTimer);
+    request?.abort();
+    failed = false;
     const old = socket;
     const keepResult = reason && state && state.winner !== null;
     game = socket = invite = null;
@@ -366,6 +389,15 @@
     if (!button || button.disabled) return;
     if (button.dataset.stat) return move("pick", button.dataset.stat);
     switch (button.dataset.do) {
+      case "retry":
+      case "offline":
+        if (!failed || !game) return;
+        if (button.dataset.do === "offline") model = CardAI.offline;
+        failed = false;
+        notice = "";
+        render();
+        playBot();
+        break;
       case "solo":
         solo();
         break;
@@ -403,7 +435,10 @@
   });
   async function open(container) {
     container.replaceChildren(host);
-    if (deck) return;
+    if (deck) {
+      if (!game && !socket) render();
+      return;
+    }
     main.textContent = "Opening the deck…";
     try {
       loading ??= fetch("quartett.json").then((r) => {
