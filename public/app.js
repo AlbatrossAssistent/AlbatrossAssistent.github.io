@@ -8208,8 +8208,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.12";
+const APP_VERSION = "2026-12-14.13";
 const WHATS_NEW = [
+  ["2026-12-14.13", ["Nightjar now seats 6 to 14 in Werewolf and 4 to 10 in Impostor. Cupid marries two players, the Seer can read exact roles, and larger villages add the Mayor, Prince and Masons. Nights have new pixel cutscenes and no peeking."]],
   ["2026-12-14.12", ["Open Nightjar and choose Create character to design your own pixel avatar for Werewolf and Impostor. Customize your face, hair, clothes and accessories. Click a player portrait at the table to see their outfit."]],
   ["2026-12-14.11", ["Nightjar brings the cover art into both games. Explore a moonlit village in Werewolf and a sunset city in Impostor with redrawn characters, cards and cutscenes."]],
   ["2026-12-14.10", ["Nightjar adds 14 selectable pixel characters, directional sound and a heartbeat that quickens when you spot a visitor. Mute sounds from the game header. Player journals are gone. Private night results appear at dawn."]],
