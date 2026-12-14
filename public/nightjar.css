@@ -676,3 +676,101 @@ article.mine p {
   vertical-align: text-bottom;
   background: var(--accent);
 }
+#table:is([data-phase="Deal"], [data-phase="Night"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#table:is([data-phase="Deal"], [data-phase="Night"]) aside {
+  display: none;
+}
+#table:is([data-phase="Deal"], [data-phase="Night"]) #log {
+  display: grid;
+  place-items: center;
+  perspective: 950px;
+}
+#table:is([data-phase="Deal"], [data-phase="Night"]) #action {
+  text-align: center;
+}
+#table[data-phase="Night"] .reveal {
+  margin: auto;
+  max-width: 440px;
+}
+#table[data-phase="Night"] .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+#table[data-phase="Night"] .choices button {
+  justify-content: center;
+}
+#flip {
+  width: min(235px, 100%);
+  height: clamp(245px, 36vh, 340px);
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.52s ease-in-out;
+  opacity: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#flip.turned {
+  transform: rotateY(180deg);
+  cursor: default;
+}
+#flip > span {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-direction: column;
+  backface-visibility: hidden;
+  border-radius: 17px;
+  border: 5px solid #213735;
+  outline: 1px solid #d5b679;
+  outline-offset: -11px;
+  color: #ffe6af;
+  padding: 20px;
+  box-shadow: 0 10px 24px #0003;
+}
+.back {
+  background: repeating-linear-gradient(45deg, #162d2b 0 6px, #193330 6px 8px);
+}
+#flip .front {
+  transform: rotateY(180deg);
+  background: #fff1d2;
+  color: #182f2f;
+  font-weight: 400;
+  line-height: 1.35;
+}
+#flip strong {
+  font:
+    bold 24px Georgia,
+    serif;
+}
+#flip small {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 600;
+}
+#flip .seal {
+  font:
+    70px Georgia,
+    serif;
+}
+@media (prefers-reduced-motion: reduce) {
+  #flip {
+    transition: none;
+  }
+}
+@container (max-width:550px) {
+  #table[data-phase="Night"] .choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #deckOptions label,
+  dialog label {
+    margin: 8px 0;
+  }
+  dialog .tools button {
+    padding: 9px;
+  }
+}

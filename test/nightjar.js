@@ -31,13 +31,23 @@ for (const mode of ["Impostor", "Werewolf"])
         assert.equal(x.you.name, p.name);
         assert(!("ballots" in x || "victim" in x || "queue" in x || "viewer" in x));
         for (const q of g.players) if (q !== p) assert(!JSON.stringify(x).includes("private-" + q.name));
-        assert(x.players.every((q) => Object.keys(q).join() === "name,alive"));
+        assert(
+          x.players.every(
+            (q) =>
+              Object.keys(q).join() ===
+              (x === publicView && !q.alive && !g.secret ? "name,alive,role" : "name,alive"),
+          ),
+        );
         if (g.secret && p.role === "Impostor") assert(!JSON.stringify(x).includes(g.secret));
       }
       assert.equal(publicView.turn, actor === viewer);
       if (v.legalTargets.length && !(g.phase === "Night" && actor.role === "Doctor"))
         assert(!v.legalTargets.includes(actor.name));
-      act(g, v.legalTargets.at(-1) || (g.phase === "Discussion" ? null : "hint" + actor.name));
+      act(
+        g,
+        v.legalTargets.at(-1) ||
+          (g.phase === "Discussion" ? null : (g.round === 1 ? "hint" : "other") + actor.name),
+      );
     }
     assert(view(g).players.every((p) => p.role));
   }
@@ -52,6 +62,14 @@ for (let i = 0; i < 6; i++) {
   assert.equal(view(g).speaker, g.order[i]);
   act(g, "hint" + g.order[i]);
   if (i < 5) assert.equal(validText(g, "hint" + g.order[i]), false);
+}
+assert.equal(g.phase, "Clues");
+assert.equal(g.round, 2);
+assert.throws(() => vote(g));
+for (const seat of g.order) {
+  assert.equal(view(g).speaker, seat);
+  assert.throws(() => act(g, "hint" + seat));
+  act(g, "other" + seat);
 }
 assert.equal(g.phase, "Discussion");
 const name = g.queue.at(-1).name;
@@ -70,6 +88,40 @@ assert(view(g).turn);
 act(g, view(g).targets[0]);
 assert(!view(g).turn);
 assert(!JSON.stringify(perspective(g, g.queue[0])).includes("ballots"));
+function wordGame(role, caught, hint = true) {
+  const game = create("Impostor", role, "Food", hint);
+  const impostor = game.players.find((p) => p.role === "Impostor");
+  const insider = game.players.find((p) => p.role === "Insider");
+  assert.equal(game.category, "Food");
+  assert.equal(!!perspective(game, impostor).you.hint, hint);
+  assert.equal(perspective(game, insider).you.hint, undefined);
+  advance(game);
+  for (let i = 0; i < 12; i++) act(game, "clue" + String.fromCharCode(97 + i));
+  assert.equal(game.phase, "Discussion");
+  vote(game);
+  const target = caught ? impostor : insider;
+  while (game.phase === "Vote")
+    act(game, game.queue[0] === target ? (caught ? insider : impostor).name : target.name);
+  if (caught) {
+    assert.equal(game.phase, "Guess");
+    assert.equal(game.queue[0], impostor);
+    assert.equal(view(game).reveal, "");
+    const v = perspective(game, impostor);
+    assert.equal(v.clues.length, 12);
+    assert(!JSON.stringify(v).includes(game.secret));
+  }
+  return game;
+}
+assert.equal(wordGame("Insider", false, false).winner, "Impostor");
+for (const role of ["Impostor", "Insider"])
+  for (const correct of [true, false]) {
+    const game = wordGame(role, true);
+    assert.equal(view(game).turn, role === "Impostor");
+    assert.throws(() => act(game, "two words"));
+    act(game, correct ? game.secret.toUpperCase() : "banana");
+    assert.equal(game.winner, correct ? "Impostor" : "Insiders");
+    assert.throws(() => act(game, game.secret));
+  }
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
 const victim = role("Villager"),
@@ -79,7 +131,11 @@ const victim = role("Villager"),
   mate = w.players.find((p) => p !== w.viewer && p.role === "Werewolf");
 assert.equal(w.players.length, 9);
 advance(w);
-assert.equal(w.queue.length, 4);
+assert.equal(w.queue.length, 5);
+assert.equal(w.queue[0], mate);
+act(w, victim.name);
+assert.equal(view(w).you.suggestedTarget, victim.name);
+assert(!perspective(w, seer).you.suggestedTarget);
 assert.equal(w.queue[0], w.viewer);
 assert.throws(() => act(w, mate.name));
 const before = perspective(w, seer);
@@ -111,7 +167,7 @@ vote(w);
 const out = w.players.find((p) => p.role === "Villager" && p !== victim);
 while (w.queue.length) act(w, w.queue[0] === out ? victim.name : out.name);
 advance(w);
-assert(w.queue.includes(mate) && !w.queue.includes(w.viewer));
+assert(w.queue.includes(mate) && w.queue.includes(w.viewer));
 assert(!perspective(w, doctor).legalTargets.includes(victim.name));
 while (w.queue.length) act(w, w.queue[0] === doctor ? doctor.name : victim.name);
 assert(!victim.alive);
@@ -140,6 +196,27 @@ for (const [width, height] of [
         subtitle: "The village doors close. The pack wakes.",
       });
 async function stream() {
+  global.api = async () => ({ json: async () => ({ message: { content: '{"answer":""}' } }) });
+  for (const category of ["Places", "Animals", "Objects", "Food"]) {
+    const game = create("Impostor", "Insider", category);
+    advance(game);
+    for (let turn = 0; turn < 12; turn++) {
+      const answer = await decide(game, "test");
+      assert(validText(game, answer));
+      act(game, answer);
+    }
+    assert.equal(game.phase, "Discussion");
+  }
+
+  const ai = wordGame("Insider", true);
+  global.api = async (_, opts) => {
+    const payload = JSON.parse(opts.body);
+    assert(!payload.stream);
+    assert(!payload.messages[1].content.includes(ai.secret));
+    return { json: async () => ({ message: { content: JSON.stringify({ answer: ai.secret }) } }) };
+  };
+  act(ai, await decide(ai, "test"));
+  assert.equal(ai.winner, "Impostor");
   let raw = '{"respond":false,"answer":"ignored text "}',
     parts = [];
   global.api = async (path, opts) => {
@@ -159,7 +236,9 @@ async function stream() {
   raw = '{"answer":"The vote is close."}';
   assert.equal(await run(), "The vote is close.");
   assert.deepEqual(parts, ["The", "The vote", "The vote is"]);
-  console.log("120 simulated games, role privacy, targeting, streaming and pixel frames passed");
+  console.log(
+    "120 simulated games, role privacy, two clue rounds, last guesses, backup clues, targeting, streaming and pixel frames passed",
+  );
 }
 stream().catch((error) => {
   console.error(error);
