@@ -283,19 +283,72 @@
     if (explicit) return explicit;
     const first = /^(hey|hi|yo|okay|ok|well|so)$/i.test(words[0]) ? 1 : 0;
     const leading = lookup(words[first]);
-    if (leading) return leading;
-    if (/^(everyone|anyone|all|guys|who)\b/i.test(text)) return;
-    if (text.includes("?") || /\b(you|your)\b/i.test(text)) {
-      const matches = words.map(lookup).filter(Boolean);
-      if (new Set(matches).size === 1) return matches[0];
+    // Distinguish accusations from direct questions.
+    if (leading) {
+      const after = text.slice(words[first].length + text.toLowerCase().indexOf(words[first].toLowerCase()));
+      if (
+        !after.trim() ||
+        (/^\s*[,!:]/.test(after) && !lookup(words[first + 1])) ||
+        /^\s+(you|your|why|what|when|where|how|who|explain|tell|please|can|did|do|are|would|could)\b/i.test(after)
+      )
+        return leading;
     }
+    if (/^(everyone|anyone|all|guys|who)\b/i.test(text)) return;
+    // "What do you think about Alex?" is open to everyone. "Why, Alex?" is not.
+    const trailing = text.match(/,\s*([a-z]+)\s*[?!]*$/i);
+    if (trailing) return lookup(trailing[1]);
   }
-  function candidates(g) {
-    return shuffle(living(g).filter((p) => p !== g.viewer)).slice(0, 3);
+  function mentionedSeats(g, text) {
+    const words = new Set(text.toLowerCase().match(/[a-z]+/g) || []);
+    return living(g).filter((p) => words.has(p.name.toLowerCase()));
+  }
+  function candidates(g, text = "") {
+    const mentioned = mentionedSeats(g, text);
+    const speakers = new Set(
+      g.events.filter((e) => e.phase === "Discussion" && e.round === g.round).map((e) => e.name),
+    );
+    const priority = (p) => Number(mentioned.includes(p)) * 2 + Number(!speakers.has(p.name));
+    return shuffle(living(g).filter((p) => p !== g.viewer))
+      .sort((a, b) => priority(b) - priority(a))
+      .slice(0, 3);
+  }
+  // Rotate the evidence under review, never the vote. Only use information
+  // already disclosed at the table, and keep direct questions in their own thread.
+  function review(g, p) {
+    const chat = g.events.filter((e) => e.phase === "Discussion" && e.round === g.round && e.name);
+    const mentions = new Map(living(g).map((q) => [q.name, []]));
+    for (const e of chat) {
+      for (const q of mentionedSeats(g, e.text)) {
+        if (q.name !== e.name) mentions.get(q.name).push(e);
+      }
+    }
+    const seats = living(g).filter((q) => q !== p);
+    seats.sort(
+      (a, b) =>
+        Number(g.reviewed.has(a.name)) - Number(g.reviewed.has(b.name)) ||
+        mentions.get(a.name).length - mentions.get(b.name).length,
+    );
+    const focus = seats[0]?.name;
+    const topic = mentions.get(p.name)?.at(-1);
+    const evidence = seats.map(({ name }) => {
+      const last = mentions.get(name).at(-1);
+      const own = chat.findLast((e) => e.name === name);
+      return {
+        name,
+        ...(g.secret
+          ? { clues: g.events.filter((e) => e.phase === "Clues" && e.name === name).map((e) => e.text) }
+          : {}),
+        ...(last ? { claim: last.name + ": " + last.text.slice(0, 130) } : {}),
+        ...(own ? { statement: own.text.slice(0, 130) } : {}),
+      };
+    });
+    return { focus, evidence, ...(topic ? { aboutYou: topic.name + ": " + topic.text } : {}) };
   }
   function discuss(g) {
     g.phase = "Discussion";
+    g.reviewed = new Set();
     g.queue = candidates(g);
+    g.directThread = false;
     g.followups = 2;
     announce(
       g,
@@ -315,6 +368,7 @@
     if (
       !target &&
       human &&
+      !mentionedSeats(g, text).length &&
       previous?.to === p.name &&
       /^(why|how|what|when|where|which|but|and|so|can|did|do|are|you)\b/i.test(text) &&
       !/\b(everyone|anyone|all)\b/i.test(text)
@@ -331,35 +385,27 @@
     const message = g.events.at(-1);
     if (!human && previous?.to === p.name && previous.name === g.viewer.name) message.to = previous.name;
     else if (target?.alive) message.to = target.name;
-    else if (!human && previous?.name) message.to = previous.name;
+    else if (!human && previous?.name && previous.name === g.viewer.name && !previous.to)
+      message.to = previous.name;
     if (human) {
+      g.directThread = !!target?.alive;
       g.followups = 2;
       if (target?.alive) {
-        const mentioned = new Set(text.toLowerCase().match(/[a-z]+/g) || []);
+        const mentioned = mentionedSeats(g, text);
         const listeners = shuffle(living(g).filter((q) => q !== p && q !== target));
-        listeners.sort(
-          (a, b) => Number(mentioned.has(b.name.toLowerCase())) - Number(mentioned.has(a.name.toLowerCase())),
-        );
+        listeners.sort((a, b) => Number(mentioned.includes(b)) - Number(mentioned.includes(a)));
         g.queue = [target, ...listeners.slice(0, 2)];
-      } else g.queue = candidates(g);
-    } else if (previous?.to === p.name && previous.name === g.viewer.name) {
-      // Keep at most one unsolicited comment. A new named question takes priority.
-      if (target?.alive && target !== g.viewer && text.includes("?")) {
-        message.to = target.name;
-        g.queue = [target];
-        g.followups--;
-      }
-    } else if (target?.alive) {
-      g.queue = [];
-      if (target !== g.viewer && g.followups > 0) {
-        g.followups--;
-        g.queue = [target];
-      }
+      } else g.queue = candidates(g, text);
+    } else if (target?.alive && text.includes("?") && g.followups > 0) {
+      message.to = target.name;
+      g.followups--;
+      if (target !== g.viewer) g.queue = [target, ...g.queue.filter((q) => q !== target)];
     } else if (
-      previous?.to === p.name ||
-      previous?.to === g.viewer.name ||
-      (previous?.name === g.viewer.name && previous.to)
+      g.directThread &&
+      (previous?.to === g.viewer.name ||
+        (previous?.name === g.viewer.name && previous.to !== p.name && previous.to))
     ) {
+      // Preserve direct answers, but cap the number of unsolicited replies.
       g.queue = [];
     }
   }
@@ -403,6 +449,7 @@
     const latest = g.events.at(-1);
     const line = (e) => e.name + (e.to ? " to " + e.to : "") + ": " + e.text;
     return {
+      ...(g.phase === "Discussion" && latest.to !== p.name ? { review: review(g, p) } : {}),
       priorExchanges: chat
         .slice(0, -10)
         .filter((e) => e.name === p.name || e.to === p.name)
@@ -541,6 +588,11 @@
     if (!p) throw Error("No pending action.");
     if (g.phase === "Discussion") {
       if (value !== null && !validText(g, value)) throw Error("Invalid message.");
+      if (g.events.at(-1)?.to !== p.name) {
+        const { focus } = review(g, p);
+        if (focus) g.reviewed.add(focus);
+        if (g.reviewed.size >= living(g).length) g.reviewed.clear();
+      }
       g.queue.shift();
       if (value !== null) speak(g, p, value);
       return;
@@ -602,7 +654,7 @@
         ? "You have been addressed directly. Answer the exact question in latest first, with one concrete reason. Explain your own previous words if asked. Don't change the subject. Normally answer. Only pass for a strong strategic reason."
         : v.conversation?.otherExchange
           ? "You overheard an exchange. Choose whether to join. Speak only to add a specific clue, correction, contradiction, or relevant question. Never speak for the person addressed. Otherwise pass."
-          : "Decide whether you have something useful to add to latest. Pass if your point was already made, or you have no new evidence. If speaking, respond to the last speaker's actual claim or ask ONE specific player a short question by name.",
+          : "Evaluate the whole table independently. Address a claim about yourself, compare evidence on different people, or ask a specific player a question. Silence and repeated allegations are not evidence. Pass instead of echoing another player.",
       Vote:
         v.game === "Impostor"
           ? v.you.role === "Impostor"
@@ -775,7 +827,9 @@
                   ". Avoid player names."
               : "") +
             (optional
-              ? "\nChoose whether to contribute to this exchange. Set respond=false to stay silent."
+              ? "\nLook beyond the first accusation. Compare " +
+                v.conversation.review.focus +
+                "'s public record with the other players. If useful, name them and cite a specific clue, statement or vote, or ask them a concrete question. You can also defend yourself or correct a factual error. Never assume they are guilty or invent evidence. Set respond=false if you have nothing new."
               : chat
                 ? "\nReply to this dialogue as " +
                   p.name +
@@ -1331,6 +1385,7 @@
   // Private choice scenes run only for the viewer. Tally scenes are created
   // only after every ballot has been committed.
   function movieFrame(c, w, h, t, shot) {
+    t = Math.max(0, Math.min(1, t));
     const { phase, mask, round, title, subtitle } = shot;
     const ink = "#0c1025",
       cream = "#fff0ca",
@@ -1886,7 +1941,8 @@
         canvas.height = ch;
         Object.assign(film.querySelector("button").style, { width: 38 * d + "px", height: 21 * d + "px" });
       }
-      const t = Math.min(1, (now - start) / duration);
+      // A frame timestamp can precede performance.now() from the same refresh.
+      const t = (now - start) / duration;
       movieFrame(c, cw, ch, t, shot);
       if (t < 1) filmFrame = requestAnimationFrame(frame);
       else finish();

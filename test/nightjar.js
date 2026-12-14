@@ -83,6 +83,32 @@ act(g, null);
 assert.equal(g.events.length, n);
 while (g.queue.length) act(g, null);
 assert.equal(g.phase, "Discussion");
+// A public claim should not turn into a private question or empty the queue.
+const suspects = g.players.filter((p) => p !== g.viewer);
+const [a, b] = suspects;
+speak(g, g.viewer, a.name + " seems suspicious. What about " + b.name + "?");
+assert(!g.events.at(-1).to);
+assert(g.queue.includes(a) && g.queue.includes(b));
+const topics = new Set();
+for (let i = 0; i < 3; i++) {
+  const actor = g.queue[0];
+  const v = perspective(g, actor);
+  assert(!v.conversation.directedToYou);
+  const { focus, evidence } = v.conversation.review;
+  assert.equal(evidence.length, 5);
+  assert(evidence.every((e) => e.clues.length === 2));
+  assert.notEqual(actor.name, focus);
+  if (i < 2) assert(![a.name, b.name].includes(focus));
+  topics.add(focus);
+  act(g, i === 0 ? a.name + " seems unsure." : null);
+}
+assert.equal(topics.size, 3);
+speak(g, g.viewer, "What do you think about " + a.name + "?");
+assert(!g.events.at(-1).to);
+assert.equal(g.queue[0], a);
+speak(g, g.viewer, "Why, " + b.name + "?");
+assert.equal(g.events.at(-1).to, b.name);
+assert.equal(g.queue[0], b);
 speak(g, g.viewer, "I have a question");
 speak(g, g.viewer, "Who is bluffing?");
 vote(g);
@@ -179,8 +205,10 @@ assert(!w.queue.length);
 speak(w, w.viewer, "Anyone have an idea?");
 const listener = w.players.find((p) => p !== w.viewer && p !== w.queue[0]);
 act(w, listener.name + ", what did you learn?");
-assert.deepEqual(w.queue, [listener]);
+assert.equal(w.queue[0], listener);
+assert.equal(new Set(w.queue).size, w.queue.length);
 act(w, "Very little.");
+while (w.queue.length) act(w, null);
 assert(!w.queue.length);
 vote(w);
 const out = w.players.find((p) => p.role === "Villager" && p !== victim);
@@ -193,6 +221,30 @@ assert(!victim.alive);
 advance(w);
 assert.throws(() => speak(w, victim, "Hello"));
 const { movieFrame } = require("../public/nightjar");
+// The first animation callback may have a timestamp before the scene started.
+function ballotPixels(t) {
+  const pixels = [];
+  movieFrame(
+    {
+      fillRect(...coords) {
+        pixels.push(coords);
+      },
+    },
+    317,
+    227,
+    t,
+    {
+      phase: "Tally",
+      title: "Votes revealed",
+      subtitle: "All ballots are in.",
+      round: 1,
+      ballots: Array.from({ length: 10 }, (_, i) => ["A" + i, "B" + i]),
+    },
+  );
+  return pixels;
+}
+assert.deepEqual(ballotPixels(-0.001), ballotPixels(0));
+assert.notDeepEqual(ballotPixels(0), ballotPixels(1));
 const canvas = {
   fillRect(...coords) {
     assert(coords.every(Number.isInteger));
