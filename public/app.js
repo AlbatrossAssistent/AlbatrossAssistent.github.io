@@ -8202,8 +8202,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.2";
+const APP_VERSION = "2026-12-14.3";
 const WHATS_NEW = [
+  ["2026-12-14.3", ["Flip your private card in Nightjar. A moderator guides Werewolf through each night. Impostor adds category selection, optional hints, two clue rounds and one final guess if caught."]],
   ["2026-12-14.2", ["Moonbase Browser has a new look: menus open as clean popovers, the address bar suggests from your tabs, bookmarks and history, and new tabs show your bookmarks and most visited sites.", "Moonbase Browser has a real Settings page: privacy, VPN, search engine, theme, start page, downloads, site permissions, history, bookmarks, extensions and AI control.", "Moonbase Browser: bookmarks (Ctrl+D) and a bookmarks bar, a downloads list, and tracker blocking can be switched off for a single site."]],
   ["2026-12-14.1", ["Nightjar shows replies as players type. Use @name or Reply to ask one player a question. Werewolf now seats nine with two wolves, a Doctor and a Watcher. Both games have new pixel art cutscenes."]],
   ["2026-12-13.7", ["Moonbase Browser has a VPN: Tor (free, built in, pick a country), your own VPN service (its WireGuard file, e.g. Proton VPN free or Mullvad) or a proxy. Only the browser uses it, and while it is not connected, pages do not load, so nothing goes out without it", "The AI knows the browsers apart: Moonbase Browser, your own Chrome and the hidden PC browser. Say which one (\"in Moonbase Browser\") and it uses that one and tells you where it worked"]],
