@@ -6420,7 +6420,7 @@ function renderHome() {
     ]],
     ["AI games", [
       ["nightjar", $("#goAigames svg").outerHTML, "Nightjar", "Impostor and Werewolf · social deduction with local AI"],
-      ["quartett", $("#goAigames svg").outerHTML, "Quartett", "Despots & Tyrants · satirical card game against a bot or friend"],
+      ["quartett", $("#goAigames svg").outerHTML, "Quartett", "Despots & Tyrants · play against 1–6 bots or invite a friend"],
       ["detect", I.detect, "Detect", "find people and things in the camera, screen or a picture"],
       ["range", I.range, "Target range", "a game where the AI aims at targets"],
     ]],
@@ -8209,8 +8209,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.15";
+const APP_VERSION = "2026-12-14.16";
 const WHATS_NEW = [
+  ["2026-12-14.16", ["Choose one to six AI opponents in Quartett. See every revealed card and follow the remaining players if you run out of cards."]],
   ["2026-12-14.15", ["Open AI games and choose Quartett to play Despots & Tyrants. Compare 32 satirical cards against the bot or share a private match link with a friend."]],
   ["2026-12-14.14", ["Give your Nightjar character your own name in Werewolf and Impostor. Type up to 16 characters in Player name and choose Save & use. Matching names get a number for that match."]],
   ["2026-12-14.13", ["Nightjar now seats 6 to 14 in Werewolf and 4 to 10 in Impostor. Cupid marries two players, the Seer can read exact roles, and larger villages add the Mayor, Prince and Masons. Nights have new pixel cutscenes and no peeking."]],

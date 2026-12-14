@@ -670,3 +670,122 @@ dialog a {
     transition: none !important;
   }
 }
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0;
+}
+.settings label {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+.actions button {
+  font-size: 14px;
+  padding: 12px;
+}
+.group {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 20px;
+  align-items: start;
+  max-width: 825px;
+  margin: auto;
+}
+.roster {
+  display: grid;
+  gap: 5px;
+}
+.seat {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid #172a3140;
+  background: #fff9e8;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.seat strong,
+.seat b {
+  font-size: 16px;
+}
+.seat b {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.seat em {
+  font: 11px monospace;
+}
+.seat span {
+  display: block;
+  font:
+    italic 14px Georgia,
+    serif;
+}
+.seat .print,
+.seat i {
+  width: 37px;
+  height: 42px;
+  border: 0;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.seat i {
+  display: grid;
+  place-items: center;
+  font: italic bold 22px Georgia;
+}
+.hiddenCard {
+  background: var(--ink);
+  color: var(--paper);
+  outline: 1px solid var(--paper);
+  outline-offset: -4px;
+}
+.hiddenCard.flip {
+  animation: turn 0.31s ease-in both;
+}
+.picking {
+  background: #ffdf91;
+  border-color: var(--ink);
+}
+.took {
+  background: var(--aqua);
+  color: white;
+}
+.out {
+  padding: 24px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+.out p {
+  margin: 12px 0;
+}
+@container (max-width:640px) {
+  .group {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .group:has(.chosen) .stats button:not(.chosen),
+  .group:has(.chosen) .footnote {
+    display: none;
+  }
+  .settings {
+    gap: 7px;
+  }
+  .settings select {
+    padding: 7px 4px;
+    font-size: 13px;
+  }
+  .actions button {
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hiddenCard.flip {
+    animation: none;
+  }
+}

@@ -108,6 +108,7 @@
     notice = "",
     botTimer,
     limit = 32,
+    bots = 1,
     busy = false;
   const num = (n) => String(n).padStart(2, "0");
   const action = (key, text, cl = "") => `<button class="${cl}" data-do="${key}">${text}</button>`;
@@ -116,10 +117,10 @@
     '<div class="brand"><i>Q</i><div>Despots &amp; Tyrants<small>Quartett · Political satire</small></div></div>';
   function help() {
     dialog.querySelector("div").innerHTML =
-      `<p>Two players get 16 cards each. The starting player is chosen at random. On your turn, pick a row on your top card. Higher wins except for age, where younger wins.</p>
-    <p>The winner puts both cards under their pile and goes next. Equal stats go into the pot. The same player picks a different stat on the next pair. The next winner takes the pot too.</p>
-    <p>Take all 32 cards or lead when the round limit is reached. The pot stays unclaimed at the limit. Equal counts are a draw. If a tie empties one pile, the other player takes the pot. Two empty piles draw.</p>
-    <p>The solo bot chooses its strongest percentile against the whole deck. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
+      `<p>Play against 1–6 bots or one friend. The 32 cards are divided as evenly as possible, with a random starting seat for any extras. The starting player is chosen at random. On your turn, pick a row on your top card. Higher wins except for age, where younger wins.</p>
+    <p>Everyone with cards reveals one. The best score takes all revealed cards and the pot, then chooses next. A tie for best sends every revealed card to the pot. Pick a different stat next time. The chooser stays the same unless out of cards, when the next remaining player chooses.</p>
+    <p>Empty piles drop out. The last player takes any pot. If everyone runs out, it’s a draw. At the round limit the biggest pile wins, tied leaders draw and the pot stays unclaimed.</p>
+    <p>Each bot chooses its strongest percentile against the whole deck. Friend matches require an internet connection. Keep the table open. An idle room closes after 15 minutes.</p>
     <h3>Facts and fiction</h3><p>This is political satire about abuses of power. The one-liners are original jokes. Fantasy stash (in imaginary billions of dollars), personality cult and megalomania are invented game scores. They are not financial estimates or diagnoses.</p>
     <p>Period, completed years and age refer to one selected spell as effective leader, which can differ from formal office dates. Ages marked ≈ use birth year only. Dates follow <a href="https://rochester.edu/college/faculty/hgoemans/data.htm" target="_blank" rel="noopener noreferrer">Goemans, Gleditsch &amp; Chiozza, Archigos 2.9</a>. Historical dates may be disputed.</p>`;
     dialog.showModal();
@@ -149,17 +150,37 @@
       <small class="badge">Political satire &nbsp; / &nbsp; dark humor</small>
       <h1>Despots<br><span>&amp; Tyrants</span></h1>
       <div class="edition">Q U A R T E T T</div>
-      <p>32 rulers. Two players. One spectacular shortage of self-awareness.</p>
-      <label>Match length<select id="limit">${rules.limits.map((n) => `<option value="${n}" ${limit === n ? "selected" : ""}>${n ? n + " rounds" : "Full deck · no limit"}</option>`).join("")}</select></label>
-      <div class="actions">${action("solo", "Play the bot →", "hot")}${action("host", "Invite a friend")}</div>
+      <p>32 rulers. Up to seven players. One spectacular shortage of self-awareness.</p>
+      <div class="settings"><label>AI opponents<select id="bots">${Array.from({ length: 6 }, (_, i) => `<option value="${i + 1}" ${bots === i + 1 ? "selected" : ""}>${i + 1} ${i ? "bots" : "bot"}</option>`).join("")}</select></label><label>Match length<select id="limit">${rules.limits.map((n) => `<option value="${n}" ${limit === n ? "selected" : ""}>${n ? n + " rounds" : "Full deck · no limit"}</option>`).join("")}</select></label></div>
+      <div class="actions">${action("solo", "Play solo →", "hot")}${action("host", "Invite a friend · 1v1")}</div>
       <p class="fine">The dates are historical. The money and ego scores are made up.</p>
       </section><div class="showcase" aria-hidden="true">${back()}${card(deck.cover ?? 0, false, 0, true)}</div></div>`;
+  }
+  const seats = ["You", "Ada", "Bruno", "Cleo", "Dante", "Ezra", "Faye"];
+  function group(v, chosen) {
+    const r = v.result;
+    const scores = v.counts
+      .map((count, i) => {
+        const id = v.revealed?.[i];
+        const c = id == null ? null : deck.cards[id];
+        const win = r?.winner === i;
+        return `<div class="seat ${win ? "took" : !r && v.turn === i ? "picking" : ""}">
+      ${c ? portrait(c.header) : count ? (i === 0 ? "<i>★</i>" : '<i class="hiddenCard">Q</i>') : "<i>—</i>"}
+      <div><strong>${seats[i]}</strong> · ${count ? count + " left" : "Out"}
+      <span>${c ? escape(c.header.name) : !count ? "Eliminated" : v.turn === i ? "Choosing…" : i === 0 ? "Your card" : "Face down"}</span></div>
+      ${c ? `<b>${win ? "★ " : ""}${c.stats[chosen.key]} <em>${chosen.unit}</em></b>` : ""}
+      </div>`;
+      })
+      .join("");
+    return `<div class="group"><div>${v.mine != null ? card(v.mine, !r && v.turn === 0) : '<div class="out"><h2>You’re out</h2><p>Watch the remaining players or start a new deal.</p>' + action("again", "New deal") + "</div>"}</div>
+    <div class="roster">${scores}</div></div>`;
   }
   function table() {
     const v = state,
       r = v.result,
       over = v.winner !== null,
-      rival = game ? "Bot" : "Friend";
+      multi = v.counts.length > 2,
+      rival = multi ? seats[over ? v.winner : r ? r.winner : v.turn] : game ? "Bot" : "Friend";
     const turn = v.turn === 0,
       headline = over
         ? v.winner === -1
@@ -178,10 +199,12 @@
             : rival + " is choosing…";
     const chosen = r && deck.stats.find((s) => s.key === r.key);
     const sub = r
-      ? chosen.label + " · " + (r.winner < 0 ? "Equal scores" : chosen.high ? "Higher wins" : "Lower wins")
+      ? chosen.label + " · " + (r.winner < 0 ? "Tied for best" : chosen.high ? "Higher wins" : "Lower wins")
       : turn
         ? "↑ Higher wins   /   ↓ Younger wins"
-        : "Your top card stays private until the reveal.";
+        : !v.counts[0]
+          ? "You’re out · Watching the table"
+          : "Your top card stays private until the reveal.";
     const cta =
       over && !game && !socket
         ? action("leave", "Back to menu", "hot")
@@ -195,12 +218,16 @@
               )
           : "";
     return `<div class="match">
-      <div class="score"><strong>You &nbsp; ${num(v.counts[0])}</strong><small>Round ${v.round}${v.limit ? " / " + v.limit : ""} &nbsp; · &nbsp; Pot ${v.pot}</small><strong>${num(v.counts[1])} &nbsp; ${rival}</strong></div>
-      <div class="meter" aria-label="Card counts"><i style="flex:${v.counts[0]}"></i><i style="flex:${v.pot}"></i><i style="flex:${v.counts[1]}"></i></div>
+      <div class="score"><strong>You &nbsp; ${num(v.counts[0])}</strong><small>Round ${v.round}${v.limit ? " / " + v.limit : ""} &nbsp; · &nbsp; Pot ${v.pot}</small><strong>${multi ? v.counts.slice(1).filter(Boolean).length + " bots" : num(v.counts[1]) + " &nbsp; " + rival}</strong></div>
+      <div class="meter" aria-label="Card counts"><i style="flex:${v.counts[0]}"></i><i style="flex:${v.pot}"></i><i style="flex:${v.counts.slice(1).reduce((a, b) => a + b, 0)}"></i></div>
       <div class="status" role="status"><div><h2>${headline}</h2><p>${sub}${socket && v.otherReady ? (over ? " · Rematch requested" : " · Friend ready") : ""}</p></div>${cta}</div>
-      <div class="cards"><section><small>Your card</small>${card(v.mine, turn && !r)}</section>
+      ${
+        multi
+          ? group(v, chosen)
+          : `<div class="cards"><section><small>Your card</small>${card(v.mine, turn && !r)}</section>
       <aside><span>vs</span><b>${v.pot}</b><small>Pot</small></aside>
-      <section><small>${rival}’s card</small>${r ? card(v.theirs, false, 1) : back()}</section></div></div>`;
+      <section><small>${rival}’s card</small>${r ? card(v.theirs, false, 1) : back()}</section></div>`
+      }</div>`;
   }
   function render() {
     const live = state || socket;
@@ -216,11 +243,11 @@
     const reveal = v.result && state && !state.result && v.round === state.round;
     state = v;
     busy = false;
-    const backCard = reveal && main.querySelector(".cards .back");
-    if (backCard && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const backs = reveal && main.querySelectorAll(".cards .back,.hiddenCard");
+    if (backs?.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       // Only the printed back turns. Swap in the static face at the edge.
       busy = true;
-      backCard.classList.add("flip");
+      backs.forEach((el) => el.classList.add("flip"));
       setTimeout(() => {
         if (state === v) {
           busy = false;
@@ -228,14 +255,17 @@
         }
       }, 310);
     } else render();
-    if (game && !v.result && v.turn === 1) {
+    if (game && !v.result && v.turn > 0) {
       clearTimeout(botTimer);
-      botTimer = setTimeout(() => move("pick", rules.bot(deck, game.hands[1][0], game.blocked), 1), 1050);
+      botTimer = setTimeout(
+        () => move("pick", rules.bot(deck, game.hands[v.turn][0], game.blocked), v.turn),
+        1050,
+      );
     }
   }
   function solo() {
     notice = "";
-    game = rules.create(deck, limit);
+    game = rules.create(deck, limit, undefined, bots + 1);
     display(rules.view(game, 0));
   }
   function move(type, key, seat = 0) {
@@ -250,8 +280,7 @@
     if (type === "again") return solo();
     if (type === "pick" && !rules.play(deck, game, seat, key)) return;
     if (type === "next") {
-      rules.next(game, 0);
-      rules.next(game, 1);
+      game.hands.forEach((_, i) => rules.next(game, i));
     }
     display(rules.view(game, 0));
   }
@@ -293,6 +322,7 @@
     };
   }
   root.addEventListener("change", (e) => {
+    if (e.target.id === "bots") bots = Number(e.target.value);
     if (e.target.id === "limit") limit = Number(e.target.value);
   });
   root.addEventListener("click", async (e) => {

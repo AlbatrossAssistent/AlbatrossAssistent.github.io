@@ -221,3 +221,56 @@ test("WebSocket invitations, private draws, turns, rematch and disconnection", {
   guest.close();
   assert.equal((await closed).type, "end");
 });
+
+test("1–6 bots share a balanced deal, keep draws private and skip empty hands", () => {
+  let seed = 5;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let n = 2; n <= 7; n++)
+    for (let m = 0; m < 24; m++) {
+      const g = rules.create(deck, 64, (x) => Math.floor(random() * x), n);
+      const start = g.hands.map((h) => h.length);
+      assert.equal(start.length, n);
+      assert.ok(Math.max(...start) - Math.min(...start) <= 1);
+      while (g.winner === null) {
+        const v = rules.view(g, g.turn);
+        assert.ok(Number.isInteger(v.mine));
+        assert.equal(v.turn, 0);
+        assert.ok(!v.revealed && !v.theirs);
+        const draws = g.hands.map((h) => h[0] ?? null);
+        const k = rules.bot(deck, v.mine, v.blocked, random);
+        const scores = draws.map((id) =>
+          id === null ? -Infinity : deck.cards[id].stats[k] * (k === "age" ? -1 : 1),
+        );
+        const best = Math.max(...scores);
+        assert.ok(rules.play(deck, g, g.turn, k));
+        assert.equal(
+          g.result.winner,
+          scores.indexOf(best) === scores.lastIndexOf(best) ? scores.indexOf(best) : -1,
+        );
+        if (n > 2) assert.deepEqual(rules.view(g, 0).revealed, draws);
+        assert.deepEqual(
+          [...g.pot, ...g.hands.flat()].sort((a, b) => a - b),
+          deck.cards.map((_, i) => i),
+        );
+        g.hands.forEach((_, i) => rules.next(g, i));
+        assert.ok(g.round <= 64);
+      }
+      const counts = g.hands.map((h) => h.length),
+        most = Math.max(...counts);
+      assert.equal(g.winner, counts.indexOf(most) === counts.lastIndexOf(most) ? counts.indexOf(most) : -1);
+    }
+});
+test("a tie at the top puts every card in the pot and passes an eliminated chooser", () => {
+  const g = rules.create(fixture, 0, (n) => n - 1, 3);
+  g.hands = [[0], [3, 2], [1, 4, 5]];
+  g.turn = 0;
+  rules.play(fixture, g, 0, "years");
+  assert.deepEqual(g.pot, [0, 3, 1]);
+  assert.equal(g.turn, 1);
+  g.hands.forEach((_, i) => rules.next(g, i));
+  assert.ok(!rules.play(fixture, g, 1, "years"));
+  assert.ok(rules.play(fixture, g, 1, "age"));
+  assert.equal(g.result.take, 5);
+  assert.equal(g.winner, 2);
+  assert.equal(g.hands[2].length, 6);
+});
