@@ -8206,8 +8206,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.5";
+const APP_VERSION = "2026-12-14.6";
 const WHATS_NEW = [
+  ["2026-12-14.6", ["Nightjar shows who has voted while choices stay sealed. Players compare more suspects and can join directed conversations. Supported models can think through strategic decisions. New pixel art scenes accompany discussions and final guesses. Fixed a vote reveal that could freeze at a negative count."]],
   ["2026-12-14.5", ["Nightjar opens fullscreen when you deal cards. New pixel art animations show private night choices, sealed ballots and the vote count after everyone votes."]],
   ["2026-12-14.4", ["Phone at home: see and use the screen of the phone at home that runs Moonbase Server, from anywhere (sidebar → Phone at home). Apps that block screenshots, like CamAPS FX, show as text, and every touch in CamAPS FX asks you first."]],
   ["2026-12-14.3", ["Flip your private card in Nightjar. A moderator guides Werewolf through each night. Impostor adds category selection, optional hints, two clue rounds and one final guess if caught."]],
