@@ -982,3 +982,76 @@ article.mine p {
     font-size: 12px;
   }
 }
+.playerName,
+#action .playerName {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border-radius: 2px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.playerName:hover,
+#action .playerName:hover {
+  text-decoration: underline;
+}
+article .playerName {
+  font-weight: 700;
+}
+#journal {
+  max-height: min(78dvh, 680px);
+}
+#journal h2 {
+  margin: 8px 0 18px;
+}
+#closeJournal {
+  float: right;
+  padding: 0 10px;
+  border: none;
+  font-size: 23px;
+}
+#entries h3 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+}
+#entries p {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.unlockNotes {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+#table[data-phase="Night"] #action:has(#address) .windowNotice {
+  color: #ffda8b;
+  font-weight: 600;
+}
+#village .figure,
+#village .figure:hover {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: crosshair;
+}
+#village .figure:focus-visible {
+  outline: 2px dashed #ffda8b;
+}
+#village .lens {
+  touch-action: none;
+  cursor: crosshair;
+  outline-offset: -3px;
+}
+#action #peek {
+  margin: 0;
+}
+#action #follow {
+  flex: none;
+}

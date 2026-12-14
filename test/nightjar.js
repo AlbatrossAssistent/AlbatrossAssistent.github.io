@@ -190,6 +190,67 @@ for (const role of ["Impostor", "Insider"])
     assert.equal(game.winner, correct ? "Impostor" : "Insiders");
     assert.throws(() => act(game, game.secret));
   }
+const { spot, canPeek, peek, visit, askSleeper, instruction } = require("../public/nightjar");
+function nightCase(role = "Villager") {
+  const game = create("Werewolf", role);
+  advance(game);
+  const house = game.players.find((p) => p.role === "Villager" && p !== game.viewer);
+  assert(!canPeek(game, game.queue[0]));
+  act(game, house.name);
+  return { game, house, wolf: game.queue[0], watcher: game.players.find((p) => p.role === "Watcher") };
+}
+for (const caught of [true, false]) {
+  for (const saved of [true, false]) {
+    const { game, house, wolf, watcher } = nightCase();
+    const peeker = game.viewer;
+    assert(peek(game, peeker));
+    assert(!peek(game, peeker));
+    assert(!canPeek(game, wolf));
+    const outside = perspective(game, watcher);
+    game.queue.shift();
+    visit(game, wolf, house, () => (caught ? 0 : 0.99));
+    assert.deepEqual(perspective(game, watcher), outside);
+    assert.deepEqual(game.sighting, { actor: wolf.name, house: house.name, wolf: true, caught, pursued: caught });
+    assert.deepEqual(perspective(game, wolf).you.suspectedPeekers, caught ? [peeker.name] : undefined);
+    assert.equal(game.visits[0].target, caught ? peeker : house);
+    assert(!game.events.some((e) => /peek/i.test(e.text)));
+    act(game, saved ? game.visits[0].target.name : game.queue[0].name);
+    while (game.phase === "Night") act(game, house.name);
+    assert.equal(peeker.alive, !caught || saved);
+    assert.equal(house.alive, caught || saved);
+    assert(!canPeek(game, peeker));
+  }
+}
+{
+  const { game, house } = nightCase();
+  act(game, house.name);
+  const doctor = game.queue[0];
+  assert(peek(game, game.viewer));
+  game.queue.shift();
+  visit(game, doctor, house, () => 0);
+  assert.equal(game.visits[1].target, house);
+  assert(!game.sighting.wolf && game.sighting.caught && !game.sighting.pursued);
+  assert(!game.viewer.notes.join(" ").includes("Doctor"));
+  assert.deepEqual(perspective(game, doctor).you.suspectedPeekers, [game.viewer.name]);
+  assert.match(instruction(perspective(game, doctor)), /Treat them with suspicion/);
+}
+for (const caught of [true, false]) {
+  const { game, house, watcher } = nightCase("Doctor");
+  act(game, house.name);
+  assert(peek(game, watcher));
+  assert(!spot(game, house));
+  if (caught) {
+    assert(spot(game, watcher));
+    assert(!spot(game, watcher));
+  }
+  act(game, game.viewer.name);
+  const witness = perspective(game, watcher);
+  assert.deepEqual(witness.you.suspiciousVisitors, caught ? undefined : [game.viewer.name]);
+  assert.equal(watcher.notes.join(" ").includes(game.viewer.name), !caught);
+  if (!caught) assert.match(instruction(witness), /Ask about their movements/);
+  assert(!perspective(game, house).you.suspiciousVisitors);
+  assert(!spot(game, watcher));
+}
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
 const victim = role("Villager"),
@@ -304,7 +365,15 @@ for (const [width, height] of [
         phase,
         mask: phase === "Clues" || phase === "Guess" || (phase === "Discussion" && t > 0.5),
         role: t > 0.5 ? "Werewolf" : "Doctor",
-        homes: w.players.map((p, i) => ({ name: p.name, enabled: i !== 0 })),
+        homes: w.players.map((p, i) => ({ name: p.name, enabled: i !== 0, peeking: i === 1 })),
+        asleep: t > 0.4,
+        lens: t > 0.7 ? { x: t, y: 1 - t } : null,
+        arrival: 4,
+        pursued: true,
+        caught: true,
+        wolf: true,
+        house: "Vera",
+        actor: "Max",
         tick: Math.floor(t * 12),
         growth: t,
         hover: 4,
@@ -318,6 +387,32 @@ for (const [width, height] of [
         subtitle: "The village doors close. The pack wakes.",
       });
 async function stream() {
+  for (const answer of ["Peek", "Sleep"]) {
+    const { game, house } = nightCase("Werewolf");
+    let calls = 0;
+    global.api = async (_, opts) => {
+      const payload = JSON.parse(opts.body);
+      const v = JSON.parse(payload.messages[1].content.split("\n")[0]);
+      assert.equal(v.phase, "Peek");
+      assert.deepEqual(v.legalTargets, ["Peek", "Sleep"]);
+      assert(!v.you.suggestedTarget && !v.windows && !v.visits && !v.sighting);
+      calls++;
+      return { json: async () => ({ message: { content: JSON.stringify({ answer }) } }) };
+    };
+    await askSleeper(game, "test");
+    await askSleeper(game, "test");
+    assert.equal(calls, 1);
+    assert.equal(view(game).windows.length, answer === "Peek" ? 1 : 0);
+    const [ai] = game.asked;
+    act(game, house.name);
+    assert.equal(game.visits[0].target, house);
+    if (answer === "Peek") {
+      assert(ai.notes[0].includes(house.name));
+      assert(ai.notes[0].includes(game.viewer.name));
+      assert(!canPeek(game, ai));
+    }
+  }
+
   global.api = async () => ({ json: async () => ({ message: { content: '{"answer":""}' } }) });
   for (const category of ["Places", "Animals", "Objects", "Food"]) {
     const game = create("Impostor", "Insider", category);
