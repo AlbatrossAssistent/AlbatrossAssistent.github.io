@@ -103,6 +103,13 @@
   });
   const main = root.querySelector("main"),
     dialog = root.querySelector("dialog");
+  function screenLabel() {
+    return screen.full() ? (german() ? "Fenster" : "Window") : german() ? "Vollbild" : "Fullscreen";
+  }
+  const screen = window.cardScreen(host, dialog, () => {
+    const b = main.querySelector('[data-do="screen"]');
+    if (b) b.textContent = screenLabel();
+  });
   const remote = "wss://burrow-72h3.onrender.com/quartett",
     web = "https://albatrossassistent.github.io/public/quartett.html";
   const standalone = document.querySelector("[data-quartett-page]");
@@ -275,7 +282,7 @@
         ? `<div class="wait"><small>Private table · ${cap()}</small><h2>${invite ? "Invite a friend" : "Connecting…"}</h2>
       ${invite ? `<p>Send this single-use link to one friend. Keep this table open.</p><input readonly aria-label="Invite link" value="${escape(invite)}">${action("copy", "Copy invite link", "hot")}<p role="status">Waiting for your friend…</p>` : "<p>The server may take a moment to wake up.</p>"}</div>`
         : home();
-    main.innerHTML = `<header>${stamp}<div>${action("help", "Rules &amp; sources", "plain")}${live ? action("leave", state ? "Leave" : "Cancel", "plain") : ""}</div></header>${notice ? '<p role="alert">' + escape(notice) + "</p>" : ""}${failed ? action("retry", "Retry", "hot") + " " + action("offline", "Use offline rules") : ""}${game ? '<small class="engine" translate="no">' + escape(model === "offline" ? (german() ? "Offline · Regeln" : "Offline · rules") : model) + "</small>" : ""}${page}`;
+    main.innerHTML = `<header>${stamp}<div>${action("screen", screenLabel(), "plain")}${action("help", "Rules &amp; sources", "plain")}${live ? action("leave", state ? "Leave" : "Cancel", "plain") : ""}</div></header>${notice ? '<p role="alert">' + escape(notice) + "</p>" : ""}${failed ? action("retry", "Retry", "hot") + " " + action("offline", "Use offline rules") : ""}${game ? '<small class="engine" translate="no">' + escape(model === "offline" ? (german() ? "Offline · Regeln" : "Offline · rules") : model) + "</small>" : ""}${page}`;
     if (!live)
       CardAI.mount(root, (m) => {
         model = m;
@@ -341,6 +348,7 @@
     display(rules.view(game, 0));
   }
   function leave(reason = "") {
+    screen.exit();
     clearTimeout(botTimer);
     request?.abort();
     failed = false;
@@ -398,10 +406,15 @@
         render();
         playBot();
         break;
+      case "screen":
+        screen.full() ? screen.exit() : screen.enter();
+        break;
       case "solo":
+        screen.enter();
         solo();
         break;
       case "host":
+        screen.enter();
         online();
         break;
       case "help":
@@ -458,6 +471,6 @@
       main.textContent = "Could not load the deck. Reopen Quartett to retry.";
     }
   }
-  window.Quartett = { open };
+  window.Quartett = { open, pause: screen.exit };
   if (standalone) open(standalone);
 })();

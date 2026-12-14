@@ -7,58 +7,124 @@ const deck = require("../public/quartett.json");
 const N = require("../public/nightjar");
 const offline = { offline: "offline" };
 
-test("Lies keeps the latest play sealed until challenged, including a final claim", () => {
-  const g = L.create(2);
+const P = require("../public/peter-engine");
+test("Lies keeps a suit until a challenge, including a final claim", () => {
+  const g = L.create(3);
   g.turn = 0;
-  g.hands = [[0, 1], [14], [2]];
-  assert.ok(!L.play(g, 0, [0, 0]));
-  assert.ok(!L.play(g, 0, [2]));
-  assert.ok(!L.play(g, 1, [14]));
-  assert.ok(L.play(g, 0, [0]));
-  assert.ok(!L.settle(g, 0));
-  L.settle(g, null);
-  assert.ok(!g.result.revealed);
-  L.next(g);
-  assert.ok(L.play(g, 1, [14]));
+  g.hands = [[0, 1], [2], [3]];
+  assert.ok(!L.play(g, 0, [0, 0], "♠"));
+  assert.ok(!L.play(g, 0, [2], "♠"));
+  assert.ok(!L.play(g, 1, [2], "♠"));
+  assert.ok(!L.play(g, 0, [0]));
+  assert.ok(L.play(g, 0, [0], "♠"));
+  assert.equal(g.turn, 1);
+  assert.ok(!L.settle(g, 1, false));
+  assert.ok(!L.settle(g, 2, true));
+  assert.ok(!L.play(g, 1, [2], "♥"));
+  assert.ok(L.play(g, 1, [2]));
+  assert.equal(g.phase, "final");
   assert.equal(g.winner, null);
-  L.settle(g, 2);
+  assert.ok(!L.play(g, 2, [3]));
+  assert.ok(!L.settle(g, 0, true));
+  assert.ok(L.settle(g, 2, true));
   assert.equal(g.winner, 1);
-  assert.deepEqual(g.result.revealed, ["2♥"]);
-  assert.deepEqual(g.hands[2], [2, 0, 14]);
+  assert.deepEqual(g.result.revealed, ["9♠"]);
+  assert.deepEqual(g.hands[2], [3, 0, 2]);
   assert.ok(!L.next(g));
 });
-test("a caught liar takes the pile and cannot win", () => {
-  const g = L.create(1);
-  g.hands = [[0, 5], [2]];
-  g.turn = 0;
-  L.play(g, 0, [0, 5]);
-  L.settle(g, 1);
-  assert.equal(g.result.lied, true);
-  assert.equal(g.winner, null);
-  assert.equal(g.hands[0].length, 2);
-  assert.equal(g.pile.length, 0);
+test("an unchallenged final bluff wins without exposure", () => {
+  const g = L.create(4);
+  g.turn = 3;
+  assert.ok(L.play(g, 3, [...g.hands[3]], "♥"));
+  assert.equal(g.turn, 0);
+  assert.ok(L.settle(g, 0, false));
+  assert.equal(g.winner, 3);
+  assert.ok(!g.result.revealed);
 });
-test("Lies preserves 52 cards across 1 to 6 opponents and wraps ranks", async () => {
+test("only the latest play is checked and the loser opens the next chain", () => {
+  const g = L.create(3, "rank");
+  g.turn = 1;
+  g.hands = [
+    [3, 4],
+    [1, 2],
+    [0, 8, 7],
+  ];
+  L.play(g, 1, [1], "7");
+  L.play(g, 2, [0, 8]);
+  assert.ok(L.settle(g, 0, true));
+  assert.deepEqual(g.result.revealed, ["7♠", "7♥"]);
+  assert.equal(g.result.taken, 3);
+  assert.equal(g.turn, 0);
+  L.next(g);
+  assert.ok(!L.settle(g, 0, true));
+  assert.ok(L.play(g, 0, [3, 4], "10"));
+  assert.ok(L.settle(g, 1, true));
+  assert.equal(g.turn, 0);
+  assert.equal(g.hands[0].length, 5);
+});
+test("mixed final plays return the whole pile and duplicate faces have distinct IDs", () => {
+  const g = L.create(6);
+  g.turn = 0;
+  g.hands = [[1, 33, 2, 34, 10], [3], [0], [8], [14], [16]];
+  assert.ok(L.play(g, 0, [1, 33, 2, 34, 10], "♠"));
+  assert.ok(L.settle(g, 1, true));
+  assert.equal(g.winner, null);
+  assert.equal(g.turn, 0);
+  assert.deepEqual(g.hands[0], [1, 33, 2, 34, 10]);
+  assert.equal(g.result.revealed[0], g.result.revealed[1]);
+});
+test("Skat deals, clockwise play and all 31 Schwarzer Peter cards are conserved", async () => {
   let seed = 5;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let bots = 1; bots <= 6; bots++) {
-    const g = L.create(bots, random);
-    const counts = g.hands.map((h) => h.length);
-    assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
-    for (let round = 0; round < 300 && g.winner === null; round++) {
-      assert.equal(g.rank, round % 13);
-      const cards = await L.decision(g, g.turn, "offline", offline, null, random);
-      assert.ok(L.play(g, g.turn, cards));
-      const other = (g.turn + 1) % g.hands.length;
-      const call = await L.decision(g, other, "offline", offline, null, random);
-      assert.ok(L.settle(g, call ? other : null));
-      assert.deepEqual(
-        [...g.pile, ...g.hands.flat()].sort((a, b) => a - b),
-        Array.from({ length: 52 }, (_, i) => i),
-      );
-      L.next(g);
+  assert.throws(() => L.create(2));
+  assert.throws(() => L.create(9));
+  for (let n = 3; n <= 8; n++) {
+    for (const mode of ["suit", "rank"]) {
+      const g = L.create(n, mode, random),
+        size = n >= 6 ? 64 : 32;
+      const counts = g.hands.map((h) => h.length);
+      assert.equal(g.hands.flat().length, size);
+      assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
+      for (let turn = 0; turn < 500 && g.winner === null; turn++) {
+        const prev = g.turn;
+        if (g.phase === "result") {
+          L.next(g);
+          continue;
+        }
+        if (g.turn === 0) {
+          if (g.phase === "final" || (g.claim && random() < 0.25)) L.settle(g, 0, true);
+          else L.play(g, 0, [g.hands[0][0]], g.claim?.category ?? L.category(mode, g.hands[0][0]));
+        } else {
+          const move = await L.decision(g, "offline", offline, null, random);
+          assert.ok(move.cards ? L.play(g, prev, move.cards, move.category) : L.settle(g, prev, move.challenge));
+        }
+        if (!g.result) assert.equal(g.turn, (prev + 1) % n);
+        assert.deepEqual(
+          [...g.pile, ...g.hands.flat()].sort((a, b) => a - b),
+          Array.from({ length: size }, (_, i) => i),
+        );
+      }
+      assert.notEqual(g.winner, null);
     }
-    assert.notEqual(g.winner, null);
+    for (let i = 0; i < 30; i++) {
+      const p = P.create(n, random);
+      for (let turn = 0; turn < 1000 && p.phase === "draw"; turn++) {
+        assert.notEqual(p.turn, p.from);
+        assert.ok(p.hands[p.turn].length);
+        assert.ok(!P.draw(p, p.from, 0));
+        assert.ok(!P.draw(p, p.turn, p.hands[p.from].length));
+        const index = await P.decision(p, "offline", offline, null, random);
+        assert.ok(P.draw(p, p.turn, index, random));
+        for (const hand of p.hands) assert.equal(new Set(hand.map(P.pair)).size, hand.length);
+        assert.deepEqual(
+          [...p.discard, ...p.hands.flat()].sort((a, b) => a - b),
+          Array.from({ length: 31 }, (_, i) => i),
+        );
+        if (!p.result.match && p.result.seat && p.result.source) assert.ok(!("card" in p.result));
+      }
+      assert.equal(p.phase, "finished");
+      assert.deepEqual(p.hands[p.loser], [30]);
+    }
   }
 });
 test("model choices use only private hands and public claims", async () => {
@@ -69,15 +135,23 @@ test("model choices use only private hands and public claims", async () => {
       assert.deepEqual(v.hand, g.hands[v.you].map(L.label));
       assert.ok(!("pile" in v || "hands" in v));
       if (v.claim) {
-        assert.deepEqual(Object.keys(v.claim).sort(), ["count", "rank", "seat"]);
+        assert.deepEqual(Object.keys(v.claim).sort(), ["category", "count", "seat"]);
         return "challenge";
       }
       return choices[0];
     },
   };
-  const ids = await L.decision(g, 1, "model", ai);
-  L.play(g, 1, ids);
-  assert.ok(await L.decision(g, 2, "model", ai));
+  const move1 = await L.decision(g, "model", ai);
+  assert.ok(L.play(g, 1, move1.cards, move1.category));
+  assert.ok((await L.decision(g, "model", ai)).challenge);
+  const p = P.create(4);
+  await P.decision(p, "model", {
+    choose: async (model, task, v, choices) => {
+      assert.deepEqual(Object.keys(v).sort(), ["blackCat", "counts", "from", "recent", "you", "yourPictures"]);
+      assert.equal(choices.length, p.hands[p.from].length);
+      return choices[0];
+    },
+  });
   const q = Q.create(deck, 16, undefined, 7);
   q.blocked = "age";
   const move = await Q.modelPick(

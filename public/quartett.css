@@ -878,3 +878,57 @@ dialog a {
     font-size: clamp(42px, 12cqw, 74px);
   }
 }
+
+:host(:fullscreen),
+:host([data-expanded]) {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  z-index: 2147483646;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  background: #182b30;
+  border: 0;
+}
+:host(:fullscreen) main,
+:host([data-expanded]) main {
+  max-width: 1220px;
+  margin: auto;
+  min-height: 100%;
+}
+.cards section,
+.group > div:first-child {
+  perspective: 1150px;
+}
+.cards .card,
+.group .card {
+  box-shadow:
+    0 2px #e3cfa9,
+    0 4px var(--ink),
+    0 6px #ead8b4,
+    0 8px var(--ink),
+    0 18px 22px #3222113a;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .cards .card:not(.back),
+  .group .card {
+    transform: rotateX(3deg);
+    transition: transform 0.23s;
+  }
+  .cards .card:not(.back):hover,
+  .group .card:hover {
+    transform: translateZ(13px);
+  }
+}
+@container (max-width:450px) {
+  header {
+    flex-wrap: wrap;
+  }
+  header > div {
+    flex-wrap: wrap;
+  }
+}

@@ -1,5 +1,8 @@
 // German interface strings. Unlisted labels keep their English text.
 window.AlbatrossGerman = {
+  "Open AI games → Card games for German and Austrian Lies, Schwarzer Peter and Quartett. Deal to enter fullscreen.": "Unter KI-Spiele → Kartenspiele findest du Lügen, Schwarzer Peter und Quartett. Beim Austeilen startet der Vollbildmodus.",
+  "Card games": "Kartenspiele",
+  "Lies, Schwarzer Peter and Quartett": "Lügen, Schwarzer Peter und Quartett",
   "AI model": "KI-Modell",
   "Balanced decisions in Nightjar. Play Lies or Quartett with up to six opponents using your local AI model.": "Ausgewogene Entscheidungen in Nightjar. Spiele Lügen oder Quartett mit bis zu sechs Gegnern über dein lokales KI-Modell.",
   "Lies": "Lügen",

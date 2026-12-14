@@ -6421,8 +6421,7 @@ function renderHome() {
     ]],
     ["AI games", [
       ["nightjar", $("#goAigames svg").outerHTML, "Nightjar", "Impostor and Werewolf · social deduction with local AI"],
-      ["lies", $("#goAigames svg").outerHTML, "Lies", "Bluff and challenge 1–6 opponents with a local AI model"],
-      ["quartett", $("#goAigames svg").outerHTML, "Quartett", "Despots & Tyrants · play against 1–6 bots or invite a friend"],
+      ["cards", $("#goAigames svg").outerHTML, "Card games", "Lies, Schwarzer Peter and Quartett"],
       ["detect", I.detect, "Detect", "find people and things in the camera, screen or a picture"],
       ["range", I.range, "Target range", "a game where the AI aims at targets"],
     ]],
@@ -6494,6 +6493,7 @@ function renderHome() {
     else if (g === "mail") setView("mail");
     else if (g === "hub") setView("hub");
     else if (g === "shortcuts") setView("shortcuts");
+    else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
     else if (g === "remote") setView("remote");
@@ -8211,8 +8211,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.18";
+const APP_VERSION = "2026-12-14.19";
 const WHATS_NEW = [
+  ["2026-12-14.19", ["Open AI games → Card games for German and Austrian Lies, Schwarzer Peter and Quartett. Deal to enter fullscreen."]],
   ["2026-12-14.18", ["Balanced decisions in Nightjar. Play Lies or Quartett with up to six opponents using your local AI model."]],
   ["2026-12-14.17", ["Switch between English and German in Settings → Appearance. Quartett now has three bot difficulties, five revised stats and historical anecdotes with sources."]],
   ["2026-12-14.16", ["Choose one to six AI opponents in Quartett. See every revealed card and follow the remaining players if you run out of cards."]],
