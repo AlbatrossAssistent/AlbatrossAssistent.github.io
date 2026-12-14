@@ -125,7 +125,7 @@ internal object CamapsPeer {
             val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
             if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || (state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes") &&
-                    !Regex("^close:[dn][0-9a-f]{12}$").matches(state))) return
+                    !Regex("^close:[dnx][0-9a-f]{12}$").matches(state))) return
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)

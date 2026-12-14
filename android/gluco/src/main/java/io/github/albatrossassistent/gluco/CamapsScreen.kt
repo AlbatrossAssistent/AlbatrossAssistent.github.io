@@ -113,8 +113,8 @@ class CamapsScreen : AccessibilityService() {
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
             // the main phone lists and closes this phone's notifications and CamAPS's message box (SpareNotes)
-            if (state == "notes") return@Server SpareNotes.list(this, camapsBox()).toString()
-            if (state.startsWith("close:")) return@Server SpareNotes.close(state.removePrefix("close:"), camapsBox()) { button -> pressBox(button) }
+            if (state == "notes") return@Server SpareNotes.list(this, camapsBoxes()).toString()
+            if (state.startsWith("close:")) return@Server SpareNotes.close(state.removePrefix("close:"), camapsBoxes()) { box -> pressBox(box) }
                 .also { log("Closed something on this phone, asked by the main phone: $it") }
             // the patient's phone switches this phone's wireless debugging on or off (Two phones → Spare phone)
             // it stays wanted: Android switches it off whenever Wi-Fi reconnects, and adbKeep() switches it on again
@@ -356,16 +356,19 @@ class CamapsScreen : AccessibilityService() {
         handler.post { try { out = block() } catch (_: Exception) {} finally { latch.countDown() } }
         latch.await(3, java.util.concurrent.TimeUnit.SECONDS); return out
     }
-    private fun camapsBox(): org.json.JSONObject? = onMain {
-        if (locked()) return@onMain null      // (also with the screen off: an alarm box comes up then too)
-        val r = rootInActiveWindow ?: return@onMain null
-        if (r.packageName?.toString() !in packages) null else SpareNotes.dialog(r)
-    } as? org.json.JSONObject
-    /** presses the box's one button, found again right now: only ever called for a one-button box that only acknowledges */
-    private fun pressBox(button: String): Boolean = onMain {
+    @Suppress("UNCHECKED_CAST")
+    private fun camapsBoxes(): List<org.json.JSONObject> = (onMain {
+        if (locked()) return@onMain emptyList<org.json.JSONObject>()      // (also with the screen off: an alarm box comes up then too)
+        val r = rootInActiveWindow ?: return@onMain emptyList<org.json.JSONObject>()
+        if (r.packageName?.toString() !in packages) emptyList() else listOfNotNull(SpareNotes.dialog(r)) + SpareNotes.cards(r)
+    } as? List<org.json.JSONObject>) ?: emptyList()
+    /** presses a box's one button or a card's ×, found again right now: only for ones that are still there and closable */
+    private fun pressBox(box: org.json.JSONObject): Boolean = onMain {
         val r = rootInActiveWindow ?: return@onMain false
-        if (r.packageName?.toString() !in packages || SpareNotes.dialog(r)?.optBoolean("closable") != true) return@onMain false
-        press(r, setOf(button))
+        if (r.packageName?.toString() !in packages) return@onMain false
+        val id = box.getString("id")
+        if (id.startsWith("x")) SpareNotes.cards(r, press = id).isNotEmpty()
+        else SpareNotes.dialog(r)?.takeIf { it.optString("id") == id && it.optBoolean("closable") }?.let { press(r, setOf(it.getJSONArray("buttons").getString(0))) } == true
     } == true
 
     // The patient's phone asked the spare to wake up (Two phones → Wake): the screen turns on and CamAPS opens, so reading goes on.

@@ -54,10 +54,58 @@ object SpareNotes {
             .put("buttons", JSONArray(buttons)).put("closable", closable).put("kind", "box").put("at", System.currentTimeMillis())
     }
 
-    /** What the main phone is sent: the notifications and the CamAPS box ([box] from the screen reader). */
-    fun list(c: Context, box: JSONObject?): JSONArray {
+    // CamAPS's own messages inside the app: a card with texts and a small × in its corner. The × only hides the message (and the
+    // spare runs CamAPS as a companion, which cannot switch anything in the therapy).
+    private val CLOSE_WORDS = setOf("close", "dismiss", "schließen", "ausblenden", "entfernen", "verwerfen", "x", "×", "✕", "✖")
+    private fun isCloseButton(n: AccessibilityNodeInfo, maxSide: Int): Boolean {
+        val r = android.graphics.Rect().also(n::getBoundsInScreen)
+        if (r.isEmpty || r.width() > maxSide || r.height() > maxSide) return false
+        val words = listOfNotNull(n.contentDescription?.toString(), n.text?.toString()).map { it.trim().lowercase() }
+        val id = n.viewIdResourceName?.lowercase() ?: ""
+        return words.any { it in CLOSE_WORDS } || ((id.contains("close") || id.contains("dismiss")) && words.all { it.isEmpty() || it in CLOSE_WORDS })
+    }
+    private fun texts(n: AccessibilityNodeInfo, skip: AccessibilityNodeInfo, out: MutableList<String>, depth: Int = 0) {
+        if (depth > 12 || out.size > 12 || !n.isVisibleToUser || n == skip) return
+        n.text?.toString()?.trim()?.takeIf { it.length in 1..400 && it.lowercase() !in CLOSE_WORDS }?.let { if (it !in out) out.add(it) }
+        for (i in 0 until n.childCount) n.getChild(i)?.let { texts(it, skip, out, depth + 1) }
+    }
+    /** The message cards with a × CamAPS shows ([press]: the card's id, to press its × now). */
+    fun cards(root: AccessibilityNodeInfo?, press: String? = null): List<JSONObject> {
+        root ?: return emptyList()
+        val screen = android.graphics.Rect().also(root::getBoundsInScreen)
+        val maxSide = maxOf(screen.width(), screen.height()) / 6
+        val out = mutableListOf<JSONObject>(); var editable = false; var seen = 0
+        val xs = mutableListOf<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+            if (++seen > 600 || depth > 30 || !n.isVisibleToUser) return
+            if (n.isEditable) editable = true
+            if (isCloseButton(n, maxSide)) xs.add(n)
+            for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+        }
+        walk(root, 0)
+        for (x in xs) {
+            // the card: the nearest container around the × that has texts of its own
+            var card: AccessibilityNodeInfo? = x.parent; var words = mutableListOf<String>(); var up = 0
+            while (card != null && up < 5) { words = mutableListOf(); texts(card, x, words); if (words.isNotEmpty()) break; card = card.parent; up++ }
+            if (card == null || words.isEmpty()) continue
+            val cr = android.graphics.Rect().also(card::getBoundsInScreen)
+            val small = cr.height() < screen.height() / 2
+            val all = words.joinToString(" ")
+            val closable = small && !editable
+            val id = "x" + hash(all)
+            android.util.Log.i("GlucoNotes", "card $id closable=$closable small=$small editable=$editable x=${x.viewIdResourceName}/${x.contentDescription}/${x.className} texts=${words.size}")
+            if (press != null) { if (id == press && closable) { var b: AccessibilityNodeInfo? = x; while (b != null && !b.isClickable) b = b.parent
+                return if (b?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) listOf(JSONObject().put("pressed", true)) else emptyList() }; continue }
+            out.add(JSONObject().put("id", id).put("app", "CamAPS FX").put("title", words.first().take(200)).put("text", words.drop(1).joinToString(" · ").take(500))
+                .put("buttons", JSONArray().put("×")).put("closable", closable).put("kind", "card").put("at", System.currentTimeMillis()))
+        }
+        return out.distinctBy { it.getString("id") }
+    }
+
+    /** What the main phone is sent: the notifications and CamAPS's boxes and message cards ([boxes] from the screen reader). */
+    fun list(c: Context, boxes: List<JSONObject>): JSONArray {
         val out = JSONArray()
-        box?.let { out.put(it) }
+        boxes.forEach { out.put(it) }
         val l = GlucoseListener.instance ?: return out
         val pm = c.packageManager
         val all = try { l.activeNotifications ?: emptyArray() } catch (_: Exception) { emptyArray() }
@@ -76,12 +124,12 @@ object SpareNotes {
         return out
     }
 
-    /** Closes one on the spare phone; [pressBox] presses the box's one acknowledging button. Returns done, gone or refused. */
-    fun close(id: String, box: JSONObject?, pressBox: (String) -> Boolean): String {
-        if (id.startsWith("d")) {
-            if (box == null || box.optString("id") != id) return "gone"
+    /** Closes one on the spare phone; [press] presses a box's one acknowledging button or a card's ×. Returns done, gone or refused. */
+    fun close(id: String, boxes: List<JSONObject>, press: (JSONObject) -> Boolean): String {
+        if (id.startsWith("d") || id.startsWith("x")) {
+            val box = boxes.firstOrNull { it.optString("id") == id } ?: return "gone"
             if (!box.optBoolean("closable")) return "refused"
-            return if (pressBox(box.getJSONArray("buttons").getString(0))) "done" else "gone"
+            return if (press(box)) "done" else "gone"
         }
         val l = GlucoseListener.instance ?: return "gone"
         val sbn = (try { l.activeNotifications ?: emptyArray() } catch (_: Exception) { emptyArray() }).firstOrNull { "n" + hash(it.key) == id } ?: return "gone"
@@ -118,7 +166,7 @@ object SpareNotes {
         if (n.optBoolean("closable")) {
             val close = PendingIntent.getBroadcast(c, id.hashCode(), Intent(c, SpareNoteReceiver::class.java).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(Notification.Action.Builder(null, if (n.optString("kind") == "box") "Press " + n.getJSONArray("buttons").getString(0) + " on spare" else "Close on spare", close).build())
-        } else if (n.optString("kind") == "box") b.setSubText("Answer this on the spare phone")
+        } else if (n.optString("kind") != "note") b.setSubText("Close or answer this on the spare phone itself")
         runCatching { nm.notify(id, 7, b.build()) }
     }
     /** Closes it on the spare phone (from the notification's button or Gluco's list); returns a text for the patient. */
