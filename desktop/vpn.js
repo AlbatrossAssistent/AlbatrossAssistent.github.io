@@ -2,8 +2,9 @@
 // Moonbase Browser's VPN: the browser's traffic (only the browser's, not the rest of the PC) goes through another server, so sites
 // see that server's address instead of yours, and your network sees only a connection to it.
 //  - Tor: free, no account, the most private (three relays, none knows both you and the site); slower. Tor itself (the official
-//    "Tor Expert Bundle" from torproject.org) is downloaded the first time, after asking, and checked against its known SHA-256.
-//    A country can be chosen for where you appear to be.
+//    "Tor Expert Bundle" from torproject.org, checked against its known SHA-256) comes inside the app (desktop/prepare.js puts it
+//    in resources/tor); without it, it's downloaded the first time, after asking. A country can be chosen for where you appear
+//    to be, and "New Tor route" switches to new relays (a new address) at once.
 //  - your VPN (WireGuard): the WireGuard file from a VPN service (Proton VPN, Mullvad, IVPN, Windscribe, your own server ...).
 //    wireproxy (ISC license, github.com/windtf/wireproxy) runs it just for the browser; downloaded the first time, after asking,
 //    and checked. The file holds the VPN's private key: it is kept encrypted with Windows' key for your account.
@@ -44,12 +45,15 @@ function create({ app, dialog, safeStorage, log }) {
 
   const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
   const portOpen = (port) => new Promise((res) => { const c = net.connect(port, "127.0.0.1"); c.once("connect", () => { c.destroy(); res(true); }); c.once("error", () => res(false)); });
-  function stopProc() { if (proc) { try { proc.kill(); } catch {} proc = null; } }
+  function stopProc() { if (proc) { try { proc.kill(); } catch {} proc = null; } ctl = null; }
+  let ctl = null;          // Tor's control port (127.0.0.1 only, with a secret cookie file): for "New Tor route"
+  // the Tor that comes with the app (resources/tor), or one prepared next to this file while developing
+  const bundledTor = () => findExe(app.isPackaged ? path.join(process.resourcesPath, "tor") : path.join(__dirname, "tor"), "tor.exe");
 
   // the helper programs: downloaded once (after asking), checked against the known SHA-256, unpacked with Windows' own tar
   async function ensure(kind, parent) {
     const spec = kind === "tor" ? TOR : WIREPROXY, dir = path.join(DIR, kind + "-" + spec.version);
-    const exe = findExe(dir, kind === "tor" ? "tor.exe" : "wireproxy.exe");
+    const exe = (kind === "tor" && bundledTor()) || findExe(dir, kind === "tor" ? "tor.exe" : "wireproxy.exe");
     if (exe) return exe;
     const r = await dialog.showMessageBox(parent || undefined, {
       type: "question", buttons: ["Download", "Cancel"], defaultId: 0, cancelId: 1, title: "Moonbase Browser · VPN",
@@ -95,9 +99,10 @@ function create({ app, dialog, safeStorage, log }) {
   async function startTor(country, parent, my) {
     const exe = await ensure("tor", parent);
     if (my !== gen) return "";
-    const port = await freePort(), data = path.join(DIR, "tor-data"), root = path.dirname(path.dirname(exe));
+    const port = await freePort(), cport = await freePort(), data = path.join(DIR, "tor-data"), root = path.dirname(path.dirname(exe));
     fs.mkdirSync(data, { recursive: true });
-    const args = ["--SocksPort", "127.0.0.1:" + port, "--DataDirectory", data, "--ClientOnly", "1", "--AvoidDiskWrites", "1", "--ControlPort", "0", "--Log", "notice stdout"];
+    const cookie = path.join(data, "control_auth_cookie");
+    const args = ["--SocksPort", "127.0.0.1:" + port, "--DataDirectory", data, "--ClientOnly", "1", "--AvoidDiskWrites", "1", "--ControlPort", "127.0.0.1:" + cport, "--CookieAuthentication", "1", "--CookieAuthFile", cookie, "--Log", "notice stdout"];
     for (const [k, f] of [["--GeoIPFile", "geoip"], ["--GeoIPv6File", "geoip6"]]) { const g = path.join(root, "data", f); if (fs.existsSync(g)) args.push(k, g); }
     if (country) args.push("--ExitNodes", "{" + country + "}", "--StrictNodes", "1");
     set({ progress: "Connecting to Tor…" });
@@ -113,7 +118,26 @@ function create({ app, dialog, safeStorage, log }) {
       });
       p.once("exit", (code) => { clearTimeout(tm); rej(new Error("Tor stopped (" + code + "): " + (tail.split("\n").filter((l) => /\[(warn|err)\]/.test(l)).pop() || "").replace(/^.*\] /, ""))); });
     });
+    ctl = { port: cport, cookie };
     return "socks5://127.0.0.1:" + port;
+  }
+  // "New Tor route": Tor picks new relays for everything from now on (sites see a new address)
+  function newRoute() {
+    if (!ctl || st.mode !== "tor" || st.state !== "on") return Promise.resolve(false);
+    const { port, cookie } = ctl;
+    return new Promise((res) => {
+      let hex = ""; try { hex = fs.readFileSync(cookie).toString("hex"); } catch { return res(false); }
+      const c = net.connect(port, "127.0.0.1"); let out = "", step = 0;
+      const done = (ok) => { try { c.end("QUIT\r\n"); } catch {} res(ok); };
+      c.setTimeout(8000, () => done(false)); c.once("error", () => res(false));
+      c.on("connect", () => c.write("AUTHENTICATE " + hex + "\r\n"));
+      c.on("data", (d) => {
+        out += d; if (!/\r\n$/.test(out)) return;
+        const ok = /^250 /m.test(out); out = "";
+        if (!ok) return done(false);
+        if (step++ === 0) c.write("SIGNAL NEWNYM\r\n"); else { set({ ip: "", tor: false }); done(true); }
+      });
+    });
   }
   async function startWireguard(parent, my) {
     const conf = readWg();
@@ -186,10 +210,10 @@ function create({ app, dialog, safeStorage, log }) {
     } catch (e) { return { error: e.message }; }
   }
   return {
-    COUNTRIES, start, check, saveWg, hasWg: () => fs.existsSync(WG_FILE),
-    status: () => ({ ...st }),
+    COUNTRIES, start, check, saveWg, newRoute, hasWg: () => fs.existsSync(WG_FILE),
+    status: () => ({ ...st, torBuiltIn: !!bundledTor() }),
     onChange: (fn) => { onChange = fn; },
     stop() { gen++; stopProc(); },
   };
 }
-module.exports = { create, COUNTRIES };
+module.exports = { create, COUNTRIES, TOR };

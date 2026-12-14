@@ -169,6 +169,12 @@ const R = {
         ${item("Take tracking tags off links", "Removes utm_, fbclid, gclid and the like from addresses before they load", sw(p.cleanLinks !== false, ["set", { group: "privacy", k: "cleanLinks", v: p.cleanLinks === false }]))}
         ${item("Secure DNS", "Looks up site names over HTTPS, so your network can't see or change them", sw(p.doh, ["set", { group: "privacy", k: "doh", v: !p.doh }]))}
       </div>
+      <h2>Security</h2><div class="card">
+        ${item("HTTPS-only", "Opens the encrypted version of every site. If a site has none, you see a warning first and decide.", sw(p.httpsOnly, ["set", { group: "privacy", k: "httpsOnly", v: !p.httpsOnly }]))}
+        ${item("Hide my IP address from WebRTC", "Video calls and games can't tell sites your address inside your home network. With the VPN on, they only go through it.", sw(p.hideIp, ["set", { group: "privacy", k: "hideIp", v: !p.hideIp }]))}
+        ${item("Check downloads that can run programs", "Asks before keeping .exe, .msi, scripts and the like. Every download is marked as from the internet, so Windows SmartScreen checks it when you open it.", sw(p.warnRisky, ["set", { group: "privacy", k: "warnRisky", v: !p.warnRisky }]))}
+        ${S.main ? item("Clear data when the browser closes", "History, cookies, sign-ins and the cache are wiped every time. Bookmarks, extensions and settings stay.", sw(p.clearOnClose, ["set", { group: "privacy", k: "clearOnClose", v: !p.clearOnClose }])) : ""}
+      </div>
       <h2>Sites where blocking is off</h2><div class="card">${p.allow.length ? p.allow.map((s) => item(esc(s), "", `<button class="icon" title="Block on this site again" data-act='${esc(JSON.stringify(["allow-del", { site: s }]))}'>${IC.x}</button>`)).join("") : `<div class="empty">None. Turn blocking off for a site from the shield in the address bar.</div>`}</div>
       ${S.main ? `<h2>Clear browsing data</h2><div class="card"><div class="checks"><label><input type="checkbox" id="cH" checked>History</label><label><input type="checkbox" id="cC">Cookies and sign-ins</label><label><input type="checkbox" id="cK" checked>Cached files</label></div>
         <div class="item"><div class="grow s">Extensions and bookmarks stay. Private windows keep nothing anyway.</div><button class="btn danger" id="clearBtn">Clear data…</button></div></div>` : ""}
@@ -181,7 +187,7 @@ const R = {
     const sub = v.state === "on" ? (v.mode === "tor" ? "Through the Tor network" + (v.tor ? " · confirmed by check.torproject.org" : "") : v.mode === "wireguard" ? "Through your WireGuard VPN" : "Through your proxy") : v.state === "error" ? esc(v.error) : v.state === "connecting" ? "Pages wait until it's connected" : "Sites see your own address";
     const mode = (k, icon, name, small) => `<button class="mode${v.mode === k ? " on" : ""}" data-act='${esc(JSON.stringify(["vpn-set", { mode: k }]))}'>${icon}<b>${name}</b><small>${small}</small></button>`;
     return `<h1>VPN</h1><p class="lead">Only Moonbase Browser goes through it; the rest of the PC doesn't. If it drops, pages stop loading instead of leaking your address.</p>
-      <div class="hero"><span class="big ${big}">${IC.vpn}</span><div class="grow"><div class="t" style="font-size:17px;font-weight:650">${head}</div><div class="s" style="color:var(--muted)">${sub}</div></div>${v.state === "on" ? `<button class="btn" data-act='["vpn-check",{}]'>Check my address</button>` : ""}</div>
+      <div class="hero"><span class="big ${big}">${IC.vpn}</span><div class="grow"><div class="t" style="font-size:17px;font-weight:650">${head}</div><div class="s" style="color:var(--muted)">${sub}</div></div>${v.state === "on" && v.mode === "tor" ? `<button class="btn primary" data-act='["vpn-new",{}]' title="Tor picks new relays: sites see a new address">New Tor route</button>` : ""}${v.state === "on" ? `<button class="btn" data-act='["vpn-check",{}]'>Check my address</button>` : ""}</div>
       <h2>Connect through</h2><div class="modes">
         ${mode("off", IC.off, "Off", "Your own connection")}
         ${mode("tor", IC.tor, "Tor", "Free and the most private. Slower; some sites ask for captchas")}
@@ -193,7 +199,7 @@ const R = {
         ${item("WireGuard file", v.wgName ? esc(v.wgName) + " · stored encrypted" : "None yet. Download a WireGuard config from your VPN provider.", `<button class="btn" data-act='["vpn-file",{}]'>${v.wgName ? "Replace…" : "Choose file…"}</button>`)}
         ${item("Proxy", "e.g. socks5://127.0.0.1:1080 or http://host:8080", `<input class="field" id="proxy" placeholder="socks5://host:port" value="${esc(v.proxy || "")}" spellcheck="false"><button class="btn primary" id="proxyBtn">Use</button>`)}
       </div>
-      <p class="foot">Tor and WireGuard are downloaded once from torproject.org and GitHub the first time you choose them, and checked against a fixed hash.</p>`;
+      <p class="foot">${v.torBuiltIn ? "Tor (the official Tor Expert Bundle from torproject.org) is built into Moonbase Browser. WireGuard support is downloaded once from GitHub the first time you choose it, and checked against a fixed hash." : "Tor and WireGuard are downloaded once from torproject.org and GitHub the first time you choose them, and checked against a fixed hash."}</p>`;
   },
   search() {
     const p = S.privacy;

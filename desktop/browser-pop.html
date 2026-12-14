@@ -77,6 +77,27 @@ select { height: 28px; border-radius: 8px; border: 1px solid var(--line); backgr
 .omni .row { min-height: 40px; }
 .omni .row .ic { color: var(--muted); }
 .omni mark { background: none; color: inherit; font-weight: 700; }
+/* the menu's tools: a grid of tiles */
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px 4px 2px; }
+.tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 64px; border-radius: 11px; font-size: 11.5px; color: var(--fg); text-align: center; line-height: 1.15; padding: 0 2px; }
+.tool .ti { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--accent); transition: transform .12s; }
+.tool:hover { background: var(--soft2); }
+.tool:hover .ti { transform: scale(1.06); }
+.tool:active .ti { transform: scale(.96); }
+.tool.dim { opacity: .38; pointer-events: none; }
+.sect { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 4px; }
+.chk { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 10px 8px; }
+.chk span { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 10px; background: var(--soft); font-size: 12px; font-weight: 600; min-width: 0; }
+.chk span svg { width: 14px; height: 14px; }
+.chk .y { color: var(--good); background: color-mix(in srgb, var(--good) 11%, transparent); }
+.chk .n { color: var(--muted); }
+.cert { margin: 0 10px 6px; padding: 9px 12px; border-radius: 11px; background: var(--soft); font-size: 12px; color: var(--muted); line-height: 1.45; }
+.cert b { color: var(--fg); font-weight: 600; }
+.tor { margin: 0 10px 6px; padding: 8px 12px; border-radius: 11px; background: color-mix(in srgb, #7d4698 13%, transparent); color: var(--fg); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.tor svg { color: #a45ed0; }
+#card.toast { padding: 0 !important; border-radius: 999px; background: #2c2c30; color: #fff; border-color: transparent; }
+.toastIn { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 13px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.toastIn svg { color: #3fc463; }
 .title { font-weight: 650; padding: 8px 10px 4px; display: flex; align-items: center; justify-content: space-between; }
 .title a, .link { color: var(--accent); font-weight: 500; font-size: 12.5px; }
 </style>
@@ -116,8 +137,20 @@ const IC = {
   search: I('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),
   tab: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 3v6"/>'),
   arrow: I('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'),
+  cam: I('<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>'),
+  pdf: I('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>'),
+  book: I('<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>'),
+  pip: I('<path d="M2 10h6V4"/><path d="m2 4 6 6"/><path d="M21 10V7a2 2 0 0 0-2-2h-7"/><path d="M3 14v2a2 2 0 0 0 2 2h3"/><rect x="12" y="14" width="10" height="7" rx="1"/>'),
+  link: I('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+  dup: I('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
+  vol: I('<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>'),
+  mute: I('<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/><path d="m16.5 14.5 5-5"/><path d="m16.5 9.5 5 5"/>'),
+  check: I('<path d="M20 6 9 17l-5-5"/>'),
+  dot: I('<circle cx="12" cy="12" r="3"/>'),
+  shuffle: I('<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-7.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>'),
+  onion: I('<circle cx="12" cy="13" r="8"/><circle cx="12" cy="13" r="5"/><circle cx="12" cy="13" r="2"/><path d="M12 5c0-2 1-3 3-3"/>'),
 };
-const W = { menu: 290, shield: 330, site: 320, vpn: 340, dl: 370 };
+const W = { menu: 316, shield: 330, site: 320, vpn: 340, dl: 370 };
 let M = null;
 const call = (cmd, a) => mb.call(cmd, a || {});
 const act = (cmd, a) => call(cmd, a);                      // desktop/browser.js closes the popover for the actions that should
@@ -127,7 +160,19 @@ const size = (n) => !n ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toF
 
 const R = {
   menu(d) {
+    const tool = (icon, label, cmd, title, on = true) => `<button class="tool${on ? "" : " dim"}" data-c="${cmd}" title="${esc(title)}"><span class="ti">${icon}</span>${label}</button>`;
     return `<div style="width:${W.menu}px">
+      <div class="tools">
+        ${tool(IC.cam, "Screenshot", "shot", "Copy the page as a picture and save it (Ctrl+Shift+S)")}
+        ${tool(IC.pdf, "Save as PDF", "pdf", "Save this page as a PDF file", d.web)}
+        ${tool(IC.book, "Reader", "reader", "Just the article, in calm type (F9)", d.web)}
+        ${tool(IC.pip, "Picture in picture", "pip", "The video floats in its own little window", d.web)}
+        ${tool(IC.link, "Copy link", "copy-link", "Copy this page's address, without tracking tags", d.web)}
+        ${tool(IC.dup, "Duplicate", "duplicate", "Open this page again in a new tab")}
+        ${tool(d.muted ? IC.vol : IC.mute, d.muted ? "Unmute" : "Mute tab", "mute-tab", d.muted ? "Let this tab play sound again" : "Silence this tab")}
+        ${tool(IC.print, "Print", "print", "Print this page (Ctrl+P)")}
+      </div>
+      <hr>
       ${row(IC.plus, "New tab", "Ctrl+T", 'data-c="newtab"')}
       ${d.private ? "" : row(IC.priv, "New private window", "Ctrl+Shift+N", 'data-c="private"')}
       ${d.main && d.docked ? row(IC.win, "Open in its own window", "", 'data-c="own-window"') : ""}
@@ -142,7 +187,6 @@ const R = {
       ${d.closed ? row(IC.reopen, "Reopen closed tab", "Ctrl+Shift+T", 'data-c="reopen"') : ""}
       <hr>
       ${d.own ? row(IC.find, "Find on page…", "Ctrl+F", 'data-c="find-open"') : ""}
-      ${row(IC.print, "Print…", "Ctrl+P", 'data-c="print"')}
       ${d.main ? row(IC.puzzle, "Extensions", "", 'data-c="settings-open" data-a=\'{"section":"extensions"}\'') : ""}
       ${row(IC.gear, "Settings", "", 'data-c="settings-open"')}
       ${row(IC.code, "Developer tools", "F12", 'data-c="devtools"')}
@@ -162,12 +206,17 @@ const R = {
       <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "thirdParty", v: !d.thirdParty })}'><span class="grow">No cookies for third parties</span>${sw(d.thirdParty)}</button>
       <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "cleanLinks", v: !d.cleanLinks })}'><span class="grow">Take tracking tags off links</span>${sw(d.cleanLinks)}</button>
       <div class="note">${Number(d.total || 0).toLocaleString()} trackers and ads blocked so far · searches go to ${esc(d.engine)}</div>
+      <hr><div class="sect">Security</div>
+      <div class="chk">${[[d.httpsOnly, "HTTPS-only"], [d.doh, "Secure DNS"], [d.hideIp || d.vpn, d.vpn ? "IP hidden (VPN)" : "Local IP hidden"], [d.warnRisky, "Download check"]].map(([on, t]) => `<span class="${on ? "y" : "n"}">${on ? IC.check : IC.dot}${t}</span>`).join("")}</div>
+      <button class="row" data-c="set" data-keep data-a='${JSON.stringify({ group: "privacy", k: "httpsOnly", v: !d.httpsOnly })}'><span class="grow">HTTPS-only<span class="sub">Encrypted sites only, or a warning</span></span>${sw(d.httpsOnly)}</button>
       ${row(IC.gear, "Privacy settings", "", 'data-c="settings-open" data-a=\'{"section":"privacy"}\'')}
     </div>`;
   },
   site(d) {
     return `<div style="width:${W.site}px">
       <div class="head"><span class="big ${d.secure ? "good" : "warn"}">${d.secure ? IC.lock : IC.warn}</span><div class="grow"><div class="t ell">${esc(d.host)}</div><span class="sub">${d.secure ? "Connection is secure" : "Not secure: what you send can be read on the way"}</span></div></div>
+      ${d.secure && d.cert ? `<div class="cert">Certificate from <b>${esc(d.cert.by || "an unknown issuer")}</b>${d.cert.until ? ` · valid until ${esc(new Date(d.cert.until).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}` : ""}</div>` : ""}
+      ${!d.secure && d.httpOk ? `<div class="cert">You chose to open this site without encryption. HTTPS-only asks again next time the browser starts.</div>` : ""}
       ${d.perms.length ? `<hr>${d.perms.map((p) => `<button class="row" data-c="perm-set" data-keep data-a='${esc(JSON.stringify({ key: p.key, v: !p.allow }))}'><span class="grow">May ${esc(p.label)}</span>${sw(p.allow)}</button>`).join("")}` : ""}
       <hr>
       <div class="row"><span class="ic">${IC.cookie}</span><span class="grow">${d.private ? "Cookies are wiped with this window" : d.cookies ? `${d.cookies} cookie${d.cookies === 1 ? "" : "s"} from this site` : "No cookies from this site"}</span>${d.cookies ? `<button class="btn" data-c="site-clear">Clear</button>` : ""}</div>
@@ -182,8 +231,9 @@ const R = {
       <div class="head"><span class="big ${v.state === "on" ? "good" : v.state === "error" ? "bad" : v.state === "connecting" ? "warn" : "off"}">${IC.vpn}</span><div class="grow"><div class="t">VPN</div><span class="sub">Only for this browser</span></div></div>
       <div class="state ${v.state}">${st}</div>
       <div class="modes">${mode("off", "Off", "Your own address")}${mode("tor", "Tor", "Free · most private")}${mode("wireguard", "Your VPN", v.wgName ? esc(v.wgName) : "WireGuard file")}${mode("proxy", "Proxy", v.proxy ? esc(v.proxy) : "SOCKS5 or HTTP")}</div>
+      ${v.mode === "tor" && v.state !== "on" && v.torBuiltIn ? `<div class="tor">${IC.onion}<span>Tor is built into Moonbase Browser: nothing to install.</span></div>` : ""}
       ${v.mode === "tor" ? `<div class="country">Appear in <select id="country">${Object.entries(v.countries || {}).map(([k, n]) => `<option value="${esc(k)}"${(v.country || "") === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>` : ""}
-      <div class="acts">${v.state === "on" ? `<button class="btn" data-c="vpn-check" data-keep>Check my address</button>` : ""}${v.mode === "wireguard" ? `<button class="btn" data-c="vpn-file" data-keep>Choose WireGuard file…</button>` : ""}<button class="btn" data-c="settings-open" data-a='{"section":"vpn"}'>VPN settings</button></div>
+      <div class="acts">${v.state === "on" && v.mode === "tor" ? `<button class="btn primary" data-c="vpn-new" data-keep title="Tor picks new relays: sites see a new address">${IC.shuffle}New Tor route</button>` : ""}${v.state === "on" ? `<button class="btn" data-c="vpn-check" data-keep>Check my address</button>` : ""}${v.mode === "wireguard" ? `<button class="btn" data-c="vpn-file" data-keep>Choose WireGuard file…</button>` : ""}<button class="btn" data-c="settings-open" data-a='{"section":"vpn"}'>VPN settings</button></div>
     </div>`;
   },
   dl(d) {
@@ -194,6 +244,7 @@ const R = {
       ${d.list.some((x) => x.state !== "progressing") ? `<div class="acts"><button class="btn" data-c="dl-clear" data-keep>Clear list</button></div>` : ""}
     </div>`;
   },
+  toast(d) { return `<div class="toastIn">${IC.check}${esc(d.text)}</div>`; },
   omni(d, m) {
     const icon = { search: IC.search, go: IC.arrow, tab: IC.tab, bm: IC.star, hist: IC.hist };
     return `<div class="omni" style="width:${Math.max(300, (m.width || 500) - 2)}px">${d.items.map((x, i) => `<div class="row${i === d.sel ? " sel" : ""}" data-i="${i}"><span class="ic">${icon[x.kind] || IC.globe}</span><span class="grow"><span class="ell">${esc(x.t)}</span>${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ""}</span></div>`).join("")}</div>`;
@@ -204,12 +255,13 @@ function render(m) {
   document.documentElement.className = (m.dark ? "dark" : "") + (m.private ? " private" : "");
   card.innerHTML = (R[m.kind] || (() => ""))(m.data || {}, m);
   card.style.padding = m.kind === "omni" ? "5px" : "6px";
+  card.className = m.kind === "toast" ? "toast" : "";
   const c = $("#country"); if (c) c.onchange = () => act("vpn-set", { mode: "tor", country: c.value });
   // measured right away: the view is hidden and 0×0 until it has its size, and hidden views get no animation frames
   const r = card.getBoundingClientRect(); call("pop-size", { w: Math.ceil(r.width), h: Math.ceil(r.height) });
 }
 card.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-c]"); if (!b || M.kind === "omni") return;
+  const b = e.target.closest("[data-c]"); if (!b || M.kind === "omni" || M.kind === "toast") return;
   let a = {}; try { a = JSON.parse(b.dataset.a || "{}"); } catch {}
   const r = await act(b.dataset.c, a);
   if (b.hasAttribute("data-keep") || b.dataset.c === "zoom") { if (M.kind === "site" || M.kind === "menu") call("pop-refresh"); return; }

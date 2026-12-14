@@ -93,6 +93,7 @@ function paint(s) {
 const SEARCH = /^https:\/\/(?:duckduckgo\.com\/\?(?:.*&)?q=|www\.startpage\.com\/do\/search\?(?:.*&)?q=|search\.brave\.com\/search\?(?:.*&)?q=|www\.google\.com\/search\?(?:.*&)?q=)([^&#]*).*$/;
 function shown(u, full) {
   if (!u || u === "about:blank" || /^moonbase:\/\/newtab/.test(u)) return "";
+  const ins = /^moonbase:\/\/insecure\?u=([^&#]*)/.exec(u); if (ins) { try { return decodeURIComponent(ins[1]); } catch {} }      // the no-secure-version page: the site you were going to
   const m = SEARCH.exec(u); if (m) { try { return decodeURIComponent(m[1].replace(/\+/g, " ")); } catch { return m[1]; } }
   return full ? u : u.replace(/^https:\/\/(www\.)?/, "").replace(/^([^/?#]+)\/$/, "$1");
 }

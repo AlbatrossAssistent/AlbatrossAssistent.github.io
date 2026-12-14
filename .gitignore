@@ -15,6 +15,7 @@ extension.crx
 desktop/node_modules/
 desktop/dist/
 desktop/bundle/
+desktop/tor/
 host/my-tools/
 
 # the Android app's build output
