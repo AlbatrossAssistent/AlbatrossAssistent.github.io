@@ -12,7 +12,7 @@ for (const mode of ["Impostor", "Werewolf"])
     g.players.forEach((p) => p.notes.push("private-" + p.name));
     let steps = 0;
     while (!g.winner) {
-      assert(++steps < 150);
+      assert(++steps < 300);
       if (["Deal", "Dawn", "Verdict"].includes(g.phase)) {
         advance(g);
         continue;
@@ -35,7 +35,8 @@ for (const mode of ["Impostor", "Werewolf"])
         if (g.secret && p.role === "Impostor") assert(!JSON.stringify(x).includes(g.secret));
       }
       assert.equal(publicView.turn, actor === viewer);
-      if (v.legalTargets.length) assert(!v.legalTargets.includes(actor.name));
+      if (v.legalTargets.length && !(g.phase === "Night" && actor.role === "Doctor"))
+        assert(!v.legalTargets.includes(actor.name));
       act(g, v.legalTargets.at(-1) || (g.phase === "Discussion" ? null : "hint" + actor.name));
     }
     assert(view(g).players.every((p) => p.role));
@@ -56,6 +57,7 @@ assert.equal(g.phase, "Discussion");
 const name = g.queue.at(-1).name;
 speak(g, g.viewer, name + ", what was your clue about?");
 assert.equal(g.queue[0].name, name);
+assert.equal(g.queue.length, 1);
 const n = g.events.length;
 act(g, null);
 assert.equal(g.events.length, n);
@@ -69,31 +71,97 @@ act(g, view(g).targets[0]);
 assert(!view(g).turn);
 assert(!JSON.stringify(perspective(g, g.queue[0])).includes("ballots"));
 const w = create("Werewolf", "Werewolf");
+const role = (name) => w.players.find((p) => p.role === name);
+const victim = role("Villager"),
+  doctor = role("Doctor"),
+  watcher = role("Watcher"),
+  seer = role("Seer"),
+  mate = w.players.find((p) => p !== w.viewer && p.role === "Werewolf");
+assert.equal(w.players.length, 9);
 advance(w);
-assert.equal(w.phase, "Night");
-assert.equal(w.viewer, w.queue[0]);
-const seer = w.queue[1],
-  victim = w.players.find((p) => p.role === "Villager");
-assert.throws(() => act(w, w.viewer.name));
-const prior = perspective(w, seer);
+assert.equal(w.queue.length, 4);
+assert.equal(w.queue[0], w.viewer);
+assert.throws(() => act(w, mate.name));
+const before = perspective(w, seer);
 act(w, victim.name);
-assert.deepEqual(perspective(w, seer), prior);
-act(w, w.viewer.name);
-assert.equal(victim.alive, false);
+assert.deepEqual(perspective(w, seer), before);
+while (w.queue.length) act(w, w.queue[0] === seer ? w.viewer.name : victim.name);
 assert.equal(w.phase, "Dawn");
-assert.match(seer.notes[0], /is the Werewolf/);
+assert(victim.alive);
+assert.match(seer.notes[0], /is a wolf/);
+assert(watcher.notes[0].includes(doctor.name) && watcher.notes[0].includes(w.viewer.name));
 assert(!JSON.stringify(view(w)).includes(seer.notes[0]));
 advance(w);
+speak(w, w.viewer, "@" + doctor.name + " should " + seer.name + " speak?");
+assert.deepEqual(w.queue, [doctor]);
+assert(perspective(w, doctor).conversation.directedToYou);
+act(w, "Wait until tomorrow.");
+speak(w, w.viewer, "What if we need help today?");
+assert.deepEqual(w.queue, [doctor]);
+assert.deepEqual(perspective(w, doctor).conversation.yourEarlierStatements, ["Wait until tomorrow."]);
+act(w, null);
+assert(!w.queue.length);
+speak(w, w.viewer, "Anyone have an idea?");
+const listener = w.players.find((p) => p !== w.viewer && p !== w.queue[0]);
+act(w, listener.name + ", what did you learn?");
+assert.deepEqual(w.queue, [listener]);
+act(w, "Very little.");
+assert(!w.queue.length);
+vote(w);
+const out = w.players.find((p) => p.role === "Villager" && p !== victim);
+while (w.queue.length) act(w, w.queue[0] === out ? victim.name : out.name);
+advance(w);
+assert(w.queue.includes(mate) && !w.queue.includes(w.viewer));
+assert(!perspective(w, doctor).legalTargets.includes(victim.name));
+while (w.queue.length) act(w, w.queue[0] === doctor ? doctor.name : victim.name);
+assert(!victim.alive);
+advance(w);
 assert.throws(() => speak(w, victim, "Hello"));
-assert(!w.queue.includes(victim));
-global.api = async (path, opts) => {
-  const payload = JSON.parse(opts.body);
-  assert.equal(path, "/api/chat");
-  assert.equal(payload.messages.length, 2);
-  assert.deepEqual(JSON.parse(payload.messages[1].content), perspective(w, w.queue[0]));
-  return { json: async () => ({ message: { content: JSON.stringify({ respond: false, answer: "ignored" }) } }) };
+const { movieFrame } = require("../public/nightjar");
+const canvas = {
+  fillRect(...coords) {
+    assert(coords.every(Number.isInteger));
+  },
 };
-decide(w, "test").then((answer) => {
-  assert.equal(answer, null);
-  console.log("120 games, turn order, open discussion, passes and private actions passed");
+for (const [width, height] of [
+  [170, 301],
+  [317, 227],
+])
+  for (const phase of ["Clues", "Night", "Verdict", "Dawn", "Finished"])
+    for (const t of [0, 0.24, 0.6, 0.75, 1])
+      movieFrame(canvas, width, height, t, {
+        phase,
+        mask: phase === "Clues",
+        count: 6,
+        index: 2,
+        initial: "A",
+        round: 1,
+        title: "The village sleeps",
+        subtitle: "The village doors close. The pack wakes.",
+      });
+async function stream() {
+  let raw = '{"respond":false,"answer":"ignored text "}',
+    parts = [];
+  global.api = async (path, opts) => {
+    const payload = JSON.parse(opts.body);
+    assert.equal(path, "/api/chat");
+    assert(payload.stream);
+    assert(payload.messages[1].content.startsWith(JSON.stringify(perspective(w, w.queue[0]))));
+    return { body: { getReader() {} } };
+  };
+  global.readNdjson = async (_, emit) => {
+    for (const content of raw) emit({ message: { content } });
+  };
+  const run = () => decide(w, "test", undefined, (_, text) => parts.push(text));
+  assert.equal(await run(), null);
+  assert.deepEqual(parts, []);
+  speak(w, w.viewer, "@" + doctor.name + " why wait?");
+  raw = '{"answer":"The vote is close."}';
+  assert.equal(await run(), "The vote is close.");
+  assert.deepEqual(parts, ["The", "The vote", "The vote is"]);
+  console.log("120 simulated games, role privacy, targeting, streaming and pixel frames passed");
+}
+stream().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
