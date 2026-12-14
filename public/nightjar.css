@@ -877,3 +877,49 @@ article.mine p {
     transform: translateY(12px);
   }
 }
+#voting {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+#voting div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+#voting span {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 8px;
+}
+#voting .sealed {
+  color: var(--fg);
+  background: color-mix(in srgb, #35bc8d 21%, transparent);
+  border-color: #35bc8d88;
+}
+#voteRetry {
+  padding: 6px;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #voting .sealed {
+    animation: markSeat 0.3s ease-out;
+  }
+  #log article:last-child {
+    animation: dealSeat 0.22s ease-out;
+  }
+}
+@container (max-width:550px) {
+  #voting {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  #voting div {
+    gap: 4px;
+  }
+  #voting span {
+    padding: 3px 6px;
+  }
+}

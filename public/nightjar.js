@@ -334,17 +334,32 @@
     else if (!human && previous?.name) message.to = previous.name;
     if (human) {
       g.followups = 2;
-      g.queue = target?.alive ? [target] : candidates(g);
+      if (target?.alive) {
+        const mentioned = new Set(text.toLowerCase().match(/[a-z]+/g) || []);
+        const listeners = shuffle(living(g).filter((q) => q !== p && q !== target));
+        listeners.sort(
+          (a, b) => Number(mentioned.has(b.name.toLowerCase())) - Number(mentioned.has(a.name.toLowerCase())),
+        );
+        g.queue = [target, ...listeners.slice(0, 2)];
+      } else g.queue = candidates(g);
     } else if (previous?.to === p.name && previous.name === g.viewer.name) {
-      // A focused question ends with its answer, even if it mentions somebody else.
-      g.queue = [];
+      // Keep at most one unsolicited comment. A new named question takes priority.
+      if (target?.alive && target !== g.viewer && text.includes("?")) {
+        message.to = target.name;
+        g.queue = [target];
+        g.followups--;
+      }
     } else if (target?.alive) {
       g.queue = [];
       if (target !== g.viewer && g.followups > 0) {
         g.followups--;
         g.queue = [target];
       }
-    } else if (previous?.to === p.name) {
+    } else if (
+      previous?.to === p.name ||
+      previous?.to === g.viewer.name ||
+      (previous?.name === g.viewer.name && previous.to)
+    ) {
       g.queue = [];
     }
   }
@@ -396,6 +411,7 @@
       thread: chat.slice(-10).map(line),
       latest: latest.name ? line(latest) : latest.text,
       directedToYou: latest.to === p.name,
+      otherExchange: !!latest.to && latest.to !== p.name,
       yourEarlierStatements: chat
         .filter((e) => e.name === p.name)
         .slice(-3)
@@ -435,6 +451,7 @@
       events: g.events,
       turn,
       targets: turn ? options(g, p) : [],
+      ...(g.phase === "Vote" ? { voted: g.ballots.map(([name]) => name) } : {}),
       winner: g.winner,
       speaker: g.phase === "Clues" ? actor.name : "",
       order: g.order || [],
@@ -512,6 +529,13 @@
       !g.events.some((e) => e.phase === "Clues" && e.name && e.text.toLowerCase().replace(/[^a-z]/g, "") === clean)
     );
   }
+  function castBallot(g, voter, target) {
+    if (g.phase !== "Vote" || !g.queue.includes(voter) || !options(g, voter).includes(target))
+      throw Error("Invalid ballot.");
+    g.queue.splice(g.queue.indexOf(voter), 1);
+    g.ballots.push([voter.name, target]);
+    if (!g.queue.length) resolveVote(g);
+  }
   function act(g, value) {
     const p = g.queue[0];
     if (!p) throw Error("No pending action.");
@@ -527,6 +551,7 @@
       announce(g, p.name + " guessed " + value.trim() + ". " + (correct ? "Correct!" : "Incorrect."));
       return finishWord(g, correct ? "Impostor" : "Insiders");
     }
+    if (g.phase === "Vote") return castBallot(g, p, value);
     if (options(g, p).length) {
       if (!options(g, p).includes(value)) throw Error("Choose another living player.");
     } else if (!validText(g, value)) throw Error("Give a new clue of 1-5 words without naming the secret.");
@@ -541,9 +566,6 @@
           announce(g, "Second and final round. Give a new clue in the same order.");
         }
       }
-    } else if (g.phase === "Vote") {
-      g.ballots.push([p.name, value]);
-      if (!g.queue.length) resolveVote(g);
     } else {
       const target = g.players.find((q) => q.name === value);
       if (p.role === "Werewolf" && g.queue[0]?.role === "Werewolf") {
@@ -562,7 +584,7 @@
     if (v.phase === "Guess")
       return (
         common +
-        "You were caught as the Impostor. Infer the secret English word from the category, any private hint and both rounds of clues. Return your ONE best guess, one word without explanation."
+        "You were caught as the Impostor. Ignore your own bluff clues. Compare possible words in the category against the other players' clues from BOTH rounds and any private hint. Prefer the word explaining several independent specific clues over one matching a single vague clue. Return your ONE best guess, one English word without explanation."
       );
     const rules =
       v.game === "Impostor"
@@ -578,8 +600,15 @@
         "One specific, indirect clue in one or two words. Don't repeat earlier clues. Use a distinguishing feature, or bluff from the category if you have no word.",
       Discussion: v.conversation?.directedToYou
         ? "You have been addressed directly. Answer the exact question in latest first, with one concrete reason. Explain your own previous words if asked. Don't change the subject. Normally answer. Only pass for a strong strategic reason."
-        : "Decide whether you have something useful to add to latest. Pass if the question is for someone else, your point was already made, or you have no new evidence. If speaking, respond to the last speaker's actual claim or ask ONE specific player a short question by name.",
-      Vote: "Use the conversation, votes and your own information to pick one legal target.",
+        : v.conversation?.otherExchange
+          ? "You overheard an exchange. Choose whether to join. Speak only to add a specific clue, correction, contradiction, or relevant question. Never speak for the person addressed. Otherwise pass."
+          : "Decide whether you have something useful to add to latest. Pass if your point was already made, or you have no new evidence. If speaking, respond to the last speaker's actual claim or ask ONE specific player a short question by name.",
+      Vote:
+        v.game === "Impostor"
+          ? v.you.role === "Impostor"
+            ? "Deflect suspicion onto a plausible alternative based on two rounds of clues and the discussion."
+            : "Compare each player's two clues with your secret word. Look for generic clues, copying earlier players, contradictions and explanations in discussion. Vote for the least convincing pair."
+          : "Compare public accusations, earlier ballots and your own private results. Treat claims as unverified. Favor direct evidence over speculation. Choose one legal target for your team.",
       Night: nightAction[v.you.role] + " one legal target using your private information.",
     };
     return (
@@ -605,6 +634,7 @@
       validText,
       decide,
       movieFrame,
+      castBallot,
     };
     return;
   }
@@ -698,6 +728,15 @@
       clue = g.phase === "Clues",
       stream = chat || clue;
     const optional = chat && !v.conversation.directedToYou;
+    const strategic = ["Night", "Vote", "Guess"].includes(v.phase);
+    const reasoning = strategic && typeof getCaps === "function" && (await getCaps(model)).includes("thinking");
+    if (signal?.aborted) throw signal.reason;
+    const evidence =
+      v.game === "Impostor" && ["Vote", "Guess"].includes(v.phase)
+        ? v.players
+            .filter((q) => q.name !== p.name)
+            .map((q) => [q.name, ...v.clues.filter((c) => c.name === q.name).map((c) => c.text)])
+        : null;
     const clueFocus = pick(
       {
         Animals: ["habitat", "movement", "appearance", "diet", "sound"],
@@ -721,6 +760,7 @@
           role: "user",
           content:
             JSON.stringify(v) +
+            (evidence ? "\nOther players and their two clues, in order: " + JSON.stringify(evidence) : "") +
             (clue
               ? v.you.word
                 ? "\nGive one indirect association with " +
@@ -734,12 +774,14 @@
                   (v.you.hint ? " and private hint " + JSON.stringify(v.you.hint) : "") +
                   ". Avoid player names."
               : "") +
-            (chat
-              ? "\nReply to this dialogue as " +
-                p.name +
-                ". Answer its specific point first, using only the facts above. Dialogue: " +
-                JSON.stringify(v.conversation.latest)
-              : ""),
+            (optional
+              ? "\nChoose whether to contribute to this exchange. Set respond=false to stay silent."
+              : chat
+                ? "\nReply to this dialogue as " +
+                  p.name +
+                  ". Answer its specific point first, using only the facts above. Dialogue: " +
+                  JSON.stringify(v.conversation.latest)
+                : ""),
         },
       ];
       if (attempt)
@@ -755,7 +797,7 @@
       const body = {
         model,
         stream,
-        think: false,
+        think: reasoning && attempt === 0 ? (/gpt-oss/i.test(model) ? "low" : true) : false,
         messages,
         format: {
           type: "object",
@@ -763,14 +805,24 @@
           required: optional ? ["respond", "answer"] : ["answer"],
           additionalProperties: false,
         },
-        options: { num_ctx: 4096, num_predict: chat ? 120 : 48, temperature: chat ? 0.55 : 0.75 },
+        options: {
+          num_ctx: 4096,
+          num_predict: reasoning && attempt === 0 ? 768 : chat ? 120 : 48,
+          temperature: chat ? 0.55 : 0.75,
+        },
       };
-      const response = await api("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal,
-      });
+      let response;
+      try {
+        response = await api("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal,
+        });
+      } catch (error) {
+        if (!body.think || signal?.aborted || !/think/i.test(error.message)) throw error;
+        continue;
+      }
       let raw = "",
         shown = "";
       if (stream && response.body?.getReader) {
@@ -784,7 +836,14 @@
             progress(p.name, words);
           }
         });
-      } else raw = (await response.json()).message.content;
+      } else {
+        const packet = await response.json();
+        if (packet.error) {
+          if (body.think && /think/i.test(packet.error)) continue;
+          throw Error(packet.error);
+        }
+        raw = packet.message?.content || "";
+      }
       let val;
       try {
         const output = JSON.parse(raw);
@@ -834,7 +893,7 @@
 </main>
 <main id="table" hidden>
 <aside><div id="card"></div><div id="people"></div></aside>
-<section><div id="top"></div><div id="log" role="log"></div><div id="action"></div></section>
+<section><div id="top"></div><div id="voting" hidden><strong role="status"></strong><div></div></div><div id="log" role="log"></div><div id="action"></div></section>
 </main>
 <dialog><button id="close" aria-label="Close">×</button><div class="eyebrow">Nightjar &nbsp; / &nbsp; Local play</div><h2 id="title"></h2>
 <p id="rules"></p>
@@ -860,6 +919,26 @@
     Werewolf:
       "Flip your card and close your eyes. Each night two wolves choose one victim, the Doctor protects, the Seer checks for wolves and the Watcher sees visitors. Each morning discuss and vote. Four Villagers help decide the vote. Eliminate both wolves before they equal or outnumber the village.",
   };
+  async function describeModel() {
+    const choice = $("#models").value;
+    if (!choice || !dialog.open) return;
+    const caps = await getCaps(choice);
+    if (choice !== $("#models").value || !dialog.open || $("#start").disabled) return;
+    const decision =
+      mode === "Werewolf"
+        ? "votes and night actions"
+        : mode === "Impostor"
+          ? "votes and final guesses"
+          : "votes, night actions and final guesses";
+    $("#notice").textContent =
+      (caps.includes("thinking")
+        ? "Private thinking enabled for " + decision + "."
+        : caps.length
+          ? "This model makes direct decisions without a separate thinking mode."
+          : "Model capabilities unavailable. Using direct decisions.") +
+      " Each player sees their own card, private results and public chat. Ties are settled by drawing lots.";
+  }
+  $("#models").onchange = describeModel;
   async function loadModels() {
     $("#models").replaceChildren();
     $("#notice").textContent = "Finding local models…";
@@ -876,6 +955,7 @@
       $("#start").disabled = false;
       $("#notice").textContent =
         "Each player sees only their own card, private results and the public conversation. Ties are settled by drawing lots.";
+      describeModel();
     } catch (e) {
       $("#notice").textContent = "Check the app’s Connection settings, then refresh. " + e.message;
       $("#current").textContent = "Connect Ollama";
@@ -1086,7 +1166,7 @@
     const waiting = table.queue.length > 0;
     const last = table.events.at(-1);
     $("#pulse").textContent = waiting
-      ? last.to && last.name === table.viewer.name
+      ? last.to && last.name === table.viewer.name && table.queue[0]?.name === last.to
         ? "Waiting for " + last.to + "…"
         : "Listening for replies…"
       : "The table is quiet.";
@@ -1134,6 +1214,92 @@
     }
     queueChat();
   }
+  // Ballot collection is independent of the human's selection. Run only one
+  // model at a time and never send the sealed choices to another voter.
+  function showVotes() {
+    const voters = game.players.filter((p) => p.alive);
+    const progress = $("#voting");
+    progress.hidden = false;
+    progress.querySelector("strong").textContent = game.voted.length + " / " + voters.length + " voted";
+    const list = progress.querySelector("div");
+    for (const voter of voters) {
+      let item = list.querySelector('[data-voter="' + voter.name + '"]');
+      if (!item) {
+        item = document.createElement("span");
+        item.dataset.voter = voter.name;
+        list.append(item);
+      }
+      const done = game.voted.includes(voter.name);
+      item.classList.toggle("sealed", done);
+      item.textContent = (done ? "✓ " : "○ ") + voter.name + (voter.name === game.you.name ? " (you)" : "");
+      item.setAttribute("aria-label", voter.name + (done ? " voted" : " pending"));
+    }
+  }
+  function nextBallot() {
+    if ($("#film")) return;
+    if (table.phase !== "Vote") {
+      return playFilm(
+        {
+          phase: "Tally",
+          round: game.round,
+          ballots: table.ballots.slice(),
+          title: "Votes revealed",
+          subtitle: "All ballots are in.",
+        },
+        1200 + table.ballots.length * 430,
+        draw,
+      );
+    }
+    showVotes();
+    if (!pending && table.queue.some((p) => p !== table.viewer) && !$("#voteRetry")) {
+      clearTimeout(timer);
+      timer = setTimeout(collectBallot, 180);
+    }
+  }
+  async function collectBallot() {
+    const actor = table.queue.find((p) => p !== table.viewer);
+    if (!actor || pending || $("#film")) return;
+    const turn = epoch;
+    pending = true;
+    controller = new AbortController();
+    try {
+      // Keep the selected button and chat scroll position intact while the model works.
+      const answer = await decide({ ...table, queue: [actor] }, model, controller.signal);
+      if (turn !== epoch) return;
+      castBallot(table, actor, answer);
+      pending = false;
+      game = view(table);
+      nextBallot();
+    } catch (error) {
+      if (turn !== epoch) return;
+      pending = false;
+      const retry = document.createElement("button");
+      retry.id = "voteRetry";
+      retry.textContent = "Retry " + actor.name + "'s vote";
+      retry.title = error.message;
+      retry.onclick = () => {
+        retry.remove();
+        nextBallot();
+      };
+      $("#voting").append(retry);
+    }
+  }
+  function sealVote(name) {
+    if (!game.turn || $("#film")) return;
+    castBallot(table, table.viewer, name);
+    game = view(table);
+    $("#action").innerHTML = '<p class="wait">Your ballot is sealed.</p>';
+    playFilm(
+      {
+        phase: "Vote",
+        round: game.round,
+        title: "Vote sealed",
+        subtitle: table.phase === "Vote" ? "Waiting for the other players." : "All ballots are in.",
+      },
+      850,
+      nextBallot,
+    );
+  }
   async function step(value) {
     if (pending || !game) return;
     const turn = epoch,
@@ -1148,29 +1314,9 @@
           });
       if (turn !== epoch) return;
       $("#liveAnswer")?.remove();
-      const casting = game.phase === "Vote" && game.turn;
-      const revealing = game.phase === "Vote" && table.queue.length === 1;
       act(table, answer);
       pending = false;
       game = view(table);
-      if (revealing)
-        return playFilm(
-          {
-            phase: "Tally",
-            round: game.round,
-            ballots: table.ballots.slice(),
-            title: "Votes revealed",
-            subtitle: "All ballots are in.",
-          },
-          1200 + table.ballots.length * 430,
-          draw,
-        );
-      if (casting)
-        return playFilm(
-          { phase: "Vote", round: game.round, title: "Vote sealed", subtitle: "Waiting for the other players." },
-          850,
-          draw,
-        );
       if (chatting) queueChat();
       else draw();
     } catch (error) {
@@ -1262,7 +1408,101 @@
       scale = Math.max(1, Math.min(3, Math.floor(w / 144), Math.floor(h / 98)));
     rect(ink, 0, 0, w, h);
     let caption = subtitle;
-    if (["Choice", "Vote", "Tally"].includes(phase)) {
+    if (phase === "Discussion" || phase === "Guess") {
+      const y = Math.floor(floor * 0.53),
+        s = Math.max(1, Math.floor(Math.min(w / 144, floor / 94)));
+      const box = (color, a, b, width, height) => rect(color, mid + a * s, y + b * s, width * s, height * s);
+      const rose = "#fb896b",
+        mint = "#8acaba",
+        wood = "#553249";
+      if (mask) {
+        // A pinboard marks the six players. The final guess opens a locked case.
+        for (let i = 0; i < floor; i += 8) rect(i % 16 ? wood : "#4c2b43", 0, i, w, 8);
+        box("#251934", -66, -38, 132, 78);
+        box("#bc7459", -64, -36, 128, 73);
+        box("#865051", -61, -33, 122, 67);
+        if (phase === "Guess") {
+          const lift = Math.round(12 * Math.max(0, Math.min(1, (t - 0.6) * 3)));
+          box(ink, -35, -16 - lift, 70, 42);
+          box(mint, -33, -14 - lift, 66, 34);
+          box(cream, -30, -7 - lift, 60, 15);
+          box(ink, -35, 0, 70, 26);
+          box("#234258", -32, 2, 64, 21);
+          for (let i = -2; i <= 2; i++) {
+            box(ink, i * 11 - 4, 5, 9, 13);
+            label(
+              t > 0.62 ? "?" : String((Math.floor(t * 28) + i + 10) % 10),
+              mid + i * 11 * s,
+              y + 9 * s,
+              gold,
+              s,
+            );
+          }
+          if (lift) label("ONE GUESS", mid, y + (-4 - lift) * s, ink, s);
+          for (let i = 0; i < 4; i++) box(gold, i % 2 ? 28 : -30, i < 2 ? -10 - lift : 18, 3, 3);
+        } else {
+          const pins = [
+            [-43, -22],
+            [0, -25],
+            [43, -22],
+            [-43, 7],
+            [0, 5],
+            [43, 7],
+          ];
+          for (const [i, [x, b]] of pins.entries()) {
+            const drop = Math.round(66 * Math.max(0, 1 - (t - i * 0.065) * 6) ** 2);
+            box(ink, x - 12, b - 3 - drop, 26, 22);
+            box(cream, x - 13, b - 4 - drop, 26, 22);
+            label(String(i + 1), mid + x * s, y + (b - drop) * s, ink, s);
+            box("#ab7d72", x - 9, b + 9 - drop, 18, 1);
+            box("#ab7d72", x - 9, b + 12 - drop, 13, 1);
+            if (!drop) disc(rose, mid + x * s, y + (b - 3) * s, 2 * s);
+          }
+          const x = mid + Math.round(43 * s * Math.sin(t * 7)),
+            cy = y + Math.round(s * 14 * Math.cos(t * 7));
+          for (let i = 8; i < 21; i++) rect(ink, x + i * s, cy + i * s, 4 * s, 4 * s);
+          disc(ink, x, cy, 14 * s);
+          disc(mint, x, cy, 12 * s);
+          disc("#304052", x, cy, 10 * s);
+          label("?", x, cy - 5 * s, cream, 2 * s);
+        }
+      } else {
+        // A village council gathers around a fire at dusk.
+        for (let i = 0; i < 6; i++)
+          rect(
+            ["#191935", "#302653", "#614067", "#b95869", "#e87c59", "#ffc56b"][i],
+            0,
+            (i * floor) / 10,
+            w,
+            Math.ceil(floor / 10),
+          );
+        disc(gold, mid + 35 * s, y - 15 * s, 11 * s);
+        for (let x = 0; x < w; x++) {
+          const ridge = Math.floor(floor * (0.54 + 0.06 * Math.sin(x / 12) + 0.045 * Math.cos(x / 5)));
+          rect("#30233f", x, ridge, 1, floor - ridge);
+        }
+        for (const side of [-1, 1])
+          for (let i = 0; i < 3; i++) {
+            const x = side * (26 + i * 13 + Math.floor((1 - t) ** 3 * 25)),
+              b = i * 6;
+            box(ink, x - 6, b - 4, 13, 20);
+            disc(ink, mid + x * s, y + (b - 6) * s, 7 * s);
+            box(gold, x - side * 5, b - 7, 1, 2);
+            box(i % 2 ? "#733856" : "#325267", x - 5, b, 11, 3);
+          }
+        for (let i = 0; i < 25; i++) {
+          const dx = Math.round(8 * Math.sin(i * 9 + t * 8)),
+            rise = (i * 17 + Math.floor(43 * t)) % 36;
+          box(i % 3 ? rose : gold, dx, 15 - rise, 1, 1);
+        }
+        box(ink, -17, 19, 34, 4);
+        for (let i = -10; i <= 10; i++) {
+          const height = Math.round((12 - Math.abs(i)) * (1.7 + 0.6 * Math.sin(t * 32 + i * 0.8)));
+          box(rose, i, 19 - height, 1, height);
+          box(gold, i, 19 - Math.floor(height * 0.6), 1, Math.floor(height * 0.6));
+        }
+      }
+    } else if (["Choice", "Vote", "Tally"].includes(phase)) {
       const cy = Math.floor(floor * 0.54),
         s = Math.max(1, Math.floor(Math.min(w / 78, floor / 65)));
       const red = "#ff7059",
@@ -1601,6 +1841,16 @@
               : "Final round. Give a fresh clue."
             : result,
     };
+    if (phase === "Discussion" || phase === "Guess") {
+      shot.title = phase === "Guess" ? "One last guess" : mask ? "Compare clues" : "Village council";
+      shot.subtitle =
+        phase === "Guess"
+          ? subject + " can still win by guessing the word."
+          : mask
+            ? "Which clues do not fit?"
+            : "Share what you know. Who do you trust?";
+      return playFilm(shot, phase === "Guess" ? 2100 : 1650, drawBoard);
+    }
     playFilm(shot, phase === "Clues" ? 3000 : phase === "Night" ? 4900 : 3800, drawBoard);
   }
   function playFilm(shot, duration, done) {
@@ -1647,7 +1897,7 @@
     const key = game.round + ":" + game.phase;
     if (
       table.lastScene !== key &&
-      ["Clues", "Night", "Verdict", "Dawn", "Finished"].includes(game.phase) &&
+      ["Clues", "Night", "Verdict", "Dawn", "Finished", "Discussion", "Guess"].includes(game.phase) &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       table.lastScene = key;
@@ -1812,8 +2062,18 @@
       );
     const log = $("#log"),
       action = $("#action");
+    $("#voting").hidden = true;
+    $("#voting div").replaceChildren();
+    $("#voteRetry")?.remove();
     log.replaceChildren();
     history();
+    if (phase === "Vote") {
+      nextBallot();
+      if (!g.turn) {
+        action.innerHTML = '<p class="wait">Collecting sealed votes…</p>';
+        return;
+      }
+    }
     if (phase === "Deal") return deal(g, log, action);
     if (phase === "Night") nightPrompt(g, log, player.alive);
     if (phase === "Guess" && g.turn) {
@@ -1848,13 +2108,11 @@
       const status =
         phase === "Clues"
           ? g.speaker + " is giving a clue…"
-          : phase === "Vote"
-            ? "Collecting private ballots…"
-            : phase === "Guess"
-              ? "The Impostor is guessing the secret word…"
-              : player.alive && nightAction[me.role] && !table.visits.some((v) => v.actor === table.viewer)
-                ? "Wait for the moderator…"
-                : "Waiting for dawn…";
+          : phase === "Guess"
+            ? "The Impostor is guessing the secret word…"
+            : player.alive && nightAction[me.role] && !table.visits.some((v) => v.actor === table.viewer)
+              ? "Wait for the moderator…"
+              : "Waiting for dawn…";
       action.innerHTML =
         '<p class="wait">' + (player.alive || phase === "Guess" ? "" : "Spectating · ") + status + "</p>";
       timer = setTimeout(() => step(), phase === "Clues" ? 400 : 120);
@@ -1876,7 +2134,7 @@
           confirmButton.disabled = false;
           confirmButton.textContent = verb + " " + name;
           confirmButton.onclick = () => {
-            if (phase === "Vote") return step(name);
+            if (phase === "Vote") return sealVote(name);
             const chosen = table.players.find((p) => p.name === name);
             const feedback = {
               Werewolf: "The pack has chosen " + name + ".",
