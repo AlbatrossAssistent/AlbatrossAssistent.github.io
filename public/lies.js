@@ -18,14 +18,9 @@
     const player = (i) => [t("You", "Du"), "Ada", "Bruno", "Cleo", "Dante", "Ezra", "Faye", "Gustav"][i];
     const category = (c) =>
       ({
-        "♠": t("Spades", "Pik"),
-        "♥": t("Hearts", "Herz"),
-        "♦": t("Diamonds", "Karo"),
-        "♣": t("Clubs", "Kreuz"),
         J: t("Jack", "Bube"),
         Q: t("Queen", "Dame"),
         K: t("King", "König"),
-        A: t("Ace", "Ass"),
       })[c] || c;
     const symbol = (c) => (de() ? { J: "B", Q: "D" }[c] || c : c);
     const escape = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -33,7 +28,6 @@
       `<button data-a="${a}" class="${style}" ${disabled ? "disabled" : ""}>${title}</button>`;
     let g,
       players = 4,
-      mode = "suit",
       model = ai.offline,
       pending = false,
       failed = false,
@@ -52,8 +46,8 @@
     function help() {
       dialog.querySelector("h2").textContent = t("How to play", "Spielregeln");
       dialog.querySelector("p").textContent = t(
-        "3–5 players share 32 cards (7 to Ace). From six players we shuffle two Skat decks together. Choose suit or rank before dealing.\n\nThe opener selects any category and plays one or more cards face down. Play clockwise. Either add any number of cards claiming the SAME category, or call Lies! on the previous player. You may bluff with some or all of your cards.\n\nOnly the last play is revealed. A single mismatch means the liar takes the whole pile. Otherwise the challenger takes it. Whoever picks up opens the new round.\n\nOn a final play the next player must believe or challenge. An accepted or truthful final play wins.",
-        "3–5 Spieler teilen sich 32 Karten von 7 bis Ass. Ab sechs Spielern werden zwei Skatblätter gemischt. Wählt vor dem Austeilen Farbe oder Wert.\n\nWer eröffnet, wählt eine beliebige Kategorie und legt eine oder mehrere Karten verdeckt ab. Im Uhrzeigersinn legt ihr beliebig viele Karten mit derselben Ansage dazu oder ruft Lüge! gegen den letzten Spieler. Du darfst teilweise oder komplett bluffen.\n\nNur der letzte Zug wird aufgedeckt. Eine falsche Karte reicht und der Lügner nimmt den ganzen Stapel. Sonst nimmt ihn der Zweifler. Wer aufnimmt, eröffnet die neue Runde.\n\nBei den letzten Karten muss der nächste Spieler glauben oder anzweifeln. Wer die letzten Karten ehrlich oder unangefochten ablegt, gewinnt.",
+        "3–5 players share 32 cards (7 to Ace). From six players we shuffle two Skat decks together. Call 7, 8, 9, 10, Jack, Queen or King. Suits do not matter. You can only get rid of an Ace by bluffing.\n\nThe opener selects a rank and plays one or more cards face down. Play clockwise. Either add any number of cards claiming the same rank, or call Lies! on the previous player. You may bluff with some or all of your cards.\n\nOnly the last play is revealed. A single mismatch means the liar takes the whole pile. Otherwise the challenger takes it. Whoever picks up opens the new round.\n\nOn a final play the next player must believe or challenge. An accepted or truthful final play wins.",
+        "3–5 Spieler teilen sich 32 Karten von 7 bis Ass. Ab sechs Spielern werden zwei Skatblätter gemischt. Sagt 7, 8, 9, 10, Bube, Dame oder König an. Die Farbe ist egal. Asse könnt ihr nur durch Bluffen loswerden.\n\nWer eröffnet, wählt einen Kartenwert und legt eine oder mehrere Karten verdeckt ab. Im Uhrzeigersinn legt ihr beliebig viele Karten mit derselben Ansage dazu oder ruft Lüge! gegen den letzten Spieler. Du darfst teilweise oder komplett bluffen.\n\nNur der letzte Zug wird aufgedeckt. Eine falsche Karte reicht und der Lügner nimmt den ganzen Stapel. Sonst nimmt ihn der Zweifler. Wer aufnimmt, eröffnet die neue Runde.\n\nBei den letzten Karten muss der nächste Spieler glauben oder anzweifeln. Wer die letzten Karten ehrlich oder unangefochten ablegt, gewinnt.",
       );
       if (peter)
         dialog.querySelector("p").textContent = t(
@@ -74,17 +68,17 @@
     function lobby() {
       return `<section class="lobby"><div class="land">${A.valley()}<h1 aria-label="${title()}">${peter ? "Schwarzer<br>Peter" : A.title(de())}</h1></div>
      <div class="setup"><div class="pack">${peter ? A.picture(0) : A.card("A♠", de())}${A.card(null)}${peter ? A.picture(30) : A.card("Q♥", de())}</div>
-     <div class="form"><small>${peter ? t("Blind draw", "Verdeckt ziehen") : t("German & Austrian rules", "Deutsch-österreichische Regeln")}</small>
+     <div class="form"><small>${peter ? t("Blind draw", "Verdeckt ziehen") : t("7–King · Aces are bluffs only", "7–König · Asse nur als Bluff")}</small>
      <h2>${t("Set the table", "Tisch vorbereiten")}</h2>
      <div class="settings"><label>${t("Players incl. you", "Spieler inkl. dir")}<select id="players">${Array.from({ length: 6 }, (_, i) => `<option value="${i + 3}" ${players === i + 3 ? "selected" : ""}>${i + 3}</option>`).join("")}</select></label>
-     ${peter ? "" : `<label>${t("Match by", "Ansage")}<select id="mode"><option value="suit">${t("Suit", "Farbe")}</option><option value="rank" ${mode === "rank" ? "selected" : ""}>${t("Rank", "Wert")}</option></select></label>`}</div>
+     </div>
      <p id="size">${deckText()}</p>${ai.picker()}${btn("start", t("Deal cards →", "Austeilen →"), "gold")}</div></div></section>`;
     }
     function options() {
-      return R.categories(g.mode)
+      return R.claimable
         .map(
           (c) =>
-            `<button data-cat="${c}" class="${"♥♦".includes(c) ? "red" : ""}" aria-pressed="${called === c}" title="${category(c)}">${symbol(c)}${g.mode === "suit" ? " " + category(c) : ""}</button>`,
+            `<button data-cat="${c}" aria-pressed="${called === c}" title="${category(c)}">${symbol(c)}</button>`,
         )
         .join("");
     }
@@ -98,7 +92,7 @@
       let hint = mine
         ? last
           ? t("Continue the claim or challenge the last play.", "Gleich ansagen oder den letzten Zug anzweifeln.")
-          : t("Choose a category and select cards.", "Wähle die Ansage und deine Karten.")
+          : t("Choose a rank and select cards.", "Wähle einen Wert und deine Karten.")
         : player(g.turn) + t(" is thinking…", " überlegt…");
       let actions = "",
         choices = "";
@@ -147,9 +141,9 @@
         ? visible.map((s) => A.card(s, de())).join("")
         : g.pile.length
           ? A.card(null).repeat(Math.min(4, g.pile.length))
-          : "<i>♠</i>";
+          : "<i>?</i>";
       return `<section class="felt">
-     <div class="bar"><small>${t("Round", "Runde")} ${g.round} · ${mode === "suit" ? t("Suit", "Farbe") : t("Rank", "Wert")}</small><small>${t("Pile", "Stapel")} ${g.pile.length}</small></div>
+     <div class="bar"><small>${t("Round", "Runde")} ${g.round} · ${t("Rank", "Wert")}</small><small>${t("Pile", "Stapel")} ${g.pile.length}</small></div>
      <div class="pile ${visible ? "reveal" : ""}" style="--dx:${last ? Math.round((last.seat / (players - 1) - 0.5) * 60) : 0}cqw;--dy:${last?.seat === 0 ? 22 : -18}vh">${pile}</div>
      <h2>${headline}</h2><p role="status">${hint}</p>${choices}
      <div class="actions">${actions}</div></section>`;
@@ -200,7 +194,7 @@
     }
     function table() {
       const mine = g.turn === 0 && g.phase === "play";
-      const hand = g.hands[0].slice().sort((a, b) => (mode === "suit" ? (a % 32) - (b % 32) : (a % 8) - (b % 8)));
+      const hand = g.hands[0].slice().sort((a, b) => (a % 8) - (b % 8));
       return `<section class="game">${seats()}
     ${scene()}
     <div class="bar"><small>${t("Your hand", "Deine Hand")} · ${hand.length}</small><small>${escape(model)}</small></div>
@@ -297,7 +291,6 @@
         players = Number(e.target.value);
         $("#size").textContent = deckText();
       }
-      if (e.target.id === "mode") mode = e.target.value;
     });
     root.addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -331,7 +324,7 @@
         case "start":
         case "again":
           enterScreen();
-          g = peter ? P.create(players) : R.create(players, mode);
+          g = peter ? P.create(players) : R.create(players);
           proceed();
           break;
         case "leave":

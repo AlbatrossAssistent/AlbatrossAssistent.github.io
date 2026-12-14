@@ -1,6 +1,7 @@
 // German interface strings. Unlisted labels keep their English text.
 window.AlbatrossGerman = {
   "Open AI games → Card games for German and Austrian Lies, Schwarzer Peter and Quartett. Deal to enter fullscreen.": "Unter KI-Spiele → Kartenspiele findest du Lügen, Schwarzer Peter und Quartett. Beim Austeilen startet der Vollbildmodus.",
+  "In Lies, call ranks from 7 to King. Aces can only be played as bluffs.": "Bei Lügen sagst du Werte von 7 bis König an. Asse kannst du nur als Bluff ablegen.",
   "Card games": "Kartenspiele",
   "Lies, Schwarzer Peter and Quartett": "Lügen, Schwarzer Peter und Quartett",
   "AI model": "KI-Modell",

@@ -388,9 +388,6 @@ select {
 .choices button {
   padding: 7px 10px;
 }
-.choices .red:not([aria-pressed="true"]) {
-  color: #ffac9a;
-}
 .hand,
 .draws {
   gap: 4px;

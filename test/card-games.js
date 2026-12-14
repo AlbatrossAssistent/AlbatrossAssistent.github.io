@@ -8,19 +8,19 @@ const N = require("../public/nightjar");
 const offline = { offline: "offline" };
 
 const P = require("../public/peter-engine");
-test("Lies keeps a suit until a challenge, including a final claim", () => {
+test("Lies keeps a rank until a challenge, including a final claim", () => {
   const g = L.create(3);
   g.turn = 0;
   g.hands = [[0, 1], [2], [3]];
-  assert.ok(!L.play(g, 0, [0, 0], "♠"));
-  assert.ok(!L.play(g, 0, [2], "♠"));
-  assert.ok(!L.play(g, 1, [2], "♠"));
+  assert.ok(!L.play(g, 0, [0, 0], "9"));
+  assert.ok(!L.play(g, 0, [2], "9"));
+  assert.ok(!L.play(g, 1, [2], "9"));
   assert.ok(!L.play(g, 0, [0]));
-  assert.ok(L.play(g, 0, [0], "♠"));
+  assert.ok(L.play(g, 0, [0], "9"));
   assert.equal(g.turn, 1);
   assert.ok(!L.settle(g, 1, false));
   assert.ok(!L.settle(g, 2, true));
-  assert.ok(!L.play(g, 1, [2], "♥"));
+  assert.ok(!L.play(g, 1, [2], "Q"));
   assert.ok(L.play(g, 1, [2]));
   assert.equal(g.phase, "final");
   assert.equal(g.winner, null);
@@ -32,17 +32,35 @@ test("Lies keeps a suit until a challenge, including a final claim", () => {
   assert.deepEqual(g.hands[2], [3, 0, 2]);
   assert.ok(!L.next(g));
 });
+test("aces can only be bluffed and neither suits nor aces are legal calls", async () => {
+  assert.deepEqual(L.claimable, ["7", "8", "9", "10", "J", "Q", "K"]);
+  const g = L.create(3);
+  g.hands = [[2], [7], [0]];
+  g.turn = 1;
+  for (const invalid of ["A", "♠", "♦", "♥", "♣"]) assert.equal(L.play(g, 1, [7], invalid), false);
+  const plans = [...L.moves(L.view(g, 1)).values()];
+  assert.deepEqual(
+    plans.map((p) => p.category),
+    L.claimable,
+  );
+  const move = await L.decision(g, "offline", offline);
+  assert.ok(L.play(g, 1, move.cards, move.category));
+  assert.ok(L.settle(g, 2, true));
+  assert.equal(g.result.lied, true);
+  assert.deepEqual(g.hands[1], [7]);
+  assert.equal(g.winner, null);
+});
 test("an unchallenged final bluff wins without exposure", () => {
   const g = L.create(4);
   g.turn = 3;
-  assert.ok(L.play(g, 3, [...g.hands[3]], "♥"));
+  assert.ok(L.play(g, 3, [...g.hands[3]], "Q"));
   assert.equal(g.turn, 0);
   assert.ok(L.settle(g, 0, false));
   assert.equal(g.winner, 3);
   assert.ok(!g.result.revealed);
 });
 test("only the latest play is checked and the loser opens the next chain", () => {
-  const g = L.create(3, "rank");
+  const g = L.create(3);
   g.turn = 1;
   g.hands = [
     [3, 4],
@@ -66,7 +84,7 @@ test("mixed final plays return the whole pile and duplicate faces have distinct 
   const g = L.create(6);
   g.turn = 0;
   g.hands = [[1, 33, 2, 34, 10], [3], [0], [8], [14], [16]];
-  assert.ok(L.play(g, 0, [1, 33, 2, 34, 10], "♠"));
+  assert.ok(L.play(g, 0, [1, 33, 2, 34, 10], "9"));
   assert.ok(L.settle(g, 1, true));
   assert.equal(g.winner, null);
   assert.equal(g.turn, 0);
@@ -79,8 +97,8 @@ test("Skat deals, clockwise play and all 31 Schwarzer Peter cards are conserved"
   assert.throws(() => L.create(2));
   assert.throws(() => L.create(9));
   for (let n = 3; n <= 8; n++) {
-    for (const mode of ["suit", "rank"]) {
-      const g = L.create(n, mode, random),
+    for (let game = 0; game < 10; game++) {
+      const g = L.create(n, random),
         size = n >= 6 ? 64 : 32;
       const counts = g.hands.map((h) => h.length);
       assert.equal(g.hands.flat().length, size);
@@ -93,7 +111,13 @@ test("Skat deals, clockwise play and all 31 Schwarzer Peter cards are conserved"
         }
         if (g.turn === 0) {
           if (g.phase === "final" || (g.claim && random() < 0.25)) L.settle(g, 0, true);
-          else L.play(g, 0, [g.hands[0][0]], g.claim?.category ?? L.category(mode, g.hands[0][0]));
+          else
+            L.play(
+              g,
+              0,
+              [g.hands[0][0]],
+              g.claim?.category ?? (L.rankOf(g.hands[0][0]) === "A" ? "K" : L.rankOf(g.hands[0][0])),
+            );
         } else {
           const move = await L.decision(g, "offline", offline, null, random);
           assert.ok(move.cards ? L.play(g, prev, move.cards, move.category) : L.settle(g, prev, move.challenge));

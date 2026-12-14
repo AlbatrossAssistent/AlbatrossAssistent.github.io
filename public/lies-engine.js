@@ -4,11 +4,10 @@
   const suits = ["♠", "♥", "♣", "♦"];
   // Physical IDs distinguish identical cards in the double Skat deck.
   const label = (id) => ranks[id % 8] + suits[Math.floor(id / 8) % 4];
-  const category = (mode, id) => (mode === "suit" ? suits[Math.floor(id / 8) % 4] : ranks[id % 8]);
-  const categories = (mode) => (mode === "suit" ? suits : ranks);
-  function create(players, mode = "suit", random = Math.random) {
-    if (!Number.isInteger(players) || players < 3 || players > 8 || !["suit", "rank"].includes(mode))
-      throw Error("Invalid settings");
+  const claimable = Object.freeze(ranks.filter((rank) => rank !== "A"));
+  const rankOf = (id) => ranks[id % 8];
+  function create(players, random = Math.random) {
+    if (!Number.isInteger(players) || players < 3 || players > 8) throw Error("Invalid settings");
     const decks = players >= 6 ? 2 : 1;
     const cards = Array.from({ length: 32 * decks }, (_, i) => i);
     for (let i = cards.length - 1; i > 0; i--) {
@@ -21,7 +20,6 @@
     return {
       hands,
       decks,
-      mode,
       pile: [],
       turn: Math.floor(random() * players),
       phase: "play",
@@ -40,7 +38,7 @@
       !cards.length ||
       new Set(cards).size !== cards.length ||
       !cards.every((id) => g.hands[seat].includes(id)) ||
-      !categories(g.mode).includes(called) ||
+      !claimable.includes(called) ||
       (g.claim && called !== g.claim.category)
     )
       return false;
@@ -63,7 +61,7 @@
       return true;
     }
     const cards = g.pile.slice(-g.claim.count);
-    const lied = cards.some((c) => category(g.mode, c) !== g.claim.category);
+    const lied = cards.some((c) => rankOf(c) !== g.claim.category);
     const loser = lied ? g.claim.seat : seat;
     g.result = { ...g.claim, caller: seat, lied, loser, revealed: cards.map(label), taken: g.pile.length };
     g.history.push(g.result);
@@ -85,9 +83,9 @@
   function view(g, seat) {
     return {
       you: seat,
-      mode: g.mode,
+      mode: "rank",
       deckSize: 32 * g.decks,
-      perCategory: g.decks * (g.mode === "suit" ? 8 : 4),
+      perCategory: g.decks * 4,
       hand: g.hands[seat].map(label),
       counts: g.hands.map((h) => h.length),
       pileSize: g.pile.length,
@@ -106,10 +104,12 @@
     const options = new Map();
     if (v.claim) options.set("challenge", { challenge: true });
     const indices = v.hand.map((_, i) => i);
-    for (const called of v.claim ? [v.claim.category] : categories(v.mode)) {
-      const matches = (i) => (v.mode === "suit" ? v.hand[i].slice(-1) : v.hand[i].slice(0, -1)) === called;
+    for (const called of v.claim ? [v.claim.category] : claimable) {
+      const matches = (i) => v.hand[i].slice(0, -1) === called;
       const good = indices.filter(matches),
-        bad = indices.filter((i) => !matches(i));
+        bad = indices
+          .filter((i) => !matches(i))
+          .sort((a, b) => Number(v.hand[b].startsWith("A")) - Number(v.hand[a].startsWith("A")));
       // Compact plans keep the prompt small even after picking up a large pile.
       function add(ids) {
         if (!ids.length) return;
@@ -151,10 +151,7 @@
         model,
         "Play German Lügen. You are " +
           styles[seat - 1] +
-          ". Empty your hand. Match by " +
-          v.mode +
-          ". " +
-          "On an empty table choose a category. Otherwise keep its category OR challenge ONLY the latest claim. If any card of that claim is false its player takes the whole pile, otherwise you take it. Earlier bluffs do not count. The loser opens again. " +
+          ". Empty your hand. Announce ranks 7 through 10, J, Q or K. Suits are irrelevant. Aces can only be discarded as bluffs, never announced. On an empty table choose a rank. Otherwise keep its rank OR challenge ONLY the latest claim. If any card of that claim is false its player takes the whole pile, otherwise you take it. Earlier bluffs do not count. The loser opens again. " +
           "If final, believing ends the game in their favor. If the count plus your own matching cards exceeds perCategory, challenge. Avoid obvious bluffs. Prefer shedding several honest cards. Sometimes mix in a bluff or challenge a suspicious player.",
         v,
         [...options.keys()],
@@ -162,9 +159,9 @@
       );
       plan = options.get(key);
     } else {
-      const groups = categories(v.mode).map((c) => ({
+      const groups = claimable.map((c) => ({
         category: c,
-        indices: v.hand.flatMap((card, i) => (card.includes(c) ? [i] : [])),
+        indices: v.hand.flatMap((card, i) => (card.slice(0, -1) === c ? [i] : [])),
       }));
       const best = v.claim
         ? groups.find((x) => x.category === v.claim.category)
@@ -172,15 +169,24 @@
       if (v.claim && (best.indices.length + v.claim.count > v.perCategory || random() < (v.final ? 0.76 : 0.14)))
         plan = { challenge: true };
       else if (v.final) plan = { challenge: false };
-      else if (!best.indices.length)
-        plan = { category: best.category, indices: [Math.floor(random() * v.hand.length)] };
-      else plan = best;
+      else {
+        const ace = v.hand.findIndex((card) => card.startsWith("A"));
+        if (!best.indices.length) {
+          plan = {
+            category: v.claim?.category ?? claimable[Math.floor(random() * claimable.length)],
+            indices: [ace >= 0 ? ace : Math.floor(random() * v.hand.length)],
+          };
+        } else {
+          plan = best;
+          if (ace >= 0 && plan.indices.length < v.perCategory && random() < 0.3) plan.indices.push(ace);
+        }
+      }
     }
     if (!plan) throw Error("Invalid model decision");
     if ("challenge" in plan) return plan;
     return { cards: plan.indices.map((i) => g.hands[seat][i]), category: plan.category };
   }
-  const lib = { ranks, suits, categories, category, label, create, play, settle, next, view, moves, decision };
+  const lib = { ranks, suits, claimable, rankOf, label, create, play, settle, next, view, moves, decision };
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
   else window.LiesRules = lib;
 })();
