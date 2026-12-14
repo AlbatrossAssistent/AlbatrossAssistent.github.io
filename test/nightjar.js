@@ -183,11 +183,13 @@ for (const [width, height] of [
   [170, 301],
   [317, 227],
 ])
-  for (const phase of ["Clues", "Night", "Verdict", "Dawn", "Finished"])
+  for (const phase of ["Clues", "Night", "Verdict", "Dawn", "Finished", "Choice", "Vote", "Tally"])
     for (const t of [0, 0.24, 0.6, 0.75, 1])
       movieFrame(canvas, width, height, t, {
         phase,
         mask: phase === "Clues",
+        role: t > 0.5 ? "Werewolf" : "Doctor",
+        ballots: w.players.map((p, i) => [p.name, w.players[(i + 1) % 9].name]),
         count: 6,
         index: 2,
         initial: "A",

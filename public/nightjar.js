@@ -821,7 +821,7 @@
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `<link rel="stylesheet" href="nightjar.css">
 <header><div class="brand"><svg viewBox="0 0 42 42" width="38" aria-hidden="true"><rect width="42" height="42" rx="12" fill="#192f30"/><path fill="#f3ebd5" d="M5 10 21 18 37 10 30 28 21 35 12 28Z"/><path fill="#192f30" d="M11 18 19 21 17 24 14 23ZM31 18 23 21 25 24 28 23Z"/><path fill="#ee784b" d="M18 26H24L21 31Z"/></svg>Nightjar</div>
-<div class="tools"><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
+<div class="tools"><button id="screen" hidden aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path/></svg></button><button id="leave" hidden>Leave table</button><button id="settings"><i></i><span id="current">Local model</span> ⌄</button></div></header>
 <main id="lobby">
 <div class="eyebrow">Social deduction &nbsp; / &nbsp; 6 or 9 seats</div>
 <h1>Choose your game<span>.</span></h1>
@@ -901,6 +901,44 @@
   $("#settings").onclick = () => setup("");
   $("#close").onclick = () => dialog.close();
   $("#refresh").onclick = loadModels;
+  function syncScreen() {
+    const full = document.fullscreenElement === host || host.hasAttribute("data-expanded");
+    const btn = $("#screen");
+    btn.title = full ? "Exit fullscreen" : "Fullscreen";
+    btn.setAttribute("aria-label", btn.title);
+    btn.setAttribute("aria-pressed", String(full));
+    btn
+      .querySelector("path")
+      .setAttribute("d", full ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6");
+  }
+  function exitScreen() {
+    if (document.fullscreenElement === host) document.exitFullscreen().catch(() => {});
+    if (host.hasAttribute("popover")) host.removeAttribute("popover");
+    host.removeAttribute("data-expanded");
+    syncScreen();
+  }
+  async function enterScreen() {
+    const current = table;
+    try {
+      await host.requestFullscreen();
+      if (!current || current !== table || host.parentElement?.hidden || $("#screen").hidden) exitScreen();
+    } catch {
+      // Embedded browsers may only support filling the app viewport.
+      if (!current || current !== table || !host.isConnected || $("#screen").hidden) return;
+      host.setAttribute("data-expanded", "");
+      if (host.showPopover) {
+        host.setAttribute("popover", "manual");
+        host.showPopover();
+      }
+    }
+    syncScreen();
+  }
+  host.addEventListener("fullscreenchange", syncScreen);
+  host.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && host.hasAttribute("data-expanded") && !dialog.open) exitScreen();
+  });
+  $("#screen").onclick = () =>
+    document.fullscreenElement === host || host.hasAttribute("data-expanded") ? exitScreen() : enterScreen();
   $("#start").onclick = async () => {
     model = $("#models").value;
     localStorage.setItem("nightjar.model", model);
@@ -918,10 +956,17 @@
       }
     }
     dialog.close();
+    if (mode) {
+      $("#screen").hidden = false;
+      enterScreen();
+      $("#flip").focus({ preventScroll: true });
+    }
   };
   function leave() {
     if (!game.winner && !confirm("Leave this game and return to the lobby?")) return;
     cancelTurn();
+    exitScreen();
+    $("#screen").hidden = true;
     game = null;
     table = null;
     $("#table").hidden = $("#leave").hidden = true;
@@ -1103,9 +1148,29 @@
           });
       if (turn !== epoch) return;
       $("#liveAnswer")?.remove();
+      const casting = game.phase === "Vote" && game.turn;
+      const revealing = game.phase === "Vote" && table.queue.length === 1;
       act(table, answer);
       pending = false;
       game = view(table);
+      if (revealing)
+        return playFilm(
+          {
+            phase: "Tally",
+            round: game.round,
+            ballots: table.ballots.slice(),
+            title: "Votes revealed",
+            subtitle: "All ballots are in.",
+          },
+          1200 + table.ballots.length * 430,
+          draw,
+        );
+      if (casting)
+        return playFilm(
+          { phase: "Vote", round: game.round, title: "Vote sealed", subtitle: "Waiting for the other players." },
+          850,
+          draw,
+        );
       if (chatting) queueChat();
       else draw();
     } catch (error) {
@@ -1117,8 +1182,8 @@
       $("#retry").onclick = () => (game.turn ? draw() : step());
     }
   }
-  // Timed, procedural interludes. Only public events and seating information
-  // are passed to the renderer. No night target is exposed before dawn.
+  // Private choice scenes run only for the viewer. Tally scenes are created
+  // only after every ballot has been committed.
   function movieFrame(c, w, h, t, shot) {
     const { phase, mask, round, title, subtitle } = shot;
     const ink = "#0c1025",
@@ -1196,7 +1261,122 @@
     const floor = Math.floor(h * 0.65),
       scale = Math.max(1, Math.min(3, Math.floor(w / 144), Math.floor(h / 98)));
     rect(ink, 0, 0, w, h);
-    if (mask) {
+    let caption = subtitle;
+    if (["Choice", "Vote", "Tally"].includes(phase)) {
+      const cy = Math.floor(floor * 0.54),
+        s = Math.max(1, Math.floor(Math.min(w / 78, floor / 65)));
+      const red = "#ff7059",
+        paper = "#ffe3ad",
+        sea = "#81d7cb",
+        accent = shot.role === "Werewolf" ? red : gold;
+      for (let i = 0; i < 6; i++)
+        rect(
+          ["#141832", "#1a2043", "#232952", "#313361", "#433d6a", "#514675"][i],
+          0,
+          (i * floor) / 6,
+          w,
+          Math.ceil(floor / 6),
+        );
+      for (let i = 0; i < 64; i++)
+        dot(i % 3 ? cream : gold, (i * 97) % w, (i * i * 31 + Math.floor(t * 12)) % floor);
+      if (phase === "Tally") {
+        const votes = shot.ballots,
+          beat = t * (votes.length + 2),
+          shown = Math.min(votes.length, Math.floor(beat));
+        const rows = [...new Set(votes.map(([, to]) => to))];
+        const dy = Math.min(17, Math.floor((floor - 22) / rows.length)),
+          span = Math.min(195, w - 24);
+        const x = mid - Math.floor(span / 2),
+          top = Math.floor((floor + 18 - dy * rows.length) / 2);
+        // Keep unseen candidates anonymous until their first ballot lands.
+        const counts = new Map();
+        for (const [, name] of votes.slice(0, shown)) counts.set(name, (counts.get(name) || 0) + 1);
+        label("BALLOTS  " + shown + " / " + votes.length, mid, 8, cream);
+        const max = Math.max(...counts.values());
+        rows.forEach((name, i) => {
+          const n = counts.get(name);
+          if (!n) return;
+          const y = top + dy * i,
+            hot = shown === votes.length ? n === max : name === votes[shown - 1][1];
+          const color = hot ? gold : sea;
+          rect(ink, x, y, span, dy - 1);
+          const center = y + Math.floor((dy - 1) / 2);
+          label(name, x + 17, center - 2, color);
+          label(String(n), x + span - 9, center - 2, cream);
+          const step = (span - 52) / votes.length;
+          for (let j = 0; j < n; j++) {
+            const grow = hot && j === n - 1 && beat < shown + 0.4 ? Math.min(1, (beat - shown) * 2.5) : 1;
+            rect(color, x + 32 + step * j, center - 2, Math.max(1, (step - 2) * grow), 5);
+          }
+        });
+        if (shown) {
+          const [who, to] = votes[shown - 1];
+          caption = who + " voted for " + to;
+        }
+      } else {
+        // Drift layered mountain silhouettes behind each private action.
+        for (let x = 0; x < w; x++) {
+          const y = Math.floor(floor * (0.78 + 0.07 * Math.sin((x + t * 10) / 18) + 0.035 * Math.cos(x / 5)));
+          rect("#27233f", x, y, 1, floor - y);
+          const z = Math.floor(floor * (0.89 + 0.065 * Math.cos((x - t * 20) / 23)));
+          rect("#191932", x, z, 1, floor - z);
+        }
+        const box = (color, x, y, a, b) => rect(color, mid + x * s, cy + y * s, a * s, b * s);
+        if (phase === "Vote") {
+          const y = -32 + Math.round(34 * Math.min(1, t * 1.65) ** 2);
+          box(ink, -23, -2, 46, 25);
+          box("#775365", -21, 1, 42, 20);
+          box(paper, -13, y, 26, 17);
+          for (let i = 0; i < 12; i++) {
+            box("#a37562", i - 12, y + 2 + Math.floor(i * 0.65), 2, 1);
+            box("#a37562", 11 - i, y + 2 + Math.floor(i * 0.65), 2, 1);
+          }
+          box(ink, -24, 0, 48, 22);
+          box("#69405a", -21, 3, 42, 17);
+          box(gold, -24, 0, 48, 2);
+          const seal = Math.min(1, Math.max(0, (t - 0.5) * 5));
+          if (seal) {
+            disc(red, mid, cy + 10 * s, Math.round(7 * s * seal));
+            if (seal === 1) label("X", mid, cy + 8 * s, cream, s);
+          }
+        } else {
+          const zoom = Math.round(10 * Math.max(0, 1 - t * 5) ** 2);
+          box(ink, -19, -25 + zoom, 38, 51);
+          box(accent, -17, -23 + zoom, 34, 47);
+          box("#26213b", -16, -22 + zoom, 32, 45);
+          disc(paper, mid, cy + (-5 + zoom) * s, 10 * s);
+          label(title[0], mid, cy + (-10 + zoom) * s, ink, 2 * s);
+          box(paper, -11, 10 + zoom, 22, 7);
+          label(title, mid, cy + (11 + zoom) * s, ink, s);
+          if (shot.role === "Werewolf") {
+            for (let k = 0; k < 3; k++) {
+              const reach = Math.min(33, Math.floor((t - 0.25 - k * 0.085) * 125));
+              for (let j = 0; j < reach; j++) {
+                const x = 15 - 6 * k - Math.floor(j * 0.62),
+                  y = j - 18 + k * 2;
+                box(ink, x - 1, y, 4, 1);
+                box(red, x, y, j < 3 || j > 29 ? 1 : 2, 1);
+              }
+            }
+          } else if (t > 0.3) {
+            disc(sea, mid + 14 * s, cy + 16 * s, 8 * s);
+            if (shot.role === "Doctor") {
+              box(ink, 13, 11, 3, 11);
+              box(ink, 9, 15, 11, 3);
+            } else {
+              box(ink, 8, 15, 13, 3);
+              disc(cream, mid + 14 * s, cy + 16 * s, 4 * s);
+              disc(ink, mid + 14 * s, cy + 16 * s, 2 * s);
+            }
+          }
+        }
+        for (let i = 0; i < 20; i++) {
+          const a = i * 2.4,
+            r = (16 + 26 * ((t + i / 20) % 1)) * s;
+          rect(i % 3 ? gold : cream, mid + r * 1.4 * Math.cos(a), cy + r * Math.sin(a), s, s);
+        }
+      }
+    } else if (mask) {
       for (let i = 0; i < 7; i++)
         rect(
           ["#201730", "#2c1e41", "#402554", "#56305e", "#693462", "#834065", "#9c5068"][i],
@@ -1368,7 +1548,7 @@
     }
     rect(ink, 0, floor, w, h - floor);
     const lines = [""];
-    for (const word of subtitle.split(" ")) {
+    for (const word of caption.split(" ")) {
       if ((lines.at(-1).length + word.length + 1) * 4 > w - 14) lines.push(word);
       else lines[lines.length - 1] = (lines.at(-1) + " " + word).trim();
     }
@@ -1379,7 +1559,8 @@
     const top = floor + Math.max(1, Math.floor((h - floor - 15 - size * 5 - lines.length * 7) / 2));
     if (t > 0.13) label("ROUND " + round + " / " + phase, mid, top, gold);
     if (t > 0.2) label(title, mid, top + 10, cream, size);
-    if (t > 0.28) lines.forEach((line, i) => label(line, mid, top + 15 + size * 5 + i * 7, "#d1c9ee"));
+    if (t > 0.28 || phase === "Tally")
+      lines.forEach((line, i) => label(line, mid, top + 15 + size * 5 + i * 7, "#d1c9ee"));
     rect(gold, w - 34, 4, 30, 13);
     rect(ink, w - 33, 5, 28, 11);
     label("SKIP", w - 19, 8, cream);
@@ -1420,6 +1601,10 @@
               : "Final round. Give a fresh clue."
             : result,
     };
+    playFilm(shot, phase === "Clues" ? 3000 : phase === "Night" ? 4900 : 3800, drawBoard);
+  }
+  function playFilm(shot, duration, done) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
     const film = document.createElement("div");
     film.id = "film";
     film.innerHTML = '<canvas aria-hidden="true"></canvas><span role="status"></span><button>Skip →</button>';
@@ -1427,12 +1612,13 @@
     $("#table").append(film);
     const canvas = film.querySelector("canvas"),
       c = canvas.getContext("2d");
-    const duration = phase === "Clues" ? 3000 : phase === "Night" ? 4900 : 3800;
+    film.dataset.scene = shot.phase;
+    film.querySelector("button").focus({ preventScroll: true });
     const start = performance.now();
     function finish() {
       cancelAnimationFrame(filmFrame);
       film.remove();
-      drawBoard();
+      done();
     }
     film.querySelector("button").onclick = finish;
     function frame(now) {
@@ -1698,13 +1884,25 @@
               Watcher: "You will see visitors to " + name + " at dawn.",
               Seer: name + (chosen.role === "Werewolf" ? " is a wolf." : " is not a wolf."),
             };
-            log.innerHTML =
-              '<div class="reveal" role="status"><small>Only you can see this</small><h2>' +
-              feedback[me.role] +
-              "</h2></div>";
-            action.innerHTML = '<button class="primary">Close your eyes →</button>';
-            action.querySelector("button").onclick = () => step(name);
-            action.querySelector("button").focus({ preventScroll: true });
+            playFilm(
+              {
+                phase: "Choice",
+                round: g.round,
+                role: me.role,
+                title: name,
+                subtitle: me.role === "Werewolf" ? "The pack has chosen." : "Your choice is locked.",
+              },
+              1250,
+              () => {
+                log.innerHTML =
+                  '<div class="reveal" role="status"><small>Only you can see this</small><h2>' +
+                  feedback[me.role] +
+                  "</h2></div>";
+                action.innerHTML = '<button class="primary">Close your eyes →</button>';
+                action.querySelector("button").onclick = () => step(name);
+                action.querySelector("button").focus({ preventScroll: true });
+              },
+            );
           };
         };
         $(".choices").append(b);
@@ -1729,15 +1927,19 @@
 
   window.Nightjar = {
     pause() {
+      $("#screen").hidden = true;
       cancelTurn();
+      exitScreen();
       dialog.close();
     },
     open(container) {
       this.pause();
       model ||= localStorage.getItem("nightjar.model") || S.model || "gemma3:1b";
       container.replaceChildren(host);
-      if (game) draw();
-      else loadModels();
+      if (game) {
+        $("#screen").hidden = false;
+        draw();
+      } else loadModels();
     },
   };
 })();
