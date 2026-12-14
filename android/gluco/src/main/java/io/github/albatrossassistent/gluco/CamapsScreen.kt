@@ -77,6 +77,7 @@ class CamapsScreen : AccessibilityService() {
     private var askedAt = 0L
     private var chartAskedAt = -3_600_000L
     private var addrsAskedAt = -3_600_000L
+    private var notesAskedAt = -3_600_000L
     private var closedSince = 0L
     // the patient's phone: tell the paired spare phone (CamapsPeer) what CamAPS is doing here
     private fun signalTick(visible: Boolean) {
@@ -90,6 +91,9 @@ class CamapsScreen : AccessibilityService() {
             Thread { try { CamapsPeer.doing(this, CamapsPeer.sendNow(this, "status")) } catch (e: Exception) { CamapsPeer.failed(this, e) } }.start() }
         // the spare phone's other addresses (Tailscale), every 15 minutes: it changes them rarely
         if (now - addrsAskedAt >= 15 * 60_000L) { addrsAskedAt = now; Thread { CamapsPeer.learn(this) }.start() }
+        // the spare phone's notifications and CamAPS message box (SpareNotes): every 30 s while Gluco is open here, else every minute
+        if (now - notesAskedAt >= (if (MainActivity.shown) 30_000L else 60_000L)) { notesAskedAt = now
+            Thread { try { SpareNotes.fetch(this) } catch (_: Exception) {} }.start() }
         // the spare phone's readings of CamAPS's graph (basal, markers): every 2 minutes, every 30 s while Gluco is open here
         if (now - chartAskedAt >= (if (MainActivity.shown) 30_000L else 120_000L)) { chartAskedAt = now
             Thread { try { if (CamapsPeer.fetchChart(this)) log("Got CamAPS's graph from the spare phone") } catch (_: Exception) {} }.start() }
@@ -108,6 +112,10 @@ class CamapsScreen : AccessibilityService() {
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
+            // the main phone lists and closes this phone's notifications and CamAPS's message box (SpareNotes)
+            if (state == "notes") return@Server SpareNotes.list(this, camapsBox()).toString()
+            if (state.startsWith("close:")) return@Server SpareNotes.close(state.removePrefix("close:"), camapsBox()) { button -> pressBox(button) }
+                .also { log("Closed something on this phone, asked by the main phone: $it") }
             // the patient's phone switches this phone's wireless debugging on or off (Two phones → Spare phone)
             // it stays wanted: Android switches it off whenever Wi-Fi reconnects, and adbKeep() switches it on again
             if (state == "adbon" || state == "adboff") return@Server (AdbWifi.also { getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("adbKeep", state == "adbon").apply() }.set(this, state == "adbon")?.let { "error " + it.replace('\n', ' ') } ?: "done").also { log("Wireless debugging " + (if (state == "adbon") "on" else "off") + ", asked by the other phone: " + it) }
@@ -340,6 +348,25 @@ class CamapsScreen : AccessibilityService() {
         while (node != null && !node.isClickable) node = node.parent
         return node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
+
+    // CamAPS's message box, if CamAPS is on screen with one (read on the main thread, as the rest of the screen reading)
+    private fun onMain(block: () -> Any?): Any? {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return block()
+        val latch = java.util.concurrent.CountDownLatch(1); var out: Any? = null
+        handler.post { try { out = block() } catch (_: Exception) {} finally { latch.countDown() } }
+        latch.await(3, java.util.concurrent.TimeUnit.SECONDS); return out
+    }
+    private fun camapsBox(): org.json.JSONObject? = onMain {
+        if (locked()) return@onMain null      // (also with the screen off: an alarm box comes up then too)
+        val r = rootInActiveWindow ?: return@onMain null
+        if (r.packageName?.toString() !in packages) null else SpareNotes.dialog(r)
+    } as? org.json.JSONObject
+    /** presses the box's one button, found again right now: only ever called for a one-button box that only acknowledges */
+    private fun pressBox(button: String): Boolean = onMain {
+        val r = rootInActiveWindow ?: return@onMain false
+        if (r.packageName?.toString() !in packages || SpareNotes.dialog(r)?.optBoolean("closable") != true) return@onMain false
+        press(r, setOf(button))
+    } == true
 
     // The patient's phone asked the spare to wake up (Two phones → Wake): the screen turns on and CamAPS opens, so reading goes on.
     // A phone locked with a PIN stays locked: Gluco can't and won't get past that. It answers "locked" so the other phone can say so.

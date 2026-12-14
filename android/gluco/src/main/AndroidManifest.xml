@@ -101,6 +101,7 @@
             android:taskAffinity=".fall"
             android:theme="@style/GlucoTheme" />
         <receiver android:name="io.github.albatrossassistent.gluco.UpdateReceiver" android:exported="false" />
+        <receiver android:name="io.github.albatrossassistent.gluco.SpareNoteReceiver" android:exported="false" />
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui,ocr" />
         <receiver android:name="io.github.albatrossassistent.gluco.BootReceiver" android:exported="true">
             <intent-filter>

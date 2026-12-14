@@ -17,9 +17,12 @@ import android.widget.TextView
 // CamAPS draws its notification with a layout of its own, so the plain notification text often has no number: then the layout is
 // opened here (as xDrip+ does) and its texts are read. The unit comes from the text, or else from the app: CamAPS has a mg/dL app
 // (….mgdl) and a mmol/L one (….mmoll). Android only lets this in after "Notification access" is switched on for Albatross. Every
-// other app's notifications are ignored: they aren't read, kept or sent anywhere.
+// other app's notifications are ignored here. (On a spare phone, Gluco lists them for the patient's own main phone when it asks,
+// so they can be closed from there: SpareNotes.kt.)
 class GlucoseListener : NotificationListenerService() {
     companion object {
+        /** the running listener: a spare phone's Gluco lists and closes notifications through it when the main phone asks (SpareNotes) */
+        @Volatile var instance: GlucoseListener? = null
         fun allowed(c: Context): Boolean {
             val on = Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: return false
             return on.split(":").any { ComponentName.unflattenFromString(it)?.packageName == c.packageName }
@@ -56,9 +59,11 @@ class GlucoseListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        instance = this
         Glucose.prefs(this).edit().putLong("connectedAt", System.currentTimeMillis()).apply()
         try { activeNotifications?.forEach { look(it) } } catch (_: Exception) {}
     }
+    override fun onListenerDisconnected() { if (instance === this) instance = null }
     override fun onNotificationPosted(sbn: StatusBarNotification) = look(sbn)
 
     private fun look(sbn: StatusBarNotification) {

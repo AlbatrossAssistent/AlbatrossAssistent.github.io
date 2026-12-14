@@ -1362,6 +1362,7 @@ function paint() {
         + row("Away from home", pe.tailscale ? "Tailscale is on here (" + esc(pe.tailscale) + ")." + (((pe.addrs || "").split(",").find(a => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a)) ? " The spare phone's Tailscale address is known: they reach each other from anywhere." : " The spare phone's Tailscale address isn't known yet: turn Tailscale on there, with both phones on the Wi-Fi for a few minutes.")) : "Install Tailscale on both phones, signed in to the same account: then the two phones reach each other from anywhere, not only on the home Wi-Fi.")
         + row("From outside", (pe.outside ? "Also tried at <b>" + esc(pe.outside) + "</b>. " : "") + "The spare phone's MyFRITZ name (or IPv6 address), with port sharing in the FRITZ!Box: then they reach each other from anywhere without a VPN." + (pe.lastAddr ? " <small>Last reached at " + esc(pe.lastAddr) + ".</small>" : ""), '<input id="peerOutside" placeholder="spare.xxxx.myfritz.net" value="' + esc(pe.outside || "") + '" style="width:14em"> <button class="btn" id="peerOutsideSave">Save</button>')
         + row("Spare phone now", pe.doing ? esc(pe.doing) + " <small>(" + ago(pe.doingAt) + ")</small>" : "Asking it…")
+        + spareNotesRow()
         + row("Wireless debugging on the spare", "So a PC can reach the spare phone over Wi-Fi. Once on, the spare switches it on again by itself whenever its Wi-Fi reconnects, until you press Off. The spare needs Developer options on and, once, the permission given from a PC.", '<button class="btn" id="peerAdbOn">On</button> <button class="btn" id="peerAdbOff">Off</button>')
         + sw("camapsSignal", c.signal !== false, "Tell it while CamAPS is open", "The spare phone looks at its CamAPS more often while CamAPS is open here and while a meal or bolus is typed.");
       else if (pe.pending) link += row("Type the 16 digits", "Shown on the spare phone under its QR code.", '<input id="peerDigits" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" style="width:11em"> <button class="btn solid" id="peerGo">Connect</button>');
@@ -1600,10 +1601,22 @@ function wire() {
   on("update", () => { G.update(); setTimeout(paint, 400); });
   on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
   on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("appInfo", () => G.appInfo());
+  document.querySelectorAll("[data-spare-close]").forEach((b) => { b.onclick = () => { b.disabled = true; G.spareClose(b.dataset.spareClose); setTimeout(paint, 2000); }; });
+  on("spareNotesNow", () => { G.spareNotesNow && G.spareNotesNow(); });
   on("peerOutsideSave", () => { G.peerOutside($("#peerOutside").value); setTimeout(paint, 300); }); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
 const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
+// the spare phone's notifications and CamAPS message box (SpareNotes.kt): each with Close when it can be closed from here
+function spareNotesRow() {
+  let list = []; try { list = JSON.parse(G.spareNotes ? G.spareNotes() : "[]"); } catch (e) {}
+  const items = list.map((n) => '<div style="padding:8px 0;border-top:1px solid rgba(128,128,128,.25)"><b>' + esc(n.app || "") + (n.title ? ": " + esc(n.title) : "") + "</b>"
+    + (n.text ? '<div style="opacity:.8">' + esc(n.text) + "</div>" : "")
+    + (n.closable ? '<button class="btn" style="margin-top:6px" data-spare-close="' + esc(n.id) + '">' + (n.kind === "box" ? "Press " + esc((n.buttons || [])[0] || "OK") : "Close") + "</button>"
+      : n.kind === "box" ? "<small>Asks something (" + esc((n.buttons || []).join(" / ")) + "): answer it on the spare phone itself.</small>" : "") + "</div>").join("");
+  return row("On the spare phone", list.length ? "Its notifications and CamAPS messages. Closing one here closes it there; a CamAPS message is only closed when its one button just says OK." + items
+    : "Nothing open there. New notifications and CamAPS messages on the spare phone show up here and as a notification on this phone.", '<button class="btn" id="spareNotesNow">Refresh</button>');
+}
 window.paint = paint;
 window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint(); };   // from the app (a message, coming back): not under someone typing
 addEventListener("resize", () => paint());

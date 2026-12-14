@@ -114,6 +114,10 @@ class MainActivity : Activity() {
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
             say(msg)
         }.start() }
+        // the spare phone's notifications and CamAPS message box (SpareNotes): the list, and closing one there
+        @JavascriptInterface fun spareNotes(): String = SpareNotes.state(c).toString()
+        @JavascriptInterface fun spareClose(id: String) { Thread { say(SpareNotes.close(c, id)) }.start() }
+        @JavascriptInterface fun spareNotesNow() { Thread { try { SpareNotes.fetch(c) } catch (e: Exception) { CamapsPeer.failed(c, e) }; runOnUiThread { web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }.start() }
         // the spare phone's wireless debugging, switched from this phone
         @JavascriptInterface fun peerAdb(on: Boolean) { Thread {
             val msg = try { val r = CamapsPeer.sendNow(c, if (on) "adbon" else "adboff")

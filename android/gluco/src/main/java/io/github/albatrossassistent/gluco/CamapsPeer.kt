@@ -124,12 +124,15 @@ internal object CamapsPeer {
             val plain = try { decrypt(code(c), used, iv, ct) } catch (_: javax.crypto.AEADBadTagException) { used = digitsId(code(c)); decrypt(code(c), used, iv, ct) }
             val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs")) return
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || (state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes") &&
+                    !Regex("^close:[dn][0-9a-f]{12}$").matches(state))) return
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
             val reply = if (state == "addrs") "ok " + (addrs() + listOfNotNull(outside(c))).joinToString(",")
                 else if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).toString())
+                // "notes": the notifications and CamAPS's message box here (SpareNotes), sealed: they can say private things
+                else if (state == "notes") "ok " + seal(code(c), used, onSignal("notes") ?: "[]")
                 else onSignal(state)?.let { "ok $it" } ?: "ok"
             client.getOutputStream().apply { write("$reply\n".toByteArray()); flush() }
         }
@@ -257,6 +260,12 @@ internal object CamapsPeer {
     fun fetchChart(c: Context): Boolean {
         val (_, _, id, code) = spare(c) ?: return false
         return CamapsWide.import(c, JSONObject(open(code, id, sendNow(c, "chart"))))
+    }
+
+    /** the patient's phone: the spare phone's notifications and CamAPS message box (SpareNotes), as JSON */
+    fun fetchNotes(c: Context): String {
+        val (_, _, id, code) = spare(c) ?: throw IllegalStateException("not paired")
+        return open(code, id, sendNow(c, "notes"))
     }
 
     fun state(c: Context, companion: Boolean): JSONObject {
