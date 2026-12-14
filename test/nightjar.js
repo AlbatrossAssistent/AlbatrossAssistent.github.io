@@ -337,6 +337,58 @@ const { validGuestMove } = require("../public/nightjar");
   advance(game);
   assert(!view(game).result);
 }
+{
+  const { portrait, validLook, initialLook, optionsByPart, dressSeats } = require("../public/nightjar");
+  function pixels(look, full) {
+    const raster = Array(20 * (full ? 36 : 20)).fill("");
+    portrait(
+      "Mira",
+      (color, x, y, w, h) => {
+        assert(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color));
+        assert([x, y, w, h].every(Number.isInteger));
+        assert(w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 20 && y + h <= (full ? 36 : 20));
+        for (let j = y; j < y + h; j++)
+          for (let i = x; i < x + w; i++)
+            raster[j * 20 + i] = color.length === 9 ? raster[j * 20 + i] + color : color;
+      },
+      look,
+      full,
+    );
+    return raster.join(",");
+  }
+  for (const [key, items] of Object.entries(optionsByPart)) {
+    const variants = new Set();
+    for (let i = 0; i < items.length; i++) {
+      const look = { ...initialLook, [key]: i };
+      if (key === "fabric") look.hat = 2;
+      assert.deepEqual(validLook(look), look);
+      pixels(look, false);
+      variants.add(pixels(look, true));
+    }
+    assert.equal(variants.size, items.length, key + " should change the sprite");
+    for (const invalid of [-1, items.length, 0.5, "0", null, undefined])
+      assert.equal(validLook({ ...initialLook, [key]: invalid }), null);
+  }
+  assert.equal(validLook(null), null);
+  for (const mode of ["Impostor", "Werewolf"]) {
+    const g = create(mode, "Random"),
+      friend = g.players.find((p) => p !== g.viewer);
+    const second = { ...initialLook, shoes: 2, hat: 4, glasses: 3, coat: 3 };
+    dressSeats(g, [
+      [g.viewer, "Mira", initialLook],
+      [friend, "Mira", { ...second, role: "fake", html: "untrusted" }],
+    ]);
+    assert.equal(g.viewer.name, "Mira");
+    assert.notEqual(friend.name, g.viewer.name);
+    for (const observer of [g.viewer, friend]) {
+      const seats = view(g, observer).players;
+      assert.deepEqual(seats.find((p) => p.name === g.viewer.name).look, initialLook);
+      assert.deepEqual(seats.find((p) => p.name === friend.name).look, second);
+      assert.equal(seats.filter((p) => p.look).length, 2);
+      assert(!perspective(g, observer).players.some((p) => "look" in p));
+    }
+  }
+}
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
 const victim = role("Villager"),

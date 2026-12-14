@@ -268,9 +268,113 @@
     ["#eeae76", "#383348", "#696687", 3, 2, "cap"],
     ["#c59ae2", "#231b32", "#663857", 2, 0, "glasses"],
   ];
+  // Looks contain only indices into these palettes and styles. Neither markup
+  // nor color strings from storage or Beam are used to paint a character.
+  const skinTones = [
+    ["#ffe2c9", "#cc8a80"],
+    ["#ffdbb0", "#db8a70"],
+    ["#f3bf98", "#ba7264"],
+    ["#edac7c", "#ba6152"],
+    ["#ce9263", "#924d42"],
+    ["#ba7050", "#85413c"],
+    ["#a15e48", "#703740"],
+    ["#8b4e43", "#5e3035"],
+    ["#673c38", "#432634"],
+    ["#492c34", "#301f2a"],
+  ];
+  const hairTones = [
+    ["#202033", "#484565"],
+    ["#412435", "#784348"],
+    ["#72392a", "#bf6944"],
+    ["#ad4629", "#fa9a4c"],
+    ["#cd884a", "#ffcd73"],
+    ["#f2ce89", "#fff4b7"],
+    ["#bbb9c9", "#f6f1e2"],
+    ["#8b3161", "#f67896"],
+    ["#503678", "#b480dd"],
+    ["#18546b", "#5ed4bf"],
+  ];
+  const dyes = [
+    "#2d2c43",
+    "#f3dfba",
+    "#ac6648",
+    "#dc4e58",
+    "#fc9358",
+    "#ffcd72",
+    "#86bf6d",
+    "#55c2b1",
+    "#5685cf",
+    "#ac83dc",
+    "#ee88b3",
+    "#737a95",
+  ];
+  const dyeNames = [
+    "Midnight",
+    "Ivory",
+    "Chestnut",
+    "Crimson",
+    "Peach",
+    "Gold",
+    "Leaf",
+    "Mint",
+    "Ocean",
+    "Lilac",
+    "Rose",
+    "Slate",
+  ];
+  const optionsByPart = {
+    skin: skinTones.map(([c]) => c),
+    eyes: ["#372535", "#79412b", "#92802d", "#26775d", "#3073bb", "#8055af"],
+    face: ["Plain", "Freckles", "Blush", "Scar", "Beard", "Moustache"],
+    style: ["Crop", "Long", "Sweep", "Curls", "Bun", "Shaved", "Pigtails", "Mohawk"],
+    hair: hairTones.map(([c]) => c),
+    top: ["Tee", "Hoodie", "Jacket", "Stripes", "Vest"],
+    coat: dyes,
+    bottom: ["Jeans", "Shorts", "Skirt", "Cargo"],
+    pants: dyes,
+    shoes: ["Trainers", "Boots", "Flats", "High-tops"],
+    soles: dyes,
+    hat: ["None", "Cap", "Beanie", "Brim", "Band", "Crown", "Flower", "Cat ears"],
+    fabric: dyes,
+    glasses: ["None", "Square", "Round", "Shades", "Visor"],
+    ears: ["None", "Hoops", "Studs", "Headset"],
+    neck: ["None", "Scarf", "Pendant", "Bow tie", "Satchel"],
+    trim: dyes,
+  };
+  const initialLook = {
+    skin: 3,
+    eyes: 0,
+    face: 1,
+    style: 2,
+    hair: 1,
+    top: 2,
+    coat: 7,
+    bottom: 0,
+    pants: 0,
+    shoes: 0,
+    soles: 1,
+    hat: 0,
+    fabric: 4,
+    glasses: 0,
+    ears: 1,
+    neck: 0,
+    trim: 5,
+  };
+  function validLook(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    const clean = {};
+    for (const [key, items] of Object.entries(optionsByPart)) {
+      const n = data[key];
+      if (!Number.isInteger(n) || n < 0 || n >= items.length) return null;
+      clean[key] = n;
+    }
+    return clean;
+  }
   function dressSeats(g, choices) {
     const used = new Set();
-    for (const [p, name] of choices) {
+    for (const [p, name, custom] of choices) {
+      const look = validLook(custom);
+      if (look) p.look = look;
       if (!names.includes(name) || used.has(name)) continue;
       const swap = g.players.find((q) => q.name === name);
       if (swap) swap.name = p.name;
@@ -278,42 +382,142 @@
       used.add(name);
     }
   }
-  function portrait(name, box) {
-    const [coat, hair, shine, skin, style, detail] = cast[Math.max(0, names.indexOf(name))];
-    const [base, shade] = [
-      ["#ffdbb0", "#db8a70"],
-      ["#edac7c", "#ba6152"],
-      ["#ba7050", "#85413c"],
-      ["#8b4e43", "#5e3035"],
-    ][skin];
+
+  // The head and the full-length sprite share a 20 pixel grid.
+  function outfit(box, look, coat, base, shade) {
+    const { top, bottom, shoes } = look,
+      pants = dyes[look.pants],
+      leather = dyes[look.soles];
+    const ink = "#18162c",
+      shadow = "#17163069",
+      light = "#fff2b655",
+      ivory = "#fff1cd";
+    box(ink, 4, 17, 12, 10);
+    box(ink, 5, 26, 10, 6);
+    box(pants, 6, 25, 8, 4);
+    for (const left of [true, false]) {
+      const x = left ? 5 : 11,
+        arm = left ? 2 : 14,
+        foot = left ? 3 : 11;
+      // Sleeves and hands
+      box(ink, arm, 19, 4, 7);
+      box(ink, arm + 1, 26, 2, 1);
+      box(coat, arm + 1, 19, 2, 6);
+      if (top === 0) box(base, arm + 1, 22, 2, 3);
+      if (top === 4) box(ivory, arm + 1, 19, 2, 6);
+      if (top === 3) for (const y of [20, 23]) box(ivory, arm + 1, y, 2, 1);
+      box(base, arm + 1, 25, 2, 1);
+      box(left ? light : shadow, arm + 1, 19, 1, 7);
+      // Legs and hems
+      box(ink, x, 27, 4, 7);
+      box(bottom === 1 || bottom === 2 ? base : pants, x + 1, 28, 3, 5);
+      if (bottom === 1) box(pants, x + 1, 27, 3, 3);
+      if (bottom === 3) {
+        box(ink, x + (left ? -1 : 2), 28, 3, 3);
+        box(pants, x + (left ? -1 : 2), 28, 3, 2);
+        box(light, x + (left ? -1 : 2), 28, 3, 1);
+      }
+      box(shadow, x + 3, 28, 1, 5);
+      if (!bottom) box(light, x + 1, 30, 2, 1);
+      // Shoes face outward
+      const y = [33, 31, 34, 32][shoes];
+      box(ink, foot, 34, 6, 2);
+      box(ink, x, y - 1, 4, 2);
+      box(leather, x, y, 4, 35 - y);
+      box(leather, foot + 1, 34, 4, 1);
+      box(shadow, x + 3, y, 1, 35 - y);
+      if (shoes === 1) box("#efb95c", x + 1, 32, 1, 1);
+      if (shoes === 0 || shoes === 3) {
+        box(ivory, foot + 1, 35, 5, 1);
+        box(ivory, x + 1, y, 2, 1);
+        if (shoes === 3) box(ivory, x + 1, y + 1, 2, 1);
+      }
+      box(light, foot + 1, 34, 2, 1);
+    }
+    if (bottom === 2) {
+      box(ink, 4, 26, 12, 5);
+      box(pants, 5, 26, 10, 4);
+      for (const x of [6, 9, 12]) box(shadow, x, 27, 1, 3);
+      box(light, 5, 29, 10, 1);
+    }
+    box(shadow, 5, 26, 10, 2);
+    box(ink, 5, 16, 10, 2);
+    box(coat, 5, 17, 10, 9);
+    box(coat, 4, 18, 12, 2);
+    box(shade, 8, 15, 4, 3);
+    box(base, 8, 16, 3, 2);
+    if (top === 1) {
+      box(coat, 4, 16, 12, 2);
+      box(shadow, 6, 16, 8, 2);
+      box(coat, 7, 17, 6, 2);
+      for (const x of [8, 11]) box(ivory, x, 18, 1, 3);
+      box(shadow, 7, 23, 6, 2);
+      box(light, 8, 22, 4, 1);
+    } else if (top === 2) {
+      box(ivory, 8, 18, 4, 8);
+      for (const x of [7, 11]) {
+        box(shadow, x, 18, 2, 3);
+        box(coat, x, 17, 2, 2);
+        box(light, x, 17, 2, 1);
+      }
+      box(ink, 9, 23, 1, 1);
+    } else if (top === 3) {
+      for (const y of [20, 23]) box(ivory, 5, y, 10, 1);
+    } else if (top === 4) {
+      box(ivory, 7, 17, 6, 2);
+      box(ivory, 8, 19, 4, 1);
+      box(ivory, 9, 20, 2, 1);
+      for (const y of [21, 23, 25]) box(ink, 9, y, 1, 1);
+    }
+    box(light, 5, 17, 2, 1);
+    box(light, 5, 19, 1, 6);
+    box(shadow, 13, 18, 2, 8);
+    box(shadow, 5, 25, 10, 1);
+  }
+  function portrait(name, draw, look, full = false) {
+    const preset = cast[Math.max(0, names.indexOf(name))];
+    const [coat, hair, shine, skin, style, detail] = look
+      ? [dyes[look.coat], ...hairTones[look.hair], look.skin, look.style, ""]
+      : preset;
+    const [base, shade] = skinTones[look ? skin : skin * 2 + 1];
+    const hat = look ? dyes[look.fabric] : coat,
+      trim = look ? dyes[look.trim] : "#ffdd6b";
+    const box = (c, x, y, w, h) => {
+      if (full || y < 20) draw(c, x, y, w, full ? h : Math.min(20 - y, h));
+    };
     const ink = "#18162c",
       ivory = "#fff4cc";
-    box("#252a40", 0, 0, 20, 20);
-    box(coat, 0, 1, 20, 18);
-    box("#19173782", 0, 1, 20, 18);
-    // Warm sunset behind a backlit portrait.
-    for (const [x, y, w] of [
-      [5, 2, 10],
-      [3, 4, 14],
-      [2, 6, 16],
-      [1, 8, 18],
-      [2, 12, 16],
-      [4, 14, 12],
-    ])
-      box("#ffcb905e", x, y, w, y === 8 ? 4 : 2);
-    for (const x of [0, 2, 15, 18]) box("#30213e92", x, 11 + (x % 3), 2, 7 - (x % 3));
-    box("#ffdc99", 1, 5, 1, 1);
-    box("#ffe6a4", 18, 3, 1, 1);
+    if (!full) {
+      box("#252a40", 0, 0, 20, 20);
+      box(coat, 0, 1, 20, 18);
+      box("#19173782", 0, 1, 20, 18);
+      // Warm sunset behind a backlit portrait.
+      for (const [x, y, w] of [
+        [5, 2, 10],
+        [3, 4, 14],
+        [2, 6, 16],
+        [1, 8, 18],
+        [2, 12, 16],
+        [4, 14, 12],
+      ])
+        box("#ffcb905e", x, y, w, y === 8 ? 4 : 2);
+      for (const x of [0, 2, 15, 18]) box("#30213e92", x, 11 + (x % 3), 2, 7 - (x % 3));
+      box("#ffdc99", 1, 5, 1, 1);
+      box("#ffe6a4", 18, 3, 1, 1);
+    }
     box(hair, 4, 4, 12, 10);
     if (style === 1 || style === 4) box(hair, 3, 6, 14, 12);
     if (style === 3) for (const x of [2, 6, 10, 14]) box(hair, x, 3 + (x % 3), 4, 6);
-    box(ink, 4, 16, 12, 4);
-    box(ink, 2, 18, 16, 2);
-    box(coat, 5, 17, 10, 3);
-    box(coat, 3, 19, 14, 1);
-    box(shade, 8, 14, 4, 4);
-    box(ivory, 7, 17, 1, 2);
-    box(ivory, 12, 17, 1, 2);
+    if (full || look) outfit(box, look || { ...initialLook, top: 0 }, coat, base, shade);
+    else {
+      box(ink, 4, 16, 12, 4);
+      box(ink, 2, 18, 16, 2);
+      box(coat, 5, 17, 10, 3);
+      box(coat, 3, 19, 14, 1);
+      box(shade, 8, 14, 4, 4);
+      box(ivory, 7, 17, 1, 2);
+      box(ivory, 12, 17, 1, 2);
+    }
     box(shade, 4, 10, 12, 3);
     box(shade, 6, 6, 8, 10);
     box(base, 5, 6, 10, 8);
@@ -332,12 +536,14 @@
     box(shade, 10, 12, 1, 1);
     box("#ee685a66", 6, 12, 2, 1);
     box("#ee685a66", 12, 12, 2, 1);
-    box("#15193188", 13, 17, 2, 3);
-    box("#fff0b977", 5, 17, 2, 1);
-    box("#fff0b977", 3, 19, 2, 1);
-    box(ink, 8, 18, 4, 2);
-    box(coat, 9, 18, 2, 1);
-    if (style === 4) {
+    if (!look && !full) {
+      box("#15193188", 13, 17, 2, 3);
+      box("#fff0b977", 5, 17, 2, 1);
+      box("#fff0b977", 3, 19, 2, 1);
+      box(ink, 8, 18, 4, 2);
+      box(coat, 9, 18, 2, 1);
+    }
+    if (style === 4 && (!look || [0, 4, 6].includes(look.hat))) {
       box(hair, 8, 0, 5, 3);
       box(shine, 9, 0, 3, 1);
     }
@@ -356,69 +562,194 @@
       box(hair, 12, 6, 3, 2);
       box(hair, 11, 7, 2, 2);
     }
+    if (style === 6) {
+      for (const x of [1, 15]) {
+        box(hair, x, 5, 4, 8);
+        box(hair, x + 1, 13, 2, 2);
+        box(shine, x + 1, 6, 1, 6);
+        box(trim, x, 5, 4, 2);
+      }
+    }
+    if (style === 5 || style === 7) {
+      box(shade, 4, 4, 12, 4);
+      box(base, 5, 3, 10, 5);
+      box(base, 6, 2, 8, 2);
+      box("#fff5d366", 6, 2, 4, 1);
+      if (style === 7 && (!look || ![1, 2, 3].includes(look.hat))) {
+        box(hair, 8, 0, 5, 6);
+        box(hair, 9, 6, 3, 2);
+        box(shine, 8, 0, 2, 4);
+      }
+    }
     for (const x of [7, 12]) {
       box(ink, x, 10, 1, 2);
       box(hair, x - 1, 9, 2, 1);
-      if (detail !== "glasses") box("#ffebc4", x - 1, 10, 1, 1);
-      if (detail === "glasses") {
+      if (look) {
+        box(ink, x - 1, 10, 2, 2);
+        box(optionsByPart.eyes[look.eyes], x, 11, 1, 1);
+      }
+      box("#ffebc4", x - 1, 10, 1, 1);
+      if (detail === "glasses" || look?.glasses === 1) {
         box(ink, x - 2, 9, 5, 1);
         box(ink, x - 2, 12, 5, 1);
         box(ink, x - 2, 10, 1, 2);
         box(ink, x + 2, 10, 1, 2);
         box(ivory, x - 1, 10, 1, 1);
       }
-      if (detail === "freckles") {
+      if (look?.glasses === 2) {
+        box(trim, x - 1, 9, 3, 1);
+        box(trim, x - 1, 12, 3, 1);
+        for (const i of [-2, 2]) box(trim, x + i, 10, 1, 2);
+      }
+      if (look?.glasses === 3) {
+        box(ink, x - 2, 9, 5, 3);
+        box(ink, x - 1, 12, 3, 1);
+        box("#7384ab", x - 1, 10, 2, 1);
+      }
+      if (detail === "freckles" || look?.face === 1) {
         box(shade, x - 1, 12, 1, 1);
         box(shade, x + 1, 12, 1, 1);
       }
+      if (look?.face === 2) box("#fa7776bb", x - 1, 12, 3, 1);
     }
-    if (detail === "beard") {
+    if (look?.glasses === 4) {
+      box(ink, 4, 9, 12, 3);
+      box(trim, 5, 10, 10, 1);
+      box(ivory, 6, 10, 2, 1);
+    }
+    if (look?.face === 3) {
+      box("#a83f4b", 12, 8, 1, 2);
+      box("#a83f4b", 11, 12, 1, 2);
+    }
+    const beard = detail === "beard" || look?.face === 4;
+    if (beard) {
       box(hair, 6, 13, 8, 2);
       box(hair, 7, 15, 6, 1);
     }
-    box(detail === "beard" ? ivory : ink, 9, 13, 2, 1);
-    if (detail === "hoops") for (const x of [4, 15]) box("#ffdd6b", x, 12, 1, 3);
-    if (detail === "flower") {
-      box(ivory, 14, 4, 2, 4);
-      box(ivory, 13, 5, 4, 2);
+    box(beard ? ivory : ink, 9, 13, 2, 1);
+    if (look?.face === 5) {
+      box(hair, 7, 13, 6, 1);
+      box(hair, 6, 14, 2, 1);
+      box(hair, 12, 14, 2, 1);
+    }
+    if (detail === "hoops" || look?.ears === 1) for (const x of [4, 15]) box(trim, x, 12, 1, 3);
+    if (look?.ears === 2) for (const x of [4, 15]) box(trim, x, 12, 1, 1);
+    if (look?.ears === 3)
+      for (const x of [2, 15]) {
+        box(ink, x, 8, 3, 5);
+        box(trim, x, 9, 3, 3);
+        box(ivory, x, 9, 1, 1);
+      }
+    if (detail === "flower" || look?.hat === 6) {
+      box(look ? hat : ivory, 14, 4, 2, 4);
+      box(look ? hat : ivory, 13, 5, 4, 2);
       box("#ec6d4e", 14, 5, 2, 2);
     }
-    if (detail === "cap") {
-      box(coat, 4, 3, 12, 4);
-      box(coat, 6, 2, 8, 1);
+    if (detail === "cap" || look?.hat === 1) {
+      box(hat, 4, 3, 12, 4);
+      box(hat, 6, 2, 8, 1);
       box(ink, 3, 6, 14, 2);
       box(ivory, 9, 4, 2, 2);
       box("#fff1c355", 5, 3, 4, 1);
       box("#291f4877", 12, 3, 3, 3);
     }
-    if (detail === "band") {
-      box(coat, 3, 5, 14, 2);
+    if (detail === "band" || look?.hat === 4) {
+      box(hat, 3, 5, 14, 2);
       box(ivory, 5, 5, 2, 2);
+    }
+    if (look?.hat === 2) {
+      box(hat, 4, 2, 12, 5);
+      box(hat, 6, 1, 8, 2);
+      box("#281a4777", 12, 2, 4, 4);
+      box(hat, 3, 5, 14, 3);
+      box("#281a4755", 3, 7, 14, 1);
+      for (const x of [5, 7, 9, 11]) box("#fff6c65c", x, 5, 1, 2);
+      box(ivory, 13, 5, 2, 2);
+    }
+    if (look?.hat === 3) {
+      box(hat, 5, 1, 10, 6);
+      box("#15182d66", 12, 1, 3, 6);
+      box(trim, 5, 4, 10, 2);
+      box(ink, 1, 6, 18, 2);
+      box(hat, 1, 6, 18, 1);
+    }
+    if (look?.hat === 5) {
+      box(hat, 4, 3, 12, 3);
+      for (const x of [4, 9, 14]) {
+        box(hat, x, 1, 2, 3);
+        box(ivory, x, 1, 1, 1);
+      }
+      box(trim, 9, 3, 2, 2);
+      box("#5b233758", 4, 5, 12, 1);
+    }
+    if (look?.hat === 7)
+      for (const x of [3, 13]) {
+        box(hat, x, 1, 4, 5);
+        box(hat, x + 1, 0, 2, 1);
+        box("#ee8a8c", x + 1, 2, 2, 3);
+      }
+    if (look?.neck === 1) {
+      box(trim, 4, 16, 12, 3);
+      box("#2320455c", 4, 18, 12, 1);
+      box(trim, 11, 18, 3, 6);
+      box("#fff6c67c", 11, 22, 3, 1);
+      box("#fff6c67c", 5, 16, 6, 1);
+    }
+    if (look?.neck === 2) {
+      for (const x of [7, 12]) box(trim, x, 16, 1, 3);
+      box(trim, 8, 19, 4, 1);
+      box(trim, 9, 20, 2, 2);
+      box(ivory, 9, 20, 1, 1);
+    }
+    if (look?.neck === 3) {
+      box(trim, 7, 17, 6, 3);
+      box(ink, 9, 17, 2, 1);
+      box(ink, 9, 19, 2, 1);
+    }
+    if (look?.neck === 4) {
+      for (let i = 0; i < 9; i++) box(trim, 13 - i, 17 + i, 2, 1);
+      box(ink, 3, 23, 6, 6);
+      box(trim, 3, 23, 6, 5);
+      box("#281a4777", 3, 25, 6, 1);
+      box(ivory, 5, 25, 2, 1);
     }
   }
   const portraitIcons = new Map();
-  function avatar(name) {
-    if (!names.includes(name)) return "";
-    if (!portraitIcons.has(name)) {
-      let art = "";
-      portrait(
-        name,
-        (fill, x, y, w, h) =>
-          (art += '<rect fill="' + fill + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/>'),
-      );
-      portraitIcons.set(
-        name,
-        '<svg class="avatar" aria-hidden="true" viewBox="0 0 20 20" shape-rendering="crispEdges">' +
-          art +
-          "</svg>",
-      );
-    }
-    return portraitIcons.get(name);
+  function sprite(name, look, full = false) {
+    let art = "";
+    portrait(
+      name,
+      (fill, x, y, w, h) =>
+        (art += '<rect fill="' + fill + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/>'),
+      look,
+      full,
+    );
+    return (
+      '<svg class="' +
+      (full ? "figure" : "avatar") +
+      '" aria-hidden="true" viewBox="0 0 20 ' +
+      (full ? 36 : 20) +
+      '" shape-rendering="crispEdges">' +
+      art +
+      "</svg>"
+    );
   }
-  function picture(name, rect, cx, cy, size) {
+  function avatar(name, full = false) {
+    if (!names.includes(name)) return "";
+    const look = (game || guest?.state)?.players.find((p) => p.name === name)?.look;
+    const key = name + full;
+    const cached = portraitIcons.get(key);
+    if (cached && cached.look === look) return cached.svg;
+    const svg = sprite(name, look, full);
+    portraitIcons.set(key, { look, svg });
+    return svg;
+  }
+  function picture(name, rect, cx, cy, size, players) {
     const scale = Math.max(1, Math.floor(size / 20));
-    portrait(name, (color, x, y, w, h) =>
-      rect(color, cx + (x - 10) * scale, cy + (y - 10) * scale, w * scale, h * scale),
+    portrait(
+      name,
+      (color, x, y, w, h) => rect(color, cx + (x - 10) * scale, cy + (y - 10) * scale, w * scale, h * scale),
+      players?.find((p) => p.name === name)?.look,
     );
   }
   const styles = [
@@ -918,6 +1249,7 @@
       players: g.players.map((q) => ({
         name: q.name,
         alive: q.alive,
+        ...(q.look ? { look: q.look } : {}),
         ...(g.winner || (!g.secret && !q.alive) ? { role: q.role } : {}),
       })),
       events: g.events,
@@ -1435,6 +1767,9 @@
       create,
       dressSeats,
       portrait,
+      validLook,
+      initialLook,
+      optionsByPart,
       validGuestMove,
       view,
       act,
@@ -1672,7 +2007,7 @@
 <div class="eyebrow">Social deduction</div>
 <h1>Choose your game<span>.</span></h1>
 <p class="intro">One local model. A different memory behind every face.</p>
-<button id="chooseCharacter"></button><div id="invites"></div><div class="games">
+<div id="identity"><button id="chooseCharacter"></button><button id="customize"></button></div><div id="invites"></div><div class="games">
 <button data-game="Impostor"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>6 seats &nbsp; / &nbsp; Word bluff</small><h2>Impostor</h2><p>Five people know the word. One has to fake it. Give a clue, compare stories and vote.</p><strong>Set up game <b>↗</b></strong></div></button>
 <button data-game="Werewolf"><canvas width="240" height="96" aria-hidden="true"></canvas><div><small>9 seats &nbsp; / &nbsp; Hidden roles</small><h2>Werewolf</h2><p>Two wolves hide among nine players. Debate by day, investigate by night and survive the vote.</p><strong>Set up game <b>↗</b></strong></div></button>
 </div>
@@ -1691,7 +2026,22 @@
 <div class="tools"><button id="refresh">Refresh models</button><button class="primary" id="start">Deal cards →</button></div>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle"><canvas class="banner" aria-hidden="true"></canvas><button id="dismiss" aria-label="Close">×</button><small>How to play</small><h2 id="guideTitle"></h2><p></p><button class="primary">Back to game</button></dialog>
-<dialog id="characters" aria-labelledby="castTitle"><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. If two people pick the same character, one gets a different one.</p><div id="cast"></div><button id="randomFace">Random character</button></dialog>`;
+<dialog id="characters" aria-labelledby="castTitle"><button class="dismiss" aria-label="Close">×</button><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. If two people choose the same name, one gets another name.</p><div id="cast"></div><div class="tools"><button id="randomFace">Random character</button><button id="mine"></button></div></dialog>
+<dialog id="creator" aria-labelledby="creatorTitle">
+  <div class="atelier">
+    <div class="preview">
+      <div id="mannequin"></div>
+      <label>Player name<select id="alias"></select></label>
+    </div>
+    <div class="closet">
+      <div class="tools"><h2 id="creatorTitle">Your character</h2><button class="dismiss" aria-label="Cancel changes">×</button></div>
+      <nav id="parts" aria-label="Character features"></nav>
+      <div id="items"></div>
+      <div class="tools"><button id="shuffleLook">Shuffle</button><button id="undoLook">Reset</button><button class="primary" id="saveLook">Save &amp; use</button></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="inspect" aria-labelledby="inspectName"><button class="dismiss" aria-label="Close">×</button><div class="preview"></div><h2 id="inspectName"></h2></dialog>`;
   let table, controller;
   const $ = (s) => root.querySelector(s),
     escapeHTML = (x) => String(x).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -1858,13 +2208,27 @@
   }
   let preferred = localStorage.getItem("nightjar.character");
   if (!names.includes(preferred)) preferred = "";
+  let saved = null;
+  try {
+    const data = JSON.parse(localStorage.getItem("nightjar.outfit"));
+    const look = validLook(data?.look);
+    if (look && names.includes(data.name)) saved = { name: data.name, look };
+  } catch {
+    /* Ignore an unreadable saved outfit. */
+  }
+  let custom = !!saved && preferred === saved.name && localStorage.getItem("nightjar.custom") === "yes";
+  const activeLook = () => (custom ? saved.look : null);
   function updateCharacter() {
     $("#chooseCharacter").innerHTML =
-      avatar(preferred || names[0]) + (preferred || "Random character") + " · Change";
+      sprite(preferred || names[0], activeLook()) + (preferred || "Random character") + " · Change";
+    $("#customize").textContent = saved ? "Edit character" : "Create character";
+    $("#mine").textContent = saved ? "Use my character" : "Create character";
   }
-  function choose(name) {
+  function choose(name, useCustom = false) {
+    custom = useCustom;
     preferred = name;
     localStorage.setItem("nightjar.character", name);
+    localStorage.setItem("nightjar.custom", custom ? "yes" : "no");
     updateCharacter();
     $("#characters").close();
   }
@@ -1873,14 +2237,160 @@
     $("#cast").replaceChildren();
     for (const name of names) {
       const b = document.createElement("button");
-      b.innerHTML = avatar(name) + name;
-      b.setAttribute("aria-pressed", String(name === preferred));
+      b.innerHTML = sprite(name) + name;
+      b.setAttribute("aria-pressed", String(name === preferred && !custom));
       b.onclick = () => choose(name);
       $("#cast").append(b);
     }
     $("#characters").showModal();
   };
   $("#randomFace").onclick = () => choose("");
+  $("#mine").onclick = () => {
+    if (saved) choose(saved.name, true);
+    else {
+      $("#characters").close();
+      editLook();
+    }
+  };
+  for (const button of root.querySelectorAll(".dismiss")) button.onclick = () => button.closest("dialog").close();
+  // Only Save changes the character in use. Preview edits stay local until then.
+  const groups = {
+    Face: [
+      ["skin", "Skin tone"],
+      ["eyes", "Eyes"],
+      ["face", "Details"],
+    ],
+    Hair: [
+      ["style", "Style"],
+      ["hair", "Hair color"],
+    ],
+    Outfit: [
+      ["top", "Top"],
+      ["coat", "Top color"],
+      ["bottom", "Bottom"],
+      ["pants", "Bottom color"],
+      ["shoes", "Shoes"],
+      ["soles", "Shoe color"],
+    ],
+    Hats: [
+      ["hat", "Headwear"],
+      ["fabric", "Hat color"],
+    ],
+    Extras: [
+      ["glasses", "Glasses"],
+      ["ears", "Ears"],
+      ["neck", "Accessories"],
+      ["trim", "Accent color"],
+    ],
+  };
+  const colorNames = {
+    eyes: ["Brown", "Hazel", "Amber", "Green", "Blue", "Violet"],
+    hair: ["Black", "Brunette", "Brown", "Copper", "Honey", "Blond", "Silver", "Berry", "Purple", "Teal"],
+  };
+  const creator = $("#creator"),
+    alias = $("#alias"),
+    items = $("#items");
+  for (const name of names) alias.add(new Option(name, name));
+  let draft;
+  function refreshLook() {
+    $("#mannequin").innerHTML = sprite(alias.value, draft, true);
+    for (const b of items.querySelectorAll("button")) {
+      const key = b.dataset.part,
+        index = Number(b.dataset.index);
+      b.setAttribute("aria-pressed", String(draft[key] === index));
+      if (key === "style" || key === "hat") {
+        const sample = { ...draft, [key]: index, glasses: 0, ears: 0 };
+        if (key === "style") sample.hat = 0;
+        b.firstElementChild.innerHTML = sprite(alias.value, sample);
+      }
+    }
+  }
+  function openGroup(group) {
+    for (const b of $("#parts").children) b.setAttribute("aria-pressed", String(group === b.textContent));
+    items.replaceChildren();
+    for (const [key, label] of groups[group]) {
+      const row = document.createElement("div"),
+        options = optionsByPart[key],
+        colors = options[0][0] === "#";
+      row.className = colors ? "swatches" : "styles";
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", label);
+      if (!colors || group !== "Outfit") {
+        const heading = document.createElement("h3");
+        heading.textContent = label;
+        items.append(heading);
+      }
+      options.forEach((value, i) => {
+        const b = document.createElement("button");
+        b.dataset.part = key;
+        b.dataset.index = i;
+        if (colors) {
+          b.style.setProperty("--dye", value);
+          b.title = label + " · " + (options === dyes ? dyeNames[i] : colorNames[key]?.[i] || String(i + 1));
+          b.setAttribute("aria-label", b.title);
+        } else {
+          if (key === "style" || key === "hat") b.append(document.createElement("span"));
+          b.append(value);
+        }
+        b.onclick = () => {
+          draft[key] = i;
+          refreshLook();
+        };
+        row.append(b);
+      });
+      items.append(row);
+    }
+    items.scrollTop = 0;
+    refreshLook();
+  }
+  for (const group of Object.keys(groups)) {
+    const b = document.createElement("button");
+    b.textContent = group;
+    b.onclick = () => openGroup(group);
+    $("#parts").append(b);
+  }
+  function restoreLook() {
+    alias.value = saved?.name || preferred || names[0];
+    draft = { ...(saved?.look || initialLook) };
+    refreshLook();
+  }
+  function editLook() {
+    restoreLook();
+    openGroup("Face");
+    creator.showModal();
+  }
+  $("#customize").onclick = editLook;
+  $("#undoLook").onclick = restoreLook;
+  $("#shuffleLook").onclick = () => {
+    for (const [part, values] of Object.entries(optionsByPart)) draft[part] = randomInt(values.length);
+    refreshLook();
+  };
+  $("#saveLook").onclick = () => {
+    saved = { name: alias.value, look: draft };
+    localStorage.setItem("nightjar.outfit", JSON.stringify(saved));
+    choose(saved.name, true);
+    creator.close();
+  };
+  function seatPortrait(name) {
+    if (!names.includes(name)) return "";
+    return (
+      '<button class="seeLook" data-person="' +
+      name +
+      '" aria-label="View ' +
+      name +
+      '’s outfit" title="View outfit">' +
+      avatar(name) +
+      "</button>"
+    );
+  }
+  $("#people").onclick = (e) => {
+    const b = e.target.closest(".seeLook");
+    if (!b) return;
+    const name = b.dataset.person;
+    $("#inspectName").textContent = name;
+    $("#inspect .preview").innerHTML = avatar(name, true);
+    $("#inspect").showModal();
+  };
   let game,
     mode,
     model,
@@ -1989,7 +2499,7 @@
       b.onclick = () => {
         if (game || guest || dialog.open) return;
         guest = { cid, id: item.id, revision: -1 };
-        send(cid, item.id, "join", { character: preferred });
+        send(cid, item.id, "join", { character: preferred, look: activeLook() });
         showInvites();
       };
       box.append(b);
@@ -2000,7 +2510,7 @@
       b.onclick = leaveGuest;
       box.replaceChildren(b);
     }
-    $("#chooseCharacter").hidden = $(".games").hidden = !!guest;
+    $("#identity").hidden = $(".games").hidden = !!guest;
   }
   function leaveGuest() {
     if (!guest) return;
@@ -2010,6 +2520,7 @@
     send(cid, id, "leave");
     invites.delete(cid);
     guest = null;
+    $("#inspect").close();
     exitScreen();
     delete host.dataset.story;
     $("#screen").hidden = $("#leave").hidden = $("#table").hidden = true;
@@ -2141,7 +2652,7 @@
     for (const p of v.players) {
       const row = line(people, "div", p.name + (p.role ? " · " + p.role : "") + (p.alive ? "" : " · Out"));
       row.className = "seat";
-      row.insertAdjacentHTML("afterbegin", avatar(p.name));
+      row.insertAdjacentHTML("afterbegin", seatPortrait(p.name));
     }
     log.replaceChildren();
     for (const e of v.events) {
@@ -2237,6 +2748,7 @@
         m.revision > guest.revision
       ) {
         guest.revision = m.revision;
+        for (const p of m.state.players) p.look = validLook(p.look);
         guest.state = m.state;
         guestBoard(m.state);
       }
@@ -2247,6 +2759,7 @@
       if (m.kind === "join") {
         offered.get(cid).ready = true;
         offered.get(cid).character = m.character;
+        offered.get(cid).look = validLook(m.look);
       }
       if (m.kind === "leave") offered.delete(cid);
       friends();
@@ -2386,6 +2899,8 @@
       host.hasAttribute("data-expanded") &&
       !dialog.open &&
       !$("#characters").open &&
+      !creator.open &&
+      !$("#inspect").open &&
       !$("#guide").open
     )
       exitScreen();
@@ -2410,8 +2925,8 @@
           }
         }
         dressSeats(table, [
-          [table.viewer, preferred],
-          ...[...table.guests].map(([p, cid]) => [p, offered.get(cid).character]),
+          [table.viewer, preferred, activeLook()],
+          ...[...table.guests].map(([p, cid]) => [p, offered.get(cid).character, offered.get(cid).look]),
         ]);
         game = view(table);
         draw();
@@ -2541,6 +3056,8 @@
     for (const p of watching.keys()) endWatch(p);
     pendingVisit = false;
     $("#characters").close();
+    creator.close();
+    $("#inspect").close();
     $("#guide").close();
     $("#liveAnswer")?.remove();
     cancelAnimationFrame(filmFrame);
@@ -3423,7 +3940,7 @@
           box(accent, -17, -23 + zoom, 34, 47);
           box("#26213b", -16, -22 + zoom, 32, 45);
           disc(paper, mid, cy + (-5 + zoom) * s, 10 * s);
-          picture(title, rect, mid, cy + (-5 + zoom) * s, 20 * s);
+          picture(title, rect, mid, cy + (-5 + zoom) * s, 20 * s, shot.players);
           box(paper, -11, 10 + zoom, 22, 7);
           label(title, mid, cy + (11 + zoom) * s, ink, s);
           if (shot.role === "Werewolf") {
@@ -3486,7 +4003,7 @@
         card(active ? gold : "#efad97", 1);
         card(face ? cream : "#38172e", 2);
         if (d < 6) continue;
-        if (face && d >= 12 && shot.subject) picture(shot.subject, rect, x, y, 2 * d - 4);
+        if (face && d >= 12 && shot.subject) picture(shot.subject, rect, x, y, 2 * d - 4, shot.players);
         else if (face) label(shot.initial, x, y - 5, ink, 2);
         else {
           if (d > 10)
@@ -3703,6 +4220,7 @@
     sounds.cue(shot.phase, shot.pan);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
     shot.mask ??= game?.game === "Impostor";
+    shot.players = game?.players;
     const film = document.createElement("div");
     film.id = "film";
     film.innerHTML = '<canvas aria-hidden="true"></canvas><span role="status"></span><button>Skip →</button>';
@@ -3797,7 +4315,7 @@
       flip.insertAdjacentHTML(
         "beforeend",
         '<span class="front">' +
-          avatar(me.name) +
+          avatar(me.name, true) +
           "<small>" +
           (mask ? me.role : "Your role") +
           "</small><strong>" +
@@ -4239,7 +4757,7 @@
           '<div class="seat ' +
           (!p.alive ? "out" : current ? "current" : "") +
           '">' +
-          avatar(p.name) +
+          seatPortrait(p.name) +
           "<div>" +
           playerLabel(p.name) +
           (p.name === me.name ? " (you)" : "") +
@@ -4413,7 +4931,8 @@
 
   window.Nightjar = {
     reconnect(cid) {
-      if (guest?.cid === cid) send(cid, guest.id, guest.state ? "sync" : "join", { character: preferred });
+      if (guest?.cid === cid)
+        send(cid, guest.id, guest.state ? "sync" : "join", { character: preferred, look: activeLook() });
       if (dialog.open && mode) friends();
     },
     receive,

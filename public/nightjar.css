@@ -1738,3 +1738,386 @@ dialog .primary {
     min-height: 70px;
   }
 }
+
+/* Character studio */
+#identity {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+#chooseCharacter {
+  margin: 0;
+}
+#customize,
+#mine {
+  color: var(--accent);
+  font-size: 14px;
+}
+.dismiss {
+  border: 0;
+  background: transparent;
+  font: 24px/1 system-ui;
+  padding: 4px 8px;
+}
+#characters .dismiss {
+  float: right;
+}
+#creator {
+  width: min(800px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: 0;
+  background: #11192b;
+  overflow: hidden;
+}
+.atelier {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  height: min(590px, 95dvh);
+}
+.preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, transparent 54%, #101528aa 70%, #080f20 88%),
+    var(--skyline) 32% 30% / auto 80% no-repeat,
+    #131a31;
+  image-rendering: pixelated;
+}
+.preview::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 69% 0 0;
+  background: linear-gradient(to bottom, #4b4560, #15182c 60%);
+  border-top: 3px solid #e8ad83;
+}
+#mannequin,
+.preview > .figure {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.preview .figure {
+  height: min(288px, 49dvh);
+  width: auto;
+  filter: drop-shadow(0 5px 0 #07091b99);
+}
+#mannequin::before {
+  content: "";
+  position: absolute;
+  bottom: -4%;
+  width: 115%;
+  height: 9%;
+  background: #07091c99;
+  clip-path: polygon(
+    15% 0,
+    85% 0,
+    85% 15%,
+    100% 15%,
+    100% 85%,
+    85% 85%,
+    85% 100%,
+    15% 100%,
+    15% 85%,
+    0 85%,
+    0 15%,
+    15% 15%
+  );
+}
+.preview label {
+  position: absolute;
+  bottom: 5%;
+  margin: 0;
+  width: 72%;
+  font-size: 12px;
+  color: var(--accent);
+}
+#alias {
+  font-size: 15px;
+  color: var(--fg);
+  background: var(--night);
+  padding: 8px 12px;
+}
+.closet {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 26px;
+  gap: 16px;
+}
+#creatorTitle {
+  font-size: 32px;
+  margin: 0;
+}
+#parts {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+#parts button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 10px 8px;
+  font-size: 14px;
+}
+#parts button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+#items {
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+  min-height: 0;
+}
+#items h3 {
+  margin: 18px 0 9px;
+  color: var(--muted);
+  font: 600 13px/1.3 system-ui;
+}
+#items h3:first-child {
+  margin-top: 0;
+}
+.styles,
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.styles button {
+  font-size: 13px;
+  font-weight: 500;
+  flex: auto;
+  padding: 8px 6px;
+  background: #1b263e;
+}
+.styles:has(span) {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.styles span {
+  display: block;
+  margin-bottom: 5px;
+}
+.styles .avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 1px;
+}
+.styles button[aria-pressed="true"],
+.styles button:hover {
+  border-color: var(--accent);
+  background: #443443;
+  color: var(--accent);
+}
+.swatches {
+  margin-top: 8px;
+  gap: 6px;
+}
+.swatches button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  position: relative;
+  border: 0;
+  background: none;
+}
+.swatches button::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 3px;
+  background: var(--dye);
+  border: 1px solid #ffffff33;
+}
+.swatches button[aria-pressed="true"]::before,
+.swatches button:hover::before {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.swatches button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  background: white;
+  inset: 12px;
+  box-shadow: 0 0 0 1px #171e30;
+  transform: rotate(45deg);
+}
+.closet .tools:last-child {
+  justify-content: start;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#saveLook {
+  margin-left: auto;
+}
+#table .seeLook {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: grid;
+}
+.seeLook:hover {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+#inspect {
+  padding: 0;
+  text-align: center;
+  width: min(280px, 90vw);
+  background: var(--night);
+}
+#inspect .dismiss {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  z-index: 1;
+}
+#inspect .preview {
+  height: min(388px, 70dvh);
+}
+#inspectName {
+  font-size: 28px;
+  padding: 8px;
+}
+#flip .figure {
+  height: 34%;
+  width: auto;
+  min-height: 36px;
+  filter: drop-shadow(0 3px 0 var(--night));
+}
+@media (max-width: 740px) {
+  .atelier {
+    grid-template-columns: 1fr;
+    grid-template-rows: min(28dvh, 230px) minmax(0, 1fr);
+    height: min(780px, 95dvh);
+  }
+  .preview {
+    background-size:
+      cover,
+      auto 100%,
+      cover;
+  }
+  #creator .preview {
+    grid-template-columns: 1fr 1fr;
+  }
+  #creator .preview::before {
+    top: 80%;
+  }
+  #creator .preview .figure {
+    height: min(22dvh, 180px);
+  }
+  .preview label {
+    width: 85%;
+    position: static;
+    text-shadow: 0 1px 3px #000;
+    background: #080e21cc;
+    padding: 8px;
+  }
+  .closet {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  .closet .tools:last-child {
+    gap: 6px;
+    padding-top: 10px;
+  }
+  .closet .tools button {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .closet .tools .dismiss {
+    font-size: 20px;
+    padding: 4px 8px;
+  }
+  #creatorTitle {
+    font-size: 25px;
+  }
+  #parts button {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .swatches {
+    gap: 4px;
+  }
+  .swatches button {
+    flex: 1;
+    max-width: 30px;
+    min-width: 20px;
+  }
+  .swatches button {
+    width: clamp(23px, 6.35vw, 30px);
+    height: 30px;
+  }
+  .swatches button[aria-pressed="true"]::after {
+    inset: calc(50% - 3px);
+  }
+  .styles button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+  #items h3 {
+    margin-top: 13px;
+  }
+  .styles .avatar {
+    width: 40px;
+    height: 40px;
+  }
+  #characters .tools button {
+    font-size: 13px;
+    padding: 10px 8px;
+  }
+  #customize,
+  #chooseCharacter {
+    font-size: 12px;
+    padding: 6px;
+  }
+}
+@media (max-height: 520px) {
+  .atelier {
+    grid-template-columns: 32% auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #creator .preview {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+  }
+  #creator .preview .figure {
+    height: min(47dvh, 28vw);
+  }
+  #creator .preview label {
+    font-size: 11px;
+    width: 100%;
+  }
+  #alias {
+    padding: 5px;
+  }
+  .closet {
+    padding: 8px;
+    gap: 5px;
+  }
+  #parts button {
+    font-size: 12px;
+    padding: 5px 3px;
+  }
+  #creatorTitle {
+    font-size: 20px;
+  }
+  .closet .tools:last-child {
+    gap: 5px;
+    padding-top: 5px;
+  }
+  .closet .tools button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}
