@@ -81,7 +81,9 @@
     else if (local && !loaded)
       refresh.textContent = document.documentElement.lang === "de" ? "Ollama verbinden" : "Connect Ollama";
   }
-  async function choose(model, task, view, choices, signal) {
+  async function choose(model, task, view, choices, signal, gestures) {
+    const properties = { move: { type: "string", enum: choices } };
+    if (gestures) properties.gesture = { type: "string", enum: ["none", ...gestures] };
     if (!model || model === offline || !choices.length) throw Error("No model or legal moves");
     const body = {
       model,
@@ -93,14 +95,17 @@
           role: "system",
           content:
             task +
-            " You can see only your own cards and the public record. Choose exactly one listed move. Return JSON with one field named move.",
+            " You can see only your own cards and observations. Choose exactly one listed move." +
+            (gestures
+              ? " Choose your own public gesture or none. Return JSON with move and gesture."
+              : " Return JSON with one field named move."),
         },
         { role: "user", content: JSON.stringify({ view, choices }) },
       ],
       format: {
         type: "object",
-        properties: { move: { type: "string", enum: choices } },
-        required: ["move"],
+        properties,
+        required: Object.keys(properties),
         additionalProperties: false,
       },
     };
@@ -112,8 +117,12 @@
     });
     const packet = await response.json();
     if (!response.ok || packet.error) throw Error(packet.error || "Model unavailable");
-    const move = JSON.parse(packet.message.content).move;
+    const { move, gesture } = JSON.parse(packet.message.content);
     if (!choices.includes(move)) throw Error("Invalid move");
+    if (gestures) {
+      if (gesture !== "none" && !gestures.includes(gesture)) throw Error("Invalid gesture");
+      return { move, gesture: gesture === "none" ? null : gesture };
+    }
     return move;
   }
   const lib = { picker, mount, choose, selected, offline };

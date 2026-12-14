@@ -479,9 +479,6 @@ dialog::backdrop {
   .outcome img {
     animation: turn 0.45s steps(12);
   }
-  .seats .active img {
-    animation: breathe 2.4s steps(4) infinite alternate;
-  }
   .pack {
     animation: land 0.4s steps(9);
   }
@@ -495,11 +492,6 @@ dialog::backdrop {
 @keyframes turn {
   from {
     transform: perspective(430px) rotateY(-100deg) translateZ(20px);
-  }
-}
-@keyframes breathe {
-  to {
-    transform: translateY(-4px);
   }
 }
 @container (max-width:750px) {
@@ -691,14 +683,21 @@ dialog::backdrop {
   content: "↑";
 }
 @media (prefers-reduced-motion: no-preference) {
-  .seats .grin img {
-    animation: lean 0.55s steps(6) 2;
+  .palm {
+    animation: riffle var(--tempo) steps(6) var(--lag) infinite;
   }
-  .seats .knock img {
-    animation: tap 0.22s steps(4) 3;
+  .palm.right {
+    animation-direction: reverse;
+    animation-delay: calc(var(--lag) - 0.32s);
   }
-  .seats .hesitate img {
-    animation: waver 1s steps(8);
+  .seats .active .palm {
+    animation-duration: 1.15s;
+  }
+  .seats .knock .right {
+    animation: drum 0.38s steps(5) 3;
+  }
+  .seats .hesitate .palm {
+    animation-duration: 4s;
   }
   .draws.fidget button img {
     animation: jostle 0.55s ease-out;
@@ -731,25 +730,68 @@ dialog::backdrop {
     transform: translateY(6px) rotateZ(4deg);
   }
 }
-@keyframes lean {
+/* A stationary portrait with two independent packets of cards. */
+.seats figure {
+  margin: auto;
+  position: relative;
+  width: fit-content;
+  aspect-ratio: 1 / 1.38;
+}
+.seats figure > img {
+  display: block;
+}
+.seats {
+  padding-top: clamp(10px, 3vh, 40px);
+}
+.seats .palm {
+  position: absolute;
+  width: 55%;
+  left: -3%;
+  bottom: 0;
+  pointer-events: none;
+  transform-origin: 20% 85%;
+}
+.seats .palm.right {
+  left: auto;
+  right: -3%;
+  transform-origin: 80% 85%;
+  --direction: -1;
+}
+.seats .palm img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 1px #20172a);
+}
+.seats .palm.right img {
+  transform: scaleX(-1);
+}
+@keyframes riffle {
+  0%,
+  65%,
+  100% {
+    transform: translate(0, 0);
+  }
+  15% {
+    transform: translate(calc(12% * var(--direction, 1)), -8%) rotate(calc(8deg * var(--direction, 1)));
+  }
+  29% {
+    transform: translate(calc(24% * var(--direction, 1)), 4%) rotate(calc(14deg * var(--direction, 1)));
+  }
+  45% {
+    transform: translate(calc(-5% * var(--direction, 1)), -6%);
+  }
+  82% {
+    transform: translate(0, -5%);
+  }
+}
+@keyframes drum {
   50% {
-    transform: rotateZ(14deg) translateY(-5px);
+    transform: translateY(-28%) rotate(-12deg);
+  }
+  85% {
+    transform: translateY(5%);
   }
 }
-@keyframes tap {
-  50% {
-    transform: translateY(5px) scaleY(0.89);
-  }
-}
-@keyframes waver {
-  30% {
-    transform: translateX(-5px) rotateZ(-6deg);
-  }
-  60% {
-    transform: translateX(5px) rotateZ(6deg);
-  }
-}
-
 button[data-a="mix"] {
   touch-action: none;
   user-select: none;
@@ -760,5 +802,137 @@ button[data-a="mix"] {
   button[data-a="offer"] {
     font-size: 13px;
     padding: 10px 6px;
+  }
+}
+
+.fingers {
+  position: relative;
+  --width: clamp(54px, min(9cqw, 10vh), 112px);
+  height: calc(var(--width) * 0.73);
+  margin-top: -13px;
+  pointer-events: none;
+}
+.fingers i {
+  position: absolute;
+  width: var(--width);
+  left: var(--left, 28%);
+  transform: translateX(-50%) rotate(9deg);
+  transform-origin: 50% 100%;
+}
+.fingers i + i {
+  left: var(--right, 72%);
+  transform: translateX(-50%) scaleX(-1) rotate(9deg);
+}
+.fingers img {
+  width: 100%;
+  filter: drop-shadow(0 3px #100f2177);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fingers i {
+    transition: left 0.2s ease-out;
+  }
+  .fingers img {
+    animation: idleFingers 2.7s steps(6) infinite;
+  }
+  .fingers i + i img {
+    animation-delay: -1.6s;
+  }
+  .fingers.mixing img {
+    animation: mixFingers 0.32s ease-out;
+  }
+}
+@keyframes idleFingers {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  55% {
+    transform: translateY(-5%) rotate(4deg);
+  }
+  70% {
+    transform: translateY(3%) rotate(-3deg);
+  }
+}
+@keyframes mixFingers {
+  0% {
+    transform: translateX(46%) rotate(24deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.pile:has(i) {
+  min-height: clamp(60px, 8vh, 105px);
+}
+@container (max-width:750px) {
+  .game .felt {
+    padding-top: 12px;
+  }
+  .seats {
+    padding-top: 10px;
+  }
+  .outcome {
+    height: 46px;
+    margin: 4px 0;
+  }
+}
+
+.game > .bar {
+  position: relative;
+  margin-top: 24px;
+}
+@container (max-width:750px) {
+  .hand:has(> :nth-child(8)) img {
+    width: clamp(35px, calc((100cqw - 59px) / 8), 62px);
+  }
+  .draws:has(> :nth-child(8)) img {
+    width: clamp(33px, calc((100cqw - 94px) / 8), 62px);
+  }
+}
+@container (min-width:751px) {
+  .game .seats figure > img {
+    width: clamp(48px, min(6cqw, 7.6vh), 92px);
+  }
+  .game .hand img {
+    width: clamp(45px, min(7.5cqw, 9.5vh), 110px);
+  }
+  .game .draws img {
+    width: clamp(45px, min(7.5cqw, 8vh), 100px);
+  }
+  .game:has(.draws) .felt {
+    padding: 10px 4% 14px;
+  }
+  .game:has(.draws) .felt h2 {
+    font-size: clamp(24px, 3.8vh, 42px);
+  }
+  .game .outcome {
+    height: 42px;
+    margin: 6px 0 0;
+  }
+  .game .draws {
+    margin: 0;
+    padding-bottom: 5px;
+  }
+  .game .draws:not(:has(.lifted)) {
+    padding-top: 8px;
+  }
+  .game .felt p {
+    margin: 4px auto 6px;
+  }
+  .game .tells {
+    margin: 4px auto 10px;
+  }
+  .game .bar {
+    margin-bottom: 3px;
+  }
+  .game .felt .bar {
+    padding: 0 40px;
+  }
+  .game .hand {
+    padding-bottom: 8px;
+  }
+  .game .fingers {
+    --width: clamp(55px, 8vh, 92px);
   }
 }

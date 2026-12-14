@@ -141,11 +141,84 @@
       }
     });
   }
-  function face(i) {
-    return sprite("face" + i, 24, 24, (r) => {
-      const tone = ["#efae73", "#ffd099", "#b26b4a", "#e9ac7e", "#96523e", "#f4b886", "#c78453", "#ffd5a1"][i],
+  const skin = ["#efae73", "#ffd099", "#b26b4a", "#e9ac7e", "#96523e", "#f4b886", "#c78453", "#ffd5a1"];
+  const jackets = ["#db8b43", "#b84451", "#417c9a", "#447862", "#b9603b", "#8e5c9d", "#487f7f", "#c05b77"];
+  function fingers() {
+    return sprite("fingers", 26, 19, (r) => {
+      const shade = "#b76143",
+        tone = skin[0],
+        light = "#ffda98";
+      // Four bent fingers and a thumb seen from the player's side.
+      r(3, 8, 15, 8, ink);
+      r(6, 5, 12, 9, ink);
+      for (const [x, y] of [
+        [4, 7],
+        [7, 4],
+        [10, 2],
+        [13, 1],
+      ]) {
+        r(x, y, 4, 9, ink);
+        r(x + 1, y - 1, 2, 1, ink);
+        r(x + 1, y, 2, 8, shade);
+        r(x + 1, y, 2, 4, tone);
+        r(x + 1, y, 2, 1, light);
+      }
+      r(5, 9, 12, 5, tone);
+      r(8, 7, 8, 4, tone);
+      r(11, 5, 5, 4, tone);
+      r(4, 10, 2, 5, shade);
+      r(6, 13, 10, 2, shade);
+      r(15, 9, 5, 5, ink);
+      r(18, 7, 5, 5, ink);
+      r(20, 6, 3, 2, ink);
+      r(23, 7, 1, 3, ink);
+      r(15, 10, 4, 3, tone);
+      r(18, 9, 3, 2, tone);
+      r(20, 7, 3, 3, tone);
+      r(21, 7, 2, 1, light);
+      r(13, 11, 2, 1, shade);
+      r(15, 13, 3, 1, shade);
+      r(2, 14, 13, 5, ink);
+      r(1, 16, 15, 3, ink);
+      r(4, 14, 9, 1, light);
+      r(3, 15, 11, 1, paper);
+      r(3, 17, 11, 2, jackets[0]);
+      r(5, 17, 2, 2, gold);
+      r(11, 17, 3, 2, "#994938");
+    });
+  }
+  function hand(i, holding) {
+    return sprite("hand" + i + holding, 16, 14, (r) => {
+      const tone = skin[i];
+      // Cuff, packet of cards, curled fingers and thumb.
+      r(0, 8, 7, 6, ink);
+      r(0, 9, 5, 4, jackets[i]);
+      r(4, 9, 2, 4, paper);
+      if (holding) {
+        r(6, 1, 8, 11, ink);
+        r(7, 2, 6, 9, paper);
+        r(8, 0, 8, 11, ink);
+        r(9, 1, 6, 9, paper);
+        r(10, 2, 4, 7, red);
+        r(11, 4, 2, 3, gold);
+        r(10, 5, 4, 1, gold);
+      }
+      r(5, 7, 7, 6, ink);
+      r(6, 6, 4, 6, ink);
+      r(6, 8, 5, 4, tone);
+      r(9, 8, 4, 4, ink);
+      r(9, 9, 3, 2, tone);
+      r(7, 6, 4, 3, ink);
+      r(7, 7, 3, 2, tone);
+      r(8, 7, 2, 1, "#fff2cb99");
+      r(9, 10, 3, 1, "#77353777");
+    });
+  }
+  function face(i, expression = "") {
+    return sprite("face" + i + expression, 24, 24, (r) => {
+      const tone = skin[i],
         hair = ["#613240", "#a03937", "#231b2f", "#e7ac55", "#2c1f36", "#6e3844", "#c7aec0", "#4b2a34"][i],
-        coat = ["#db8b43", "#b84451", "#417c9a", "#447862", "#b9603b", "#8e5c9d", "#487f7f", "#c05b77"][i];
+        coat = jackets[i];
       r(5, 19, 14, 5, ink);
       r(2, 21, 20, 3, ink);
       r(4, 22, 16, 2, coat);
@@ -200,6 +273,42 @@
           r(x + 4, 11, 1, 3, ink);
           r(x, 14, 5, 1, ink);
         }
+      }
+      if (expression === "grin") {
+        // Squint, raised eyebrow, lopsided gap-toothed smile.
+        r(8, 11, 2, 3, tone);
+        r(8, 12, 2, 1, ink);
+        r(7, 13, 1, 1, ink);
+        r(10, 13, 1, 1, ink);
+        r(14, 9, 3, 1, ink);
+        r(6, 14, 2, 1, "#d95452");
+        r(16, 14, 2, 1, "#d95452");
+        r(7, 15, 10, 2, ink);
+        r(8, 17, 8, 1, ink);
+        r(9, 18, 6, 1, ink);
+        r(8, 15, 8, 1, paper);
+        r(9, 16, 6, 1, paper);
+        r(13, 15, 1, 2, ink);
+        r(10, 17, 4, 1, "#ea675c");
+        r(16, 14, 1, 1, ink);
+      } else if (expression === "hesitate") {
+        for (const x of [8, 14]) {
+          r(x, 11, 2, 3, paper);
+          r(x + 1, 12, 1, 2, ink);
+        }
+        r(10, 16, 4, 1, tone);
+        r(10, 16, 2, 1, ink);
+        r(12, 17, 2, 1, ink);
+        r(18, 9, 1, 2, "#bdfaff");
+        r(17, 11, 3, 2, "#5cc2e8");
+        r(18, 11, 1, 1, paper);
+      } else if (expression === "knock") {
+        r(8, 10, 2, 1, ink);
+        r(10, 11, 1, 1, ink);
+        r(13, 11, 1, 1, ink);
+        r(14, 10, 2, 1, ink);
+        r(10, 16, 5, 1, ink);
+        r(14, 15, 2, 1, ink);
       }
     });
   }
@@ -369,5 +478,5 @@
       for (let j = 0; j < 4; j++) r(9 + j * 4, 37, 2, 2, i & (1 << j) ? ink : gold);
     });
   }
-  window.LiesArt = { valley, title, card, face, picture };
+  window.LiesArt = { valley, title, card, face, hand, fingers, picture };
 })();

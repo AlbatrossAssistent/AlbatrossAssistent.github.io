@@ -103,7 +103,7 @@ test("Skat deals, clockwise play and all 31 Schwarzer Peter cards are conserved"
       const counts = g.hands.map((h) => h.length);
       assert.equal(g.hands.flat().length, size);
       assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
-      for (let turn = 0; turn < 500 && g.winner === null; turn++) {
+      for (let turn = 0; turn < 2000 && g.winner === null; turn++) {
         const prev = g.turn;
         if (g.phase === "result") {
           L.next(g);
@@ -137,6 +137,8 @@ test("Skat deals, clockwise play and all 31 Schwarzer Peter cards are conserved"
         assert.ok(p.hands[p.turn].length);
         assert.ok(!P.draw(p, p.from, 0));
         assert.ok(!P.draw(p, p.turn, p.hands[p.from].length));
+        if (p.offering) assert.ok(P.show(p, await P.offer(p, "offline", offline, null, random), random));
+        p.ready = true;
         const index = await P.decision(p, "offline", offline, null, random);
         assert.ok(P.draw(p, p.turn, index, random));
         for (const hand of p.hands) assert.equal(new Set(hand.map(P.pair)).size, hand.length);
@@ -169,16 +171,21 @@ test("model choices use only private hands and public claims", async () => {
   assert.ok(L.play(g, 1, move1.cards, move1.category));
   assert.ok((await L.decision(g, "model", ai)).challenge);
   const p = P.create(4);
+  if (p.offering) P.show(p, { raised: null });
+  p.ready = true;
   await P.decision(p, "model", {
     choose: async (model, task, v, choices) => {
       assert.deepEqual(Object.keys(v).sort(), [
         "blackCat",
         "counts",
-        "from",
+        "drawer",
+        "gesture",
+        "holder",
         "raisedPosition",
         "recent",
         "shuffles",
         "you",
+        "yourLastDraws",
         "yourPictures",
       ]);
       assert.equal(choices.length, p.hands[p.from].length);
@@ -255,6 +262,7 @@ test("Peter lets the holder lift, swap and reshuffle before a blind draw", async
     from: 0,
     turn: 3,
     ready: false,
+    offering: false,
     raised: null,
     shuffles: 0,
   });
@@ -292,5 +300,57 @@ test("Lies gestures are public and have no bearing on whether a claim is true", 
     assert.equal(L.view(g, 1).claim.gesture, cue);
     assert.ok(L.settle(g, 1, true));
     assert.equal(g.result.lied, false);
+  }
+});
+
+test("Peter holder decides independently and drawer sees only public actions", async () => {
+  const g = P.create(4);
+  Object.assign(g, {
+    hands: [[0], [2, 4], [30, 3, 7], [1]],
+    from: 2,
+    turn: 1,
+    ready: true,
+    offering: true,
+    raised: null,
+    shuffles: 0,
+  });
+  assert.equal(P.draw(g, 1, 1), false);
+  const plan = await P.offer(g, "model", {
+    choose: async (_, task, v, choices) => {
+      assert.equal(v.you, 2);
+      assert.deepEqual(v.yourPictures, [15, 1, 3]);
+      assert.equal(v.hands, undefined);
+      return { move: choices.find((s) => s === "shuffle, lift card 1"), gesture: "grin" };
+    },
+  });
+  assert.ok(P.show(g, plan, () => 0.99));
+  assert.equal(P.show(g, plan), false);
+  assert.equal(g.hands[2][g.raised], 30);
+  const choice = await P.decision(g, "model", {
+    choose: async (_, task, v) => {
+      assert.equal(v.you, 1);
+      assert.equal(v.gesture, "grin");
+      assert.deepEqual(v.yourPictures, [1, 2]);
+      assert.equal(v.raisedPosition, g.raised + 1);
+      assert.equal(v.shuffles, 1);
+      assert.equal(v.hands, undefined);
+      assert.deepEqual(v.yourLastDraws, []);
+      return String(v.raisedPosition);
+    },
+  });
+  assert.ok(P.draw(g, 1, choice));
+  assert.equal(g.memory[1][0].picture, 15);
+  assert.equal(g.memory[2].length, 0);
+  assert.equal(g.history[0].picture, undefined);
+  assert.equal(g.history[0].gesture, "grin");
+});
+test("Lies respects the model's chosen expression including no expression", async () => {
+  const g = L.create(3);
+  g.turn = 2;
+  for (const gesture of [...L.gestures, null]) {
+    const m = await L.decision(g, "model", {
+      choose: async (_, task, v, choices) => ({ move: choices[0], gesture }),
+    });
+    assert.equal(m.gesture, gesture);
   }
 });

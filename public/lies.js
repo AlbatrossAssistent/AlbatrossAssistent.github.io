@@ -155,13 +155,7 @@
           (last ? btn("challenge", t("Lies!", "Lüge!"), "call") : "") +
           btn("play", playLabel(), "gold", !selected.size || !called);
       }
-      if (!r && mine && !final && !failed)
-        choices +=
-          '<div class="tells">' +
-          R.gestures
-            .map((key) => `<button data-cue="${key}" aria-pressed="${gesture === key}">${cue(key)}</button>`)
-            .join("") +
-          "</div>";
+      if (!r && mine && !final && !failed) choices += tellButtons();
       const visible = r?.revealed;
       const pile = visible
         ? visible.map((s) => A.card(s, de())).join("")
@@ -174,12 +168,43 @@
      <h2>${headline}</h2><p role="status">${hint}</p>${choices}
      <div class="actions">${actions}</div></section>`;
     }
+    function tellButtons() {
+      return (
+        '<div class="tells">' +
+        R.gestures
+          .map((key) => `<button data-cue="${key}" aria-pressed="${gesture === key}">${cue(key)}</button>`)
+          .join("") +
+        "</div>"
+      );
+    }
     function playLabel() {
       return t("Play ", "Ablegen ") + selected.size + (called ? " × " + category(called) : "");
     }
+    function portrait(i, expression) {
+      const count = g.hands[i].length;
+      return `<div data-seat="${i}" class="${expression || ""} ${(g.offering ? g.from : g.turn) === i && g.phase !== "finished" ? "active" : ""}">
+        <figure style="--tempo:${1.7 + ((i * 7) % 5) * 0.24}s;--lag:-${i * 0.33}s">${A.face(i, expression)}
+        ${count && g.phase !== "finished" ? '<i class="palm left">' + A.hand(i, true) + '</i><i class="palm right">' + A.hand(i, count > 1 && expression !== "knock") + "</i>" : ""}</figure>
+        <span>${player(i)}<b>${count}</b></span></div>`;
+    }
     function seats() {
       return `<div class="sky">${A.valley()}</div>
-    <div class="seats">${g.hands.map((h, i) => `<div data-seat="${i}" class="${g.claim?.seat === i && g.claim.gesture ? g.claim.gesture : ""} ${g.turn === i && g.phase !== "finished" ? "active" : ""}">${A.face(i)}<span>${player(i)}<b>${h.length}</b></span></div>`).join("")}</div>`;
+      <div class="seats">${g.hands
+        .map((_, i) =>
+          portrait(
+            i,
+            i === 0 && gesture
+              ? gesture
+              : peter
+                ? g.from === i
+                  ? g.gesture
+                  : null
+                : g.claim?.seat === i
+                  ? g.claim.gesture
+                  : null,
+          ),
+        )
+        .join("")}</div>`;
     }
     function peterTable() {
       const r = g.result,
@@ -200,22 +225,20 @@
             : t("You drew a card", "Du hast gezogen")
         : t("Starting pairs set aside", "Startpaare abgelegt");
       const prep = preparing();
-      const invitation = prep
-        ? t("Tap to lift. Tap another card to swap.", "Antippen zum Anheben. Andere Karte zum Tauschen antippen.")
-        : mine && g.raised != null
-          ? player(g.from) +
-            (g.from % 2
-              ? t(" · “Go on, take this one!”", " · „Na los, nimm die hier!“")
-              : t(" · “Any card except this one.”", " · „Jede außer dieser.“"))
-          : mine && g.shuffles
-            ? t("A quick shuffle. Still sure?", "Schnell gemischt. Immer noch sicher?")
-            : "";
+      const invitation = g.offering
+        ? player(g.from) + t(" is arranging cards…", " sortiert die Karten…")
+        : prep
+          ? t(
+              "Tap to lift. Tap another card to swap.",
+              "Antippen zum Anheben. Andere Karte zum Tauschen antippen.",
+            )
+          : "";
       const cards = over
         ? '<div class="last">' + A.picture(30) + "</div>"
         : g.hands[g.from]
             .map(
               (_, i) =>
-                `<button data-draw="${i}" class="${i === g.raised ? "lifted" : ""}" aria-label="${(prep ? t("Lift or swap card ", "Karte anheben oder tauschen ") : t("Draw card ", "Karte ziehen ")) + (i + 1) + (i === g.raised ? t(", raised", ", angehoben") : "")}" ${mine || prep ? "" : "disabled"}>${A.card(null)}</button>`,
+                `<button data-draw="${i}" class="${i === g.raised ? "lifted" : ""}" aria-label="${(prep ? t("Lift or swap card ", "Karte anheben oder tauschen ") : t("Draw card ", "Karte ziehen ")) + (i + 1) + (i === g.raised ? t(", raised", ", angehoben") : "")}" ${(mine && !g.offering) || prep ? "" : "disabled"}>${A.card(null)}</button>`,
             )
             .join("");
       const hand = g.hands[0]
@@ -229,8 +252,8 @@
         !hand && !over ? t("Your hand is empty. You’re safe!", "Deine Hand ist leer. Du bist sicher!") : "";
       return `<section class="game">${seats()}
     <section class="felt"><div class="bar"><small>${t("Draw", "Zug")} ${g.round}</small><small>${g.discard.length / 2} / 15 ${t("pairs", "Paare")}</small></div>
-    <h2>${headline}</h2>${!over && invitation ? "<p>" + invitation + "</p>" : ""}<div class="draws ${g.shuffles && mine ? "fidget" : ""}">${cards}</div>
-    ${prep ? '<div class="actions">' + btn("mix", t("Hold to shuffle", "Zum Mischen halten")) + btn("offer", t("Let them draw", "Ziehen lassen"), "gold") + "</div>" : ""}
+    <h2>${headline}</h2>${!over && invitation ? "<p>" + invitation + "</p>" : ""}<div class="draws ${g.shuffles ? "fidget" : ""}">${cards}</div>
+    ${prep ? tellButtons() + '<div class="actions">' + btn("mix", t("Hold to shuffle", "Zum Mischen halten")) + btn("offer", t("Let them draw", "Ziehen lassen"), "gold") + "</div>" : ""}
     <div class="outcome" role="status">${r?.card != null ? A.picture(r.card).repeat(r.match ? 2 : 1) : ""}${result}</div>
     ${failed ? "<p>" + t("Model unavailable", "Modell nicht verfügbar") + "</p>" + btn("retry", t("Retry", "Erneut versuchen"), "gold") + btn("offline", t("Use offline rules", "Offline weiterspielen")) : over ? btn("again", t("Deal again", "Neu austeilen"), "gold") : ""}</section>
     <div class="bar"><small>${t("Your hand", "Deine Hand")} · ${g.hands[0].length}</small><small>${escape(model)}</small></div>
@@ -253,12 +276,50 @@
       .join("")}</footer>
    </section>`;
     }
+    function reach(card) {
+      const palms = $(".fingers");
+      if (!palms) return;
+      const tray = $(".hand"),
+        items = tray.children,
+        rect = tray.getBoundingClientRect();
+      if (!items.length || !rect.width) return;
+      const center = (el) => {
+        const b = el.getBoundingClientRect();
+        return b.left - rect.left + b.width / 2;
+      };
+      const half = palms.firstElementChild.offsetWidth / 2;
+      const clamp = (x) => Math.max(half, Math.min(rect.width - half, x));
+      const span = Math.min(rect.width * 0.36, Math.max(half * 1.35, Math.abs(center(items[0]) - rect.width / 2)));
+      let left = rect.width / 2 - span,
+        right = rect.width / 2 + span;
+      if (card) {
+        const x = center(card);
+        if (x < rect.width / 2) left = Math.min(x, right - 2 * half);
+        else right = Math.max(x, left + 2 * half);
+      }
+      palms.style.setProperty("--left", clamp(left) + "px");
+      palms.style.setProperty("--right", clamp(right) + "px");
+    }
+    const follow = () => reach($('.hand .lifted, .hand [aria-pressed="true"]'));
+    new ResizeObserver(follow).observe(host);
+    for (const event of ["pointerover", "focusin"])
+      root.addEventListener(event, (e) => {
+        const card = e.target.closest(".hand button");
+        if (card) reach(card);
+      });
     function render() {
       const scroll = $(".hand")?.scrollTop || 0;
       main.innerHTML = header() + (g ? (peter ? peterTable() : table()) : lobby());
       sync();
       if (g) {
         $(".hand").scrollTop = scroll;
+        if (g.hands[0].length) {
+          $(".hand").insertAdjacentHTML(
+            "afterend",
+            `<div aria-hidden="true" class="fingers ${peter && preparing() && g.shuffles ? "mixing" : ""}"><i>${A.fingers()}</i><i>${A.fingers()}</i></div>`,
+          );
+          follow();
+        }
         return;
       }
       if (de()) $(".brain span").textContent = "KI-Modell";
@@ -279,7 +340,7 @@
       called = g.claim?.category;
       failed = false;
       render();
-      if (!paused && g.turn !== 0 && ["play", "final", "draw"].includes(g.phase)) think();
+      if (!paused && (g.turn !== 0 || g.offering) && ["play", "final", "draw"].includes(g.phase)) think();
     }
     async function think() {
       if (pending || paused || preparing()) return;
@@ -301,6 +362,17 @@
         }
       }, 4500);
       try {
+        if (g.offering) {
+          const [plan] = await Promise.all([
+            P.offer(match, model, ai, signal),
+            new Promise((resolve) => setTimeout(resolve, 450)),
+          ]);
+          if (signal.aborted || g !== match) return;
+          if (!P.show(g, plan)) throw Error("Invalid offer");
+          pending = false;
+          proceed();
+          return;
+        }
         const [move] = await Promise.all([
           (peter ? P : R).decision(match, model, ai, signal),
           new Promise((resolve) => setTimeout(resolve, 950)),
@@ -379,7 +451,7 @@
         gesture = gesture === b.dataset.cue ? null : b.dataset.cue;
         for (const el of root.querySelectorAll("[data-cue]"))
           el.setAttribute("aria-pressed", String(el.dataset.cue === gesture));
-        $('[data-seat="0"]').className = "active " + (gesture || "");
+        $('[data-seat="0"]').outerHTML = portrait(0, gesture);
         return;
       }
       if (
@@ -412,6 +484,7 @@
         return;
       }
       if (b.dataset.a === "offer" && preparing()) {
+        g.gesture = gesture;
         g.ready = true;
         proceed();
         return;
@@ -425,6 +498,7 @@
         if (selected.has(id)) selected.delete(id);
         else selected.add(id);
         update();
+        reach(b);
         return;
       }
       if (b.dataset.cat) {
@@ -491,7 +565,7 @@
         container.replaceChildren(host);
         paused = false;
         render();
-        if (g && !failed && g.turn !== 0 && ["play", "final", "draw"].includes(g.phase)) think();
+        if (g && !failed && (g.turn !== 0 || g.offering) && ["play", "final", "draw"].includes(g.phase)) think();
       },
     };
   }
