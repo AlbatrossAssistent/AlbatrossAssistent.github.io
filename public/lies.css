@@ -659,3 +659,106 @@ dialog::backdrop {
     transform: perspective(500px) translateZ(0) rotateY(0);
   }
 }
+
+.tells {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin: 8px auto 14px;
+}
+.tells button {
+  font-size: 13px;
+  padding: 5px 10px;
+  background: #1a3938;
+  color: #ffe1a0;
+  box-shadow: none;
+  border: 1px solid #58847a;
+}
+.tells button[aria-pressed="true"] {
+  color: #252136;
+  background: var(--gold);
+}
+.draws:has(.lifted),
+.hand:has(.lifted) {
+  padding-top: 25px;
+}
+.draws button.lifted,
+.hand button.lifted {
+  transform: translateY(-18px) rotateZ(-4deg);
+  filter: drop-shadow(0 0 4px #ffcf65);
+}
+.hand button.lifted:after {
+  content: "↑";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seats .grin img {
+    animation: lean 0.55s steps(6) 2;
+  }
+  .seats .knock img {
+    animation: tap 0.22s steps(4) 3;
+  }
+  .seats .hesitate img {
+    animation: waver 1s steps(8);
+  }
+  .draws.fidget button img {
+    animation: jostle 0.55s ease-out;
+  }
+  .draws.fidget button:nth-child(even) img {
+    animation-direction: reverse;
+    animation-timing-function: ease-in;
+  }
+  .draws.fidget button:nth-child(even) {
+    --twist: -1;
+  }
+  .draws .lifted img {
+    animation: beckon 1.8s steps(8) infinite;
+  }
+}
+@keyframes jostle {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateX(calc(50% * var(--twist, 1))) rotateY(55deg) rotateZ(-11deg);
+  }
+  70% {
+    transform: translateX(calc(-35% * var(--twist, 1))) rotateZ(9deg);
+  }
+}
+@keyframes beckon {
+  50% {
+    transform: translateY(6px) rotateZ(4deg);
+  }
+}
+@keyframes lean {
+  50% {
+    transform: rotateZ(14deg) translateY(-5px);
+  }
+}
+@keyframes tap {
+  50% {
+    transform: translateY(5px) scaleY(0.89);
+  }
+}
+@keyframes waver {
+  30% {
+    transform: translateX(-5px) rotateZ(-6deg);
+  }
+  60% {
+    transform: translateX(5px) rotateZ(6deg);
+  }
+}
+
+button[data-a="mix"] {
+  touch-action: none;
+  user-select: none;
+  font-size: 13px;
+  padding: 10px 7px;
+}
+@container (max-width:450px) {
+  button[data-a="offer"] {
+    font-size: 13px;
+    padding: 10px 6px;
+  }
+}

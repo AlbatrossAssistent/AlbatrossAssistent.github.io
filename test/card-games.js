@@ -171,7 +171,16 @@ test("model choices use only private hands and public claims", async () => {
   const p = P.create(4);
   await P.decision(p, "model", {
     choose: async (model, task, v, choices) => {
-      assert.deepEqual(Object.keys(v).sort(), ["blackCat", "counts", "from", "recent", "you", "yourPictures"]);
+      assert.deepEqual(Object.keys(v).sort(), [
+        "blackCat",
+        "counts",
+        "from",
+        "raisedPosition",
+        "recent",
+        "shuffles",
+        "you",
+        "yourPictures",
+      ]);
       assert.equal(choices.length, p.hands[p.from].length);
       return choices[0];
     },
@@ -237,4 +246,51 @@ test("Balanced votes overlap at most two requests, preserve guests and retry onl
   assert.equal(peak, 2);
   delete global.api;
   delete global.getCaps;
+});
+
+test("Peter lets the holder lift, swap and reshuffle before a blind draw", async () => {
+  const p = P.create(4);
+  Object.assign(p, {
+    hands: [[30, 1, 2], [0], [3], [4]],
+    from: 0,
+    turn: 3,
+    ready: false,
+    raised: null,
+    shuffles: 0,
+  });
+  assert.equal(P.arrange(p, -1), false);
+  assert.ok(P.arrange(p, 0));
+  assert.ok(P.arrange(p, 0, 2));
+  assert.equal(p.raised, 2);
+  assert.ok(P.mix(p, 0, () => 0.99));
+  assert.equal(p.hands[0][p.raised], 30);
+  assert.deepEqual(
+    p.hands[0].slice().sort((a, b) => a - b),
+    [1, 2, 30],
+  );
+  p.ready = true;
+  assert.equal(P.mix(p, 0), false);
+  assert.equal(P.arrange(p, 1), false);
+  const pick = await P.decision(p, "model", {
+    choose: async (_, task, v, choices) => {
+      assert.equal(v.shuffles, 2);
+      assert.equal(v.raisedPosition, p.raised + 1);
+      assert.equal(v.hands, undefined);
+      return choices[v.raisedPosition - 1];
+    },
+  });
+  assert.equal(pick, p.raised);
+  assert.ok(P.draw(p, 3, pick));
+  assert.equal(p.result.card, 30);
+});
+test("Lies gestures are public and have no bearing on whether a claim is true", () => {
+  for (const cue of L.gestures) {
+    const g = L.create(3);
+    g.hands = [[0, 1], [2], [3]];
+    g.turn = 0;
+    assert.ok(L.play(g, 0, [0], "7", cue));
+    assert.equal(L.view(g, 1).claim.gesture, cue);
+    assert.ok(L.settle(g, 1, true));
+    assert.equal(g.result.lied, false);
+  }
 });

@@ -8211,8 +8211,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.20";
+const APP_VERSION = "2026-12-14.21";
 const WHATS_NEW = [
+  ["2026-12-14.21", ["Lift, swap and shuffle cards in Schwarzer Peter. Grin, knock or hesitate in Lies."]],
   ["2026-12-14.20", ["In Lies, call ranks from 7 to King. Aces can only be played as bluffs."]],
   ["2026-12-14.19", ["Open AI games → Card games for German and Austrian Lies, Schwarzer Peter and Quartett. Deal to enter fullscreen."]],
   ["2026-12-14.18", ["Balanced decisions in Nightjar. Play Lies or Quartett with up to six opponents using your local AI model."]],

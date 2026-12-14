@@ -34,6 +34,14 @@
       request,
       called,
       paused = false;
+    let gesture = null;
+    const preparing = () => peter && g.phase === "draw" && !g.ready;
+    const cue = (key) =>
+      ({
+        grin: t("Grin", "Grinsen"),
+        knock: t("Knock", "Klopfen"),
+        hesitate: t("Hesitate", "Zögern"),
+      })[key];
     const selected = new Set();
     const { full, enter: enterScreen, exit: exitScreen } = window.cardScreen(host, dialog, sync);
     function sync() {
@@ -54,6 +62,17 @@
           "There are 15 animal pairs and one black cat, Schwarzer Peter. Matching pairs are put aside automatically. On your turn draw one hidden card from the next clockwise player. If it forms a pair it leaves play, otherwise it joins your hand. Empty hands are safe and skipped. The player left with the black cat loses.",
           "Es gibt 15 Tierpaare und einen schwarzen Kater, den Schwarzen Peter. Paare werden automatisch abgelegt. Ziehe eine verdeckte Karte beim nächsten Spieler im Uhrzeigersinn. Passt sie zu einer deiner Karten, legst du das Paar ab. Sonst behältst du sie. Wer keine Karten mehr hat, ist sicher und wird übersprungen. Wer am Ende den Schwarzen Peter hält, verliert.",
         );
+      dialog.querySelector("p").textContent +=
+        "\n\n" +
+        (peter
+          ? t(
+              "Before someone draws from you, tap a card to lift it. Tap another to swap them, or the same one to lower it. Shuffle as often as you like, then let them draw. A raised card might be a trap!",
+              "Bevor jemand bei dir zieht, tippe eine Karte an, um sie anzuheben. Tippe eine andere zum Tauschen an oder dieselbe zum Senken. Mische so oft du willst und lass dann ziehen. Eine angehobene Karte kann eine Falle sein!",
+            )
+          : t(
+              "You can grin, knock or hesitate before playing. Everyone sees the gesture. Even an honest player can act nervous.",
+              "Du kannst vor dem Ablegen grinsen, klopfen oder zögern. Alle sehen die Geste. Auch wer ehrlich spielt, kann nervös wirken.",
+            ));
       if (!dialog.open) dialog.showModal();
     }
     const title = () => (peter ? "Schwarzer Peter" : t("Lies", "Lügen"));
@@ -82,7 +101,7 @@
         )
         .join("");
     }
-    const claimText = (c) => c.count + " × " + category(c.category);
+    const claimText = (c) => c.count + " × " + category(c.category) + (c.gesture ? " · " + cue(c.gesture) : "");
     function scene() {
       const r = g.result,
         last = g.claim,
@@ -136,6 +155,13 @@
           (last ? btn("challenge", t("Lies!", "Lüge!"), "call") : "") +
           btn("play", playLabel(), "gold", !selected.size || !called);
       }
+      if (!r && mine && !final && !failed)
+        choices +=
+          '<div class="tells">' +
+          R.gestures
+            .map((key) => `<button data-cue="${key}" aria-pressed="${gesture === key}">${cue(key)}</button>`)
+            .join("") +
+          "</div>";
       const visible = r?.revealed;
       const pile = visible
         ? visible.map((s) => A.card(s, de())).join("")
@@ -153,7 +179,7 @@
     }
     function seats() {
       return `<div class="sky">${A.valley()}</div>
-    <div class="seats">${g.hands.map((h, i) => `<div class="${g.turn === i && g.phase !== "finished" ? "active" : ""}">${A.face(i)}<span>${player(i)}<b>${h.length}</b></span></div>`).join("")}</div>`;
+    <div class="seats">${g.hands.map((h, i) => `<div data-seat="${i}" class="${g.claim?.seat === i && g.claim.gesture ? g.claim.gesture : ""} ${g.turn === i && g.phase !== "finished" ? "active" : ""}">${A.face(i)}<span>${player(i)}<b>${h.length}</b></span></div>`).join("")}</div>`;
     }
     function peterTable() {
       const r = g.result,
@@ -173,20 +199,38 @@
             ? t("You found a pair", "Du hast ein Paar")
             : t("You drew a card", "Du hast gezogen")
         : t("Starting pairs set aside", "Startpaare abgelegt");
+      const prep = preparing();
+      const invitation = prep
+        ? t("Tap to lift. Tap another card to swap.", "Antippen zum Anheben. Andere Karte zum Tauschen antippen.")
+        : mine && g.raised != null
+          ? player(g.from) +
+            (g.from % 2
+              ? t(" · “Go on, take this one!”", " · „Na los, nimm die hier!“")
+              : t(" · “Any card except this one.”", " · „Jede außer dieser.“"))
+          : mine && g.shuffles
+            ? t("A quick shuffle. Still sure?", "Schnell gemischt. Immer noch sicher?")
+            : "";
       const cards = over
         ? '<div class="last">' + A.picture(30) + "</div>"
         : g.hands[g.from]
             .map(
               (_, i) =>
-                `<button data-draw="${i}" aria-label="${t("Draw card ", "Karte ziehen ") + (i + 1)}" ${mine ? "" : "disabled"}>${A.card(null)}</button>`,
+                `<button data-draw="${i}" class="${i === g.raised ? "lifted" : ""}" aria-label="${(prep ? t("Lift or swap card ", "Karte anheben oder tauschen ") : t("Draw card ", "Karte ziehen ")) + (i + 1) + (i === g.raised ? t(", raised", ", angehoben") : "")}" ${mine || prep ? "" : "disabled"}>${A.card(null)}</button>`,
             )
             .join("");
-      const hand = g.hands[0].map((id) => A.picture(id)).join("");
+      const hand = g.hands[0]
+        .map((id, i) =>
+          prep
+            ? `<button data-offer="${i}" class="${i === g.raised ? "lifted" : ""}" aria-pressed="${g.raised === i}" aria-label="${t("Lift or swap card ", "Karte anheben oder tauschen ") + (i + 1)}">${A.picture(id)}</button>`
+            : A.picture(id),
+        )
+        .join("");
       const message =
         !hand && !over ? t("Your hand is empty. You’re safe!", "Deine Hand ist leer. Du bist sicher!") : "";
       return `<section class="game">${seats()}
     <section class="felt"><div class="bar"><small>${t("Draw", "Zug")} ${g.round}</small><small>${g.discard.length / 2} / 15 ${t("pairs", "Paare")}</small></div>
-    <h2>${headline}</h2><div class="draws">${cards}</div>
+    <h2>${headline}</h2>${!over && invitation ? "<p>" + invitation + "</p>" : ""}<div class="draws ${g.shuffles && mine ? "fidget" : ""}">${cards}</div>
+    ${prep ? '<div class="actions">' + btn("mix", t("Hold to shuffle", "Zum Mischen halten")) + btn("offer", t("Let them draw", "Ziehen lassen"), "gold") + "</div>" : ""}
     <div class="outcome" role="status">${r?.card != null ? A.picture(r.card).repeat(r.match ? 2 : 1) : ""}${result}</div>
     ${failed ? "<p>" + t("Model unavailable", "Modell nicht verfügbar") + "</p>" + btn("retry", t("Retry", "Erneut versuchen"), "gold") + btn("offline", t("Use offline rules", "Offline weiterspielen")) : over ? btn("again", t("Deal again", "Neu austeilen"), "gold") : ""}</section>
     <div class="bar"><small>${t("Your hand", "Deine Hand")} · ${g.hands[0].length}</small><small>${escape(model)}</small></div>
@@ -230,6 +274,7 @@
       b.textContent = playLabel();
     }
     function proceed() {
+      gesture = null;
       selected.clear();
       called = g.claim?.category;
       failed = false;
@@ -237,7 +282,7 @@
       if (!paused && g.turn !== 0 && ["play", "final", "draw"].includes(g.phase)) think();
     }
     async function think() {
-      if (pending || paused) return;
+      if (pending || paused || preparing()) return;
       request = new AbortController();
       const signal = request.signal,
         match = g,
@@ -261,10 +306,25 @@
           new Promise((resolve) => setTimeout(resolve, 950)),
         ]);
         if (signal.aborted || g !== match) return;
+        if (peter && !g.from && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const picked = $(`[data-draw="${move}"] img`);
+          if (picked)
+            await picked
+              .animate(
+                [
+                  { transform: "none" },
+                  { transform: "translateY(-10px) rotateZ(-8deg)", offset: 0.45 },
+                  { transform: "translateY(-55px) rotateZ(9deg) scale(.72)", opacity: 0 },
+                ],
+                { duration: 480, easing: "ease-in", fill: "forwards" },
+              )
+              .finished.catch(() => {});
+          if (signal.aborted || g !== match) return;
+        }
         const ok = peter
           ? P.draw(g, seat, move)
           : move.cards
-            ? R.play(g, seat, move.cards, move.category)
+            ? R.play(g, seat, move.cards, move.category, move.gesture)
             : R.settle(g, seat, move.challenge);
         if (!ok) throw Error();
         pending = false;
@@ -280,6 +340,7 @@
       }
     }
     function pause() {
+      stopMixing();
       paused = true;
       request?.abort();
       pending = false;
@@ -292,9 +353,69 @@
         $("#size").textContent = deckText();
       }
     });
+    // The hand is redrawn on every shuffle, so listen for release outside the replaced button.
+    let mixer;
+    function stopMixing() {
+      clearInterval(mixer);
+      window.removeEventListener("pointerup", stopMixing, true);
+      window.removeEventListener("pointercancel", stopMixing, true);
+      window.removeEventListener("blur", stopMixing);
+    }
+    root.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0 || !e.target.closest('[data-a="mix"]')) return;
+      stopMixing();
+      window.addEventListener("pointerup", stopMixing, true);
+      window.addEventListener("pointercancel", stopMixing, true);
+      window.addEventListener("blur", stopMixing);
+      mixer = setInterval(() => {
+        if (!g || !preparing() || paused || dialog.open || document.hidden) return stopMixing();
+        $('[data-a="mix"]')?.click();
+      }, 300);
+    });
     root.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
+      if (b.dataset.cue) {
+        gesture = gesture === b.dataset.cue ? null : b.dataset.cue;
+        for (const el of root.querySelectorAll("[data-cue]"))
+          el.setAttribute("aria-pressed", String(el.dataset.cue === gesture));
+        $('[data-seat="0"]').className = "active " + (gesture || "");
+        return;
+      }
+      if (
+        b.dataset.offer !== undefined ||
+        b.dataset.a === "mix" ||
+        (b.dataset.draw !== undefined && preparing())
+      ) {
+        const before = g.hands[0].slice();
+        const slots = [...root.querySelectorAll("[data-offer]")].map((el) => el.getBoundingClientRect());
+        const i = Number(b.dataset.offer ?? b.dataset.draw);
+        if (b.dataset.a === "mix") P.mix(g, 0);
+        else P.arrange(g, g.raised ?? i, i);
+        render();
+        const focus = b.dataset.a === "mix" ? $('[data-a="mix"]') : $(`[data-offer="${i}"]`);
+        focus?.focus({ preventScroll: true });
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          for (const el of root.querySelectorAll("[data-offer]")) {
+            const j = Number(el.dataset.offer),
+              old = slots[before.indexOf(g.hands[0][j])],
+              now = el.getBoundingClientRect();
+            el.querySelector("img").animate(
+              [
+                { transform: `translate(${old.left - now.left}px,${old.top - now.top}px) rotateY(25deg)` },
+                { transform: "none" },
+              ],
+              { duration: 320, easing: "ease-out" },
+            );
+          }
+        }
+        return;
+      }
+      if (b.dataset.a === "offer" && preparing()) {
+        g.ready = true;
+        proceed();
+        return;
+      }
       if (b.dataset.draw !== undefined) {
         if (P.draw(g, 0, Number(b.dataset.draw))) proceed();
         return;
@@ -338,7 +459,7 @@
           }
           break;
         case "play":
-          if (R.play(g, 0, [...selected], called)) proceed();
+          if (R.play(g, 0, [...selected], called, gesture)) proceed();
           break;
         case "challenge":
         case "believe":

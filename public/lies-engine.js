@@ -30,7 +30,8 @@
       result: null,
     };
   }
-  function play(g, seat, cards, called = g.claim?.category) {
+  const gestures = ["grin", "knock", "hesitate"];
+  function play(g, seat, cards, called = g.claim?.category, gesture = null) {
     if (
       g.phase !== "play" ||
       g.turn !== seat ||
@@ -45,6 +46,7 @@
     g.hands[seat] = g.hands[seat].filter((id) => !cards.includes(id));
     g.pile.push(...cards);
     g.claim = { seat, category: called, count: cards.length };
+    if (gestures.includes(gesture)) g.claim.gesture = gesture;
     g.history.push(g.claim);
     g.turn = (seat + 1) % g.hands.length;
     if (!g.hands[seat].length) g.phase = "final";
@@ -151,7 +153,7 @@
         model,
         "Play German Lügen. You are " +
           styles[seat - 1] +
-          ". Empty your hand. Announce ranks 7 through 10, J, Q or K. Suits are irrelevant. Aces can only be discarded as bluffs, never announced. On an empty table choose a rank. Otherwise keep its rank OR challenge ONLY the latest claim. If any card of that claim is false its player takes the whole pile, otherwise you take it. Earlier bluffs do not count. The loser opens again. " +
+          ". Empty your hand. Announce ranks 7 through 10, J, Q or K. Suits are irrelevant. Aces can only be discarded as bluffs, never announced. On an empty table choose a rank. Otherwise keep its rank OR challenge ONLY the latest claim. If any card of that claim is false its player takes the whole pile, otherwise you take it. Earlier bluffs do not count. A gesture like a grin, knock or hesitation may be a deliberate bluff. The loser opens again. " +
           "If final, believing ends the game in their favor. If the count plus your own matching cards exceeds perCategory, challenge. Avoid obvious bluffs. Prefer shedding several honest cards. Sometimes mix in a bluff or challenge a suspicious player.",
         v,
         [...options.keys()],
@@ -166,7 +168,11 @@
       const best = v.claim
         ? groups.find((x) => x.category === v.claim.category)
         : groups.sort((a, b) => b.indices.length - a.indices.length)[0];
-      if (v.claim && (best.indices.length + v.claim.count > v.perCategory || random() < (v.final ? 0.76 : 0.14)))
+      if (
+        v.claim &&
+        (best.indices.length + v.claim.count > v.perCategory ||
+          random() < (v.final ? 0.76 : v.claim.gesture === "hesitate" ? 0.28 : 0.14))
+      )
         plan = { challenge: true };
       else if (v.final) plan = { challenge: false };
       else {
@@ -184,9 +190,24 @@
     }
     if (!plan) throw Error("Invalid model decision");
     if ("challenge" in plan) return plan;
-    return { cards: plan.indices.map((i) => g.hands[seat][i]), category: plan.category };
+    const gesture = random() < 0.65 ? gestures[(seat - 1) % gestures.length] : null;
+    return { cards: plan.indices.map((i) => g.hands[seat][i]), category: plan.category, gesture };
   }
-  const lib = { ranks, suits, claimable, rankOf, label, create, play, settle, next, view, moves, decision };
+  const lib = {
+    ranks,
+    suits,
+    claimable,
+    gestures,
+    rankOf,
+    label,
+    create,
+    play,
+    settle,
+    next,
+    view,
+    moves,
+    decision,
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
   else window.LiesRules = lib;
 })();
