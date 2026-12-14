@@ -1783,6 +1783,9 @@ dialog .primary {
   color: var(--accent);
 }
 #alias {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
   font-size: 15px;
   color: var(--fg);
   background: var(--night);
@@ -2106,4 +2109,31 @@ dialog .primary {
 .reveal h2 {
   font-size: clamp(22px, 3.8vw, 33px);
   margin-bottom: 4px;
+}
+
+#table :is(.playerName, #confirm, #address, #card small, #flip small),
+#chooseCharacter,
+#inspectName {
+  overflow-wrap: anywhere;
+}
+#table #confirm {
+  max-width: 48%;
+}
+#chooseCharacter {
+  max-width: 100%;
+}
+#table .seat .playerName {
+  white-space: normal;
+}
+#table #people .seat {
+  flex-shrink: 0;
+}
+#table #people .seat .playerName {
+  display: inline-block;
+  max-width: 140px;
+  vertical-align: middle;
+}
+#table .choices button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }

@@ -370,16 +370,46 @@
     }
     return clean;
   }
+  // Normalize at the storage and multiplayer boundaries. Seat names are public
+  // identifiers shared by the chat, ballot, model and night action queues.
+  const maxName = 16;
+  function cleanName(raw) {
+    if (typeof raw !== "string" || raw.length > 64) return "";
+    const name = raw.normalize("NFKC").trim().replace(/ +/g, " ");
+    return name.length <= maxName && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _'’-]*$/u.test(name) ? name : "";
+  }
+  const validName = (name) => !!name && cleanName(name) === name;
+  const nameKey = (name) => name.normalize("NFKC").toLowerCase().replaceAll("’", "'");
   function dressSeats(g, choices) {
     const used = new Set();
-    for (const [p, name, custom] of choices) {
+    for (const [p, requested, custom] of choices) {
       const look = validLook(custom);
       if (look) p.look = look;
-      if (!names.includes(name) || used.has(name)) continue;
-      const swap = g.players.find((q) => q.name === name);
+      const base = look ? cleanName(requested) : names.includes(requested) ? requested : "";
+      if (!base) continue;
+      let name = base;
+      if (!look && used.has(nameKey(base))) continue;
+      for (let i = 2; used.has(nameKey(name)); i++) {
+        const suffix = "-" + i;
+        name =
+          base
+            .slice(0, maxName - suffix.length)
+            .replace(/[\uD800-\uDBFF]$/, "")
+            .trimEnd() + suffix;
+      }
+      const swap = g.players.find((q) => nameKey(q.name) === nameKey(name));
       if (swap) swap.name = p.name;
       p.name = name;
-      used.add(name);
+      used.add(nameKey(name));
+    }
+    // A name like "Apple" must remain usable in discussion without putting
+    // the secret on the Impostor's roster.
+    if (g.secret) {
+      const available = (word) => !g.players.some((p) => answerKey(p.name) === answerKey(word));
+      if (!available(g.secret)) {
+        g.secret = pick(Object.keys(decks[g.category]).filter(available));
+        if (g.hint) g.hint = decks[g.category][g.secret].split(" ")[0];
+      }
     }
   }
 
@@ -735,7 +765,7 @@
     );
   }
   function avatar(name, full = false) {
-    if (!names.includes(name)) return "";
+    if (!validName(name)) return "";
     const look = (game || guest?.state)?.players.find((p) => p.name === name)?.look;
     const key = name + full;
     const cached = portraitIcons.get(key);
@@ -916,34 +946,51 @@
     if (victim === protectedPlayer) announce(g, "Everyone survived the night.");
     else remove(g, victim, "was killed by the pack during the night");
   }
-  // Exact seat names only: "Ari" must not match "clarify". A leading
-  // addressee wins over a second name mentioned in the question.
+  // Match whole seat names, trying longer names first (Alex Kim before Alex).
+  function mentions(g, text) {
+    const seats = [...g.players].sort((a, b) => b.name.length - a.name.length);
+    // Only validated seat names enter this expression, never the chat text.
+    const alternatives = seats.map((p) => nameKey(p.name)).join("|");
+    const boundary = "[\\p{L}\\p{M}\\p{N}_'-]";
+    const pattern = new RegExp("(?<!" + boundary + ")(@?)(" + alternatives + ")(?!" + boundary + ")", "gu");
+    const line = nameKey(text);
+    return Array.from(line.matchAll(pattern), (m) => ({
+      seat: seats.find((p) => nameKey(p.name) === m[2]),
+      explicit: !!m[1],
+      before: line.slice(0, m.index),
+      after: line.slice(m.index + m[0].length),
+    }));
+  }
   function addressed(g, author, text) {
-    const words = text.match(/@?[a-z]+/gi) || [];
-    const others = g.players.filter((p) => p !== author);
-    const lookup = (s) => others.find((p) => p.name.toLowerCase() === s?.replace(/^@/, "").toLowerCase());
-    const explicit = lookup(words.find((s) => s.startsWith("@")));
-    if (explicit) return explicit;
-    const first = /^(hey|hi|yo|okay|ok|well|so)$/i.test(words[0]) ? 1 : 0;
-    const leading = lookup(words[first]);
-    // Distinguish accusations from direct questions.
-    if (leading) {
-      const after = text.slice(words[first].length + text.toLowerCase().indexOf(words[first].toLowerCase()));
+    const matches = mentions(g, text).filter((m) => m.seat !== author);
+    const explicit = matches.find((m) => m.explicit);
+    if (explicit) return explicit.seat;
+    const first = matches[0];
+    if (!first) return;
+    if (/^\s*(?:(?:hey|hi|yo|okay|ok|well|so)\b[\s,!]*)?$/.test(first.before)) {
+      const listed =
+        matches[1] && /^\s*[,!:]\s*$/.test(matches[1].before.slice(first.before.length + first.seat.name.length));
       if (
-        !after.trim() ||
-        (/^\s*[,!:]/.test(after) && !lookup(words[first + 1])) ||
-        /^\s+(you|your|why|what|when|where|how|who|explain|tell|please|can|did|do|are|would|could)\b/i.test(after)
+        !first.after.trim() ||
+        (/^\s*[,!:]/.test(first.after) && !listed) ||
+        /^\s+(you|your|why|what|when|where|how|who|explain|tell|please|can|did|do|are|would|could)\b/i.test(
+          first.after,
+        )
       )
-        return leading;
+        return first.seat;
     }
     if (/^(everyone|anyone|all|guys|who)\b/i.test(text)) return;
-    // "What do you think about Alex?" is open to everyone. "Why, Alex?" is not.
-    const trailing = text.match(/,\s*([a-z]+)\s*[?!]*$/i);
-    if (trailing) return lookup(trailing[1]);
+    const last = matches.at(-1);
+    if (/,\s*$/.test(last.before) && /^\s*[?!]*\s*$/.test(last.after)) return last.seat;
   }
   function mentionedSeats(g, text) {
-    const words = new Set(text.toLowerCase().match(/[a-z]+/g) || []);
-    return living(g).filter((p) => words.has(p.name.toLowerCase()));
+    return [
+      ...new Set(
+        mentions(g, text)
+          .map((m) => m.seat)
+          .filter((p) => p.alive),
+      ),
+    ];
   }
   function candidates(g, text = "") {
     const mentioned = mentionedSeats(g, text);
@@ -1696,6 +1743,9 @@
     module.exports = {
       create,
       dressSeats,
+      cleanName,
+      addressed,
+      mentionedSeats,
       portrait,
       validLook,
       initialLook,
@@ -1897,12 +1947,15 @@
         continue;
       }
       if (targets.length) {
-        if (targets.includes(val)) return val;
+        if (typeof val === "string") {
+          const match = targets.find((name) => nameKey(name) === nameKey(val.trim()));
+          if (match) return match;
+        }
         continue;
       }
       if (typeof val !== "string") continue;
       val = val
-        .replace(new RegExp("^" + p.name + ":\\s*", "i"), "")
+        .replace(/^([^:\r\n]+):\s*/, (prefix, label) => (nameKey(label) === nameKey(p.name) ? "" : prefix))
         .replace(/[\r\n]+/g, " ")
         .trim()
         .slice(0, 300);
@@ -1948,12 +2001,12 @@
 <div class="tools"><button id="refresh">Refresh models</button><button class="primary" id="start">Deal cards →</button></div>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle"><canvas class="banner" aria-hidden="true"></canvas><button id="dismiss" aria-label="Close">×</button><small>How to play</small><h2 id="guideTitle"></h2><p></p><button class="primary">Back to game</button></dialog>
-<dialog id="characters" aria-labelledby="castTitle"><button class="dismiss" aria-label="Close">×</button><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. If two people choose the same name, one gets another name.</p><div id="cast"></div><div class="tools"><button id="randomFace">Random character</button><button id="mine"></button></div></dialog>
+<dialog id="characters" aria-labelledby="castTitle"><button class="dismiss" aria-label="Close">×</button><h2 id="castTitle">Choose a character</h2><p>Roles are dealt separately. Duplicate custom names get a number for this match.</p><div id="cast"></div><div class="tools"><button id="randomFace">Random character</button><button id="mine"></button></div></dialog>
 <dialog id="creator" aria-labelledby="creatorTitle">
   <div class="atelier">
     <div class="preview">
       <div id="mannequin"></div>
-      <label>Player name<select id="alias"></select></label>
+      <label>Player name<input id="alias" maxlength="${maxName}" autocomplete="off" placeholder="Your name" list="suggestions" required><datalist id="suggestions"></datalist></label>
     </div>
     <div class="closet">
       <div class="tools"><h2 id="creatorTitle">Your character</h2><button class="dismiss" aria-label="Cancel changes">×</button></div>
@@ -2119,16 +2172,17 @@
     if (index >= 0) sounds.cue("paper", (1.6 * index) / Math.max(1, order.length - 1) - 0.8);
   }
   let preferred = localStorage.getItem("nightjar.character");
-  if (!names.includes(preferred)) preferred = "";
+  if (!validName(preferred)) preferred = "";
   let saved = null;
   try {
     const data = JSON.parse(localStorage.getItem("nightjar.outfit"));
     const look = validLook(data?.look);
-    if (look && names.includes(data.name)) saved = { name: data.name, look };
+    if (look && validName(data.name)) saved = { name: data.name, look };
   } catch {
     /* Ignore an unreadable saved outfit. */
   }
   let custom = !!saved && preferred === saved.name && localStorage.getItem("nightjar.custom") === "yes";
+  if (!custom && !names.includes(preferred)) preferred = "";
   const activeLook = () => (custom ? saved.look : null);
   function updateCharacter() {
     $("#chooseCharacter").innerHTML =
@@ -2202,7 +2256,15 @@
   const creator = $("#creator"),
     alias = $("#alias"),
     items = $("#items");
-  for (const name of names) alias.add(new Option(name, name));
+  for (const name of names) $("#suggestions").append(new Option(name, name));
+  alias.oninput = () => alias.setCustomValidity("");
+  alias.onfocus = () => alias.select();
+  alias.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      $("#saveLook").click();
+    }
+  };
   let draft;
   function refreshLook() {
     $("#mannequin").innerHTML = sprite(alias.value, draft, true);
@@ -2262,6 +2324,7 @@
     $("#parts").append(b);
   }
   function restoreLook() {
+    alias.setCustomValidity("");
     alias.value = saved?.name || preferred || names[0];
     draft = { ...(saved?.look || initialLook) };
     refreshLook();
@@ -2278,13 +2341,22 @@
     refreshLook();
   };
   $("#saveLook").onclick = () => {
-    saved = { name: alias.value, look: draft };
+    const name = cleanName(alias.value);
+    alias.setCustomValidity(
+      name
+        ? ""
+        : "Start with a letter or number. Use up to " +
+            maxName +
+            " letters, numbers, spaces, hyphens, apostrophes or underscores.",
+    );
+    if (!alias.reportValidity()) return;
+    saved = { name, look: draft };
     localStorage.setItem("nightjar.outfit", JSON.stringify(saved));
     choose(saved.name, true);
     creator.close();
   };
   function seatPortrait(name) {
-    if (!names.includes(name)) return "";
+    if (!validName(name)) return "";
     return (
       '<button class="seeLook" data-person="' +
       name +
@@ -2426,6 +2498,7 @@
   }
   function leaveGuest() {
     if (!guest) return;
+    portraitIcons.clear();
     cancelTurn();
     const { cid, id } = guest;
     send(cid, id, "leave");
@@ -2614,7 +2687,9 @@
       if (
         m.kind === "state" &&
         Array.isArray(m.state?.players) &&
-        m.state.players.every((p) => names.includes(p.name)) &&
+        m.state.players.length <= names.length &&
+        m.state.players.every((p) => validName(p?.name)) &&
+        new Set(m.state.players.map((p) => nameKey(p.name))).size === m.state.players.length &&
         Number.isSafeInteger(m.revision) &&
         m.revision > guest.revision
       ) {
@@ -2843,6 +2918,7 @@
     endRoom();
     game = null;
     table = null;
+    portraitIcons.clear();
     $("#table").hidden = $("#leave").hidden = true;
     delete host.dataset.story;
     $("#lobby").hidden = false;
@@ -2933,7 +3009,12 @@
   function address(name) {
     const input = $("#action input");
     if (!input || table.phase !== "Discussion" || !table.viewer.alive) return;
-    input.value = "@" + name + " " + input.value.replace(/^@\w+\s*/, "");
+    const current = mentions(game, input.value)[0];
+    const rest =
+      current?.explicit && !current.before
+        ? input.value.slice(1 + current.seat.name.length).trimStart()
+        : input.value;
+    input.value = "@" + name + " " + rest;
     table.draft = input.value;
     input.focus();
     input.setCustomValidity("");
@@ -3370,11 +3451,12 @@
       if (marked) {
         const text = home.name.toUpperCase(),
           s = Math.max(1, Math.round(unit)),
-          width = (4 * text.length + 5) * s;
+          width = Math.min(w - 4, (4 * text.length + 5) * s),
+          center = Math.max(width / 2 + 1, Math.min(w - width / 2 - 1, cx));
         const yy = base + Math.ceil(unit * 3);
-        rect(active ? gold : cream, cx - width / 2, yy, width, 9 * s);
-        rect(ink, cx - width / 2 + 1, yy + 1, width - 2, 9 * s - 2);
-        label(text, cx, yy + 2 * s, cream, s);
+        rect(active ? gold : cream, center - width / 2, yy, width, 9 * s);
+        rect(ink, center - width / 2 + 1, yy + 1, width - 2, 9 * s - 2);
+        label(text, center, yy + 2 * s, cream, s, width - 3);
       }
     }
     homes.forEach((home, i) => {
@@ -3615,7 +3697,7 @@
           box("#302341", x - 16, y - 29, 32, 55);
           box("#703d58", x - 14, y - 27, 28, 40);
           castMember(p.name, x, y + 11);
-          label(p.name, mid + x * scale, cy + (17 + y) * scale, cream, scale);
+          label(p.name, mid + x * scale, cy + (17 + y) * scale, cream, scale, 29 * scale);
         });
       } else {
         const alive = players.filter((p) => p.alive).slice(0, 5);
@@ -3696,11 +3778,29 @@
       ":": "02020",
       "'": "22000",
       "-": "00700",
+      _: "00007",
+      "·": "00200",
+      "’": "22000",
       " ": "00000",
     };
-    function label(str, x, y, color, s = 1) {
-      x = Math.round(x - ((str.length * 4 - 1) * s) / 2);
-      for (const ch of str.toUpperCase()) {
+    function label(str, x, y, color, s = 1, maxWidth = w - 4) {
+      const upper = str.toUpperCase();
+      // Keep native spelling for names outside the pixel alphabet.
+      if (c.fillText && [...upper].some((ch) => !font[ch])) {
+        c.save();
+        c.font = "bold " + Math.max(8, 7 * s) + "px system-ui";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillStyle = color;
+        c.fillText(str, x, y + 2.5 * s, Math.min(maxWidth, (upper.length * 4 + 2) * s));
+        c.restore();
+        return;
+      }
+      while (s > 1 && (upper.length * 4 - 1) * s > maxWidth) s--;
+      const capacity = Math.max(2, Math.floor((maxWidth / s + 1) / 4));
+      const text = upper.length > capacity ? upper.slice(0, capacity - 2) + ".." : upper;
+      x = Math.round(x - ((text.length * 4 - 1) * s) / 2);
+      for (const ch of text) {
         const rows = font[ch] || font[" "];
         for (let i = 0; i < 5; i++)
           for (let j = 0; j < 3; j++) if (rows[i] & (4 >> j)) rect(color, x + j * s, y + i * s, s, s);
@@ -3794,6 +3894,7 @@
           counts.set(name, (counts.get(name) || 0) + (shown === votes.length ? weight : 1));
         label("BALLOTS  " + shown + " / " + votes.length, mid, 8, cream);
         const max = Math.max(...counts.values());
+        const gutter = Math.min(Math.floor(span * 0.5), Math.max(32, ...rows.map((name) => name.length * 4 + 10)));
         rows.forEach((name, i) => {
           const n = counts.get(name);
           if (!n) return;
@@ -3802,12 +3903,12 @@
           const color = hot ? gold : sea;
           rect(ink, x, y, span, dy - 1);
           const center = y + Math.floor((dy - 1) / 2);
-          label(name, x + 17, center - 2, color);
+          label(name, x + gutter / 2, center - 2, color, 1, gutter - 4);
           label(String(n), x + span - 9, center - 2, cream);
-          const step = (span - 52) / votes.length;
+          const step = (span - gutter - 20) / votes.length;
           for (let j = 0; j < n; j++) {
             const grow = hot && j === n - 1 && beat < shown + 0.4 ? Math.min(1, (beat - shown) * 2.5) : 1;
-            rect(color, x + 32 + step * j, center - 2, Math.max(1, (step - 2) * grow), 5);
+            rect(color, x + gutter + step * j, center - 2, Math.max(1, (step - 2) * grow), 5);
           }
         });
         if (shown) {

@@ -437,6 +437,40 @@ const { validGuestMove } = require("../public/nightjar");
     }
   }
 }
+{
+  const { cleanName, dressSeats, initialLook, addressed, mentionedSeats } = require("../public/nightjar");
+  for (const bad of ["", "   ", "<b>Alex</b>", "a\nb", "@Me", '"Ada"', {}, null, "a".repeat(17)])
+    assert.equal(cleanName(bad), "");
+  for (const name of ["Élodie", "Alex Kim", "猫_7", "Ali-Reza", "O’Neil", "O'Neil", "123"])
+    assert.equal(cleanName(name), name);
+  assert.equal(cleanName("  Zoe\u0308   Sky "), "Zoë Sky");
+  const game = create("Werewolf", "Cupid", "Random", true, 14);
+  const [first, second, third, fourth, other] = game.players;
+  dressSeats(game, [
+    [first, "Alex", initialLook],
+    [second, "Alex Kim", initialLook],
+    [third, "ALEx Kim", initialLook],
+    [fourth, "O’Neil", initialLook],
+    [other, "<bad>", initialLook],
+  ]);
+  assert.equal(new Set(game.players.map((p) => p.name.toLowerCase())).size, 14);
+  assert.equal(third.name, "ALEx Kim-2");
+  assert.equal(addressed(game, other, "Hi Alex Kim, why?"), second);
+  assert.equal(addressed(game, other, "Why, alex kim-2?"), third);
+  assert.equal(addressed(game, other, "@O'Neil how did you vote?"), fourth);
+  assert.equal(addressed(game, other, "@Alex what did Alex Kim do?"), first);
+  assert.deepEqual(mentionedSeats(game, "Alex Kim-2 voted for Alex Kim."), [third, second]);
+  assert(!mentionedSeats(game, "Alexander").includes(first));
+  advance(game);
+  act(game, second.name);
+  act(game, third.name);
+  assert.equal(view(game, second).you.spouse, third.name);
+  const imp = create("Impostor", "Insider", "Food", true, 10),
+    secret = imp.secret;
+  dressSeats(imp, [[imp.viewer, secret, initialLook]]);
+  assert.notEqual(imp.secret, secret);
+  assert.equal(imp.hint, decks[imp.category][imp.secret].split(" ")[0]);
+}
 const w = create("Werewolf", "Werewolf");
 const role = (name) => w.players.find((p) => p.role === name);
 const victim = role("Villager"),
