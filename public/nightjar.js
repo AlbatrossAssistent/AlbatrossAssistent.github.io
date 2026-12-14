@@ -11,122 +11,229 @@
     }
     return a;
   }
-  const words = {
-    Places: [
-      "airport",
-      "museum",
-      "lighthouse",
-      "bakery",
-      "castle",
-      "aquarium",
-      "library",
-      "beach",
-      "stadium",
-      "campsite",
-      "hospital",
-      "cinema",
-    ],
-    Food: [
-      "popcorn",
-      "pizza",
-      "avocado",
-      "pancake",
-      "lemon",
-      "chocolate",
-      "sushi",
-      "spaghetti",
-      "honey",
-      "cheese",
-      "croissant",
-      "coconut",
-    ],
-    Objects: [
-      "umbrella",
-      "piano",
-      "camera",
-      "bicycle",
-      "mirror",
-      "candle",
-      "backpack",
-      "suitcase",
-      "compass",
-      "hammer",
-      "telescope",
-      "keyboard",
-    ],
-    Animals: [
-      "octopus",
-      "penguin",
-      "giraffe",
-      "elephant",
-      "flamingo",
-      "owl",
-      "kangaroo",
-      "turtle",
-      "dolphin",
-      "panda",
-      "camel",
-      "peacock",
-    ],
-  };
-  // A hint is shared only with the Impostor, in the same order as each word deck.
-  const hints = {
-    Places: [
-      "departure",
-      "display",
-      "signal",
-      "aroma",
-      "stone",
-      "glass",
-      "quiet",
-      "tide",
-      "cheers",
-      "outdoors",
-      "care",
-      "screen",
-    ],
-    Food: [
-      "burst",
-      "slice",
-      "green",
-      "stack",
-      "sharp",
-      "melt",
-      "roll",
-      "twist",
-      "golden",
-      "aged",
-      "layers",
-      "shell",
-    ],
-    Objects: [
-      "weather",
-      "keys",
-      "focus",
-      "balance",
-      "reflection",
-      "glow",
-      "straps",
-      "travel",
-      "direction",
-      "nail",
-      "distance",
-      "type",
-    ],
-    Animals: [
-      "ink",
-      "ice",
-      "height",
-      "memory",
-      "pink",
-      "night",
-      "spring",
-      "slow",
-      "echo",
-      "bamboo",
-      "desert",
-      "display",
-    ],
+  // Each entry starts with the private hint, followed by backup clues for Insiders.
+  const decks = {
+    Places: {
+      airport: "departure terminal gate runway luggage delay",
+      museum: "display exhibit painting history tour sculpture",
+      lighthouse: "signal beam coast tower rocks ships",
+      bakery: "aroma bread flour morning oven crust",
+      castle: "stone moat king fortress drawbridge royalty",
+      aquarium: "glass glass fish blue coral tank",
+      library: "quiet books shelves silence reading loan",
+      beach: "tide sand waves towel shells sun",
+      stadium: "cheers crowd seats match team tickets",
+      campsite: "outdoors tent fire forest stars outdoors",
+      hospital: "care ward nurse care surgery patient",
+      cinema: "screen screen seats projector tickets film",
+    },
+    Food: {
+      popcorn: "burst butter kernels salty bucket movie",
+      pizza: "slice slice oven crust toppings delivery",
+      avocado: "green green toast pit creamy ripe",
+      pancake: "stack stack syrup batter flat breakfast",
+      lemon: "sharp sour yellow peel citrus juice",
+      chocolate: "melt sweet cocoa dark bar melt",
+      sushi: "roll rice seaweed roll raw chopsticks",
+      spaghetti: "twist long sauce fork twist strands",
+      honey: "golden sticky bees golden jar sweet",
+      cheese: "aged milk aged slice holes dairy",
+      croissant: "layers layers flaky butter crescent french",
+      coconut: "shell palm tropical shell white island",
+    },
+    Objects: {
+      umbrella: "weather rain shade handle fold canopy",
+      piano: "keys music keys strings recital pedals",
+      camera: "focus lens focus flash memory shutter",
+      bicycle: "balance pedals wheels balance chain helmet",
+      mirror: "reflection reflection glass silver face bathroom",
+      candle: "glow wax flame scent birthday wick",
+      backpack: "straps straps school hiking zipper books",
+      suitcase: "travel travel wheels luggage clothes hotel",
+      compass: "direction north magnet needle directions map",
+      hammer: "nail nail tool handle workshop knock",
+      telescope: "distance stars sky lens planet distance",
+      keyboard: "type typing letters space desk shortcuts",
+    },
+    Animals: {
+      octopus: "ink reef arms suction ink ocean",
+      penguin: "ice ice tuxedo waddle colony swim",
+      giraffe: "height neck leaves spots tall savanna",
+      elephant: "memory trunk ears herd grey tusks",
+      flamingo: "pink pink leg feathers lagoon flock",
+      owl: "night night eyes silent hunter wings",
+      kangaroo: "spring hop pouch australia tail boxing",
+      turtle: "slow shell slow green pond flippers",
+      dolphin: "echo waves clicks pod playful fin",
+      panda: "bamboo bamboo bear white black china",
+      camel: "desert desert sand hump caravan dunes",
+      peacock: "display feathers tail fan blue pride",
+    },
+    "Fruits & Vegetables": {
+      apple: "orchard core crisp pie school seed",
+      banana: "curve peel yellow bunch soft tropical",
+      orange: "segments citrus juice round peel bright",
+      mango: "summer golden tropical pit juicy sweet",
+      strawberry: "heart seeds red cream summer jam",
+      blueberry: "tiny purple muffins round bush stain",
+      grape: "cluster vine juice small purple raisins",
+      pineapple: "crown tropical rings spiky juice yellow",
+      watermelon: "picnic summer stripes seeds slice pink",
+      peach: "velvet fuzzy pit juicy blush sweet",
+      pear: "bell green narrow core juicy orchard",
+      kiwi: "fuzzy green spoon seeds brown tart",
+      cherry: "pair stem red pit pie small",
+      plum: "stone purple sweet tree juicy dried",
+      apricot: "sunset soft pit jam dried orange",
+      melon: "rind summer sweet seeds slice juicy",
+      lemon: "sharp sour yellow citrus juice zest",
+      lime: "twist green citrus wedge sour drinks",
+      papaya: "sunrise tropical seeds orange soft hollow",
+      pomegranate: "treasure seeds red juice jewels crown",
+      fig: "ancient purple seeds dried sweet soft",
+      dragonfruit: "scales pink speckled tropical white cactus",
+      avocado: "toast green pit creamy dip ripe",
+      tomato: "vine red sauce salad seeds juicy",
+      cucumber: "cool green salad pickle slice water",
+      carrot: "root orange crunchy rabbit salad sweet",
+      potato: "underground fries mash skin baked starch",
+      onion: "tears layers rings soup sharp chopped",
+      garlic: "aroma cloves bread bulb strong kitchen",
+      pepper: "heat seeds sweet spicy green crunchy",
+      pumpkin: "autumn orange pie lantern seeds round",
+    },
+    "Common Occupations": {
+      doctor: "checkup clinic patient health appointment diagnosis",
+      nurse: "ward care shift hospital uniform patient",
+      teacher: "bell school lesson board class homework",
+      engineer: "design systems plans testing bridges technical",
+      artist: "canvas paint studio gallery colour sketch",
+      chef: "apron kitchen menu heat restaurant recipe",
+      pilot: "altitude cockpit clouds flight landing uniform",
+      driver: "wheel route road traffic vehicle journey",
+      farmer: "seasons fields harvest tractor crops land",
+      soldier: "uniform service training march boots duty",
+      police: "patrol badge law safety siren station",
+      lawyer: "argument court case client law evidence",
+      scientist: "discovery lab experiment research data theory",
+      dentist: "smile teeth chair checkup floss office",
+      barber: "stripes hair scissors chair trim shave",
+      baker: "sunrise bread flour dough oven pastry",
+      carpenter: "timber wood furniture measure workshop craft",
+      plumber: "leak water pipes sink drain repair",
+      electrician: "circuit cable light power switch wiring",
+      firefighter: "courage siren ladder rescue smoke helmet",
+      librarian: "silence books shelves reading returns desk",
+      actor: "spotlight stage script film character audition",
+      musician: "rhythm notes concert instrument practice melody",
+      dancer: "balance stage music movement steps rehearsal",
+      athlete: "training competition sport speed medal stamina",
+      writer: "draft words story book pages editor",
+      designer: "layout colour style sketch client visual",
+      architect: "plans building scale drawing space blueprint",
+      mechanic: "grease garage engine repair tools car",
+      tailor: "fit fabric needle suit thread measure",
+      receptionist: "welcome desk phone appointments lobby visitors",
+    },
+    "Household Objects": {
+      toaster: "morning bread crisp slots heat breakfast",
+      blender: "swirl smoothie fruit kitchen motor liquid",
+      microwave: "beep quick heat leftovers timer kitchen",
+      fridge: "magnet cold food shelf kitchen light",
+      kettle: "steam tea boil water handle whistle",
+      oven: "timer bake heat tray kitchen door",
+      vacuum: "noise dust carpet suction clean floor",
+      lamp: "glow shade light bulb desk night",
+      clock: "hands time wall tick numbers alarm",
+      mirror: "reflection glass silver face bathroom light",
+      chair: "support seat legs back desk rest",
+      table: "gathering legs dinner surface wood meals",
+      sofa: "relaxation cushions living fabric lounge seats",
+      bed: "dreams sleep blanket sheets night mattress",
+      curtain: "privacy window fabric light folds hanging",
+      rug: "texture floor soft pattern woven room",
+      pillow: "comfort sleep head soft feathers cushion",
+      folder: "organize papers files desk storage documents",
+      pen: "signature ink writing cap paper pocket",
+      eraser: "mistakes pencil rubber marks school clean",
+      stapler: "stack paper office metal desk clips",
+      hammer: "workshop nail tool handle wood knock",
+      drill: "spin hole tool noise motor workshop",
+      broom: "bristles sweep dust floor handle clean",
+      mop: "wet floor bucket water clean handle",
+      bucket: "carry water handle round cleaning container",
+      plate: "dinner dish ceramic food round meal",
+      cup: "sip drink tea handle coffee small",
+      spoon: "scoop soup cereal curved metal dessert",
+      fork: "prongs dinner metal pasta salad cutlery",
+      knife: "slice kitchen bread butter dinner cutlery",
+    },
+    "Animal Species": {
+      lion: "pride mane roar savanna golden cat",
+      tiger: "stripes orange jungle cat powerful solitary",
+      bear: "winter forest honey large fur sleep",
+      wolf: "pack howl forest grey fur moon",
+      fox: "clever orange tail forest den ears",
+      deer: "antlers forest hooves gentle spots grass",
+      rabbit: "hop ears carrot burrow soft tail",
+      squirrel: "stash nuts tree tail climb autumn",
+      monkey: "mischief tree jungle climb banana troop",
+      panda: "bamboo black white china forest round",
+      elephant: "memory herd grey trunk ears tusks",
+      giraffe: "height neck spots leaves savanna tall",
+      zebra: "crossing stripes hoof herd grass savanna",
+      hippo: "river mud heavy water teeth africa",
+      rhino: "armour horn heavy grey grass skin",
+      cheetah: "speed sprint spots grass cat chase",
+      leopard: "stealth spots tree cat climb night",
+      jaguar: "rainforest spots cat river strong america",
+      whale: "song ocean huge deep mammal spray",
+      dolphin: "echo pod ocean playful jump fin",
+      shark: "fin ocean teeth swim fish grey",
+      turtle: "slow shell green pond flippers reptile",
+      snake: "scales slither tongue reptile long coil",
+      lizard: "sunshine reptile tail scales rock quick",
+      frog: "pond green jump rain croak tadpole",
+      eagle: "heights wings flight mountain nest vision",
+      hawk: "vision sky circle wings sharp feathers",
+      owl: "night eyes silent hunter wings forest",
+      parrot: "mimic feathers voice colourful jungle perch",
+      penguin: "ice tuxedo waddle colony swim bird",
+      flamingo: "pink leg feathers lagoon flock balance",
+    },
+    "Famous Landmarks & Places": {
+      "Eiffel Tower": "iron paris skyline lights france height",
+      "Statue of Liberty": "welcome torch island harbour green crown",
+      "Great Wall": "defence china mountains stone long history",
+      Pyramids: "geometry egypt ancient desert stone triangle",
+      Colosseum: "arena rome ancient arches italy crowds",
+      "Taj Mahal": "love marble india white garden symmetry",
+      "Big Ben": "chime london clock river parliament time",
+      "Opera House": "sails sydney harbour music roof australia",
+      "Machu Picchu": "altitude peru ruins mountains inca terraces",
+      Petra: "rose jordan stone canyon carved ancient",
+      "Mount Everest": "summit himalayas snow climbing altitude nepal",
+      "Grand Canyon": "layers arizona river rock depth desert",
+      Sahara: "horizon desert africa dunes heat sand",
+      Amazon: "canopy rainforest river brazil water jungle",
+      Nile: "lifeline egypt river africa delta water",
+      Venice: "bridges italy canals gondola water masks",
+      Paris: "romance france fashion seine art cafes",
+      London: "fog thames buses palace rain england",
+      Tokyo: "neon japan trains towers sushi crossing",
+      "New York": "energy skyline subway broadway manhattan taxis",
+      Rome: "empire italy fountain history ruins stone",
+      Dubai: "luxury desert skyline towers gulf shopping",
+      Sydney: "harbour australia bridge beaches ferries ocean",
+      Cairo: "history egypt river desert museum streets",
+      Berlin: "division germany gate history music capital",
+      Madrid: "plaza spain art football capital palace",
+      Bangkok: "markets thailand temples river food traffic",
+      Seoul: "pop korea river palace city technology",
+      "Mexico City": "murals altitude capital plaza food museums",
+      Istanbul: "crossroads strait continents bazaar domes turkey",
+      Prague: "bridges castle river clock cobblestones towers",
+    },
   };
   const names = [
     "Jules",
@@ -182,9 +289,9 @@
     if (!word && mode !== "Werewolf") throw Error("Choose a game.");
     const enemy = word ? "Impostor" : "Werewolf";
     const roles = shuffle(word ? ["Impostor", ...Array(5).fill("Insider")] : wolfRoles);
-    const category = word ? (deck === "Random" ? pick(Object.keys(words)) : deck) : "";
-    if (word && !Object.hasOwn(words, category)) throw Error("Unknown category.");
-    const index = word ? randomInt(words[category].length) : 0;
+    const category = word ? (deck === "Random" ? pick(Object.keys(decks)) : deck) : "";
+    if (word && !Object.hasOwn(decks, category)) throw Error("Unknown category.");
+    const secret = word ? pick(Object.keys(decks[category])) : "";
     const players = shuffle(names)
       .slice(0, roles.length)
       .map((name, i) => ({ name, role: roles[i], style: styles[i], alive: true, notes: [] }));
@@ -199,8 +306,8 @@
       mode,
       enemy,
       category,
-      secret: word ? words[category][index] : "",
-      hint: word && giveHint ? hints[category][index] : "",
+      secret,
+      hint: word && giveHint ? decks[category][secret].split(" ")[0] : "",
       players,
       viewer,
       round: 1,
@@ -564,11 +671,33 @@
     if (g.winner) return;
     g.phase = "Verdict";
   }
+  function answerKey(text) {
+    return text.toLowerCase().replace(/[\s-]+/g, "");
+  }
   function validText(g, text) {
     if (typeof text !== "string" || !text.trim() || text.length > 300) return false;
-    if (g.phase === "Guess") return /^[a-z]{1,48}$/i.test(text.trim());
+    if (g.phase === "Guess") {
+      const guess = text.trim();
+      if (!/^[a-z]+(?:[\s-]+[a-z]+){0,2}$/i.test(guess) || guess.length > 48) return false;
+      return (
+        g.category === "Famous Landmarks & Places" ||
+        /^[a-z]+$/i.test(guess) ||
+        (g.category === "Fruits & Vegetables" && answerKey(guess) === "dragonfruit")
+      );
+    }
     const clean = text.toLowerCase().replace(/[^a-z]/g, "");
-    if (g.secret && (clean === g.secret || new RegExp("\\b" + g.secret + "s?\\b", "i").test(text))) return false;
+    if (g.secret) {
+      const key = answerKey(g.secret);
+      const full = g.secret.split(" ").join("[^a-z]*");
+      if (clean === key || new RegExp("\\b" + full + "s?\\b", "i").test(text)) return false;
+      // Do not let a clue give away a distinctive part of a landmark name.
+      if (
+        g.phase === "Clues" &&
+        g.secret.includes(" ") &&
+        g.secret.split(" ").some((part) => part.length >= 3 && new RegExp("\\b" + part + "\\b", "i").test(text))
+      )
+        return false;
+    }
     if (g.phase !== "Clues") return true;
     return (
       !!clean &&
@@ -598,8 +727,8 @@
       return;
     }
     if (g.phase === "Guess") {
-      if (!validText(g, value)) throw Error("Guess a single word.");
-      const correct = value.trim().toLowerCase() === g.secret;
+      if (!validText(g, value)) throw Error("Enter one guess from this category.");
+      const correct = answerKey(value) === answerKey(g.secret);
       announce(g, p.name + " guessed " + value.trim() + ". " + (correct ? "Correct!" : "Incorrect."));
       return finishWord(g, correct ? "Impostor" : "Insiders");
     }
@@ -636,7 +765,7 @@
     if (v.phase === "Guess")
       return (
         common +
-        "You were caught as the Impostor. Ignore your own bluff clues. Compare possible words in the category against the other players' clues from BOTH rounds and any private hint. Prefer the word explaining several independent specific clues over one matching a single vague clue. Return your ONE best guess, one English word without explanation."
+        "You were caught as the Impostor. Ignore your own bluff clues. Compare possible words in the category against the other players' clues from BOTH rounds and any private hint. Prefer the word explaining several independent specific clues over one matching a single vague clue. Return ONE best guess without explanation. Use the complete name for a place or landmark, including all words."
       );
     const rules =
       v.game === "Impostor"
@@ -687,69 +816,26 @@
       decide,
       movieFrame,
       castBallot,
+      decks,
+      reserveClues,
     };
     return;
   }
   function reserveClues(v) {
     // A small model can repeat a clue even after a retry. The Impostor's
     // alternatives come only from the public category, never the secret.
-    const associations = {
-      airport: "terminal gate runway luggage delay",
-      museum: "exhibit painting history tour sculpture",
-      lighthouse: "beam coast tower rocks ships",
-      bakery: "bread flour morning oven crust",
-      castle: "moat king fortress drawbridge royalty",
-      aquarium: "glass fish blue coral tank",
-      library: "books shelves silence reading loan",
-      beach: "sand waves towel shells sun",
-      stadium: "crowd seats match team tickets",
-      campsite: "tent fire forest stars outdoors",
-      hospital: "ward nurse care surgery patient",
-      cinema: "screen seats projector tickets film",
-      popcorn: "butter kernels salty bucket movie",
-      pizza: "slice oven crust toppings delivery",
-      avocado: "green toast pit creamy ripe",
-      pancake: "stack syrup batter flat breakfast",
-      lemon: "sour yellow peel citrus juice",
-      chocolate: "sweet cocoa dark bar melt",
-      sushi: "rice seaweed roll raw chopsticks",
-      spaghetti: "long sauce fork twist strands",
-      honey: "sticky bees golden jar sweet",
-      cheese: "milk aged slice holes dairy",
-      croissant: "layers flaky butter crescent french",
-      coconut: "palm tropical shell white island",
-      umbrella: "rain shade handle fold canopy",
-      piano: "music keys strings recital pedals",
-      camera: "lens focus flash memory shutter",
-      bicycle: "pedals wheels balance chain helmet",
-      mirror: "reflection glass silver face bathroom",
-      candle: "wax flame scent birthday wick",
-      backpack: "straps school hiking zipper books",
-      suitcase: "travel wheels luggage clothes hotel",
-      compass: "north magnet needle directions map",
-      hammer: "nail tool handle workshop knock",
-      telescope: "stars sky lens planet distance",
-      keyboard: "typing letters space desk shortcuts",
-      octopus: "reef arms suction ink ocean",
-      penguin: "ice tuxedo waddle colony swim",
-      giraffe: "neck leaves spots tall savanna",
-      elephant: "trunk ears herd grey tusks",
-      flamingo: "pink leg feathers lagoon flock",
-      owl: "night eyes silent hunter wings",
-      kangaroo: "hop pouch australia tail boxing",
-      turtle: "shell slow green pond flippers",
-      dolphin: "waves clicks pod playful fin",
-      panda: "bamboo bear white black china",
-      camel: "desert sand hump caravan dunes",
-      peacock: "feathers tail fan blue pride",
-    };
     const pool = v.you.word
-      ? associations[v.you.word]
+      ? decks[v.category][v.you.word].split(" ").slice(1).join(" ")
       : {
           Animals: "wild tracks habitat nature movement",
           Places: "travel visit people entrance destination",
           Objects: "useful design everyday practical familiar",
           Food: "taste kitchen meal fresh recipe",
+          "Animal Species": "habitat wild nature movement features",
+          "Fruits & Vegetables": "fresh market season harvest kitchen",
+          "Common Occupations": "work training skill people schedule",
+          "Household Objects": "daily useful indoors practical design",
+          "Famous Landmarks & Places": "travel history visitors photographs scenery",
         }[v.category];
     const items = pool.split(" ");
     return shuffle(items).concat(shuffle(items.flatMap((a, i) => items.slice(i + 1).map((b) => a + " and " + b))));
@@ -795,6 +881,11 @@
         Food: ["flavour", "texture", "preparation", "shape", "occasion"],
         Places: ["activity", "sound", "sight", "object", "visitor"],
         Objects: ["use", "material", "shape", "location", "motion"],
+        "Common Occupations": ["workplace", "skill", "routine", "tools", "training"],
+        "Animal Species": ["habitat", "movement", "appearance", "diet", "sound"],
+        "Household Objects": ["material", "shape", "use", "room"],
+        "Fruits & Vegetables": ["colour", "taste", "texture", "season"],
+        "Famous Landmarks & Places": ["geography", "architecture", "culture", "climate", "history"],
       }[v.category] || ["feature"],
     );
     const answer = targets.length ? { type: "string", enum: targets } : { type: "string" };
@@ -845,7 +936,7 @@
             ? "Try a different association. Just one word. Avoid all previous clues: " +
               v.clues.map((e) => e.text).join(", ")
             : g.phase === "Guess"
-              ? "Only one English word without punctuation."
+              ? "Give one answer without punctuation. A place or landmark may have several words."
               : "Pick a legal target.",
         });
       const body = {
@@ -1023,7 +1114,7 @@
       "One local model plays the other seats, one turn at a time. Choose a chat model that can follow game rules.";
     $("#roles").hidden = !mode;
     $("#deckOptions").hidden = mode !== "Impostor";
-    $("#category").replaceChildren(...["Random", ...Object.keys(words)].map((name) => new Option(name)));
+    $("#category").replaceChildren(...["Random", ...Object.keys(decks)].map((name) => new Option(name)));
     $("#role").replaceChildren();
     for (const role of ["Random", ...(mode === "Werewolf" ? Object.keys(duties) : ["Insider", "Impostor"])])
       $("#role").add(new Option(role));
@@ -1168,6 +1259,7 @@
     if (button) address(button.dataset.reply);
   };
   function cancelTurn() {
+    stopMap?.();
     $("#liveAnswer")?.remove();
     cancelAnimationFrame(filmFrame);
     $("#film")?.remove();
@@ -1371,6 +1463,7 @@
       act(table, answer);
       pending = false;
       game = view(table);
+      if ($("#film")?.dataset.scene === "Peek") return;
       if (chatting) queueChat();
       else draw();
     } catch (error) {
@@ -1384,6 +1477,187 @@
   }
   // Private choice scenes run only for the viewer. Tally scenes are created
   // only after every ballot has been committed.
+  // One stable address per seat. The canvas and keyboard buttons share these coordinates.
+  function addressOnMap(i) {
+    const row = Math.floor(i / 3),
+      col = i % 3;
+    return {
+      x: 0.19 + col * 0.305 + (row === 1 ? 0.037 : -0.018),
+      y: 0.305 + row * 0.255 + (col === 1 ? -0.033 : col === 0 ? 0.016 : 0),
+    };
+  }
+  function paintVillage(w, h, state, { rect, dot, disc, label, ink, cream, gold }) {
+    const { tick, homes, selected, hover } = state;
+    const horizon = Math.floor(h * 0.215);
+    const unit = Math.max(1, Math.min(w / 150, h / 188));
+    const sky = ["#101331", "#191e47", "#292d62", "#414077", "#63528d", "#a46c98"];
+    rect("#223855", 0, 0, w, h);
+    sky.forEach((color, i) => rect(color, 0, (i * horizon) / 6, w, Math.ceil(horizon / 6) + 1));
+    for (let i = 0; i < 82; i++) {
+      const x = (i * 127 + i * i * 3) % w,
+        y = (i * 47 + i * i) % horizon;
+      const shine = (i + Math.floor(tick / 5)) % 17 === 0;
+      dot(i % 4 ? cream : "#a1bef6", x, y);
+      if (shine) {
+        rect(cream, x - 1, y, 3, 1);
+        rect(cream, x, y - 1, 1, 3);
+      }
+    }
+    const moonX = w * 0.72,
+      moonY = horizon * 0.42,
+      r = Math.max(5, Math.round(horizon * 0.25));
+    disc("#726791", moonX, moonY, r + 2);
+    disc("#ffe7b0", moonX, moonY, r);
+    disc("#efc28c", moonX - r * 0.4, moonY + r * 0.25, Math.floor(r * 0.2));
+    for (let i = 0; i < 4; i++) {
+      const x = ((tick * 0.14 + i * w * 0.33) % (w + 48)) - 40,
+        y = horizon * (0.25 + i * 0.16);
+      rect("#796695", x, y, 37, 2);
+      rect("#796695", x + 5, y - 2, 14, 2);
+      rect("#ac7aa2", x + 15, y + 3, 18, 1);
+    }
+    for (let x = 0; x < w; x++) {
+      const ridge = horizon * (0.77 + 0.13 * Math.cos(x / 12) + 0.07 * Math.sin(x / 5));
+      rect("#353962", x, ridge, 1, horizon * 0.6);
+      rect("#242d52", x, horizon * (0.91 + 0.1 * Math.sin(x / 8)), 1, horizon * 0.46);
+    }
+    const pine = (x, y, n) => {
+      rect(ink, x - 1, y - n * 0.6, 2, n * 0.6);
+      for (let j = 0; j < n; j++) {
+        const d = Math.floor(j * 0.26 + 1 - (j % Math.max(3, Math.floor(n / 4))) * 0.21);
+        rect("#0e2036", x - d, y - n + j, 2 * d + 1, 1);
+        rect("#183448", x - d, y - n + j, d, 1);
+      }
+    };
+    for (let i = 0; i < w / 6; i++) pine(i * 6, horizon + 6, 7 + ((i * 13) % 11));
+    for (let y = horizon + 5; y < h; y++) {
+      const depth = (y - horizon) / (h - horizon);
+      rect(depth < 0.32 ? "#25465d" : depth < 0.7 ? "#213f54" : "#19354a", 0, y, w, 1);
+      const x = w * (0.36 + 0.043 * Math.sin(depth * 8 - 1)),
+        d = Math.round(unit * (2 + 5 * depth));
+      rect("#132b42", x - d - 1, y, 2 * d + 2, 1);
+      rect("#687080", x - d, y, 2 * d, 1);
+      rect("#464c64", x - d, y, d, 1);
+    }
+    for (let i = 0; i < (w * h) / 90; i++) {
+      const x = (i * 103 + i * i) % w,
+        y = horizon + 6 + ((i * 181 + Math.floor(i / 7)) % (h - horizon - 6));
+      rect(i % 3 ? "#315068" : "#152f42", x, y, (i % 3) + 1, 1);
+      if (i % 11 === 0) dot("#598678", x, y - 1);
+    }
+    for (let i = 0; i < 3; i++) {
+      const y = Math.floor(h * (0.428 + i * 0.255));
+      for (let x = Math.floor(w * 0.12); x < w * 0.88; x++) {
+        const dy = Math.floor(Math.sin(x * 0.04 + i) * unit);
+        rect("#434962", x, y + dy, 1, 4 * unit);
+        rect("#667181", x, y + dy, 1, 2 * unit);
+      }
+    }
+    for (let i = 0; i < 17; i++) {
+      const y = horizon + 10 + (i * (h - horizon)) / 16;
+      pine((i * 13) % (w * 0.09), y, 12 + (i % 4) * 5);
+      pine(w - ((i * 7) % (w * 0.09)), y + 3, 14 + (i % 3) * 7);
+    }
+    for (let i = 0; i < 18; i++) {
+      const x = w * (i % 2 ? 0.65 : 0.94) + Math.sin(i) * w * 0.04,
+        y = h * (0.34 + ((i * 11) % 17) / 24);
+      pine(x, y, Math.round((8 + (i % 6)) * unit));
+    }
+    function cottage(home, i) {
+      const { x, y } = addressOnMap(i),
+        cx = Math.round(x * w),
+        base = Math.round(y * h + unit * 13);
+      const active = i === selected,
+        marked = active || i === hover;
+      const size = unit * (1 + (active ? 0.21 * state.growth : i === hover ? 0.08 : 0));
+      const block = (color, a, b, width, height) => {
+        const left = Math.round(a * size),
+          top = Math.round(b * size);
+        rect(
+          color,
+          cx + left,
+          base + top,
+          Math.max(1, Math.round((a + width) * size) - left),
+          Math.max(1, Math.round((b + height) * size) - top),
+        );
+      };
+      const [roof, edge] = [
+        ["#994853", "#f08b62"],
+        ["#466094", "#83b6ca"],
+        ["#4a7b78", "#89cab0"],
+        ["#845987", "#c18da5"],
+      ][i % 4];
+      const light = active ? cream : home.enabled ? gold : "#465068";
+      const tiles = home.enabled ? roof : "#374361";
+      const trim = active ? gold : home.enabled ? edge : "#5a6485";
+      const top = 11 + (i % 3);
+      block("#12263c", -19, -2, 38, 5);
+      block("#111e36", -16, -4, 32, 5);
+      block(ink, -14, -top - 1, 28, top + 2);
+      block(home.enabled ? "#ad7867" : "#48435a", -13, -top, 26, top);
+      block("#543e55", 8, -top, 5, top);
+      block(ink, 6, -top - 10, 5, 10);
+      block("#965b5f", 7, -top - 8, 3, 8);
+      block(trim, 6, -top - 10, 5, 1);
+      if (home.enabled)
+        for (let k = 0; k < 3; k++) {
+          const age = (Math.floor(tick / 2) + k * 5 + i * 2) % 15;
+          if (age < 11)
+            block(
+              "#90a3be",
+              8 + Math.round(Math.sin(age / 3 + i) * 2),
+              -top - 12 - age,
+              1 + Math.floor(age / 5),
+              1,
+            );
+        }
+      for (let j = 0; j < 12; j++) {
+        const width = 5 + j;
+        block(ink, -width - 1, -top - 12 + j, width * 2 + 2, 2);
+        block(j % 3 === 2 ? "#342d48" : tiles, -width, -top - 12 + j, width * 2, 1);
+        block(trim, -width, -top - 12 + j, 2, 1);
+      }
+      block(trim, -6, -top - 13, 12, 1);
+      block(ink, -4, -top - 6, 8, 7);
+      block(light, -2, -top - 5, 4, 4);
+      block(ink, -3, -9, 6, 9);
+      block(active ? "#e59553" : "#473445", -2, -8, 4, 8);
+      block(gold, 1, -5, 1, 1);
+      for (const side of [-1, 1]) {
+        const a = side * 8 - 3;
+        block(ink, a, -9, 6, 7);
+        block(light, a + 1, -8, 4, 5);
+        block("#654052", a + 3, -8, 1, 5);
+        block("#654052", a + 1, -6, 4, 1);
+        block(trim, a - 1, -2, 8, 1);
+      }
+      block("#796e76", -4, 0, 8, 2);
+      block("#575465", -5, 2, 10, 1);
+      if (home.enabled) {
+        block(ink, 15, -9, 1, 9);
+        block(ink, 14, -10, 3, 5);
+        block(tick % 8 === i ? cream : gold, 15, -9, 1, 3);
+      }
+      if (marked) {
+        const text = home.name.toUpperCase(),
+          s = Math.max(1, Math.round(unit)),
+          width = (4 * text.length + 5) * s;
+        const yy = base + Math.ceil(unit * 3);
+        rect(active ? gold : cream, cx - width / 2, yy, width, 9 * s);
+        rect(ink, cx - width / 2 + 1, yy + 1, width - 2, 9 * s - 2);
+        label(text, cx, yy + 2 * s, cream, s);
+      }
+    }
+    homes.forEach((home, i) => {
+      if (i !== selected) cottage(home, i);
+    });
+    if (selected >= 0) cottage(homes[selected], selected);
+    for (let i = 0; i < 32; i++) {
+      const x = (i * 137 + Math.round(4 * Math.sin(tick / 13 + i))) % w,
+        y = horizon + ((i * 29 + Math.floor(tick / 7)) % (h - horizon));
+      if ((tick + i * 3) % 24 < 8) dot(gold, x, y);
+    }
+  }
   function movieFrame(c, w, h, t, shot) {
     t = Math.max(0, Math.min(1, t));
     const { phase, mask, round, title, subtitle } = shot;
@@ -1463,7 +1737,45 @@
       scale = Math.max(1, Math.min(3, Math.floor(w / 144), Math.floor(h / 98)));
     rect(ink, 0, 0, w, h);
     let caption = subtitle;
-    if (phase === "Discussion" || phase === "Guess") {
+    if (phase === "Village") return paintVillage(w, h, shot, { rect, dot, disc, label, ink, cream, gold });
+    if (phase === "Peek") {
+      // A fictional lookout catches the viewer. No live night data enters this shot.
+      const y = Math.floor(floor * 0.52),
+        s = Math.max(1, Math.floor(Math.min(w / 105, floor / 77)));
+      const box = (color, a, b, width, height) => rect(color, mid + a * s, y + b * s, width * s, height * s);
+      rect("#222848", 0, 0, w, floor);
+      for (let i = 0; i < 64; i++) dot("#7789ad", (i * 79) % w, (i * 17) % floor);
+      for (let j = 0; j < 4; j++) {
+        const x = mid + (j - 2) * 45 * s;
+        rect("#643d58", x, y - 6 * s, 35 * s, 43 * s);
+        for (let i = 0; i < 21; i++) rect("#12142a", x + (i - 3) * s, y - (6 + i) * s, (41 - 2 * i) * s, s);
+        rect(gold, x + 9 * s, y, 5 * s, s * 8);
+      }
+      const close = Math.min(1, Math.max(0, (t - 0.26) * 5)),
+        size = 1 + close * 1.6;
+      const hood = "#090f20",
+        r = Math.floor(12 * s * size);
+      disc("#574566", mid, y, r + 2);
+      disc(hood, mid, y, r);
+      rect(hood, mid - r, y, 2 * r, floor - y);
+      for (const side of [-1, 1]) {
+        const x = mid + side * r * 0.42;
+        rect(cream, x - r * 0.21, y - s, r * 0.42, 4 * s);
+        rect(ink, x + (1 - close) * s * 3 - s, y - s, 2 * s, 4 * s);
+      }
+      if (t > 0.46) label("!", mid, y - r * 0.8, gold, 2 * s);
+      const lantern = Math.round(25 + 9 * close);
+      disc("#a45844", mid + lantern * s, y + 14 * s, 10 * s);
+      box(hood, lantern - 6, 5, 12, 17);
+      box(gold, lantern - 4, 7, 8, 12);
+      box(cream, lantern - 2, 10, 4, 8);
+      const opening = Math.min(1, t * 5, Math.max(0, (1 - t) * 5));
+      for (let x = 0; x < w; x++) {
+        const slit = Math.floor(opening * floor * 0.45 * (1 - ((x - mid) / mid) ** 2));
+        rect(ink, x, 0, 1, y - slit);
+        rect(ink, x, y + slit, 1, floor - y - slit);
+      }
+    } else if (phase === "Discussion" || phase === "Guess") {
       const y = Math.floor(floor * 0.53),
         s = Math.max(1, Math.floor(Math.min(w / 144, floor / 94)));
       const box = (color, a, b, width, height) => rect(color, mid + a * s, y + b * s, width * s, height * s);
@@ -1853,8 +2165,8 @@
     );
     const top = floor + Math.max(1, Math.floor((h - floor - 15 - size * 5 - lines.length * 7) / 2));
     if (t > 0.13) label("ROUND " + round + " / " + phase, mid, top, gold);
-    if (t > 0.2) label(title, mid, top + 10, cream, size);
-    if (t > 0.28 || phase === "Tally")
+    if (t > (phase === "Peek" ? 0.45 : 0.2)) label(title, mid, top + 10, cream, size);
+    if (t > (phase === "Peek" ? 0.5 : 0.28) || phase === "Tally")
       lines.forEach((line, i) => label(line, mid, top + 15 + size * 5 + i * 7, "#d1c9ee"));
     rect(gold, w - 34, 4, 30, 13);
     rect(ink, w - 33, 5, 28, 11);
@@ -2001,34 +2313,166 @@
       action.querySelector("button").focus({ preventScroll: true });
     };
   }
-  function nightPrompt(g, log, alive) {
+  let stopMap;
+  function showVillage(g, log, action) {
     const me = g.you;
     const mate = g.players.find((q) => q.name === me.packmate && q.alive);
-    const prompt = {
-      Werewolf:
-        (mate
-          ? mate.name +
-            " is your packmate. " +
-            (me.suggestedTarget ? mate.name + " points to " + me.suggestedTarget + ". " : "")
-          : "You are the last wolf. ") + "Point to one victim for the pack.",
-      Doctor: "Point to someone to protect. You may protect yourself, but never the same person twice in a row.",
-      Watcher: "Point to a player to watch. At dawn you will learn who visited them.",
-      Seer: "Point to a player. Only you will learn whether they are a wolf.",
+    const verb = nightAction[me.role];
+    const hint = {
+      Werewolf: mate
+        ? me.suggestedTarget
+          ? mate.name + " suggests " + me.suggestedTarget + ". Choose any lit house."
+          : mate.name + " is your packmate. Choose a victim."
+        : "You are the last wolf. Choose a victim.",
+      Doctor: "Choose a house to protect. You can protect yourself, but never the same house twice in a row.",
+      Watcher: "Choose a house to watch. You’ll learn who visited at dawn.",
+      Seer: "Choose a house to learn whether its resident is a wolf.",
     };
+    log.innerHTML =
+      '<div id="village"><canvas aria-hidden="true"></canvas><div class="homes" role="group" aria-label="Village houses"></div></div>';
+    action.innerHTML =
+      '<div class="chatrow"><div><b id="address" role="status">Select a lit house</b><p></p></div><button class="primary" id="confirm" disabled>Confirm</button></div>';
+    action.querySelector("p").textContent = hint[me.role];
+    const canvas = $("#village canvas"),
+      c = canvas.getContext("2d"),
+      confirmButton = $("#confirm");
+    const homes = g.players.map((p) => ({ name: p.name, enabled: g.targets.includes(p.name) }));
+    const state = { phase: "Village", homes, selected: -1, hover: -1, tick: 0, growth: 1 };
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let timerId,
+      changed = 0;
+    function paint() {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight;
+      if (!w || !h) return;
+      const d = Math.max(1, Math.floor(Math.min(w / 165, h / 190, Math.max(2, w / 340))));
+      const cw = Math.floor(w / d),
+        ch = Math.floor(h / d);
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+      state.growth = reduced.matches ? 1 : Math.min(1, (performance.now() - changed) / 170);
+      movieFrame(c, cw, ch, 0, state);
+    }
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    if (!reduced.matches)
+      timerId = setInterval(() => {
+        state.tick++;
+        paint();
+      }, 85);
+    stopMap = () => {
+      clearInterval(timerId);
+      observer.disconnect();
+      stopMap = null;
+    };
+    function select(i) {
+      if (!homes[i].enabled) return;
+      state.selected = i;
+      changed = performance.now();
+      for (const [j, button] of Array.from($(".homes").children).entries())
+        button.setAttribute("aria-pressed", String(i === j));
+      const name = homes[i].name;
+      $("#address").textContent = name === me.name ? "Your house · " + name : name + "’s house";
+      confirmButton.disabled = false;
+      confirmButton.textContent = verb + " " + name;
+      confirmButton.onclick = () => confirmNight(g, name, log, action);
+      paint();
+    }
+    for (const [i, home] of homes.entries()) {
+      const button = document.createElement("button"),
+        { x, y } = addressOnMap(i);
+      button.style.left = x * 100 + "%";
+      button.style.top = y * 100 + "%";
+      button.disabled = !home.enabled;
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute(
+        "aria-label",
+        home.name + (home.name === me.name ? " (you)" : "") + (home.enabled ? "" : " unavailable"),
+      );
+      button.onpointerenter = button.onfocus = () => {
+        if (home.enabled) {
+          state.hover = i;
+          paint();
+        }
+      };
+      button.onpointerleave = button.onblur = () => {
+        state.hover = -1;
+        paint();
+      };
+      button.onclick = () => select(i);
+      $(".homes").append(button);
+    }
+    const suggestion = homes.findIndex((p) => p.name === me.suggestedTarget);
+    if (suggestion >= 0) select(suggestion);
+    paint();
+  }
+  function nightPrompt(g, log, alive) {
     log.innerHTML =
       '<div class="reveal" role="status"><small>Night ' +
       g.round +
-      " · Moderator</small><h2>" +
-      (g.turn ? me.role + ", wake up." : "The village sleeps.") +
-      "</h2><p>" +
-      (g.turn
-        ? prompt[me.role]
-        : alive
-          ? "Keep your eyes closed until you are called or dawn arrives."
-          : "The village will wake soon.") +
+      " · Moderator</small><h2>The village sleeps.</h2><p>" +
+      (alive ? "Keep your eyes closed until you are called or dawn arrives." : "The village will wake soon.") +
       "</p></div>";
+    if (!alive) return;
+    const peek = document.createElement("button");
+    peek.id = "peek";
+    peek.textContent = "Take a peek";
+    peek.onclick = () => {
+      if (pending === false) clearTimeout(timer);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        log.querySelector("h2").textContent = "The lookout spotted you!";
+        if (!pending) timer = setTimeout(() => step(), 700);
+        return;
+      }
+      playFilm(
+        {
+          phase: "Peek",
+          round: g.round,
+          title: "Caught peeking!",
+          subtitle: "The lookout signals you to close your eyes.",
+        },
+        2350,
+        () => {
+          if (!pending && !$("#retry")) draw();
+        },
+      );
+    };
+    log.querySelector(".reveal").append(peek);
+  }
+  function confirmNight(g, name, log, action) {
+    stopMap?.();
+    const me = g.you;
+    const chosen = table.players.find((p) => p.name === name);
+    const feedback = {
+      Werewolf: "The pack has chosen " + name + ".",
+      Doctor: name + " is protected tonight.",
+      Watcher: "You will see visitors to " + name + " at dawn.",
+      Seer: name + (chosen.role === "Werewolf" ? " is a wolf." : " is not a wolf."),
+    };
+    playFilm(
+      {
+        phase: "Choice",
+        round: g.round,
+        role: me.role,
+        title: name,
+        subtitle: me.role === "Werewolf" ? "The pack has chosen." : "Your choice is locked.",
+      },
+      1250,
+      () => {
+        log.innerHTML =
+          '<div class="reveal" role="status"><small>Only you can see this</small><h2>' +
+          feedback[me.role] +
+          "</h2></div>";
+        action.innerHTML = '<button class="primary">Close your eyes →</button>';
+        action.querySelector("button").onclick = () => step(name);
+        action.querySelector("button").focus({ preventScroll: true });
+      },
+    );
   }
   function drawBoard() {
+    stopMap?.();
     clearTimeout(timer);
     const g = game,
       me = g.you,
@@ -2093,7 +2537,7 @@
     const headline = {
       Deal: mask ? g.category : "Your card",
       Guess: "One last guess",
-      Night: g.turn ? "Your night turn" : "Nightfall",
+      Night: g.turn ? me.role + ", wake up" : "Nightfall",
       Dawn: "Daybreak",
       Discussion: mask ? "Open discussion" : "Village square",
       Vote: "Secret ballot",
@@ -2101,9 +2545,9 @@
       Clues: "Clue " + (g.order.indexOf(g.speaker) + 1) + " of " + g.order.length,
       Finished: g.winner + " won",
     };
-    $("#top").className = mask ? "masks" : "village";
+    $("#top").className = phase === "Night" && g.turn ? "awake" : mask ? "masks" : "village";
     $("#top").innerHTML =
-      (mask ? "" : skyline(phase)) +
+      (mask || (phase === "Night" && g.turn) ? "" : skyline(phase)) +
       "<div><small>" +
       g.game +
       " / Round " +
@@ -2131,13 +2575,25 @@
       }
     }
     if (phase === "Deal") return deal(g, log, action);
-    if (phase === "Night") nightPrompt(g, log, player.alive);
+    if (phase === "Night") {
+      if (g.turn) return showVillage(g, log, action);
+      nightPrompt(g, log, player.alive);
+    }
     if (phase === "Guess" && g.turn) {
       action.innerHTML =
-        '<p>You were caught. Guess the secret word to win.</p><form><input aria-label="Secret word" required pattern="[A-Za-z]+" maxlength="48" autocomplete="off" placeholder="One word"><button class="primary">Guess</button></form>';
+        '<p>You were caught. Guess the secret word to win.</p><form><input aria-label="Secret word or name" required maxlength="48" autocomplete="off" placeholder="Your guess"><button class="primary">Guess</button></form>';
+      const guess = action.querySelector("input");
+      guess.oninput = () => guess.setCustomValidity("");
       action.querySelector("form").onsubmit = (e) => {
         e.preventDefault();
-        step(action.querySelector("input").value.trim());
+        if (!validText(table, guess.value)) {
+          guess.setCustomValidity(
+            g.category === "Famous Landmarks & Places" ? "Enter one complete place name." : "Enter one word.",
+          );
+          guess.reportValidity();
+          return;
+        }
+        step(guess.value.trim());
       };
       return;
     }
@@ -2175,7 +2631,7 @@
       return;
     }
     if (g.targets.length) {
-      const verb = phase === "Vote" ? "Vote out" : nightAction[me.role];
+      const verb = "Vote out";
       action.innerHTML =
         '<div class="chatrow"><b>' +
         verb +
@@ -2189,38 +2645,9 @@
           for (const other of $(".choices").children) other.setAttribute("aria-pressed", String(other === b));
           confirmButton.disabled = false;
           confirmButton.textContent = verb + " " + name;
-          confirmButton.onclick = () => {
-            if (phase === "Vote") return sealVote(name);
-            const chosen = table.players.find((p) => p.name === name);
-            const feedback = {
-              Werewolf: "The pack has chosen " + name + ".",
-              Doctor: name + " is protected tonight.",
-              Watcher: "You will see visitors to " + name + " at dawn.",
-              Seer: name + (chosen.role === "Werewolf" ? " is a wolf." : " is not a wolf."),
-            };
-            playFilm(
-              {
-                phase: "Choice",
-                round: g.round,
-                role: me.role,
-                title: name,
-                subtitle: me.role === "Werewolf" ? "The pack has chosen." : "Your choice is locked.",
-              },
-              1250,
-              () => {
-                log.innerHTML =
-                  '<div class="reveal" role="status"><small>Only you can see this</small><h2>' +
-                  feedback[me.role] +
-                  "</h2></div>";
-                action.innerHTML = '<button class="primary">Close your eyes →</button>';
-                action.querySelector("button").onclick = () => step(name);
-                action.querySelector("button").focus({ preventScroll: true });
-              },
-            );
-          };
+          confirmButton.onclick = () => sealVote(name);
         };
         $(".choices").append(b);
-        if (phase === "Night" && name === me.suggestedTarget) b.click();
       }
     } else {
       action.innerHTML =

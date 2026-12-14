@@ -694,13 +694,6 @@ article.mine p {
   margin: auto;
   max-width: 440px;
 }
-#table[data-phase="Night"] .choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-}
-#table[data-phase="Night"] .choices button {
-  justify-content: center;
-}
 #flip {
   width: min(235px, 100%);
   height: clamp(245px, 36vh, 340px);
@@ -763,9 +756,6 @@ article.mine p {
   }
 }
 @container (max-width:550px) {
-  #table[data-phase="Night"] .choices {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   #deckOptions label,
   dialog label {
     margin: 8px 0;
@@ -840,14 +830,6 @@ article.mine p {
   .choices button[aria-pressed="true"] .avatar {
     animation: markSeat 0.45s steps(6);
   }
-  #table[data-phase="Night"] .choices button {
-    transition:
-      background 0.16s,
-      box-shadow 0.16s;
-  }
-  #table[data-phase="Night"] .choices button:hover {
-    box-shadow: inset 0 -3px var(--accent);
-  }
   #table[data-phase="Vote"] .choices button {
     animation: dealSeat 0.24s ease-out;
   }
@@ -921,5 +903,82 @@ article.mine p {
   }
   #voting span {
     padding: 3px 6px;
+  }
+}
+#top.awake {
+  background: #101331;
+  padding: 12px 22px;
+  min-height: 75px;
+}
+#top.awake h2 {
+  font-size: clamp(21px, 3cqw, 30px);
+}
+#top.awake small {
+  color: #ffcf89;
+}
+#table[data-phase="Night"] #log:has(#village) {
+  display: block;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+#village,
+#village canvas,
+.homes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#village {
+  background: #101331;
+}
+#village canvas {
+  image-rendering: pixelated;
+}
+.homes button,
+.homes button:hover {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 25%;
+  height: 23%;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  touch-action: manipulation;
+}
+.homes button:focus-visible {
+  outline: 2px dashed #ffdd96;
+  outline-offset: -4px;
+}
+#table[data-phase="Night"] #action:has(#address) {
+  padding: 12px 18px;
+  text-align: left;
+  background: #101b31;
+  color: #fff4d8;
+}
+#table[data-phase="Night"] #action:has(#address) p {
+  font-size: 13px;
+  line-height: 1.35;
+  margin: 3px 0;
+  color: #ced1e8;
+}
+#table[data-phase="Night"] #confirm {
+  flex: none;
+}
+#peek {
+  margin-top: 16px;
+}
+@container (max-width:550px) {
+  #top.awake {
+    padding: 9px 14px;
+    min-height: 64px;
+  }
+  #table[data-phase="Night"] #action:has(#address) {
+    padding: 10px 12px;
+  }
+  #table[data-phase="Night"] #action:has(#address) p {
+    font-size: 12px;
   }
 }

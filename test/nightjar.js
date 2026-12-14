@@ -125,6 +125,37 @@ act(g, view(g).targets[0]);
 assert.deepEqual(view(g).voted, [early.name, g.viewer.name]);
 assert(!view(g).turn);
 assert(!JSON.stringify(perspective(g, g.queue[0])).includes("ballots"));
+const { decks, reserveClues } = require("../public/nightjar");
+const expectedDecks = [
+  "Fruits & Vegetables",
+  "Common Occupations",
+  "Household Objects",
+  "Animal Species",
+  "Famous Landmarks & Places",
+];
+for (const category of expectedDecks) assert.equal(Object.keys(decks[category]).length, 31);
+for (const [category, deck] of Object.entries(decks)) {
+  for (const [secret, info] of Object.entries(deck)) {
+    const game = create("Impostor", "Insider", category);
+    game.secret = secret;
+    game.hint = info.split(" ")[0];
+    advance(game);
+    const impostor = game.players.find((p) => p.role === "Impostor");
+    const spy = perspective(game, impostor);
+    assert(!spy.you.word);
+    assert(spy.you.hint && validText(game, spy.you.hint), secret);
+    assert(!validText(game, secret.toUpperCase()), secret);
+    assert(!validText(game, "I think it is " + secret.toLowerCase() + "!"), secret);
+    for (const seat of [spy, perspective(game, game.viewer)]) {
+      const backup = reserveClues(seat).filter((clue) => validText(game, clue));
+      assert(new Set(backup).size >= 12, category + " / " + secret);
+    }
+    game.phase = "Guess";
+    game.queue = [impostor];
+    act(game, secret.toUpperCase().replaceAll(" ", "  "));
+    assert.equal(game.winner, "Impostor");
+  }
+}
 function wordGame(role, caught, hint = true) {
   const game = create("Impostor", role, "Food", hint);
   const impostor = game.players.find((p) => p.role === "Impostor");
@@ -261,6 +292,8 @@ for (const [width, height] of [
     "Dawn",
     "Finished",
     "Choice",
+    "Peek",
+    "Village",
     "Vote",
     "Tally",
     "Discussion",
@@ -271,6 +304,11 @@ for (const [width, height] of [
         phase,
         mask: phase === "Clues" || phase === "Guess" || (phase === "Discussion" && t > 0.5),
         role: t > 0.5 ? "Werewolf" : "Doctor",
+        homes: w.players.map((p, i) => ({ name: p.name, enabled: i !== 0 })),
+        tick: Math.floor(t * 12),
+        growth: t,
+        hover: 4,
+        selected: t > 0.4 ? 8 : -1,
         ballots: w.players.map((p, i) => [p.name, w.players[(i + 1) % 9].name]),
         count: 6,
         index: 2,
