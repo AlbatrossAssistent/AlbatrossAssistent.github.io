@@ -11,6 +11,26 @@ window.albatrossSelfTest = async function (w) {
   for (const v of ["home", "chat", "notes", "mail", "hub", "monitor", "remote", "agent", "jarvis", "pc", "browser"]) {
     await tryIt("open page: " + v, async () => { w.setView(v); await sleep(120); return true; });
   }
+  await tryIt("Learning opens from Home and reviews ten offline answers", () => {
+    w.setView("home");
+    d.querySelector('.hm-row[data-go="learning"]').click();
+    const page = d.querySelector("#learningPage");
+    const click = selector => page.querySelector(selector).click();
+    if (page.querySelectorAll("[data-subject]").length < 6) return false;
+    click('[data-subject="Maths"]');
+    if (page.querySelectorAll("[data-mode]").length < 7) return false;
+    page.querySelector("#lrModel").value = "";
+    click('[data-mode="plot"]');
+    click('[data-lr="start"]');
+    for (let i = 0; i < 10; i++) {
+      if (!page.querySelector(".lr-grid canvas")) return false;
+      click('[data-lr="reveal"]');
+      if (i < 9) click('[data-lr="next"]');
+    }
+    const reviewed = page.querySelectorAll("details").length === 10 && page.querySelector("meter")?.value === 0;
+    click('[data-lr="next"]');
+    return reviewed && !!page.querySelector(".lr-grid canvas");
+  });
   await tryIt("AI games opens both Nightjar games from Home", () => {
     w.setView("home");
     d.querySelector('[data-go="nightjar"]').click();

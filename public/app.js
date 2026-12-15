@@ -131,7 +131,7 @@ function setGuestMode(on) {
     if ($("#notesStart")) $("#notesStart").hidden = true;
     if ($("#filesDlg")?.open) $("#filesDlg").close();
     if ($("#sidePanel") && ["browser", "agent", "list"].includes($("#sidePanel").dataset.tab) && window.sideClose) window.sideClose();
-    if (["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
+    if (["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
       setView("home");
     }
   }
@@ -1240,6 +1240,7 @@ window.onAccountChange = (uid) => {
     speechBuilds.clear();
     window.whatsapp?.reset();
     acctUid = uid;
+    if (document.body.classList.contains("learning-view")) window.learningOpen();
     if (uid) store.set("acctUid", uid); else store.del("acctUid");
     chats = S.persist ? cleanChats(store.get(chatKey("chats"), [])) : [];
     sync.sig = S.keepLocal === false ? {} : store.get(chatKey("chatSync"), {}); sync.ok = false;
@@ -6241,8 +6242,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6292,7 +6293,7 @@ loadImgFields();
 function setView(v, opt) {
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
-  if (guestMode && ["pc", "jarvis", "agent", "browser", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].includes(v)) {
+  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].includes(v)) {
     toast("Not available in guest mode");
     return;
   }
@@ -6300,7 +6301,7 @@ function setView(v, opt) {
   if (v === "jarvis" && pcLocked) { ensureUnlocked("Jarvis").then(ok => ok && setView("jarvis", opt)); return; }
   const wasHome = document.body.classList.contains("home-view");
   // remembered, so the next start opens here again instead of on Home (only places that make sense to come back to)
-  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "notes", "mail", "hub", "monitor", "shortcuts"].includes(v) ? v : "chat");
+  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts"].includes(v) ? v : "chat");
   document.body.classList.toggle("home-view", v === "home");
   if (wasHome && v !== "home") setTimeout(() => window.wallAnim && window.wallAnim.enter(), 0);
   document.body.classList.toggle("jarvis-view", v === "jarvis");
@@ -6318,6 +6319,7 @@ function setView(v, opt) {
   }
   document.body.classList.toggle("spare-view", v === "spare");
   document.body.classList.toggle("shortcuts-view", v === "shortcuts");
+  document.body.classList.toggle("learning-view", v === "learning");
   document.body.classList.toggle("aigames-view", v === "aigames");
   $("#goHome").classList.toggle("on", v === "home");
   $("#goJarvis").classList.toggle("on", v === "jarvis");
@@ -6328,13 +6330,15 @@ function setView(v, opt) {
   $("#goRemote").classList.toggle("on", v === "remote");
   $("#goSpare").classList.toggle("on", v === "spare");
   $("#goShortcuts").classList.toggle("on", v === "shortcuts");
+  $("#goLearning").classList.toggle("on", v === "learning");
   $("#goAigames").classList.toggle("on", v === "aigames");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "aigames"].includes(v));
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
   if (v === "spare") window.spareOpen && window.spareOpen(); else window.spareClose && window.spareClose();
   if (v === "shortcuts") window.shortcutsOpen && window.shortcutsOpen(); else window.shortcutsClose && window.shortcutsClose();
+  if (v === "learning") window.learningOpen(); else window.learningClose();
   if (v === "aigames") window.aigamesOpen && window.aigamesOpen(opt && opt.tab); else window.aigamesClose && window.aigamesClose();
   if (v === "mail") window.mailOpen && window.mailOpen(opt);
   if (v === "notes") window.notesOpen && window.notesOpen();
@@ -6397,6 +6401,7 @@ function renderHome() {
     ["Create", [
       ["chat", TYPE_ICON.chat, "New chat", "ask, write, code"],
       ["image", I.image, "New picture", "draw, image"],
+      ["learning", $("#goLearning svg").outerHTML, "Learning", "study, quiz, maths, languages, history, geography, biology, physics", "owner"],
       ["notes", I.notes, "Notes", "lists, to-dos", "owner"],
       ["jarvis", I.jarvis, "Jarvis", "voice, talk", "owner"],
       ["list", I.list, "List", "several requests in a row", "owner"],
@@ -6493,6 +6498,7 @@ function renderHome() {
     else if (g === "mail") setView("mail");
     else if (g === "hub") setView("hub");
     else if (g === "shortcuts") setView("shortcuts");
+    else if (g === "learning") setView("learning");
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
@@ -8132,6 +8138,7 @@ $("#send").onclick = () => send();
 $("#newChat").onclick = () => openNewChat();
 $("#goHome").onclick = () => { setView("home"); $("#sidebar").classList.remove("open"); };
 $("#goJarvis").onclick = () => { setView("jarvis"); $("#sidebar").classList.remove("open"); };
+$("#goLearning").onclick = () => { setView("learning"); $("#sidebar").classList.remove("open"); };
 $("#goNotes").onclick = () => { setView("notes"); $("#sidebar").classList.remove("open"); };
 $("#goMail").onclick = () => { setView("mail"); $("#sidebar").classList.remove("open"); };
 $("#goHub").onclick = () => { setView("hub"); $("#sidebar").classList.remove("open"); };
@@ -8211,8 +8218,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-14.22";
+const APP_VERSION = "2026-12-15.2";
 const WHATS_NEW = [
+  ["2026-12-15.2", ["Open Learning to practise six subjects with your local AI. Every ten questions, review your answers and practise the skills you missed."]],
   ["2026-12-14.22", ["Look for grins and busy hands in Lies and Schwarzer Peter. Opponents choose their own gestures."]],
   ["2026-12-14.21", ["Lift, swap and shuffle cards in Schwarzer Peter. Grin, knock or hesitate in Lies."]],
   ["2026-12-14.20", ["In Lies, call ranks from 7 to King. Aces can only be played as bluffs."]],
@@ -8653,7 +8661,7 @@ if (!(store.get("termsAccepted", "") >= TERMS_VERSION)) {   // ISO dates: accept
 // Only the very first start, or when there's nothing to come back to, shows Home.
 { const last = store.get("lastView", "home");
   if (last === "chat" && !(current && current.messages && current.messages.length) && !chats.some((c) => c.messages.length)) setView("home", { restoring: true });
-  else setView(["home", "chat", "notes", "mail", "hub", "monitor", "shortcuts"].includes(last) ? last : "home", { restoring: true }); }
+  else setView(["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts"].includes(last) ? last : "home", { restoring: true }); }
 // the Chrome sidebar starts in a sidebar chat (never in one of the normal app's chats)
 if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat");
 { const go = new URLSearchParams(location.search).get("go");
