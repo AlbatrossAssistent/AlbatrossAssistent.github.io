@@ -2848,7 +2848,7 @@
   $("#close").onclick = () => dialog.close();
   $("#refresh").onclick = loadModels;
   function syncScreen() {
-    const full = document.fullscreenElement === host || host.hasAttribute("data-expanded");
+    const full = screenMode.full();
     const btn = $("#screen");
     btn.title = full ? "Exit fullscreen" : "Fullscreen";
     btn.setAttribute("aria-label", btn.title);
@@ -2857,44 +2857,10 @@
       .querySelector("path")
       .setAttribute("d", full ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6");
   }
-  function exitScreen() {
-    if (document.fullscreenElement === host) document.exitFullscreen().catch(() => {});
-    if (host.hasAttribute("popover")) host.removeAttribute("popover");
-    host.removeAttribute("data-expanded");
-    syncScreen();
-  }
-  async function enterScreen() {
-    const current = table || guest;
-    try {
-      await host.requestFullscreen();
-      if (!current || current !== (table || guest) || host.parentElement?.hidden || $("#screen").hidden)
-        exitScreen();
-    } catch {
-      // Embedded browsers may only support filling the app viewport.
-      if (!current || current !== (table || guest) || !host.isConnected || $("#screen").hidden) return;
-      host.setAttribute("data-expanded", "");
-      if (host.showPopover) {
-        host.setAttribute("popover", "manual");
-        host.showPopover();
-      }
-    }
-    syncScreen();
-  }
-  host.addEventListener("fullscreenchange", syncScreen);
-  host.addEventListener("keydown", (event) => {
-    if (
-      event.key === "Escape" &&
-      host.hasAttribute("data-expanded") &&
-      !dialog.open &&
-      !$("#characters").open &&
-      !creator.open &&
-      !$("#inspect").open &&
-      !$("#guide").open
-    )
-      exitScreen();
-  });
-  $("#screen").onclick = () =>
-    document.fullscreenElement === host || host.hasAttribute("data-expanded") ? exitScreen() : enterScreen();
+  const screenMode = window.cardScreen(host, dialog, syncScreen);
+  const exitScreen = screenMode.exit;
+  const enterScreen = screenMode.enter;
+  $("#screen").onclick = () => screenMode.full() ? exitScreen() : enterScreen();
   $("#start").onclick = async () => {
     model = $("#models").value;
     localStorage.setItem("nightjar.model", model);
