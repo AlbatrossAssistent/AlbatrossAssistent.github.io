@@ -153,9 +153,12 @@ class CamapsScreen : AccessibilityService() {
     private var backPauseUntil = 0L
     private var cycling = false
     private fun companionCycle() {
-        if (cycling || !(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) return
+        if (!(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) { if (!charting) hold(null); return }
+        if (cycling) return
         val now = SystemClock.elapsedRealtime()
         val root = rootInActiveWindow ?: return
+        // upright for as long as CamAPS is in front (the sensor alone turned it to the graph, or left it there)
+        if (!charting) hold(if (root.packageName?.toString() in packages) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else null)
         val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
         if (!home) {
             // left in the landscape graph (a turn-back that did not take): on a companion phone, go back to the main screen
@@ -164,7 +167,7 @@ class CamapsScreen : AccessibilityService() {
             if (!charting && b.width() > b.height() && now - backAt >= 8_000L && now >= backPauseUntil && root.packageName?.toString() in packages) {
                 backAt = now; backTries++
                 if (backTries > 3) { backTries = 0; backPauseUntil = now + 5 * 60_000L; log("CamAPS stays in landscape: trying again in 5 minutes"); return }
-                log("Turning CamAPS back upright"); forcePortrait(4000L); press(root, ROTATE) }
+                log("Turning CamAPS back upright"); hold(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); press(root, ROTATE) }
             return
         }
         backTries = 0
@@ -191,25 +194,29 @@ class CamapsScreen : AccessibilityService() {
     // rotate button's wide view when the phone may turn), press "Bildschirm drehen", take a screenshot, read it, press the
     // button again and let the phone turn back. Anything that does not go to plan ends it within 20 seconds.
     private var charting = false
-    // holds the phone upright for a few seconds: after CamAPS's graph the sensor alone may leave it lying in landscape
-    private fun forcePortrait(ms: Long) {
+    // One invisible window that holds the companion phone's screen the way Gluco wants it: upright while CamAPS is in front,
+    // landscape only while the graph is read, free (null) otherwise. One window, so two holds never pull against each other.
+    private var holdView: View? = null
+    private var holdAs = Int.MIN_VALUE
+    private fun hold(orientation: Int?): Boolean {
         val wm = getSystemService(WindowManager::class.java)
-        val v = View(this)
+        if (orientation == null) {
+            holdView?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }
+            holdView = null; holdAs = Int.MIN_VALUE; return true
+        }
+        if (holdView != null && holdAs == orientation) return true
         val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
-            .apply { gravity = Gravity.TOP or Gravity.START; screenOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-        try { wm.addView(v, lp) } catch (_: RuntimeException) { return }
-        handler.postDelayed({ try { wm.removeView(v) } catch (_: RuntimeException) {} }, ms)
+            .apply { gravity = Gravity.TOP or Gravity.START; screenOrientation = orientation }
+        return try {
+            holdView?.let { wm.updateViewLayout(it, lp) } ?: View(this).also { wm.addView(it, lp); holdView = it }
+            holdAs = orientation; true
+        } catch (_: RuntimeException) { holdView = null; holdAs = Int.MIN_VALUE; false }
     }
     @android.annotation.TargetApi(30)
     private fun chartCycle() {
         cycling = true; charting = true; blackout()
-        val wm = getSystemService(WindowManager::class.java)
-        val lock = View(this)
-        val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
-            .apply { gravity = Gravity.TOP or Gravity.START; screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        try { wm.addView(lock, lp) } catch (e: RuntimeException) { cycling = false; charting = false; CamapsWide.status(this, "Could not turn the screen."); return }
+        if (!hold(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) { cycling = false; charting = false; CamapsWide.status(this, "Could not turn the screen."); return }
         var finished = false
         lateinit var timeout: Runnable
         fun finish(status: String) {
@@ -217,11 +224,10 @@ class CamapsScreen : AccessibilityService() {
             finished = true
             handler.removeCallbacks(timeout)
             CamapsWide.status(this, status); log(status)
-            try { wm.removeView(lock) } catch (_: RuntimeException) {}
+            hold(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
             // CamAPS's graph keeps the phone in landscape until its rotate button is pressed again
             handler.postDelayed({
                 try {
-                    forcePortrait(4000L)
                     rootInActiveWindow?.let { r -> if (r.packageName?.toString() in packages && find(r, setOf("Auto mode")) == null) press(r, ROTATE) }
                 } catch (_: IllegalStateException) {}
                 handler.postDelayed({ cycling = false; charting = false; blackout(); tripBack() }, 1500L)
