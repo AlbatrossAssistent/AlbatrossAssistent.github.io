@@ -278,7 +278,7 @@ window.albatrossSelfTest = async function (w) {
       w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
-  await tryIt("Playground: looks like the chat, every message editable, and the AI is told which words came from the user", async () => {
+  await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {
     const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];
     let n = 0, made = null;
     try {
@@ -311,6 +311,8 @@ window.albatrossSelfTest = async function (w) {
       bots()[0].querySelector('[data-act="edit"]').click();
       field(pg().querySelector(".pg-edit .pg-edit-text"), "Hello there, edited"); pg().querySelector('.pg-edit [data-act="save"]').click();
       if (bots()[0].querySelector(".pg-by")?.textContent !== "edited by you") return "no edited mark";
+      if (/Note: the user can edit/.test(sysOf(w.Playground.nextRequest()))) return "the AI was told by default";
+      d.querySelector("#pgTell").click();
       await say("Next?");
       const n1 = sysOf(sent[1]);
       if (!/Reply 1 .*edited by the user\. You had written: “Hello there #1”/.test(n1) || sent[1].messages[2].content !== "Hello there, edited") return "note " + n1;

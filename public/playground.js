@@ -2,7 +2,8 @@
 // Playground: a chat that looks like the normal one, with everything open. Every message can be edited (✎), left out, deleted
 // or moved; any reply can be written again (the old ones stay as versions) or carried on; the settings (temperature, seed,
 // context size, stop words, thinking, JSON…) sit beside it, and Raw shows the exact request. Whatever you write or change in
-// the AI's own replies is marked, and the AI is told (a note in its system prompt), so it knows those words came from you.
+// the AI's own replies is marked for you; the AI takes it as its own words (unless "Tell the AI what you wrote" is on: then a note
+// in its system prompt says which replies aren't its own).
 // Sessions are kept on this device; a chat can come in and go back out.
 // Uses the main page's helpers: $, esc, toast, api, readNdjson, buildOptions, md, renderBlock, ICON, models, S, store, uid,
 // current, newChat, saveChats, renderAll, setView.
@@ -18,7 +19,7 @@ const OPTS = [
   ["num_ctx", "Context size", "tokens the model can see at once", 512, 131072, 512],
   ["num_predict", "Max reply", "tokens; -1 = no limit", -1, 32768, 1],
 ];
-const blank = () => ({ model: "", system: "", msgs: [], opts: {}, stop: "", think: "default", format: "", name: "", tell: true, addRole: "user" });
+const blank = () => ({ model: "", system: "", msgs: [], opts: {}, stop: "", think: "default", format: "", name: "", tellAI: false, addRole: "user" });
 // this file loads before app.js (which has store): the saved session is read the first time it is needed
 let P = null;
 const ensure = () => P || (P = Object.assign(blank(), store.get(KEY, {})));
@@ -76,7 +77,7 @@ function authorNote(ctx, continuing) {
 function request(ctx, continuing) {
   ensure();
   const messages = [];
-  const note = P.tell !== false ? authorNote(ctx, continuing) : "";
+  const note = P.tellAI === true ? authorNote(ctx, continuing) : "";
   const sys = [P.system.trim() && P.system, note].filter(Boolean).join("\n\n");
   if (sys) messages.push({ role: "system", content: sys });
   for (const m of ctx) {
@@ -211,7 +212,7 @@ function editHtml(m, i) {
     <div class="pg-edit-bar"><select class="hub-in pg-role" aria-label="Who says it">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}"${r === m.role ? " selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>
       <span class="pg-sp"></span>${btn("up", IC.up, "Move up", i === 0 ? "disabled" : "")}${btn("down", IC.down, "Move down", i === P.msgs.length - 1 ? "disabled" : "")}${btn("dup", IC.dup, "Duplicate")}${btn("del", ICON.trash, "Delete")}</div>
     <textarea class="pg-edit-text" spellcheck="false" placeholder="${m.role === "assistant" ? "Write the AI's reply (or its beginning, then press → to let it carry on)" : "Message"}">${esc(m.content)}</textarea>
-    <div class="pg-edit-foot">${m.role === "assistant" ? `<span class="pg-muted">What you write here is marked as yours, and the AI is told.</span>` : ""}<span class="pg-sp"></span>
+    <div class="pg-edit-foot">${m.role === "assistant" ? `<span class="pg-muted">Marked as yours for you only: the AI takes it as its own words.</span>` : ""}<span class="pg-sp"></span>
       <button type="button" class="btn small" data-act="cancel">Cancel</button><button type="button" class="btn small primary" data-act="save">Save</button></div></div>`;
 }
 function msgHtml(m, i) {
@@ -246,7 +247,7 @@ function optHtml() {
     <label class="pg-opt wide" title="One per line. \\n stands for a line break"><span>Stop at</span><textarea class="hub-in" id="pgStop" rows="2" placeholder="words that end the reply, one per line">${esc(P.stop || "")}</textarea></label>
     <label class="pg-opt"><span>Thinking</span><select class="hub-in" id="pgThink">${[["default", "Model default"], ["off", "Off"], ["on", "On"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]].map(([v, n]) => `<option value="${v}"${P.think === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
     <label class="pg-opt"><span>Answer as</span><select class="hub-in" id="pgFormat"><option value="">Text</option><option value="json"${P.format === "json" ? " selected" : ""}>JSON</option></select></label>
-    <label class="pg-check" title="A note in the system prompt lists the AI replies you wrote or changed (see Raw)"><input type="checkbox" id="pgTell"${P.tell !== false ? " checked" : ""}> Tell the AI what you wrote</label>
+    <label class="pg-check" title="Off: the AI takes what you wrote in its replies as its own words. On: a note in the system prompt lists the replies you wrote or changed (see Raw)"><input type="checkbox" id="pgTell"${P.tellAI === true ? " checked" : ""}> Tell the AI what you wrote</label>
     <button type="button" class="btn small ghost" id="pgReset">Reset settings</button>`;
 }
 function render() {
@@ -274,7 +275,7 @@ function render() {
         <div class="pg-sys${sysOpen ? " open" : ""}">${sysOpen
           ? `<b>System prompt</b><textarea id="pgSystem" class="pg-edit-text" spellcheck="false" placeholder="Who the AI is and how it should answer (empty = the model's own default)">${esc(P.system)}</textarea><div class="pg-edit-foot"><span class="pg-muted">~${estTokens(P.system)} tokens</span><span class="pg-sp"></span><button type="button" class="btn small primary" id="pgSysDone">Done</button></div>`
           : `<button type="button" id="pgSysBtn"><b>System prompt</b><span>${P.system.trim() ? esc(clip(P.system, 140)) : "none, the model's own default · click to write one"}</span>${ICON.edit}</button>`}</div>
-        ${P.msgs.map(msgHtml).join("") || `<div class="pg-empty"><b>Play with the AI</b><span>Write below and send. Every message stays editable (✎), also the AI's own replies: what you write in them is marked, and the AI is told it came from you.</span></div>`}
+        ${P.msgs.map(msgHtml).join("") || `<div class="pg-empty"><b>Play with the AI</b><span>Write below and send. Every message stays editable (✎), also the AI's own replies: it takes whatever you put there as its own words.</span></div>`}
       </div></div>
       <div class="composer pg-composer"><div class="composer-inner">
         <div class="pg-addas"><span class="pg-muted">Send as</span><div class="seg" role="radiogroup" aria-label="Send as">${["user", "assistant", "system"].map((r) => `<button type="button" data-addrole="${r}" class="${P.addRole === r ? "on" : ""}">${ROLE_LABEL[r]}</button>`).join("")}</div>
@@ -348,8 +349,8 @@ function wire(p) {
   $("#pgStop").oninput = (e) => { P.stop = e.target.value; save(); };
   $("#pgThink").onchange = (e) => { P.think = e.target.value; save(); };
   $("#pgFormat").onchange = (e) => { P.format = e.target.value; save(); };
-  $("#pgTell").onchange = (e) => { P.tell = e.target.checked; save(); if (rawOpen) render(); };
-  $("#pgReset").onclick = () => { P.opts = {}; P.stop = ""; P.think = "default"; P.format = ""; P.tell = true; save(); render(); };
+  $("#pgTell").onchange = (e) => { P.tellAI = e.target.checked; save(); if (rawOpen) render(); };
+  $("#pgReset").onclick = () => { P.opts = {}; P.stop = ""; P.think = "default"; P.format = ""; P.tellAI = false; save(); render(); };
   // messages
   p.querySelectorAll("[data-id]").forEach((el) => {
     const m = msgById(el.dataset.id); if (!m) return;
@@ -414,7 +415,7 @@ function toChat() {
   const msgs = P.msgs.filter((m) => !m.off && (m.role === "user" || m.role === "assistant") && (m.content.trim() || (m.images && m.images.length)));
   if (!msgs.length) { toast("Nothing to open: add a message first"); return; }
   const extra = P.msgs.filter((m) => !m.off && m.role === "system").map((m) => m.content);
-  const note = P.tell !== false ? authorNote(P.msgs, false) : "";
+  const note = P.tellAI === true ? authorNote(P.msgs, false) : "";
   newChat("chat");
   current.title = P.name || "From the Playground";
   current.system = [P.system, ...extra, note].filter((s) => s && s.trim()).join("\n\n");
