@@ -26,6 +26,25 @@ object GlucoseLive {
     /** Set by Gluco: while CamAPS's meal/bolus screens are open, (chip, line) saying what was recognised there. */
     @Volatile var extra: (() -> Pair<String, String>?)? = null
 
+    // The chip only has room for a few characters: a longer text (the carbs and the units) and Android shows just the logo.
+    // So a long chip text scrolls: FIT characters at a time, one step every STEP ms, re-posted only while it is that long.
+    private const val FIT = 6
+    private const val STEP = 500L
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private var scrolling: String? = null
+    private var pos = 0
+    private var tick: Runnable? = null
+    @Synchronized private fun chipText(c: Context, full: String): String {
+        tick?.let(ticker::removeCallbacks)
+        if (full.length <= FIT) { scrolling = null; return full }
+        if (full != scrolling) { scrolling = full; pos = 0 }
+        val loop = "$full   "; val at = pos % loop.length
+        val shown = (loop + loop).substring(at, at + FIT)
+        val app = c.applicationContext
+        tick = Runnable { pos++; redraw(app) }.also { ticker.postDelayed(it, if (at == 0) 3 * STEP else STEP) }
+        return shown
+    }
+
     fun on(c: Context) = Glucose.prefs(c).getBoolean("live", true) && Glucose.on(c)
 
     // the direction over the last 15 minutes: ↑ ↗ → ↘ ↓ (by mg/dL per minute, like CGM apps)
@@ -81,7 +100,7 @@ object GlucoseLive {
             .setContentIntent(open).setLocalOnly(true)
         if (chip) {
             // Android 16 Live Updates: a chip with the value (methods called by name: this app is built against Android 15)
-            try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, entry?.first ?: if (old) "--" else "$v$arrow") } catch (_: Exception) {}
+            try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, chipText(c, entry?.first ?: if (old) "--" else "$v$arrow")) } catch (_: Exception) {}
             try { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) } catch (_: Exception) {}
         }
         try { nm.notify(NOTE, b.build()) } catch (_: SecurityException) {}
@@ -110,5 +129,5 @@ object GlucoseLive {
         return j
     }
 
-    fun hide(c: Context) { try { c.getSystemService(NotificationManager::class.java).cancel(NOTE) } catch (_: Exception) {} }
+    fun hide(c: Context) { tick?.let(ticker::removeCallbacks); scrolling = null; try { c.getSystemService(NotificationManager::class.java).cancel(NOTE) } catch (_: Exception) {} }
 }
