@@ -278,6 +278,56 @@ window.albatrossSelfTest = async function (w) {
       w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
+  await tryIt("Playground: the request follows the edited context and settings; replies stream, continue, keep versions; Raw and To chat work", async () => {
+    const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];
+    let n = 0, made = null;
+    try {
+      ev('models = [{ name: "test-model:1b", kind: "chat" }]');
+      w.api = async (path, opts) => {
+        const body = JSON.parse(opts.body); sent.push(body); n++;
+        const lines = ["Hello", " there", " #" + n].map((c) => JSON.stringify({ message: { role: "assistant", content: c } }))
+          .concat(JSON.stringify({ done: true, done_reason: "stop", prompt_eval_count: 12, eval_count: 3, eval_duration: 1e8 }));
+        return new w.Response(lines.join("\n") + "\n");
+      };
+      const idle = async () => { for (let i = 0; i < 100 && d.querySelector("#pgStopBtn"); i++) await sleep(20); await sleep(0); };
+      const field = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("input")); };
+      const msgEl = (k) => d.querySelectorAll("#playgroundPage .pg-msg")[k];
+      w.Playground.state = {};
+      w.setView("playground"); await sleep(30);
+      if (d.querySelector("#pgModel").value !== "test-model:1b") return "model " + d.querySelector("#pgModel").value;
+      field(d.querySelector("#pgSystem"), "Be brief.");
+      field(d.querySelector('#playgroundPage [data-opt="temperature"]'), "0.2");
+      field(d.querySelector("#pgStop"), "END");
+      d.querySelector("#pgNew").value = "Hi"; d.querySelector("#pgRun").click(); await idle();
+      const s = () => w.Playground.state, b0 = sent[0];
+      if (b0.model !== "test-model:1b" || b0.messages.map((m) => m.role + ":" + m.content).join("|") !== "system:Be brief.|user:Hi" || b0.options.temperature !== 0.2 || b0.options.stop[0] !== "END") return "request " + JSON.stringify(b0);
+      if (s().msgs[1].content !== "Hello there #1" || !/12 in · 3 out · 30\.0 tok\/s/.test(s().msgs[1].stats)) return "reply " + JSON.stringify(s().msgs[1]);
+      // Run with a reply at the end carries it on: the reply goes to the model as it is, and the new words are added
+      d.querySelector("#pgRun").click(); await idle();
+      if (sent[1].messages[2].content !== "Hello there #1" || s().msgs[1].content !== "Hello there #1Hello there #2") return "continue " + s().msgs[1].content;
+      // the user's message rewritten, then the reply written again: a second version, and the old one is still there
+      field(msgEl(0).querySelector(".pg-text"), "Hi again");
+      msgEl(1).querySelector('[data-act="regen"]').click(); await idle();
+      if (sent[2].messages.length !== 2 || sent[2].messages[1].content !== "Hi again" || s().msgs[1].content !== "Hello there #3" || s().msgs[1].alts.length !== 2) return "versions " + JSON.stringify(sent[2].messages);
+      msgEl(1).querySelector('[data-act="prev"]').click();
+      if (s().msgs[1].content !== "Hello there #1Hello there #2") return "flip " + s().msgs[1].content;
+      // a message left out isn't sent
+      msgEl(0).querySelector('[data-act="off"]').click();
+      if (w.Playground.request(s().msgs).messages.some((m) => m.content === "Hi again")) return "left-out message was sent";
+      // Raw: the JSON comes back into the playground
+      w.Playground.applyRaw(JSON.stringify({ model: "test-model:1b", messages: [{ role: "system", content: "S" }, { role: "user", content: "Q" }], options: { temperature: 1, stop: ["a\nb"] }, think: false }));
+      if (s().system !== "S" || s().msgs.length !== 1 || s().opts.temperature !== "1" || s().think !== "off" || s().stop !== "a\\nb") return "raw " + JSON.stringify(s());
+      // To chat: a normal chat with the same conversation
+      w.Playground.render(); d.querySelector("#pgTo").click(); made = ev("current");
+      if (!made || made.system !== "S" || made.messages.length !== 1 || made.messages[0].content !== "Q") return "to chat " + JSON.stringify(made && made.messages);
+      return true;
+    } finally {
+      w.api = savedApi; w.models = undefined; ev("models = " + JSON.stringify(keepModels));
+      if (made) { w.eval("chats = chats.filter((c) => c.id !== " + JSON.stringify(made.id) + ")"); }
+      w.Playground.state = keepState; w.setView("home"); await sleep(0);
+      if (keepCurrent) w.eval("current = chats.find((c) => c.id === " + JSON.stringify(keepCurrent.id) + ") || current");
+    }
+  });
   await tryIt("remote keyboard respects viewer layout, committed text, shortcuts and held physical keys", async () => {
     const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
     try {

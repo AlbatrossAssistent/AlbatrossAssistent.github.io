@@ -6242,7 +6242,7 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames"]) {
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground"]) {
     const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
@@ -6301,7 +6301,7 @@ function setView(v, opt) {
   if (v === "jarvis" && pcLocked) { ensureUnlocked("Jarvis").then(ok => ok && setView("jarvis", opt)); return; }
   const wasHome = document.body.classList.contains("home-view");
   // remembered, so the next start opens here again instead of on Home (only places that make sense to come back to)
-  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts"].includes(v) ? v : "chat");
+  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts", "playground"].includes(v) ? v : "chat");
   document.body.classList.toggle("home-view", v === "home");
   if (wasHome && v !== "home") setTimeout(() => window.wallAnim && window.wallAnim.enter(), 0);
   document.body.classList.toggle("jarvis-view", v === "jarvis");
@@ -6321,6 +6321,7 @@ function setView(v, opt) {
   document.body.classList.toggle("shortcuts-view", v === "shortcuts");
   document.body.classList.toggle("learning-view", v === "learning");
   document.body.classList.toggle("aigames-view", v === "aigames");
+  document.body.classList.toggle("playground-view", v === "playground");
   $("#goHome").classList.toggle("on", v === "home");
   $("#goJarvis").classList.toggle("on", v === "jarvis");
   $("#goNotes").classList.toggle("on", v === "notes");
@@ -6332,13 +6333,15 @@ function setView(v, opt) {
   $("#goShortcuts").classList.toggle("on", v === "shortcuts");
   $("#goLearning").classList.toggle("on", v === "learning");
   $("#goAigames").classList.toggle("on", v === "aigames");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames"].includes(v));
+  $("#goPlayground").classList.toggle("on", v === "playground");
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
   if (v === "spare") window.spareOpen && window.spareOpen(); else window.spareClose && window.spareClose();
   if (v === "shortcuts") window.shortcutsOpen && window.shortcutsOpen(); else window.shortcutsClose && window.shortcutsClose();
   if (v === "learning") window.learningOpen(); else window.learningClose();
+  if (v === "playground") window.playgroundOpen && window.playgroundOpen(); else window.playgroundClose && window.playgroundClose();
   if (v === "aigames") window.aigamesOpen && window.aigamesOpen(opt && opt.tab); else window.aigamesClose && window.aigamesClose();
   if (v === "mail") window.mailOpen && window.mailOpen(opt);
   if (v === "notes") window.notesOpen && window.notesOpen();
@@ -6401,6 +6404,7 @@ function renderHome() {
     ["Create", [
       ["chat", TYPE_ICON.chat, "New chat", "ask, write, code"],
       ["image", I.image, "New picture", "draw, image"],
+      ["playground", $("#goPlayground svg").outerHTML, "Playground", "try the AI: edit its context, prompt and settings"],
       ["learning", $("#goLearning svg").outerHTML, "Learning", "study, quiz, maths, languages, history, geography, biology, physics", "owner"],
       ["notes", I.notes, "Notes", "lists, to-dos", "owner"],
       ["jarvis", I.jarvis, "Jarvis", "voice, talk", "owner"],
@@ -6499,6 +6503,7 @@ function renderHome() {
     else if (g === "hub") setView("hub");
     else if (g === "shortcuts") setView("shortcuts");
     else if (g === "learning") setView("learning");
+    else if (g === "playground") setView("playground");
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
@@ -8144,6 +8149,7 @@ $("#goMail").onclick = () => { setView("mail"); $("#sidebar").classList.remove("
 $("#goHub").onclick = () => { setView("hub"); $("#sidebar").classList.remove("open"); };
 $("#goShortcuts").onclick = () => { setView("shortcuts"); $("#sidebar").classList.remove("open"); };
 $("#goAigames").onclick = () => { setView("aigames"); $("#sidebar").classList.remove("open"); };
+$("#goPlayground").onclick = () => { setView("playground"); $("#sidebar").classList.remove("open"); };
 $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
@@ -8218,8 +8224,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-15.2";
+const APP_VERSION = "2026-12-16.1";
 const WHATS_NEW = [
+  ["2026-12-16.1", ["Try the new Playground (Tools → Playground). See and edit everything the AI gets: the system prompt, every message, and settings like temperature, seed and context size. Then let it reply, carry on from a reply you started, or write three versions to flip through. Bring a chat in, open the result as a chat, save sessions, or edit the raw request."]],
   ["2026-12-15.2", ["Open Learning to practise six subjects with your local AI. Every ten questions, review your answers and practise the skills you missed."]],
   ["2026-12-14.22", ["Look for grins and busy hands in Lies and Schwarzer Peter. Opponents choose their own gestures."]],
   ["2026-12-14.21", ["Lift, swap and shuffle cards in Schwarzer Peter. Grin, knock or hesitate in Lies."]],
@@ -8661,7 +8668,7 @@ if (!(store.get("termsAccepted", "") >= TERMS_VERSION)) {   // ISO dates: accept
 // Only the very first start, or when there's nothing to come back to, shows Home.
 { const last = store.get("lastView", "home");
   if (last === "chat" && !(current && current.messages && current.messages.length) && !chats.some((c) => c.messages.length)) setView("home", { restoring: true });
-  else setView(["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts"].includes(last) ? last : "home", { restoring: true }); }
+  else setView(["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts", "playground"].includes(last) ? last : "home", { restoring: true }); }
 // the Chrome sidebar starts in a sidebar chat (never in one of the normal app's chats)
 if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat");
 { const go = new URLSearchParams(location.search).get("go");
