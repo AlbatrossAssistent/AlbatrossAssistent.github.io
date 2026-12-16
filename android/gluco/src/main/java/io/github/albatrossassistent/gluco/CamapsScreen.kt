@@ -152,6 +152,7 @@ class CamapsScreen : AccessibilityService() {
     private var backTries = 0
     private var backPauseUntil = 0L
     private var cycling = false
+    private var autoCloseAt = 0L
     private fun companionCycle() {
         if (!(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) { if (!charting) hold(null); return }
         if (cycling) return
@@ -159,6 +160,16 @@ class CamapsScreen : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         // upright for as long as CamAPS is in front (the sensor alone turned it to the graph, or left it there)
         if (!charting) hold(if (root.packageName?.toString() in packages) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else null)
+        // a companion phone closes CamAPS's messages by itself (a box whose one button just acknowledges, a card with its ×):
+        // while one is open, the main screen is hidden and nothing is read. Asking boxes and typing are left alone.
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) && now - autoCloseAt >= 5_000L &&
+            root.packageName?.toString() in packages && !locked()) {
+            val box = (listOfNotNull(SpareNotes.dialog(root)) + SpareNotes.cards(root)).firstOrNull { it.optBoolean("closable") }
+            if (box != null) {
+                autoCloseAt = now
+                if (pressBox(box)) { log("Closed a CamAPS message by itself: " + box.optString("title").take(80)); return }
+            }
+        }
         val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
         if (!home) {
             // left in the landscape graph (a turn-back that did not take): on a companion phone, go back to the main screen
