@@ -278,7 +278,7 @@ window.albatrossSelfTest = async function (w) {
       w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
-  await tryIt("Playground: the request follows the edited context and settings; replies stream, continue, keep versions; Raw and To chat work", async () => {
+  await tryIt("Playground: looks like the chat, every message editable, and the AI is told which words came from the user", async () => {
     const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];
     let n = 0, made = null;
     try {
@@ -289,31 +289,49 @@ window.albatrossSelfTest = async function (w) {
           .concat(JSON.stringify({ done: true, done_reason: "stop", prompt_eval_count: 12, eval_count: 3, eval_duration: 1e8 }));
         return new w.Response(lines.join("\n") + "\n");
       };
-      const idle = async () => { for (let i = 0; i < 100 && d.querySelector("#pgStopBtn"); i++) await sleep(20); await sleep(0); };
+      const pg = () => d.querySelector("#playgroundPage");
+      const idle = async () => { for (let i = 0; i < 100 && d.querySelector("#pgSend")?.getAttribute("aria-label") === "Stop"; i++) await sleep(20); await sleep(0); };
       const field = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("input")); };
-      const msgEl = (k) => d.querySelectorAll("#playgroundPage .pg-msg")[k];
+      const say = async (t) => { field(d.querySelector("#pgPrompt"), t); d.querySelector("#pgSend").click(); await idle(); };
+      const bots = () => pg().querySelectorAll(".msg.bot");
+      const s = () => w.Playground.state, sysOf = (b) => (b.messages[0].role === "system" ? b.messages[0].content : "");
       w.Playground.state = {};
       w.setView("playground"); await sleep(30);
+      if (!pg().querySelector(".messages .inner") || !pg().querySelector(".composer .box .send")) return "not the chat's layout";
       if (d.querySelector("#pgModel").value !== "test-model:1b") return "model " + d.querySelector("#pgModel").value;
-      field(d.querySelector("#pgSystem"), "Be brief.");
-      field(d.querySelector('#playgroundPage [data-opt="temperature"]'), "0.2");
+      d.querySelector("#pgSysBtn").click(); field(d.querySelector("#pgSystem"), "Be brief."); d.querySelector("#pgSysDone").click();
+      field(pg().querySelector('[data-opt="temperature"]'), "0.2");
       field(d.querySelector("#pgStop"), "END");
-      d.querySelector("#pgNew").value = "Hi"; d.querySelector("#pgRun").click(); await idle();
-      const s = () => w.Playground.state, b0 = sent[0];
+      await say("Hi");
+      const b0 = sent[0];
       if (b0.model !== "test-model:1b" || b0.messages.map((m) => m.role + ":" + m.content).join("|") !== "system:Be brief.|user:Hi" || b0.options.temperature !== 0.2 || b0.options.stop[0] !== "END") return "request " + JSON.stringify(b0);
-      if (s().msgs[1].content !== "Hello there #1" || !/12 in · 3 out · 30\.0 tok\/s/.test(s().msgs[1].stats)) return "reply " + JSON.stringify(s().msgs[1]);
-      // Run with a reply at the end carries it on: the reply goes to the model as it is, and the new words are added
-      d.querySelector("#pgRun").click(); await idle();
-      if (sent[1].messages[2].content !== "Hello there #1" || s().msgs[1].content !== "Hello there #1Hello there #2") return "continue " + s().msgs[1].content;
-      // the user's message rewritten, then the reply written again: a second version, and the old one is still there
-      field(msgEl(0).querySelector(".pg-text"), "Hi again");
-      msgEl(1).querySelector('[data-act="regen"]').click(); await idle();
-      if (sent[2].messages.length !== 2 || sent[2].messages[1].content !== "Hi again" || s().msgs[1].content !== "Hello there #3" || s().msgs[1].alts.length !== 2) return "versions " + JSON.stringify(sent[2].messages);
-      msgEl(1).querySelector('[data-act="prev"]').click();
-      if (s().msgs[1].content !== "Hello there #1Hello there #2") return "flip " + s().msgs[1].content;
-      // a message left out isn't sent
-      msgEl(0).querySelector('[data-act="off"]').click();
-      if (w.Playground.request(s().msgs).messages.some((m) => m.content === "Hi again")) return "left-out message was sent";
+      if (!pg().querySelector(".msg.user .text") || bots()[0].querySelector(".md").textContent.trim() !== "Hello there #1" || !/12 in · 3 out · 30\.0 tok\/s/.test(bots()[0].querySelector(".mstat").textContent)) return "reply " + bots()[0].textContent;
+      if (bots()[0].querySelector(".pg-by")) return "an untouched reply is marked as the user's";
+      // the AI's reply edited in place: marked, and the AI is told what it had written
+      bots()[0].querySelector('[data-act="edit"]').click();
+      field(pg().querySelector(".pg-edit .pg-edit-text"), "Hello there, edited"); pg().querySelector('.pg-edit [data-act="save"]').click();
+      if (bots()[0].querySelector(".pg-by")?.textContent !== "edited by you") return "no edited mark";
+      await say("Next?");
+      const n1 = sysOf(sent[1]);
+      if (!/Reply 1 .*edited by the user\. You had written: “Hello there #1”/.test(n1) || sent[1].messages[2].content !== "Hello there, edited") return "note " + n1;
+      // a reply written as the AI, then carried on by the model: the beginning is the user's
+      pg().querySelector('[data-addrole="assistant"]').click();
+      field(d.querySelector("#pgPrompt"), "I think"); d.querySelector("#pgSend").click(); await sleep(0);
+      if (sent.length !== 2) return "writing as the AI ran the model";
+      if (bots()[2].querySelector(".pg-by")?.textContent !== "written by you") return "no written mark";
+      d.querySelector("#pgSend").click(); await idle();
+      if (!/The reply you are writing now: the user wrote its beginning \(“I think”\)/.test(sysOf(sent[2])) || sent[2].messages.at(-1).content !== "I think") return "continue " + sysOf(sent[2]);
+      if (s().msgs.at(-1).content !== "I thinkHello there #3" || bots()[2].querySelector(".pg-by")?.textContent !== "started by you") return "started " + s().msgs.at(-1).content;
+      // written again: a second version; the old one is still there
+      bots()[1].querySelector('[data-act="regen"]').click(); await idle();
+      if (s().msgs[3].content !== "Hello there #4" || s().msgs[3].alts.length !== 2) return "versions " + JSON.stringify(s().msgs[3]);
+      bots()[1].querySelector('[data-act="prev"]').click();
+      if (s().msgs[3].content !== "Hello there #2") return "flip " + s().msgs[3].content;
+      // left out, and the note switched off
+      pg().querySelector('.msg.user [data-act="off"]').click();
+      if (w.Playground.nextRequest().messages.some((m) => m.content === "Hi")) return "left-out message was sent";
+      d.querySelector("#pgTell").click();
+      if (/Note: the user can edit/.test(sysOf(w.Playground.nextRequest()))) return "note still sent when switched off";
       // Raw: the JSON comes back into the playground
       w.Playground.applyRaw(JSON.stringify({ model: "test-model:1b", messages: [{ role: "system", content: "S" }, { role: "user", content: "Q" }], options: { temperature: 1, stop: ["a\nb"] }, think: false }));
       if (s().system !== "S" || s().msgs.length !== 1 || s().opts.temperature !== "1" || s().think !== "off" || s().stop !== "a\\nb") return "raw " + JSON.stringify(s());
@@ -322,7 +340,7 @@ window.albatrossSelfTest = async function (w) {
       if (!made || made.system !== "S" || made.messages.length !== 1 || made.messages[0].content !== "Q") return "to chat " + JSON.stringify(made && made.messages);
       return true;
     } finally {
-      w.api = savedApi; w.models = undefined; ev("models = " + JSON.stringify(keepModels));
+      w.api = savedApi; ev("models = " + JSON.stringify(keepModels));
       if (made) { w.eval("chats = chats.filter((c) => c.id !== " + JSON.stringify(made.id) + ")"); }
       w.Playground.state = keepState; w.setView("home"); await sleep(0);
       if (keepCurrent) w.eval("current = chats.find((c) => c.id === " + JSON.stringify(keepCurrent.id) + ") || current");

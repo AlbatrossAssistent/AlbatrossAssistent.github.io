@@ -8224,8 +8224,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-16.1";
+const APP_VERSION = "2026-12-16.2";
 const WHATS_NEW = [
+  ["2026-12-16.2", ["The Playground now looks like a normal chat, with its settings beside it. Edit any message with ✎, including the AI's own replies. Anything you write or change in a reply is marked “written by you” or “edited by you”, and the AI is told those words came from you."]],
   ["2026-12-16.1", ["Try the new Playground (Tools → Playground). See and edit everything the AI gets: the system prompt, every message, and settings like temperature, seed and context size. Then let it reply, carry on from a reply you started, or write three versions to flip through. Bring a chat in, open the result as a chat, save sessions, or edit the raw request."]],
   ["2026-12-15.2", ["Open Learning to practise six subjects with your local AI. Every ten questions, review your answers and practise the skills you missed."]],
   ["2026-12-14.22", ["Look for grins and busy hands in Lies and Schwarzer Peter. Opponents choose their own gestures."]],
