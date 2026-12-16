@@ -1,0 +1,111 @@
+// 3D models from a picture: TRELLIS.2 (Microsoft, MIT license) in ComfyUI, with PBR materials (base colour, metallic, roughness,
+// normal map, ambient occlusion), saved as a GLB file. The workflow is ComfyUI's own "TRELLIS.2 image to model" template
+// (comfyui_workflow_templates: 3d_pixal3d_trellis2_image_to_model.json) with its switch set to TRELLIS.2, written out here in
+// ComfyUI's API format. Text to 3D is a picture first (any picture model), then this.
+//
+// The files (Comfy-Org's repackaged ones on Hugging Face, ~9 GB): see FILES. The 3D models made are kept on the PC in
+// Downloads\Moonbase\<space>\3D Models; the website reads them in pieces through /pc/3d/file (they're too big for a chat).
+
+const fs = require("fs");
+const path = require("path");
+
+const NAME = "trellis2:comfyui";
+// [ComfyUI models folder, file]
+const FILES = {
+  model: ["diffusion_models", "trellis_2_int8_convrot.safetensors"],
+  shapeVae: ["vae", "trellis_2_shape_vae_bf16.safetensors"],
+  textureVae: ["vae", "trellis_2_texture_vae_bf16.safetensors"],
+  vision: ["clip_vision", "dino_v3_L_naf_fp32.safetensors"],
+  bg: ["background_removal", "birefnet.safetensors"],
+};
+const DETAILS = { family: "trellis2", parameter_size: "4B", format: "comfyui", threed: true, pbr: true };
+
+// how detailed: "fast" for a quick look, "high" as in ComfyUI's template (4K textures, 700k faces before baking)
+const QUALITY = {
+  fast: { upsample: 1024, remesh: 512, faces: 200000, unwrap: 2048, texture: 2048, normal: 1024, ao: 512, aoSamples: 32 },
+  standard: { upsample: 1536, remesh: 768, faces: 400000, unwrap: 2048, texture: 2048, normal: 2048, ao: 1024, aoSamples: 64 },
+  high: { upsample: 1536, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64 },
+};
+
+function workflow({ image, quality = "standard", seed }) {
+  const Q = QUALITY[quality] || QUALITY.standard;
+  const s = Number.isFinite(seed) ? Math.abs(Math.round(seed)) % 2 ** 32 : Math.floor(Math.random() * 2 ** 32);
+  const K = (model, positive, negative, latent, sd, steps, cfg, scheduler = "normal") => ({ class_type: "KSampler", inputs: { model, seed: sd, steps, cfg, sampler_name: "euler", scheduler, positive, negative, latent_image: latent, denoise: 1 } });
+  return {
+    // the picture: background removed, the subject cropped square (pad_factor 1.0 for TRELLIS.2)
+    1: { class_type: "LoadImage", inputs: { image } },
+    2: { class_type: "LoadBackgroundRemovalModel", inputs: { bg_removal_name: FILES.bg[1] } },
+    3: { class_type: "RemoveBackground", inputs: { bg_removal_model: ["2", 0], image: ["1", 0] } },
+    4: { class_type: "ImageCropToMask", inputs: { images: ["1", 0], masks: ["3", 0], width: 1024, height: 1024, pad_factor: 1.0, grow_mask: 0, background: "#000000" } },
+    5: { class_type: "CLIPVisionLoader", inputs: { clip_name: FILES.vision[1] } },
+    6: { class_type: "Trellis2Conditioning", inputs: { clip_vision_model: ["5", 0], image: ["4", 0] } },
+    // the model, tuned per stage as in the original pipeline (CFG override + rescale)
+    10: { class_type: "UNETLoader", inputs: { unet_name: FILES.model[1], weight_dtype: "default" } },
+    11: { class_type: "CFGOverride", inputs: { model: ["10", 0], cfg: 1, start_percent: 0.667, end_percent: 1 } },
+    12: { class_type: "RescaleCFG", inputs: { model: ["11", 0], multiplier: 0.7 } },
+    13: { class_type: "ModelSamplingSD3", inputs: { model: ["12", 0], shift: 5 } },
+    14: { class_type: "CFGOverride", inputs: { model: ["10", 0], cfg: 1, start_percent: 0.769, end_percent: 1 } },
+    15: { class_type: "RescaleCFG", inputs: { model: ["14", 0], multiplier: 0.5 } },
+    16: { class_type: "VAELoader", inputs: { vae_name: FILES.shapeVae[1] } },
+    17: { class_type: "VAELoader", inputs: { vae_name: FILES.textureVae[1] } },
+    // 1) the rough structure (which voxels are filled)
+    20: { class_type: "EmptyTrellis2LatentStructure", inputs: { batch_size: 1 } },
+    21: K(["13", 0], ["6", 0], ["6", 1], ["20", 0], s, 12, 7.5),
+    22: { class_type: "VaeDecodeStructureTrellis2", inputs: { samples: ["21", 0], vae: ["16", 0], resolution: "32" } },
+    // 2) the shape, then the shape at a higher resolution
+    23: { class_type: "Trellis2ShapeStage", inputs: { positive: ["6", 0], negative: ["6", 1], voxel: ["22", 0] } },
+    24: K(["15", 0], ["23", 0], ["23", 1], ["23", 2], s + 1, 20, 7.5),
+    25: { class_type: "Trellis2UpsampleStage", inputs: { positive: ["23", 0], negative: ["23", 1], shape_latent: ["24", 0], vae: ["16", 0], target_resolution: Q.upsample } },
+    26: K(["15", 0], ["25", 0], ["25", 1], ["25", 2], s + 2, 12, 7.5, "simple"),
+    27: { class_type: "VaeDecodeShapeTrellis", inputs: { samples: ["26", 0], vae: ["16", 0] } },
+    // 3) the materials, as coloured voxels (base colour, metallic, roughness, alpha)
+    28: { class_type: "Trellis2TextureStage", inputs: { positive: ["25", 0], negative: ["25", 1], shape_latent: ["26", 0] } },
+    29: K(["10", 0], ["28", 0], ["28", 1], ["28", 2], s + 3, 12, 1),
+    30: { class_type: "VaeDecodeTextureTrellis", inputs: { samples: ["29", 0], vae: ["17", 0], shape_subdivides: ["27", 1] } },
+    // 4) a clean mesh with UVs, and the textures baked onto it
+    40: { class_type: "RemeshMesh", inputs: { mesh: ["27", 0], resolution: Q.remesh, sign_mode: "udf", "sign_mode.qef": false, "sign_mode.drop_inverted_components": false, "sign_mode.drop_enclosed_components": false, band: 1, project_back: 0, fix_poles: false, smooth_iters: 20, drop_small_components: 0.01, precluster_max_verts: 20000000 } },
+    41: { class_type: "DecimateMesh", inputs: { mesh: ["40", 0], target_face_count: Q.faces, placement_mode: "midpoint" } },
+    42: { class_type: "MeshSmoothNormals", inputs: { mesh: ["41", 0], crease_angle: 180 } },
+    43: { class_type: "UnwrapMesh", inputs: { mesh: ["42", 0], segmenter: "pec", resolution: Q.unwrap, padding: 1, weld_distance: 0.0002 } },
+    44: { class_type: "BakeTextureFromVoxel", inputs: { mesh: ["43", 0], voxel_colors: ["30", 0], texture_size: Q.texture, reference_mesh: ["27", 0] } },
+    45: { class_type: "BakeNormalMapFromMesh", inputs: { low_poly: ["43", 0], high_poly: ["40", 0], resolution: Q.normal, cage_distance: 0.05, ignore_backfaces: true } },
+    46: { class_type: "BakeAmbientOcclusion", inputs: { low_poly: ["43", 0], high_poly: ["40", 0], resolution: Q.ao, samples: Q.aoSamples, max_distance: 0.71, strength: 1, bias: 0.01 } },
+    47: { class_type: "ApplyTextureToMesh", inputs: { mesh: ["43", 0], base_color: ["44", 0], metallic: ["44", 1], roughness: ["44", 2], occlusion: ["46", 0], normal_map: ["45", 0] } },
+    48: { class_type: "MeshSmoothNormals", inputs: { mesh: ["47", 0], crease_angle: 180 } },
+    49: { class_type: "SaveGLB", inputs: { mesh: ["48", 0], filename_prefix: "3d/moonbase" } },
+  };
+}
+// what each stage is called while it runs (for the progress line)
+const STAGES = { 3: "Cutting out the subject", 21: "Finding the rough shape", 24: "Shaping", 26: "Adding detail", 29: "Painting the materials", 40: "Making a clean mesh", 43: "Unfolding the surface", 44: "Baking the colours", 45: "Baking the normal map", 46: "Baking the shadows", 49: "Saving the model" };
+
+// ---------- the 3D models on the PC ----------
+const dirOf = (space) => { const sp = require("./spaces"); return path.join(sp.baseOf(space), "3D Models"); };
+const SAFE = /^[\w .()-]{1,160}\.glb$/i;
+function keep(buf, space, tag) {
+  const dir = dirOf(space); fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+  const name = `${stamp}-${String(tag || "model").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "model"}.glb`;
+  fs.writeFileSync(path.join(dir, name), buf);
+  return { kind: "3d", name, rel: "3D Models/" + name, size: buf.length };
+}
+// POST /pc/3d/file { name, offset }: a piece of a 3D model (1 MB, base64); /pc/3d/list: the ones there are
+function handle(method, p, body, space) {
+  let j = {}; try { j = JSON.parse(body || "{}"); } catch { return [400, { error: "Bad request" }]; }
+  const dir = dirOf(space);
+  if (p === "/pc/3d/list") {
+    let list = []; try { list = fs.readdirSync(dir).filter((f) => SAFE.test(f)).map((f) => { const st = fs.statSync(path.join(dir, f)); return { name: f, size: st.size, at: st.mtimeMs }; }).sort((a, b) => b.at - a.at).slice(0, 200); } catch {}
+    return [200, { models: list }];
+  }
+  if (p === "/pc/3d/file") {
+    const name = path.basename(String(j.name || ""));
+    if (!SAFE.test(name)) return [400, { error: "Not a 3D model" }];
+    const f = path.join(dir, name);
+    let st; try { st = fs.statSync(f); } catch { return [404, { error: "That 3D model isn't on the PC any more" }]; }
+    const off = Math.max(0, Math.floor(Number(j.offset) || 0)), len = Math.min(1 << 20, Math.max(0, st.size - off));
+    const buf = Buffer.alloc(len); const fd = fs.openSync(f, "r"); try { fs.readSync(fd, buf, 0, len, off); } finally { fs.closeSync(fd); }
+    return [200, { size: st.size, offset: off, data: buf.toString("base64") }];
+  }
+  return [404, { error: "Unknown 3D request" }];
+}
+
+module.exports = { NAME, FILES, DETAILS, QUALITY, STAGES, workflow, keep, handle };

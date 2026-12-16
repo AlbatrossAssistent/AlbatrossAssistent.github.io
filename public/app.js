@@ -844,12 +844,12 @@ function fillModelSelect() {
   const opt = (m, parent) => {
     const o = document.createElement("option");
     o.value = m.name;
-    o.textContent = (m.running ? "● " : "") + m.name + (m.kind === "vision" ? " (vision)" : "") + (m.details?.video ? " (video)" : "") + (m.cloud ? " (cloud)" : "");
+    o.textContent = (m.running ? "● " : "") + m.name + (m.kind === "vision" ? " (vision)" : "") + (m.details?.video ? " (video)" : "") + (m.details?.threed ? " (3D)" : "") + (m.cloud ? " (cloud)" : "");
     parent.appendChild(o);
   };
   if (pics.length) {
     const g1 = document.createElement("optgroup"), g2 = document.createElement("optgroup");
-    g1.label = "Chat models"; g2.label = "Picture models (every message makes a picture)";
+    g1.label = "Chat models"; g2.label = "Picture, video and 3D models (every message makes one)";
     list.forEach(m => opt(m, g1)); pics.forEach(m => opt(m, g2)); sel.append(g1, g2);
   } else list.forEach(m => opt(m, sel));
   const want = imageMode ? S.imageModel : (S.pickedImage && pics.some(m => m.name === S.pickedImage) ? S.pickedImage : S.model);
@@ -857,7 +857,18 @@ function fillModelSelect() {
   if (!imageMode) speechOptions(sel);
   fillCtxModels();
 }
-function imageModels() { return models.filter(m => m.kind === "image"); }
+const ICON_CUBE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4L12 21.2 4 16.7V7.3z"/><path d="M4 7.3 12 12l8-4.7M12 12v9.2"/></svg>';
+function card3d(m) {
+  const b = document.createElement("button"); b.className = "card3d";
+  b.innerHTML = `${ICON_CUBE}<span><strong>Open in 3D</strong><small></small></span>`;
+  b.querySelector("small").textContent = `${(m.model3d.size / 1e6).toFixed(1)} MB GLB · PBR materials · on the PC in 3D Models`;
+  b.onclick = () => window.view3d && view3d.open({ name: m.model3d.name, title: m.asked || m.prompt });
+  return b;
+}
+function imageModels() { return models.filter(m => m.kind === "image" && !m.details?.threed); }
+// the 3D model (TRELLIS.2 on the PC): a picture becomes a 3D model with PBR materials; text first becomes a picture
+function threedModel() { return models.find(m => m.kind === "image" && m.details?.threed)?.name || ""; }
+window.threedModel = threedModel;
 function pickImageModel() { const l = imageModels(); return (l.find(m => m.name === S.imageModel) || l[0])?.name || ""; }
 function fillImgModels() {
   const sel = $("#imgModel"); if (!sel) return;
@@ -885,7 +896,7 @@ function renderModelTable() {
   for (const m of models) {
     const tr = document.createElement("tr");
     const size = m.size ? (m.size / 1e9).toFixed(1) + " GB" : "—";
-    const kind = (m.details?.video ? "Video generation" : { text: "Text", vision: "Text + images", image: "Image generation", embed: "Embeddings" }[m.kind]) + (m.cloud ? " · cloud" : "");
+    const kind = (m.details?.threed ? "3D generation (picture or text → 3D, PBR)" : m.details?.video ? "Video generation" : { text: "Text", vision: "Text + images", image: "Image generation", embed: "Embeddings" }[m.kind]) + (m.cloud ? " · cloud" : "");
     tr.innerHTML = `<td><strong></strong><span class="pill"></span></td><td>${size}</td><td>${kind}</td><td>${m.running ? '● Loaded <button class="btn unload" style="min-height:28px;padding:0 10px;margin-left:6px">Unload</button>' : "—"}</td>`;
     tr.querySelector("strong").textContent = m.name;
     tr.querySelector(".pill").textContent = m.details?.parameter_size || "";
@@ -1950,6 +1961,7 @@ function fillBot(d, m, idx, live) {
   if (m.genImage !== undefined) {
     if (m.genImage) {
       const im = document.createElement("img"); im.className = "gen-img" + (Date.now() - (m.genAt || 0) < 4000 ? " fresh" : ""); im.alt = m.prompt || "Generated image"; im.src = "data:" + (m.genMime || "image/png") + ";base64," + m.genImage; c.appendChild(im);
+      if (m.model3d) c.appendChild(card3d(m));
       if (guestMode) {
         const gw = document.createElement("div"); gw.className = "guest-img-note";
         gw.textContent = "⚠ Saved on the host PC · can be seen by the PC's owner";
@@ -1980,6 +1992,7 @@ function fillBot(d, m, idx, live) {
   const a = d.querySelector(".actions");
   a.innerHTML = "";
   if (live) return;
+  if (m.model3d) a.appendChild(actBtn(ICON_CUBE, "Open the 3D model", () => window.view3d && view3d.open({ name: m.model3d.name, title: m.asked || m.prompt })));
   if (m.genImage) a.appendChild(actBtn(ICON.dl, m.video ? "Download video (animated WEBP; the WebM video is on the PC in Pictures)" : "Download image", () => download(m.video ? "albatross-video.webp" : "burrow-image.png", b64ToBlob(m.genImage, m.genMime || "image/png"))));
   if (m.genImage && window.upscaleOk && !m.sharper && !guestMode && !m.video) a.appendChild(actBtn(ICON_SHARP, "Make it sharper (2× larger, Real-ESRGAN)", (e) => sharpen(m, e.currentTarget)));
   else {
@@ -3138,8 +3151,9 @@ async function send(textOverride, opts = {}) {
   if (!connected) { await connect(); if (!connected) return; }
   // Pictures: a new one goes to the chosen image model. Changing a picture (an attached photo, or a follow-up
   // like "make it night" right after one) goes to a model that can edit, such as OmniGen2, with the picture attached.
-  const canEdit = (n) => models.find(m => m.name === n && m.kind === "image" && m.details?.edit)?.name;
+  const canEdit = (n) => models.find(m => m.name === n && m.kind === "image" && (m.details?.edit || m.details?.threed))?.name;
   const editModel = canEdit($("#model").value) || canEdit(S.imageModel) || models.find(m => m.kind === "image" && m.details?.edit)?.name || "";
+  const pick3d = !!models.find(m => m.name === $("#model").value && m.details?.threed);
   const lastPic = [...current.messages].reverse().find(m => m.role === "assistant")?.genImage || "";
   const editVerb = /^(please |bitte )?(make|turn|change|add|remove|put|give|replace|edit|colou?r|mach|mache|füge|entferne|ändere|verwandle|ersetze|färbe)\b/i.test(text);
   let refs = [];
@@ -3148,11 +3162,12 @@ async function send(textOverride, opts = {}) {
   // photos attached plus a question about them ("which of these bananas are good?", "welches Bild zeigt…?") is for a model that
   // looks at them, never for drawing a new picture
   const askingAbout = !!atts.length && /\?/.test(text) && !/\b(draw|paint|generate|create|make|render|zeichne|male|mal|erstelle|generiere|mach)\b/i.test(text);
-  let asImage = (!!text || (wantImage && atts.length)) && !fileTool && (wantImage || !!pickedImg || (picturesOn && !askingAbout && wantsImage(text)) || (picturesOn && !askingAbout && !!atts.length && !!editModel && editVerb));
+  let asImage = (!!text || ((wantImage || models.some(m => m.name === $("#model").value && m.details?.threed)) && atts.length)) && !fileTool && (wantImage || !!pickedImg || (picturesOn && !askingAbout && wantsImage(text)) || (picturesOn && !askingAbout && !!atts.length && !!editModel && editVerb));
   if (asImage && atts.length) {
     if (editModel) refs = atts.slice(0, 3);
     else asImage = false;                               // a vision model will look at the photo instead
-  } else if (asImage && editModel && lastPic && !wantsNewPicture(text) && (editVerb || /^(now|then|again|but|same|more|less|jetzt|nun|und|nochmal|gleich|mehr|weniger)\b/i.test(text))) refs = [lastPic];
+  } else if (asImage && pick3d) { if (lastPic && !wantsNewPicture(text) && (!text || /^(make|turn|now|this|that|it|das|mach|jetzt)\b|\b3d\b/i.test(text))) refs = [lastPic]; }
+  else if (asImage && editModel && lastPic && !wantsNewPicture(text) && (editVerb || /^(now|then|again|but|same|more|less|jetzt|nun|und|nochmal|gleich|mehr|weniger)\b/i.test(text))) refs = [lastPic];
   const imgModel = refs.length ? editModel : (pickedImg ? pickedImg.name : pickImageModel());
   if (asImage && !imgModel) asImage = false;
   const model = asImage ? imgModel : (pickedImg ? S.model || models.find(m => m.kind !== "image" && m.kind !== "embed")?.name : $("#model").value);
@@ -5429,8 +5444,10 @@ async function generateImage(model, prompt, refs = []) {
   const t0 = performance.now();
   let genPcFile = null;
   const isVid = !!models.find(m => m.name === model)?.details?.video;     // a video model (Settings → Models → Add a model file)
+  const is3d = !!models.find(m => m.name === model)?.details?.threed;     // the 3D model: picture (or text) → GLB
+  if (is3d) { body.pictureModel = pickImageModel(); body.quality = S.img.q3d || "standard"; delete body.width; delete body.height; delete body.steps; }
   let drawing = false, loadSeconds = 0, loadPct = null, loadNote = model;
-  const drawLabel = isVid ? "Rendering video" : "Drawing image";
+  const drawLabel = is3d ? "Building the 3D model" : isVid ? "Rendering video" : "Drawing image";
   card.update("Starting the model", model);
   const stopWatch = watchLoading(model, pct => {
     loadPct = pct; card.update("Loading model", loadNote, pct);
@@ -5439,6 +5456,7 @@ async function generateImage(model, prompt, refs = []) {
     const res = await jobApi("/api/generate", body, signal);
     await readNdjson(res, j => {
       if (j.error) throw new Error(j.error);
+      if (is3d && j.status && !/^(Loading|Starting)/.test(j.status)) { if (!drawing) { drawing = true; stopWatch(); card.draw(); } card.update(drawLabel, j.status); if (!j.total && !j.preview) return; }
       if (j.status && !drawing) {
         const elapsed = /^(Loading|Starting).*?(\d+) s$/.exec(j.status);
         if (elapsed) loadSeconds = Number(elapsed[2]);
@@ -5459,6 +5477,7 @@ async function generateImage(model, prompt, refs = []) {
         if (j.preview) card.preview(j.preview, j.mime);
       }
       if (j.pcFile) genPcFile = j.pcFile;
+      if (j.model3d) reply.model3d = j.model3d;
       const img = j.image || j.images?.[0];
       if (img) { reply.genImage = img; reply.genAt = Date.now(); if (j.mime && j.mime !== "image/png") reply.genMime = j.mime; if (j.video) reply.video = true; }
     });
@@ -5468,7 +5487,7 @@ async function generateImage(model, prompt, refs = []) {
   } finally {
     stopWatch(); card.stop(); controller = null; setBusy(false); delete reply.phase;
     if (reply.genImage) {
-      reply.stats = `${model} · ${reply.video ? "video · " : ""}${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      reply.stats = reply.model3d ? `${model} · 3D model · ${(reply.model3d.size / 1e6).toFixed(1)} MB · ${((performance.now() - t0) / 1000).toFixed(0)}s` : `${model} · ${reply.video ? "video · " : ""}${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
       conversation.messages.push(reply); conversation.updated = Date.now(); saveChats();
       if (guestMode) sendGuestRecap(conversation, model, genPcFile ? [genPcFile] : []);
     }
@@ -6242,8 +6261,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground", "goBoard"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List|Board/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6293,7 +6312,7 @@ loadImgFields();
 function setView(v, opt) {
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
-  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].includes(v)) {
+  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts", "board"].includes(v)) {
     toast("Not available in guest mode");
     return;
   }
@@ -6322,6 +6341,7 @@ function setView(v, opt) {
   document.body.classList.toggle("learning-view", v === "learning");
   document.body.classList.toggle("aigames-view", v === "aigames");
   document.body.classList.toggle("playground-view", v === "playground");
+  document.body.classList.toggle("board-view", v === "board");
   $("#goHome").classList.toggle("on", v === "home");
   $("#goJarvis").classList.toggle("on", v === "jarvis");
   $("#goNotes").classList.toggle("on", v === "notes");
@@ -6334,7 +6354,8 @@ function setView(v, opt) {
   $("#goLearning").classList.toggle("on", v === "learning");
   $("#goAigames").classList.toggle("on", v === "aigames");
   $("#goPlayground").classList.toggle("on", v === "playground");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground"].includes(v));
+  $("#goBoard").classList.toggle("on", v === "board");
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground", "board"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
@@ -6342,6 +6363,7 @@ function setView(v, opt) {
   if (v === "shortcuts") window.shortcutsOpen && window.shortcutsOpen(); else window.shortcutsClose && window.shortcutsClose();
   if (v === "learning") window.learningOpen(); else window.learningClose();
   if (v === "playground") window.playgroundOpen && window.playgroundOpen(); else window.playgroundClose && window.playgroundClose();
+  if (v === "board") window.boardOpen && window.boardOpen(); else window.boardClose && window.boardClose();
   if (v === "aigames") window.aigamesOpen && window.aigamesOpen(opt && opt.tab); else window.aigamesClose && window.aigamesClose();
   if (v === "mail") window.mailOpen && window.mailOpen(opt);
   if (v === "notes") window.notesOpen && window.notesOpen();
@@ -6405,6 +6427,7 @@ function renderHome() {
       ["chat", TYPE_ICON.chat, "New chat", "ask, write, code"],
       ["image", I.image, "New picture", "draw, image"],
       ["playground", $("#goPlayground svg").outerHTML, "Playground", "try the AI: edit its context, prompt and settings"],
+      ["board", $("#goBoard svg").outerHTML, "Nodes", "connect boxes: text, AI, pictures, 3D models", "owner"],
       ["learning", $("#goLearning svg").outerHTML, "Learning", "study, quiz, maths, languages, history, geography, biology, physics", "owner"],
       ["notes", I.notes, "Notes", "lists, to-dos", "owner"],
       ["jarvis", I.jarvis, "Jarvis", "voice, talk", "owner"],
@@ -6504,6 +6527,7 @@ function renderHome() {
     else if (g === "shortcuts") setView("shortcuts");
     else if (g === "learning") setView("learning");
     else if (g === "playground") setView("playground");
+    else if (g === "board") setView("board");
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
@@ -8150,6 +8174,7 @@ $("#goHub").onclick = () => { setView("hub"); $("#sidebar").classList.remove("op
 $("#goShortcuts").onclick = () => { setView("shortcuts"); $("#sidebar").classList.remove("open"); };
 $("#goAigames").onclick = () => { setView("aigames"); $("#sidebar").classList.remove("open"); };
 $("#goPlayground").onclick = () => { setView("playground"); $("#sidebar").classList.remove("open"); };
+$("#goBoard").onclick = () => { setView("board"); $("#sidebar").classList.remove("open"); };
 $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
@@ -8224,8 +8249,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-16.3";
+const APP_VERSION = "2026-12-16.4";
 const WHATS_NEW = [
+  ["2026-12-16.4", ["3D models: pick “trellis2:comfyui (3D)” and describe something, or attach a photo. Your PC makes a 3D model with real materials (metal, roughness, normal maps). Open it in 3D right in the chat: turn it, zoom in, change the light, or look at each material channel.", "New: Nodes (Tools → Nodes). Connect boxes with wires: text → AI → picture → 3D model → 3D viewer. What one box makes goes into the next.", "Lists have a 3D step: it turns the pictures of the step before into 3D models."]],
   ["2026-12-16.3", ["In the Playground, the AI now takes whatever you write in its replies as its own words. The “written by you” and “edited by you” marks are only for you. To tell the AI anyway, switch on “Tell the AI what you wrote” in the Playground's settings."]],
   ["2026-12-16.2", ["The Playground now looks like a normal chat, with its settings beside it. Edit any message with ✎, including the AI's own replies. Anything you write or change in a reply is marked “written by you” or “edited by you”, and the AI is told those words came from you."]],
   ["2026-12-16.1", ["Try the new Playground (Tools → Playground). See and edit everything the AI gets: the system prompt, every message, and settings like temperature, seed and context size. Then let it reply, carry on from a reply you started, or write three versions to flip through. Bring a chat in, open the result as a chat, save sessions, or edit the raw request."]],

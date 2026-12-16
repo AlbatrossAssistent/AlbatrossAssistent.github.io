@@ -55,6 +55,10 @@ const MODELS = {
     details: { family: "omnigen2", parameter_size: "4B", format: "comfyui", edit: true },   // edit: takes reference pictures
   },
 };
+// and the 3D model: TRELLIS.2, a picture becomes a 3D model with PBR materials (threed.js)
+const T3 = require("./threed");
+MODELS[T3.NAME] = { files: T3.FILES, details: T3.DETAILS };
+const is3d = (name) => !!(MODELS[name] && MODELS[name].details.threed);
 // plus the picture and video models added by dropping a file into Settings → Models (comfyflows.js, modelsetup.js)
 const flows = require("./comfyflows");
 function syncCustom() {
@@ -65,7 +69,7 @@ syncCustom();
 const QWEN = "qwen-image-2.1:comfyui", ZIMAGE = "z-image-turbo:comfyui";
 // the default when a request names no (or an unknown) picture model: Z-Image Turbo when it is installed (it fits the graphics card whole, so it is
 // much quicker), else Qwen-Image. Pictures that edit a picture are sent to a model that can edit by the website.
-const defaultModel = () => (hasFiles(ZIMAGE) ? ZIMAGE : QWEN);
+const defaultModel = () => (hasFiles(ZIMAGE) ? ZIMAGE : hasFiles(QWEN) ? QWEN : Object.keys(MODELS).find((n) => !is3d(n) && !MODELS[n].details.video && hasFiles(n)) || QWEN);
 const hasPython = () => fs.existsSync(path.join(COMFY_DIR, "python_embeded", "python.exe"));
 const hasFiles = (name) => Object.values(MODELS[name].files).every(([dir, f]) => fs.existsSync(M(dir, f)));
 const installed = () => hasPython() && Object.keys(MODELS).some(hasFiles);
@@ -278,6 +282,20 @@ async function generate(body, emit, signal, log) {
   idleLog = log;
   if (body.keepMinutes) setKeep(body.keepMinutes);
   const name = isComfy(body.model) ? body.model : defaultModel();
+  if (is3d(name) && body.warm) { emit({ model: name, done: true }); return; }      // nothing to warm up: it loads with its first picture
+  // text to 3D: a picture first (the picture model asked for, or the default one), then the 3D model from it
+  if (is3d(name) && !(body.images || []).length) {
+    if (!String(body.prompt || "").trim()) throw new Error("Give the 3D model a picture, or describe what to make");
+    const pic = isComfy(body.pictureModel) && !is3d(body.pictureModel) ? body.pictureModel : defaultModel();
+    let img = "";
+    const prompt = String(body.prompt).trim() + ", a single object, whole and centred, plain light grey background, soft even studio light, no shadow on the ground, product photo";
+    await generate({ model: pic, prompt, width: 1024, height: 1024, keepMinutes: body.keepMinutes, _space: body._space, seed: body.seed }, (o) => {
+      if (o.done) { img = o.image || ""; if (img) emit({ model: name, preview: img, mime: o.mime || "image/png", status: "The picture is ready: now the 3D model", done: false }); return; }
+      emit({ ...o, model: name, status: o.status ? "Picture: " + o.status : o.total ? "Drawing the picture first" : o.status, done: false });
+    }, signal, log);
+    if (!img) throw new Error("The picture for the 3D model didn't come out");
+    body = { ...body, images: [img], fromPrompt: true };
+  }
   busy++;
   try {
     // out of the time frame, or another picture model than last time (it has to come from disk anyway, and the old one would
@@ -318,9 +336,11 @@ async function generateOnce(body, emit, signal, log) {
   await new Promise((ok, fail) => { ws.once("open", ok); ws.once("error", fail); });
   try {
     loaded = true; lastModel = name;
-    const refs = MODELS[name].details.edit ? await uploadRefs(body.images) : [];
-    if (refs.length) log(`${name.split(":")[0]}: editing with ${refs.length} reference picture${refs.length > 1 ? "s" : ""}`);
-    const wf = MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts);
+    const threeD = is3d(name);
+    const refs = MODELS[name].details.edit || threeD ? await uploadRefs(threeD ? (body.images || []).slice(0, 1) : body.images) : [];
+    if (threeD && !refs.length) throw new Error("The 3D model needs a picture to start from");
+    if (refs.length) log(threeD ? `${name.split(":")[0]}: a 3D model from the picture` : `${name.split(":")[0]}: editing with ${refs.length} reference picture${refs.length > 1 ? "s" : ""}`);
+    const wf = threeD ? T3.workflow({ image: refs[0], quality: body.quality, seed: opts.seed }) : MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts);
     const r = await fetch(COMFY + "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: wf, client_id: clientId }) });
     const j = await r.json();
     if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
@@ -335,9 +355,10 @@ async function generateOnce(body, emit, signal, log) {
     try {
       await new Promise((ok, fail) => {
         let lastPreview = 0;
-        dog = setInterval(() => { if (Date.now() - last > (drawing ? 150000 : 420000)) { fetch(COMFY + "/interrupt", { method: "POST" }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); } }, 5000);
+        dog = setInterval(() => { if (Date.now() - last > (threeD ? 900000 : drawing ? 150000 : 420000)) { fetch(COMFY + "/interrupt", { method: "POST" }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); } }, 5000);
         ws.on("message", (raw, isBinary) => {
           last = Date.now();
+          if (isBinary && threeD) return;     // (3D stages have no picture to preview)
           if (isBinary) {      // a live preview of the picture being drawn: 4 bytes type (1), 4 bytes format (1 = JPEG, 2 = PNG), then the image
             const b = Buffer.isBuffer(raw) ? raw : Buffer.concat([].concat(raw));
             if (b.length > 8 && b.readUInt32BE(0) === 1 && Date.now() - lastPreview > 350) {
@@ -349,6 +370,7 @@ async function generateOnce(body, emit, signal, log) {
           let m; try { m = JSON.parse(raw); } catch { return; }
           if (m.data?.prompt_id && m.data.prompt_id !== id) return;
           if (m.type === "progress") drawing = true;
+          if (threeD && m.type === "executing" && m.data.node && T3.STAGES[m.data.node]) { drawing = true; status(T3.STAGES[m.data.node]); }
           if (m.type === "progress") emit({ model: name, completed: m.data.value, total: m.data.max, done: false });
           else if (m.type === "execution_error") fail(new Error(m.data.exception_message || "ComfyUI error"));
           else if (m.type === "execution_interrupted") fail(Object.assign(new Error("Stopped"), { name: "AbortError" }));
@@ -362,6 +384,22 @@ async function generateOnce(body, emit, signal, log) {
     // ComfyUI says "finished" a moment before it files the result in its history: ask again for a few seconds
     // a video model gives an animated picture (for the chat) and a WebM video (kept on the PC)
     let img = null, vid = null;
+    if (threeD) {
+      let glb = null;
+      for (let i = 0; i < 40 && !glb; i++) {
+        const hist = (await (await fetch(COMFY + "/history/" + id)).json())[id];
+        glb = Object.values(hist?.outputs || {}).flatMap((o) => Object.values(o).flat()).find((x) => x && typeof x.filename === "string" && /\.glb$/i.test(x.filename));
+        if (!glb) await sleep(250);
+      }
+      if (!glb) throw new Error("ComfyUI didn't return a 3D model");
+      const buf = Buffer.from(await (await fetch(COMFY + "/view?" + new URLSearchParams({ filename: glb.filename, subfolder: glb.subfolder || "", type: glb.type || "output" }))).arrayBuffer());
+      const sp = require("./spaces"), space = typeof body._space === "string" && /^((Guests|Accounts)([\\/][A-Za-z0-9_-]{1,128})?)?$/.test(body._space) ? body._space : sp.current();
+      const file = T3.keep(buf, space, String(body.tag || body.prompt || "model"));
+      log(`3D model ready: ${file.rel} (${(buf.length / 1e6).toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s)`);
+      const pic = String((body.images || [])[0] || "").replace(/^data:[^,]+,/, "");
+      emit({ model: name, image: pic, mime: "image/png", model3d: file, pcFile: { ...file, path: undefined }, done: true });
+      return;
+    }
     for (let i = 0; i < 40 && !img; i++) {
       const hist = (await (await fetch(COMFY + "/history/" + id)).json())[id];
       const outs = Object.values(hist?.outputs || {}).flatMap((o) => Object.values(o).flat()).filter((x) => x && typeof x.filename === "string");

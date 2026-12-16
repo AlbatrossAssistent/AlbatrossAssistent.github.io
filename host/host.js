@@ -171,6 +171,7 @@ const pcPower = {
     // remote desktop: the mouse and keyboard from another device (the screen itself comes through /pc/deskstream)
     if (p === "/pc/desk") return remoteDesk.handle(method, body, note);
     if (method === "POST" && p === "/pc/rtc") return remoteDesk.rtc(body);
+    if (p.startsWith("/pc/3d/")) { const [uid, b] = await account.fromBody(body); return require("./threed").handle(method, p, b, spaces.spaceOf(uid)); }   // 3D models made on this PC (threed.js)
     if (p.startsWith("/pc/spare/")) return require("./spare").handle(method, p, body, note);   // the phone at home's screen (spare.js)
     if (p === "/pc/cover") return remoteDesk.cover(body);       // the Monitor page's "Disable screen"        // remote desktop as live video: set up through here
     if (p === "/pc/apps" || p === "/pc/media" || p === "/pc/launch" || p === "/pc/openurl" || p === "/pc/lockpc" || p === "/pc/volume" || p === "/pc/bright" || p === "/pc/playing") {

@@ -13,7 +13,9 @@ const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveSettings, 5
 window.listBusy = new Set();     // chats a list on the PC is writing into right now
 const draft = () => { if (!Array.isArray(S.listDraft) || !S.listDraft.length) S.listDraft = [{ kind: "image", prompt: "", times: 1, model: "" }]; return S.listDraft; };
 const textModels = () => models.filter((m) => (m.kind === "text" || m.kind === "vision") && !m.cloud);
-const picModels = () => models.filter((m) => m.kind === "image");
+const picModels = () => models.filter((m) => m.kind === "image" && !m.details?.threed);
+const has3d = () => models.some((m) => m.details?.threed);
+const KIND = { image: "picture", text: "answer", "3d": "3D model" }, ICON = { image: "🖼", text: "💬", "3d": "🧊" };
 function textModel() { const l = textModels(); return (l.find((m) => m.name === S.model) || l[0])?.name || ""; }
 // where the results go: the open chat, unless "a new chat" is picked (or the open one can't be on the PC)
 function target() {
@@ -29,10 +31,10 @@ function showTarget() {
 }
 
 // "image 3x: a fox", "picture ×2 - …", "text: …", "3x image: …" -> { kind, times, prompt }
-const PREFIX = /^\s*(?:(\d{1,2})\s*[x×]\s*)?(image|picture|pic|img|bild|draw|text|chat|ask|frage)\b\s*(?:(?:[x×]\s*(\d{1,2})|(\d{1,2})\s*[x×]|(\d{1,2})\s*times?))?\s*[:\-–]\s*([\s\S]*)$/i;
+const PREFIX = /^\s*(?:(\d{1,2})\s*[x×]\s*)?(image|picture|pic|img|bild|draw|text|chat|ask|frage|3d|model)\b\s*(?:(?:[x×]\s*(\d{1,2})|(\d{1,2})\s*[x×]|(\d{1,2})\s*times?))?\s*[:\-–]\s*([\s\S]*)$/i;
 function parse(line) {
   const m = PREFIX.exec(line); if (!m) return null;
-  const kind = /^(text|chat|ask|frage)$/i.test(m[2]) ? "text" : "image";
+  const kind = /^(text|chat|ask|frage)$/i.test(m[2]) ? "text" : /^(3d|model)$/i.test(m[2]) ? "3d" : "image";
   const times = Number(m[1] || m[3] || m[4] || m[5]) || 1;
   return { kind, times: Math.min(20, Math.max(1, times)), prompt: m[6].trim() };
 }
@@ -60,8 +62,8 @@ function draw() {
   p.innerHTML = `<div class="lp-into"><span>Into</span><select id="lpInto" aria-label="Where the results go"><option value="current">the open chat</option><option value="new">a new chat</option></select><small id="lpTarget"></small></div>
     <div class="lp-body">
       <div class="lp-steps"></div>
-      <div class="lp-add"><button class="btn small" type="button" data-add="image">+ Picture</button><button class="btn small" type="button" data-add="text">+ Text</button></div>
-      <small class="lp-hint">Runs on your PC, one after another, and keeps going when this page is closed. Tip: type “image 3x: a red fox” or “text: …”; {previous} puts in the last text answer.</small>
+      <div class="lp-add"><button class="btn small" type="button" data-add="image">+ Picture</button><button class="btn small" type="button" data-add="text">+ Text</button>${has3d() ? '<button class="btn small" type="button" data-add="3d">+ 3D</button>' : ""}</div>
+      <small class="lp-hint">Runs on your PC, one after another, and keeps going when this page is closed. Tip: type “image 3x: a red fox” or “text: …”; {previous} puts in the last text answer. A 3D step turns the pictures of the step before into 3D models (or draws its own from its words).</small>
       <div class="lp-runs"></div>
     </div>
     <div class="lp-run"><button class="btn primary" type="button" id="lpRun">Run on PC</button><button class="btn" type="button" id="lpClear">Clear</button></div>`;
@@ -79,13 +81,13 @@ function draw() {
 function stepEl(s, i) {
   const steps = draft();
   const d = document.createElement("div"); d.className = "lp-step k-" + s.kind;
-  const list = s.kind === "image" ? picModels() : textModels();
-  const def = s.kind === "image" ? pickImageModel() : textModel();
+  const list = s.kind === "image" ? picModels() : s.kind === "3d" ? models.filter((m) => m.details?.threed) : textModels();
+  const def = s.kind === "image" ? pickImageModel() : s.kind === "3d" ? (window.threedModel && threedModel()) : textModel();
   d.innerHTML = `<div class="lp-top"><span class="lp-n">${i + 1}</span>
-      <div class="seg lp-kind"><button type="button" data-k="image">Picture</button><button type="button" data-k="text">Text</button></div>
+      <div class="seg lp-kind"><button type="button" data-k="image">Picture</button><button type="button" data-k="text">Text</button>${has3d() || s.kind === "3d" ? '<button type="button" data-k="3d">3D</button>' : ""}</div>
       <label class="lp-times" title="How many times">×<input type="number" min="1" max="20" aria-label="How many times"></label>
       <span class="lp-tools"><button type="button" class="lp-mv" data-d="-1" aria-label="Move up" title="Move up"${i ? "" : " disabled"}>↑</button><button type="button" class="lp-mv" data-d="1" aria-label="Move down" title="Move down"${i < steps.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="lp-x" aria-label="Remove" title="Remove">×</button></span></div>
-    <textarea rows="2" placeholder="${s.kind === "image" ? "What to draw…" : "What to ask or write…"}"></textarea>
+    <textarea rows="2" placeholder="${s.kind === "image" ? "What to draw…" : s.kind === "3d" ? "Empty: the pictures of the step before. Or what to make in 3D…" : "What to ask or write…"}"></textarea>
     <select class="lp-model" aria-label="Model"><option value="">${def ? "Default · " + def : "Default model"}</option></select>`;
   for (const b of d.querySelectorAll(".lp-kind button")) { b.classList.toggle("on", b.dataset.k === s.kind); b.onclick = () => { s.kind = b.dataset.k; s.model = ""; saveSettings(); draw(); }; }
   const sel = d.querySelector(".lp-model");
@@ -104,7 +106,7 @@ function stepEl(s, i) {
       steps.splice(steps.indexOf(s), 1, ...parsed.map((x) => ({ ...x, model: "" }))); saveSettings(); draw(); return;
     }
     const one = parse(ta.value);
-    if (one && one.prompt) { s.kind = one.kind; s.times = one.times; s.prompt = one.prompt; if (!(s.kind === "image" ? picModels() : textModels()).some((m) => m.name === s.model)) s.model = ""; saveSettings(); draw(); }
+    if (one && one.prompt) { s.kind = one.kind; s.times = one.times; s.prompt = one.prompt; if (!(s.kind === "image" ? picModels() : s.kind === "3d" ? models.filter((m) => m.details?.threed) : textModels()).some((m) => m.name === s.model)) s.model = ""; saveSettings(); draw(); }
   };
   for (const b of d.querySelectorAll(".lp-mv")) b.onclick = () => { const j = i + Number(b.dataset.d); [steps[i], steps[j]] = [steps[j], steps[i]]; saveSettings(); draw(); };
   d.querySelector(".lp-x").onclick = () => { steps.splice(i, 1); saveSettings(); draw(); };
@@ -113,11 +115,12 @@ function stepEl(s, i) {
 
 async function run() {
   if (document.activeElement && document.activeElement.tagName === "TEXTAREA") document.activeElement.blur();   // finish "image 3x: …"
-  const steps = draft().filter((s) => s.prompt.trim());
+  const steps = draft().filter((s) => s.prompt.trim() || (s.kind === "3d" && draft().indexOf(s) > 0));
   if (!steps.length) return toast("Write at least one request first");
   if (!connected) return toast("Connect to your PC first");
   const tm = textModel();
   if (steps.some((s) => s.kind === "image") && !picModels().length) return toast("The PC has no picture model");
+  if (steps.some((s) => s.kind === "3d") && !has3d()) return toast("The PC has no 3D model (Settings → Models)");
   if (steps.some((s) => s.kind === "text") && !tm && steps.some((s) => s.kind === "text" && !s.model)) return toast("The PC has no chat model");
   const [w, h] = (S.img.size || "1024x1024").split("x").map(Number);
   const opt = typeof buildOptions === "function" ? buildOptions(tm) : {};
@@ -167,13 +170,13 @@ function drawRuns() {
   for (const r of runs.slice(0, 8)) {
     const d = document.createElement("div"); d.className = "lp-runc " + (r.finished ? "fin" : "live");
     const s = r.steps[r.step] || r.steps[0];
-    const now = r.status === "running" && s ? `Step ${r.step + 1} of ${r.steps.length} · ${s.kind === "image" ? "picture" : "answer"} ${r.rep + 1} of ${s.times}${r.progress ? " · " + r.progress : ""}${r.pct != null ? " " + r.pct + "%" : ""}` : "";
+    const now = r.status === "running" && s ? `Step ${r.step + 1} of ${r.steps.length} · ${KIND[s.kind] || "answer"} ${r.rep + 1} of ${s.times}${r.progress ? " · " + r.progress : ""}${r.pct != null ? " " + r.pct + "%" : ""}` : "";
     const pct = r.total ? ((r.done + (r.status === "running" && r.pct != null ? r.pct / 100 : 0)) / r.total) * 100 : 0;
     d.innerHTML = `<div class="lp-rh"><b></b><span class="lp-st"></span></div><small class="lp-now"></small><div class="progress"><div style="width:${pct.toFixed(1)}%"></div></div>
       <div class="lp-rb">${r.finished ? "" : '<button class="btn small" type="button" data-a="stop">Stop</button>'}<button class="btn small" type="button" data-a="open">Open chat</button>${r.finished ? '<button class="btn small" type="button" data-a="again">Edit again</button><button class="icon-btn" type="button" data-a="remove" aria-label="Remove from this list" title="Remove">×</button>' : ""}</div>`;
     d.querySelector("b").textContent = r.title;
     d.querySelector(".lp-st").textContent = `${STATUS[r.status] || r.status} · ${r.done}/${r.total}`;
-    d.querySelector(".lp-now").textContent = now || (r.error ? r.error : r.steps.map((x) => `${x.kind === "image" ? "🖼" : "💬"} ${x.times > 1 ? x.times + "× " : ""}${x.prompt.slice(0, 40)}`).join(" → "));
+    d.querySelector(".lp-now").textContent = now || (r.error ? r.error : r.steps.map((x) => `${ICON[x.kind] || "💬"} ${x.times > 1 ? x.times + "× " : ""}${(x.prompt || "3D of the pictures before").slice(0, 40)}`).join(" → "));
     for (const b of d.querySelectorAll("[data-a]")) b.onclick = () => runAction(r, b.dataset.a);
     box.appendChild(d);
   }

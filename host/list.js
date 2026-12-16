@@ -2,6 +2,7 @@
 // "text: write a short story about it". They keep running when the website is closed or the phone sleeps. Every result goes
 // into a chat on this PC (chats.js): the one that was open on the website (chatId), or a new one, so it shows up on every device.
 // A step's prompt can use {previous}: the last text answer (so a text step can write the prompt for a picture step).
+// A 3D step turns the pictures of the step before into 3D models (or, first in a list, draws a picture of its prompt first).
 // Text steps see the conversation so far; a text model that can look at pictures also gets the pictures of the step before.
 // Only one list runs at a time; more wait their turn. Lists belong to the account that started them (ctx.uid, see account.js):
 // only that account sees them, and their chats are that account's.
@@ -17,16 +18,17 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const clean = (s, n) => String(s || "").replace(/\r/g, "").slice(0, n);
 function start(j, ctx) {
   const steps = (Array.isArray(j.steps) ? j.steps : []).slice(0, MAX_STEPS).map((s) => ({
-    kind: s.kind === "image" ? "image" : "text",
+    kind: s.kind === "image" || s.kind === "3d" ? s.kind : "text",
     prompt: clean(s.prompt, 4000).trim(),
     times: Math.min(MAX_TIMES, Math.max(1, Math.round(Number(s.times) || 1))),
     model: clean(s.model, 200),
     done: 0, error: "",
-  })).filter((s) => s.prompt);
+  })).filter((s) => s.prompt || s.kind === "3d");
   if (!steps.length) return [400, { error: "The list is empty: write at least one request." }];
   for (const s of steps) {
-    if (!s.model) s.model = s.kind === "image" ? clean(j.imageModel, 200) : clean(j.textModel, 200);
+    if (!s.model) s.model = s.kind === "image" ? clean(j.imageModel, 200) : s.kind === "3d" ? "trellis2:comfyui" : clean(j.textModel, 200);
     if (!s.model) return [400, { error: s.kind === "image" ? "Pick a picture model first (Settings → Image)." : "Pick a chat model first." }];
+    if (s.kind === "3d") s.pictureModel = clean(j.imageModel, 200);
   }
   const img = j.image || {}, txt = j.text || {};
   const L = {
@@ -121,6 +123,26 @@ async function picture(L, s, prompt, rep, ctx) {
   return { role: "assistant", content: "", genImage: image, prompt: body.prompt, asked: prompt, model: s.model, genAt: Date.now(), stats: `${s.model} · ${I.width}×${I.height} · ${((Date.now() - t0) / 1000).toFixed(1)}s · from a list` };
 }
 
+// a 3D model (comfy.js + threed.js): the chat gets the picture it came from and where the model is on the PC
+async function model3d(L, s, prompt, from, rep, ctx) {
+  const body = { model: s.model, prompt, tag: prompt || L.title.replace(/^List: /, ""), stream: true, keepMinutes: L.image.keepMinutes, pictureModel: s.pictureModel, quality: "standard" };
+  if (from) body.images = [from];
+  if (Number.isFinite(L.image.seed) && L.image.seed !== null) body.seed = L.image.seed + rep;
+  const t0 = Date.now();
+  let image = "", file = null;
+  L.pct = null;
+  const res = await ctx.upstream("POST", "/api/generate", JSON.stringify({ ...body, _space: require("./spaces").spaceOf(ctx.uid) }), L.ctrl.signal);
+  await lines(res, (o) => {
+    if (o.error) throw new Error(o.error);
+    if (o.status) { L.progress = o.status; ctx.changed(); }
+    if (o.total) { L.pct = Math.round((o.completed || 0) / o.total * 100); ctx.changed(); }
+    if (o.model3d) file = o.model3d;
+    if (o.image) image = o.image;
+  });
+  if (!file) throw new Error("The model didn't return a 3D model");
+  return { role: "assistant", content: "", genImage: image, model3d: { name: file.name, rel: file.rel, size: file.size }, prompt, asked: prompt, model: s.model, genAt: Date.now(), stats: `${s.model} · 3D model · ${(file.size / 1e6).toFixed(1)} MB · ${((Date.now() - t0) / 1000).toFixed(0)}s · from a list` };
+}
+
 async function answer(L, s, history, images, ctx) {
   const c = await caps(s.model, ctx);
   const msgs = [];
@@ -160,7 +182,7 @@ async function run(L, ctx) {
       if (L.ctrl.signal.aborted) break;
       const prompt = s.prompt.replace(/\{previous\}/gi, lastText.slice(0, 3000));
       L.step = si; L.rep = 0; L.progress = "Starting"; ctx.changed();
-      save(L, [{ role: "user", content: s.times > 1 ? `${prompt}\n\n(${s.kind === "image" ? "picture" : "answer"} × ${s.times}, from a list)` : prompt }], ctx);
+      save(L, [{ role: "user", content: (s.times > 1 ? `${prompt || "3D model"}\n\n(${s.kind === "image" ? "picture" : s.kind === "3d" ? "3D model" : "answer"} × ${s.times}, from a list)` : prompt) || "3D model of the picture before" }], ctx);
       const before = chatNow(L);                         // the conversation up to this step: every repeat answers it afresh
       const images = [];
       for (let rep = 0; rep < s.times; rep++) {
@@ -169,16 +191,21 @@ async function run(L, ctx) {
         ctx.activity();
         try {
           if (s.kind === "image") { const m = await picture(L, s, prompt, rep, ctx); images.push(m.genImage); save(L, [m], ctx); }
+          else if (s.kind === "3d") {
+            // one 3D model per picture of the step before (each repeat takes the next one), or from the prompt
+            const from = lastImages.length ? lastImages[rep % lastImages.length] : "";
+            const m = await model3d(L, s, prompt, from, rep, ctx); save(L, [m], ctx);
+          }
           else {
             const hist = before.map((m, i) => (i === before.length - 1 && m.role === "user" ? { ...m, content: prompt } : m));
             const m = await answer(L, s, hist, lastImages, ctx); lastText = m.content; save(L, [m], ctx);
           }
           s.done++;
-          ctx.note(`List “${L.title}”: ${s.kind === "image" ? "picture" : "answer"} ${rep + 1} of ${s.times} (step ${si + 1})`);
+          ctx.note(`List “${L.title}”: ${s.kind === "image" ? "picture" : s.kind === "3d" ? "3D model" : "answer"} ${rep + 1} of ${s.times} (step ${si + 1})`);
         } catch (e) {
           if (L.ctrl.signal.aborted || e.name === "AbortError") break;
           s.error = e.message;
-          save(L, [{ role: "assistant", content: `Step ${si + 1} (${s.kind === "image" ? "picture" : "text"} ${rep + 1} of ${s.times}) failed: ${e.message}`, isError: true }], ctx);
+          save(L, [{ role: "assistant", content: `Step ${si + 1} (${s.kind === "image" ? "picture" : s.kind === "3d" ? "3D model" : "text"} ${rep + 1} of ${s.times}) failed: ${e.message}`, isError: true }], ctx);
           ctx.note(`List “${L.title}”: step ${si + 1} failed: ${e.message}`, "error");
         }
       }
