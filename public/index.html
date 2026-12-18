@@ -18,11 +18,11 @@
 <link rel="stylesheet" href="beam.css?v=2026-12-14.22">
 <link rel="stylesheet" href="button-feedback/tap.css?v=2">
 <link rel="stylesheet" href="glass.css?v=2026-12-14.22-live">
-<link rel="stylesheet" href="learning.css?v=2026-12-18.2">
-<link rel="stylesheet" href="playground.css?v=2026-12-18.2">
+<link rel="stylesheet" href="learning.css?v=2026-12-18.3">
+<link rel="stylesheet" href="playground.css?v=2026-12-18.3">
 <link rel="stylesheet" href="board.css">
 <link rel="stylesheet" href="gencards.css">
-<script src="de.js?v=2026-12-18.2"></script><script src="language.js"></script>
+<script src="de.js?v=2026-12-18.3"></script><script src="language.js"></script>
 </head>
 <body class="intro">
 <canvas id="waves" aria-hidden="true"></canvas>
@@ -494,6 +494,7 @@
           </div>
           <div class="field"><label for="imgKeep">Keep loaded</label><select id="imgKeep"><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="720">12 hours</option></select><small>Pictures within this time after the last one reuse the loaded model and start drawing right away. A chat model in between only moves it off the graphics card for a moment. After this time without pictures, ComfyUI is unloaded completely (graphics memory and RAM are free again) and the next picture loads it fresh.</small></div>
           <div class="field"><label for="imgStyle">Context for the image AI</label><textarea id="imgStyle" placeholder="e.g. Watercolor style, soft light. The main character is a small red fox called Remy."></textarea><small>Added to every image prompt in every image chat: your style, characters, setting, anything it should always keep in mind.</small></div>
+          <div class="field"><label for="imgAvoid">Avoid</label><input id="imgAvoid" type="text" maxlength="800" placeholder="e.g. text, watermark, extra fingers, blurry"><small>What pictures should <b>not</b> have, as a list. The fast models (Z-Image, Qwen-Image, FLUX) only listen to it with extra work, so a picture takes about 2–4× longer while this is filled in. Leave it empty for full speed.</small></div>
           <label class="check"><span>Use this chat as context<small>Earlier requests in the same chat carry over, so "make it night" or "now with a hat" works.</small></span><input type="checkbox" class="switch" id="imgHistory"></label>
           <div class="field"><label for="imgCtxModel">Prompt writer</label><select id="imgCtxModel"></select><small>A text model that merges the chat and your context into one clear image prompt, then unloads so the image model gets the memory. "Auto" uses your smallest installed text model, except for ComfyUI image models (it would push them out of memory).</small></div>
         </section>
@@ -995,18 +996,18 @@
 <script src="quartett-engine.js?v=2026-12-14.22"></script>
 <script src="quartett.js?v=2026-12-14.22"></script>
 <script src="aigames.js?v=2026-12-14.22"></script>
-<script src="playground.js?v=2026-12-18.2"></script>
+<script src="playground.js?v=2026-12-18.3"></script>
 <script src="viewer3d.js"></script>
 <script src="gencards.js"></script>
 <script src="board.js"></script>
 <script src="xfer.js"></script>
 <script src="puzzle.js"></script>
 <script src="qr.js"></script>
-<script src="learning-data.js?v=2026-12-18.2"></script>
-<script src="learning-engine.js?v=2026-12-18.2"></script>
-<script src="learning-lab.js?v=2026-12-18.2"></script>
-<script src="learning.js?v=2026-12-18.2"></script>
-<script src="app.js?v=2026-12-18.2"></script>
+<script src="learning-data.js?v=2026-12-18.3"></script>
+<script src="learning-engine.js?v=2026-12-18.3"></script>
+<script src="learning-lab.js?v=2026-12-18.3"></script>
+<script src="learning.js?v=2026-12-18.3"></script>
+<script src="app.js?v=2026-12-18.3"></script>
 <script src="beamfiles.js?v=2026-12-14.22"></script>
 <script src="beamchat.js?v=2026-12-14.22"></script>
 <script type="module" src="account.js?v=2026-12-14.22"></script>

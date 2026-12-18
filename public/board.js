@@ -262,7 +262,7 @@ async function step(n, signal) {
     const model = d.model || pickImageModel(); if (!model) throw new Error("The PC has no picture model");
     const [w, h] = (S.img.size || "1024x1024").split("x").map(Number);
     let img = "";
-    const res = await jobApi("/api/generate", { model, prompt, stream: true, width: w, height: h, keepMinutes: S.img.keep || 10 }, signal, null);
+    const res = await jobApi("/api/generate", { model, prompt, negative: (S.img.avoid || "").trim() || undefined, stream: true, width: w, height: h, keepMinutes: S.img.keep || 10 }, signal, null);
     await readNdjson(res, (j) => { if (j.error) throw new Error(j.error); if (j.total > 0) set(n, { busy: true, status: `Drawing · step ${j.completed} of ${j.total}` }); else if (j.status) set(n, { busy: true, status: j.status }); if (j.preview) { outs.set(n.id, { picture: j.preview }); paintState(n); } if (j.image) img = j.image; });
     if (!img) throw new Error("The model didn't return a picture");
     return { out: img };
@@ -272,7 +272,7 @@ async function step(n, signal) {
     const pic = input(n, "image"), text = input(n, "prompt");
     if (!pic && !text) throw new Error(hasWire(n, "image") || hasWire(n, "prompt") ? "The box before made nothing" : "Connect a picture or a text");
     const body = { model, prompt: text || "", stream: true, quality: d.quality || "standard", pictureModel: pickImageModel(), keepMinutes: S.img.keep || 10 };
-    if (pic) body.images = [pic];
+    if (pic) body.images = [pic]; else if ((S.img.avoid || "").trim()) body.negative = S.img.avoid.trim();
     let file = null, image = "";
     const res = await jobApi("/api/generate", body, signal, null);
     await readNdjson(res, (j) => { if (j.error) throw new Error(j.error); if (j.status) set(n, { busy: true, status: j.status }); else if (j.total > 0) set(n, { busy: true, status: `Picture · step ${j.completed} of ${j.total}` }); if (j.preview) { outs.set(n.id, { picture: j.preview }); paintState(n); } if (j.model3d) file = j.model3d; if (j.image) image = j.image; });

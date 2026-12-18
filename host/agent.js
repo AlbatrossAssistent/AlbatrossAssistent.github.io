@@ -27,6 +27,7 @@ function rootsFor(space) {
     code: { name: "Code projects", dir: space ? path.join(base, "Code") : path.resolve(process.env.ALBATROSS_CODE || path.join(base, "Code")), write: true },
     agent: { name: "AI folder", dir: path.join(base, "AI"), write: true },     // the chat's own folder: anything it wants to keep
     pictures: { name: "Pictures", dir: path.join(base, "Pictures"), write: false },
+    models3d: { name: "3D Models", dir: path.join(base, "3D Models"), write: false },     // made by TRELLIS.2 (threed.js); a click opens the 3D viewer
   };
 }
 const ROOTS = rootsFor("");      // the owner's folders (the browser's uploads use them)

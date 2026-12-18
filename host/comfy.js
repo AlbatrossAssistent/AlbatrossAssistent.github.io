@@ -237,6 +237,41 @@ function qwenWorkflow({ prompt, width = 1024, height = 1024, steps = 25, seed, r
   return w;
 }
 
+// "Avoid" (Settings → Image): what a picture should not have, as a negative prompt, worked into any workflow after it is built.
+//   - a negative that is already words (OmniGen2, SD, video models): the words are added to it
+//   - none yet (Z-Image, Qwen-Image, FLUX: distilled, they run at CFG 1, where a negative does nothing): the words become one,
+//     and CFG goes to 2 (2.5 for Qwen-Image), so they count; that is about twice the work for each step
+//   - FLUX.2's guider without a negative: swapped for one with it
+function applyAvoid(w, avoid) {
+  avoid = String(avoid || "").replace(/\s+/g, " ").trim().slice(0, 800);
+  if (!avoid) return w;
+  let next = 900;
+  const node = (ref) => (Array.isArray(ref) ? w[ref[0]] : null);
+  const encoder = () => Object.values(w).find((n) => n.class_type === "CLIPTextEncode" && Array.isArray(n.inputs.clip));
+  const words = (clip) => { const id = String(next++); w[id] = { class_type: "CLIPTextEncode", inputs: { text: avoid, clip } }; return [id, 0]; };
+  for (const n of Object.values(w)) {
+    if (n.class_type === "TextEncodeQwenImage21") n.inputs.negative_prompt = avoid;
+    if (n.class_type === "KSampler" || n.class_type === "DualCFGGuider") {
+      const neg = node(n.inputs.negative);
+      if (!neg) continue;
+      if (neg.class_type === "CLIPTextEncode") { neg.inputs.text = [neg.inputs.text, avoid].filter(Boolean).join(", "); continue; }
+      if (neg.class_type === "TextEncodeQwenImage21") { if (n.inputs.cfg <= 1) n.inputs.cfg = 2.5; continue; }
+      if (neg.class_type === "ConditioningZeroOut") {
+        const src = node(neg.inputs.conditioning), clip = src && src.inputs.clip || encoder()?.inputs.clip;
+        if (!clip) continue;
+        n.inputs.negative = words(clip);
+        if (n.class_type === "KSampler" && n.inputs.cfg <= 1) n.inputs.cfg = 2;
+      }
+    }
+  }
+  for (const [id, n] of Object.entries(w)) {
+    if (n.class_type !== "BasicGuider") continue;
+    const clip = encoder()?.inputs.clip; if (!clip) continue;
+    w[id] = { class_type: "CFGGuider", inputs: { model: n.inputs.model, positive: n.inputs.conditioning, negative: words(clip), cfg: 2 } };
+  }
+  return w;
+}
+
 // Reference pictures from the website (base64) go to ComfyUI's input folder; returns their names there.
 async function uploadRefs(images) {
   const names = [];
@@ -297,7 +332,7 @@ async function generate(body, emit, signal, log) {
     const pic = isComfy(body.pictureModel) && !is3d(body.pictureModel) ? body.pictureModel : defaultModel();
     let img = "";
     const prompt = String(body.prompt).trim() + ", a single object, whole and centred, plain light grey background, soft even studio light, no shadow on the ground, product photo";
-    await generate({ model: pic, prompt, width: 1024, height: 1024, keepMinutes: body.keepMinutes, _space: body._space, seed: body.seed }, (o) => {
+    await generate({ model: pic, prompt, negative: body.negative, width: 1024, height: 1024, keepMinutes: body.keepMinutes, _space: body._space, seed: body.seed }, (o) => {
       if (o.done) { img = o.image || ""; if (img) emit({ model: name, preview: img, mime: o.mime || "image/png", status: "The picture is ready: now the 3D model", done: false }); return; }
       emit({ ...o, model: name, status: o.status ? "Picture: " + o.status : o.total ? "Drawing the picture first" : o.status, done: false });
     }, signal, log);
@@ -349,7 +384,7 @@ async function generateOnce(body, emit, signal, log) {
     const refs = MODELS[name].details.edit || threeD ? await uploadRefs(threeD ? (body.images || []).slice(0, 1) : body.images) : [];
     if (threeD && !refs.length) throw new Error("The 3D model needs a picture to start from");
     if (refs.length) log(threeD ? `${name.split(":")[0]}: a 3D model from the picture` : `${name.split(":")[0]}: editing with ${refs.length} reference picture${refs.length > 1 ? "s" : ""}`);
-    const wf = threeD ? T3.workflow({ image: refs[0], quality: body.quality, seed: opts.seed }) : MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts);
+    const wf = threeD ? T3.workflow({ image: refs[0], quality: body.quality, seed: opts.seed }) : (body.warm ? (x) => x : (x) => applyAvoid(x, body.negative))( MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts));
     const r = await fetch(COMFY + "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: wf, client_id: clientId }) });
     const j = await r.json();
     if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
@@ -752,4 +787,4 @@ async function upscaleHandle(p, body) {
   return [404, { error: "Unknown sharpen request" }];
 }
 
-module.exports = { M, COMFY_DIR, hasPython, syncCustom, upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };
+module.exports = { M, COMFY_DIR, hasPython, syncCustom, upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow, applyAvoid, zimageWorkflow, qwenWorkflow, fluxWorkflow, omnigenWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };

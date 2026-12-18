@@ -20,7 +20,7 @@ const DEFAULTS = {
   defaultSystem: "", enterSends: true, showStats: true, think: true, webSearch: false, autoTitle: true, persist: true,
   theme: "light", fontSize: 16, intro: true, compact: false,
   model: "", imageModel: "", mode: "chat",
-  img: { size: "1024x1024", steps: "", seed: "", style: "", history: true, ctxModel: "", keep: 10 },
+  img: { size: "1024x1024", steps: "", seed: "", style: "", avoid: "", history: true, ctxModel: "", keep: 10 },
   files: { name: "" },
   tools: {}, stars: true, glass: true,
 };
@@ -1255,7 +1255,7 @@ $("#powerBtn").onclick = async () => {
 let offArmed = 0, offPending = 0;
 // Chats, lists and requests that keep running on the PC belong to the signed-in account: they carry its sign-in token (inside
 // the end-to-end encryption), which the PC checks (host/account.js).
-const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp(?:\/windows)?)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
+const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp(?:\/windows)?|3d\/list|3d\/file)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
 let acctReadyOk = false;
 const acctReady = new Promise((res) => { window.acctResolve = () => { acctReadyOk = true; res(true); }; });
 async function acctToken() {
@@ -5476,6 +5476,8 @@ async function generateImage(model, prompt, refs = []) {
   let genPcFile = null;
   const isVid = !!models.find(m => m.name === model)?.details?.video;     // a video model (Settings → Models → Add a model file)
   const is3d = !!models.find(m => m.name === model)?.details?.threed;     // the 3D model: picture (or text) → GLB
+  const avoid = (S.img.avoid || "").trim();       // Settings → Image → Avoid: the negative prompt (the PC works it into every picture model)
+  if (avoid && !(is3d && refs.length)) body.negative = avoid;
   if (is3d) { body.pictureModel = pickImageModel(); body.quality = S.img.q3d || "standard"; delete body.width; delete body.height; delete body.steps; }
   let drawing = false, loadSeconds = 0, loadPct = null, loadNote = model;
   const drawLabel = is3d ? "Building the 3D model" : isVid ? "Rendering video" : "Drawing image";
@@ -6333,13 +6335,14 @@ $("#chatDeviceOnly").onchange = e => { if (e.target.checked) current.deviceOnly 
 // image options
 function loadImgFields() {
   $("#imgSize").value = S.img.size; $("#imgSteps").value = S.img.steps; $("#imgSeed").value = S.img.seed;
-  $("#imgStyle").value = S.img.style; $("#imgHistory").checked = !!S.img.history; $("#imgKeep").value = String(S.img.keep || 10);
+  $("#imgStyle").value = S.img.style; $("#imgAvoid").value = S.img.avoid || ""; $("#imgHistory").checked = !!S.img.history; $("#imgKeep").value = String(S.img.keep || 10);
 }
 $("#imgKeep").onchange = e => { S.img.keep = Number(e.target.value) || 10; saveSettings(); };
 $("#imgSize").onchange = e => { S.img.size = e.target.value; saveSettings(); };
 $("#imgSteps").onchange = e => { S.img.steps = e.target.value; saveSettings(); };
 $("#imgSeed").onchange = e => { S.img.seed = e.target.value; saveSettings(); };
 $("#imgStyle").onchange = e => { S.img.style = e.target.value; saveSettings(); };
+$("#imgAvoid").onchange = e => { S.img.avoid = e.target.value.trim(); saveSettings(); };
 $("#imgHistory").onchange = e => { S.img.history = e.target.checked; saveSettings(); };
 $("#imgModel").onchange = e => { S.imageModel = e.target.value; saveSettings(); fillModelSelect(); toast("Pictures are now made with " + e.target.value); };
 $("#imgCtxModel").onchange = e => { S.img.ctxModel = e.target.value; saveSettings(); };
@@ -8295,8 +8298,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.2";
+const APP_VERSION = "2026-12-18.3";
 const WHATS_NEW = [
+  ["2026-12-18.3", ["Open in 3D and the 3D view in chats work again (the PC turned them away)", "Settings → Image → Avoid: what pictures should not have", "PC files has a 3D Models folder; a model opens in the 3D viewer"]],
   ["2026-12-18.2", ["New progress cards. A picture paints itself while it is made, and the live previews sharpen with every step. A 3D model shows its picture being cut out, then lifts into voxels, then turns as a clay shape (the real one) while it is painted. A timeline shows the stages and the time left.", "3D models in a chat now turn right in the message: drag to look around, or open them full screen.", "The sidebar: all tools line up evenly, the tools scroll when the window is short so your chats keep their room, and “Tools” folds the list away."]],
   ["2026-12-18.1", ["3D models are much faster: up to 30 times faster, and no more runs that take hours. The PC now manages the graphics card’s memory for 3D itself, also while a game or browser uses part of it.", "Deleting now really deletes. A chat you delete, or a message, takes its pictures and 3D models off the PC at once. So does Delete in PC files. Only pictures no chat holds any more wait in the recycle bin, for 7 days."]],
   ["2026-12-16.4", ["3D models: pick “trellis2:comfyui (3D)” and describe something, or attach a photo. Your PC makes a 3D model with real materials (metal, roughness, normal maps). Open it in 3D right in the chat: turn it, zoom in, change the light, or look at each material channel.", "New: Nodes (Tools → Nodes). Connect boxes with wires: text → AI → picture → 3D model → 3D viewer. What one box makes goes into the next.", "Lists have a 3D step: it turns the pictures of the step before into 3D models."]],

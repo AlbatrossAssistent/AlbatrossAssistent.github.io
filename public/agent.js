@@ -83,7 +83,9 @@ async function pfGo(path) {
   for (const f of j.entries) {
     const row = fileRow(f.name, f.dir ? "Folder" : fsize(f.size) + " · " + new Date(f.mtime).toLocaleDateString(), PF.mode === "pick" ? null : pfTrashBtn(f), f.dir ? "dir" : "");
     // a picture opens big, and the arrows go through the other pictures in this folder
-    row.onclick = () => (f.dir ? pfGo((PF.path ? PF.path + "/" : "") + f.name) : PF.mode !== "pick" && IMG.test(f.mime) ? pfViewPics(pics, pics.indexOf(f)) : pfSelect(f));
+    // a 3D model (in 3D Models, also when reached through All files) opens in the 3D viewer
+    const is3d = !f.dir && /\.glb$/i.test(f.name) && (PF.root === "models3d" || (PF.root === "all" && PF.path === "3D Models"));
+    row.onclick = () => (f.dir ? pfGo((PF.path ? PF.path + "/" : "") + f.name) : PF.mode !== "pick" && is3d && window.view3d ? view3d.open({ name: f.name, title: f.name.replace(/\.glb$/i, "") }) : PF.mode !== "pick" && IMG.test(f.mime) ? pfViewPics(pics, pics.indexOf(f)) : pfSelect(f));
     box.appendChild(row);
   }
 }
