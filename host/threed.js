@@ -73,10 +73,17 @@ function workflow({ image, quality = "standard", seed }) {
     47: { class_type: "ApplyTextureToMesh", inputs: { mesh: ["43", 0], base_color: ["44", 0], metallic: ["44", 1], roughness: ["44", 2], occlusion: ["46", 0], normal_map: ["45", 0] } },
     48: { class_type: "MeshSmoothNormals", inputs: { mesh: ["47", 0], crease_angle: 180 } },
     49: { class_type: "SaveGLB", inputs: { mesh: ["48", 0], filename_prefix: "3d/moonbase" } },
+    // the preview: the clean shape, light (~30k faces, no textures), sent to the page as soon as it is there (before the slow
+    // baking and painting stages), so the page can show the real shape turning while the rest is made
+    60: { class_type: "DecimateMesh", inputs: { mesh: ["42", 0], target_face_count: 30000, placement_mode: "midpoint" } },
+    61: { class_type: "SaveGLB", inputs: { mesh: ["60", 0], filename_prefix: "3d/moonbase-preview" } },
   };
 }
 // what each stage is called while it runs (for the progress line)
-const STAGES = { 3: "Cutting out the subject", 21: "Finding the rough shape", 24: "Shaping", 26: "Adding detail", 29: "Painting the materials", 40: "Making a clean mesh", 43: "Unfolding the surface", 44: "Baking the colours", 45: "Baking the normal map", 46: "Baking the shadows", 49: "Saving the model" };
+// [node]: [stage key (the page draws its timeline from these), words]
+const STAGE = { 3: ["cut", "Cutting out the subject"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 49: ["save", "Saving the model"] };
+const STAGES = Object.fromEntries(Object.entries(STAGE).map(([k, v]) => [k, v[1]]));
+const PREVIEW_NODE = "61";
 
 // ---------- the 3D models on the PC ----------
 const dirOf = (space) => { const sp = require("./spaces"); return path.join(sp.baseOf(space), "3D Models"); };
@@ -108,4 +115,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, QUALITY, STAGES, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, QUALITY, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };

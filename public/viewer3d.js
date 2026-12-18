@@ -2,7 +2,7 @@
 // metallic, roughness, normal map, ambient occlusion), studio lights, orbit controls and views of each material channel.
 // No library: a small renderer of its own.
 //   view3d.open({ name, buffer?, title? })  full screen; buffer is an ArrayBuffer of the GLB, or it is fetched from the PC by name
-//   view3d.mount(el, buffer)                 a small viewer inside el (the node board); returns { dispose(), resize() }
+//   view3d.mount(el, buffer, { clay, transparent })  a small viewer inside el (chat, Nodes board, the 3D progress card); returns { ready, dispose(), viewer }
 //   view3d.fetch(name, onProgress)           a GLB from the PC (3D Models), in 1 MB pieces over the encrypted connection
 (function () {
   "use strict";
@@ -169,9 +169,11 @@
           let count = cnt, type = null;
           if (idx) { const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); if (idx instanceof Uint8Array) idx = Uint16Array.from(idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); count = idx.length; type = idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT; }
           gl.bindVertexArray(null);
+          // no material (the clay preview while a 3D model is made): a soft grey clay, not glTF's default bare metal
+          const noMat = pr.material == null || !(J.materials || [])[pr.material];
           const mat = (J.materials || [])[pr.material] || {}, pbr = mat.pbrMetallicRoughness || {};
           st.prims.push({ vao, count, type, model: m, nmat: M4.normal(m), hasCol: !!col,
-            base: pbr.baseColorFactor || [1, 1, 1, 1], metal: pbr.metallicFactor ?? 1, rough: pbr.roughnessFactor ?? 1,
+            base: pbr.baseColorFactor || (noMat || opts.clay ? [0.78, 0.76, 0.73, 1] : [1, 1, 1, 1]), metal: pbr.metallicFactor ?? (noMat || opts.clay ? 0 : 1), rough: pbr.roughnessFactor ?? (noMat || opts.clay ? 0.62 : 1),
             tBase: tex(pbr.baseColorTexture?.index), tMR: tex(pbr.metallicRoughnessTexture?.index), tNor: tex(mat.normalTexture?.index), tOcc: tex(mat.occlusionTexture?.index), tEmis: tex(mat.emissiveTexture?.index),
             normScale: mat.normalTexture?.scale ?? 1, occ: mat.occlusionTexture?.strength ?? 1, emis: mat.emissiveFactor || [0, 0, 0],
             cut: mat.alphaMode === "MASK" ? mat.alphaCutoff ?? 0.5 : 0, blend: mat.alphaMode === "BLEND", double: !!mat.doubleSided });
@@ -302,6 +304,7 @@
   @media (max-width: 640px) { .v3d .help { display: none; } }
   .v3-mini { position: relative; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; background: radial-gradient(120% 90% at 50% 30%, #3a3d44, #17181b); }
   .v3-mini canvas { width: 100%; height: 100%; display: block; }
+  .v3-mini.clear { background: none; border-radius: 0; }
   `;
   let styled = false;
   const style = () => { if (styled) return; styled = true; const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); };
@@ -344,10 +347,11 @@
     };
     return { close };
   }
-  function mount(el, buffer) {
+  // o.clay: no materials, shown as clay; o.transparent: no background of its own (it sits on the page's)
+  function mount(el, buffer, o = {}) {
     style();
-    el.innerHTML = ""; const box = document.createElement("div"); box.className = "v3-mini"; const c = document.createElement("canvas"); box.appendChild(c); el.appendChild(box);
-    const v = create(c, { auto: true });
+    el.innerHTML = ""; const box = document.createElement("div"); box.className = "v3-mini" + (o.transparent ? " clear" : ""); const c = document.createElement("canvas"); box.appendChild(c); el.appendChild(box);
+    const v = create(c, { auto: true, clay: !!o.clay });
     const ready = v.load(buffer);
     return { ready, dispose: () => v.dispose(), viewer: v };
   }

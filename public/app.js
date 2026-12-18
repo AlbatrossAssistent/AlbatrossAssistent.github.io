@@ -858,12 +858,40 @@ function fillModelSelect() {
   fillCtxModels();
 }
 const ICON_CUBE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4L12 21.2 4 16.7V7.3z"/><path d="M4 7.3 12 12l8-4.7M12 12v9.2"/></svg>';
-function card3d(m) {
-  const b = document.createElement("button"); b.className = "card3d";
-  b.innerHTML = `${ICON_CUBE}<span><strong>Open in 3D</strong><small></small></span>`;
-  b.querySelector("small").textContent = `${(m.model3d.size / 1e6).toFixed(1)} MB GLB · PBR materials · on the PC in 3D Models`;
-  b.onclick = () => window.view3d && view3d.open({ name: m.model3d.name, title: m.asked || m.prompt });
-  return b;
+// A 3D model in a chat: the picture it came from until the model is there, then the model itself, turning (drag to turn it).
+// It loads by itself when the PC is this one (or the file is small), otherwise on a tap. The live viewers are kept while the
+// chat is drawn again (the same element moves back in), at most 4 at a time.
+const live3d = new Map();      // model file name -> the element with its viewer
+function inline3d(m) {
+  const name = m.model3d.name, have = live3d.get(name);
+  if (have) { live3d.delete(name); live3d.set(name, have); return have; }
+  const box = document.createElement("div"); box.className = "m3d";
+  const mb = (m.model3d.size / 1e6).toFixed(1) + " MB";
+  box.innerHTML = `<img class="m3d-poster" alt=""><div class="m3d-view"></div>
+    <button type="button" class="m3d-go">${ICON_CUBE}<span>Turn it in 3D <small></small></span></button>
+    <div class="m3d-load"><span>Getting the 3D model…</span><i><b></b></i></div>
+    <div class="m3d-bar"><span class="m3d-info"></span><button type="button" data-a="full" title="Full screen, with lighting and material views">Full screen</button></div>`;
+  const poster = box.querySelector(".m3d-poster"); poster.src = "data:" + (m.genMime || "image/png") + ";base64," + m.genImage; poster.alt = m.prompt || "3D model";
+  box.querySelector(".m3d-go small").textContent = mb;
+  box.querySelector(".m3d-info").textContent = mb + " · PBR materials";
+  box.querySelector('[data-a="full"]').onclick = () => window.view3d && view3d.open({ name, title: m.asked || m.prompt });
+  const go = async () => {
+    if (!window.view3d || box.classList.contains("loading") || box.classList.contains("live")) return;
+    box.classList.add("loading");
+    try {
+      const buf = await view3d.fetch(name, (f) => { box.querySelector(".m3d-load b").style.width = Math.round(f * 100) + "%"; box.querySelector(".m3d-load span").textContent = `Getting the 3D model… ${Math.round(f * 100)}%`; });
+      const v = view3d.mount(box.querySelector(".m3d-view"), buf, { transparent: true });
+      const info = await v.ready; box._v = v;
+      box.classList.remove("loading"); box.classList.add("live");
+      box.querySelector(".m3d-info").textContent = `${info.triangles.toLocaleString()} triangles · ${info.texture ? info.texture + " px textures · " : ""}${mb} · drag to turn`;
+      live3d.set(name, box);
+      while (live3d.size > 4) { const [k, old] = live3d.entries().next().value; live3d.delete(k); old._v?.dispose(); old.classList.remove("live"); old.querySelector(".m3d-view").innerHTML = ""; }
+    } catch (e) { box.classList.remove("loading"); toast("Couldn't get the 3D model: " + e.message); }
+  };
+  box.querySelector(".m3d-go").onclick = go;
+  const local = S.conn?.mode !== "remote" || m.model3d.size < 12e6;
+  if (local) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); } }); io.observe(box); }
+  return box;
 }
 function imageModels() { return models.filter(m => m.kind === "image" && !m.details?.threed); }
 // the 3D model (TRELLIS.2 on the PC): a picture becomes a 3D model with PBR materials; text first becomes a picture
@@ -1951,7 +1979,7 @@ function fillBot(d, m, idx, live) {
   if (live && m.genImage === "") {
     if (!c._generation) {
       const [width, height] = (S.img.size || "1024x1024").split("x").map(Number);
-      c._generation = generationCard(width, height);
+      c._generation = window.genCards ? (m.is3d ? genCards.threeD({ fromText: m.fromText }) : genCards.picture(width, height, m.asked || m.prompt)) : generationCard(width, height);
       c.replaceChildren(c._generation.card); d.querySelector(".actions").replaceChildren();
     }
     return;
@@ -1960,8 +1988,8 @@ function fillBot(d, m, idx, live) {
   c.innerHTML = ""; c._live = null;
   if (m.genImage !== undefined) {
     if (m.genImage) {
-      const im = document.createElement("img"); im.className = "gen-img" + (Date.now() - (m.genAt || 0) < 4000 ? " fresh" : ""); im.alt = m.prompt || "Generated image"; im.src = "data:" + (m.genMime || "image/png") + ";base64," + m.genImage; c.appendChild(im);
-      if (m.model3d) c.appendChild(card3d(m));
+      if (m.model3d) c.appendChild(inline3d(m));
+      else { const im = document.createElement("img"); im.className = "gen-img" + (Date.now() - (m.genAt || 0) < 4000 ? " fresh" : ""); im.alt = m.prompt || "Generated image"; im.src = "data:" + (m.genMime || "image/png") + ";base64," + m.genImage; c.appendChild(im); }
       if (guestMode) {
         const gw = document.createElement("div"); gw.className = "guest-img-note";
         gw.textContent = "⚠ Saved on the host PC · can be seen by the PC's owner";
@@ -5420,11 +5448,14 @@ function watchLoading(model, onPct, isDone) {
 
 async function generateImage(model, prompt, refs = []) {
   const reply = { role: "assistant", content: "", genImage: "", prompt, model, phase: "sent" };
+  // the 3D model gets its own progress card (gencards.js): the picture, then voxels, then the clay shape turning
+  if (models.find(m => m.name === model)?.details?.threed) { reply.is3d = true; reply.fromText = !refs.length; }
   const bubble = botBubble(reply, -1);
   $("#inner").appendChild(bubble);
   fillBot(bubble, reply, -1, true);
   scrollDown(true);
   const card = bubble.querySelector(".content")._generation;
+  if (reply.is3d && refs.length) card.picture?.(refs[0]);
   const conversation = current;
   setBusy(true);
   controller = new AbortController();
@@ -5456,6 +5487,13 @@ async function generateImage(model, prompt, refs = []) {
     const res = await jobApi("/api/generate", body, signal);
     await readNdjson(res, j => {
       if (j.error) throw new Error(j.error);
+      if (is3d && card.stage) {
+        if (j.stage) { if (!drawing) { drawing = true; stopWatch(); } card.stage(j.stage); }
+        if (j.total > 0 && Number.isFinite(j.completed)) card.steps(j.completed, j.total);
+        if (j.preview) card.picture(j.preview, j.mime);
+        if (j.preview3d) card.clay(j.preview3d);
+        if (j.status && !j.stage) card.update("", j.status);
+      } else {
       if (is3d && j.status && !/^(Loading|Starting)/.test(j.status)) { if (!drawing) { drawing = true; stopWatch(); card.draw(); } card.update(drawLabel, j.status); if (!j.total && !j.preview) return; }
       if (j.status && !drawing) {
         const elapsed = /^(Loading|Starting).*?(\d+) s$/.exec(j.status);
@@ -5476,6 +5514,7 @@ async function generateImage(model, prompt, refs = []) {
         }
         if (j.preview) card.preview(j.preview, j.mime);
       }
+      }
       if (j.pcFile) genPcFile = j.pcFile;
       if (j.model3d) reply.model3d = j.model3d;
       const img = j.image || j.images?.[0];
@@ -5485,7 +5524,7 @@ async function generateImage(model, prompt, refs = []) {
   } catch (e) {
     if (e.name !== "AbortError") errorBubble("Image generation failed: " + e.message);
   } finally {
-    stopWatch(); card.stop(); controller = null; setBusy(false); delete reply.phase;
+    stopWatch(); card.stop(); controller = null; setBusy(false); delete reply.phase; delete reply.is3d; delete reply.fromText;
     if (reply.genImage) {
       reply.stats = reply.model3d ? `${model} · 3D model · ${(reply.model3d.size / 1e6).toFixed(1)} MB · ${((performance.now() - t0) / 1000).toFixed(0)}s` : `${model} · ${reply.video ? "video · " : ""}${w}×${h} · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
       conversation.messages.push(reply); conversation.updated = Date.now(); saveChats();
@@ -8174,6 +8213,13 @@ $("#goHub").onclick = () => { setView("hub"); $("#sidebar").classList.remove("op
 $("#goShortcuts").onclick = () => { setView("shortcuts"); $("#sidebar").classList.remove("open"); };
 $("#goAigames").onclick = () => { setView("aigames"); $("#sidebar").classList.remove("open"); };
 $("#goPlayground").onclick = () => { setView("playground"); $("#sidebar").classList.remove("open"); };
+// "Tools" in the sidebar folds the tool list away (remembered)
+{ const fold = (on) => { $("#sidebar").classList.toggle("tools-folded", on); $("#toolsLabel").setAttribute("aria-expanded", String(!on)); };
+  fold(store.get("toolsFolded", false) === true);
+  // a fade at the bottom while more tools are further down
+  const nav = $("#sideNav"), more = () => nav.classList.toggle("more-below", nav.scrollHeight - nav.scrollTop - nav.clientHeight > 4);
+  nav.addEventListener("scroll", more, { passive: true }); addEventListener("resize", more); new ResizeObserver(more).observe(nav); setTimeout(more, 500);
+  $("#toolsLabel").onclick = () => { const on = !$("#sidebar").classList.contains("tools-folded"); fold(on); store.set("toolsFolded", on); requestAnimationFrame(more); }; }
 $("#goBoard").onclick = () => { setView("board"); $("#sidebar").classList.remove("open"); };
 $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
@@ -8249,8 +8295,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.1";
+const APP_VERSION = "2026-12-18.2";
 const WHATS_NEW = [
+  ["2026-12-18.2", ["New progress cards. A picture paints itself while it is made, and the live previews sharpen with every step. A 3D model shows its picture being cut out, then lifts into voxels, then turns as a clay shape (the real one) while it is painted. A timeline shows the stages and the time left.", "3D models in a chat now turn right in the message: drag to look around, or open them full screen.", "The sidebar: all tools line up evenly, the tools scroll when the window is short so your chats keep their room, and “Tools” folds the list away."]],
   ["2026-12-18.1", ["3D models are much faster: up to 30 times faster, and no more runs that take hours. The PC now manages the graphics card’s memory for 3D itself, also while a game or browser uses part of it.", "Deleting now really deletes. A chat you delete, or a message, takes its pictures and 3D models off the PC at once. So does Delete in PC files. Only pictures no chat holds any more wait in the recycle bin, for 7 days."]],
   ["2026-12-16.4", ["3D models: pick “trellis2:comfyui (3D)” and describe something, or attach a photo. Your PC makes a 3D model with real materials (metal, roughness, normal maps). Open it in 3D right in the chat: turn it, zoom in, change the light, or look at each material channel.", "New: Nodes (Tools → Nodes). Connect boxes with wires: text → AI → picture → 3D model → 3D viewer. What one box makes goes into the next.", "Lists have a 3D step: it turns the pictures of the step before into 3D models."]],
   ["2026-12-16.3", ["In the Playground, the AI now takes whatever you write in its replies as its own words. The “written by you” and “edited by you” marks are only for you. To tell the AI anyway, switch on “Tell the AI what you wrote” in the Playground's settings."]],

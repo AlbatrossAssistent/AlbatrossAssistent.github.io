@@ -355,16 +355,32 @@ async function generateOnce(body, emit, signal, log) {
     if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
     const id = j.prompt_id;
     let drawing = false, last = Date.now(), dog;
+    // ComfyUI's copy of a file it saved (the 3D models are kept elsewhere): deleted
+    const dropOutput = (f) => { try { if (f && f.type === "output" && !/[\\/]|\.\./.test(f.filename) && /^[\w-]*$/.test(f.subfolder || "")) fs.rmSync(path.join(COMFY_DIR, "ComfyUI", "output", f.subfolder || "", f.filename), { force: true }); } catch {} };
+    const sendPreview3d = async (out) => {
+      try {
+        const f = Object.values(out || {}).flat().find((x) => x && /\.glb$/i.test(x.filename || ""));
+        if (!f) return;
+        const buf = Buffer.from(await (await fetch(COMFY + "/view?" + new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || "", type: f.type || "output" }))).arrayBuffer());
+        dropOutput(f);
+        if (buf.length < 8e6) emit({ model: name, preview3d: buf.toString("base64"), done: false });
+      } catch {}
+    };
     const beat = setInterval(() => { if (!drawing) status(`Loading ${name.split(":")[0]} from disk… ${Math.round((Date.now() - t0) / 1000)} s`); }, 3000);
-    const onAbort = () => {
+    // stopping: take this request out of the queue, and interrupt ComfyUI only if this one is what it is working on now
+    // (a plain /interrupt stops whatever runs: a cancelled picture waiting behind a 3D model would end the 3D model)
+    const onAbort = async () => {
       fetch(COMFY + "/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: [id] }) }).catch(() => {});
-      fetch(COMFY + "/interrupt", { method: "POST" }).catch(() => {});
+      try {
+        const q = await (await fetch(COMFY + "/queue")).json();
+        if ((q.queue_running || []).some((x) => x[1] === id)) await fetch(COMFY + "/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: id }) });
+      } catch {}
     };
     signal?.addEventListener("abort", onAbort);
     try {
       await new Promise((ok, fail) => {
         let lastPreview = 0;
-        dog = setInterval(() => { if (Date.now() - last > (threeD ? 900000 : drawing ? 150000 : 420000)) { fetch(COMFY + "/interrupt", { method: "POST" }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); } }, 5000);
+        dog = setInterval(() => { if (Date.now() - last > (threeD ? 900000 : drawing ? 150000 : 420000)) { fetch(COMFY + "/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: id }) }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); } }, 5000);
         ws.on("message", (raw, isBinary) => {
           last = Date.now();
           if (isBinary && threeD) return;     // (3D stages have no picture to preview)
@@ -379,7 +395,9 @@ async function generateOnce(body, emit, signal, log) {
           let m; try { m = JSON.parse(raw); } catch { return; }
           if (m.data?.prompt_id && m.data.prompt_id !== id) return;
           if (m.type === "progress") drawing = true;
-          if (threeD && m.type === "executing" && m.data.node && T3.STAGES[m.data.node]) { drawing = true; status(T3.STAGES[m.data.node]); }
+          if (threeD && m.type === "executing" && m.data.node && T3.STAGE[m.data.node]) { drawing = true; const [stage, words] = T3.STAGE[m.data.node]; emit({ model: name, status: words, stage, done: false }); }
+          // the clay preview (threed.js node 61): sent along as soon as it is saved
+          if (threeD && m.type === "executed" && String(m.data.node) === T3.PREVIEW_NODE) sendPreview3d(m.data.output);
           if (m.type === "progress") emit({ model: name, completed: m.data.value, total: m.data.max, done: false });
           else if (m.type === "execution_error") fail(new Error(m.data.exception_message || "ComfyUI error"));
           else if (m.type === "execution_interrupted") fail(Object.assign(new Error("Stopped"), { name: "AbortError" }));
@@ -397,11 +415,12 @@ async function generateOnce(body, emit, signal, log) {
       let glb = null;
       for (let i = 0; i < 40 && !glb; i++) {
         const hist = (await (await fetch(COMFY + "/history/" + id)).json())[id];
-        glb = Object.values(hist?.outputs || {}).flatMap((o) => Object.values(o).flat()).find((x) => x && typeof x.filename === "string" && /\.glb$/i.test(x.filename));
+        glb = Object.values(hist?.outputs || {}).flatMap((o) => Object.values(o).flat()).find((x) => x && typeof x.filename === "string" && /\.glb$/i.test(x.filename) && !/preview/i.test(x.filename));
         if (!glb) await sleep(250);
       }
       if (!glb) throw new Error("ComfyUI didn't return a 3D model");
       const buf = Buffer.from(await (await fetch(COMFY + "/view?" + new URLSearchParams({ filename: glb.filename, subfolder: glb.subfolder || "", type: glb.type || "output" }))).arrayBuffer());
+      dropOutput(glb);           // it is kept in 3D Models: ComfyUI's own copy would only fill the disk
       const sp = require("./spaces"), space = typeof body._space === "string" && /^((Guests|Accounts)([\\/][A-Za-z0-9_-]{1,128})?)?$/.test(body._space) ? body._space : sp.current();
       const file = T3.keep(buf, space, String(body.tag || body.prompt || "model"));
       log(`3D model ready: ${file.rel} (${(buf.length / 1e6).toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s)`);
@@ -557,7 +576,7 @@ async function makeSong(body, log = () => {}, signal) {
       if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
       const id = j.prompt_id; let drawing = false, last = Date.now(), dog;
       const beat = setInterval(() => { if (!drawing) songState.status = `Loading the song model from disk… ${Math.round((Date.now() - t0) / 1000)} s`; }, 2000);
-      const stop = () => { fetch(COMFY + "/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: [id] }) }).catch(() => {}); fetch(COMFY + "/interrupt", { method: "POST" }).catch(() => {}); };
+      const stop = () => { fetch(COMFY + "/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: [id] }) }).catch(() => {}); fetch(COMFY + "/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: id }) }).catch(() => {}); };
       signal?.addEventListener("abort", stop);
       try {
         await new Promise((ok, fail) => {
