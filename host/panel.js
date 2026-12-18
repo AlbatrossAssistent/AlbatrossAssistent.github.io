@@ -97,8 +97,8 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
     // The website on this PC talks to Ollama through here, so it also gets ComfyUI image models,
     // one-model-at-a-time and the loading percentage, just like devices that connect with the code.
     // Jarvis, for the website on this PC (devices with the code reach it end-to-end encrypted instead).
-    // /pc/3d/list and /pc/3d/file too: the 3D models (threed.js), for Open in 3D and the 3D view in chats
-    const jx = req.url.match(/^(\/(?:jarvis|pc)\/(?:[a-z]+|3d\/(?:list|file))(?:\?[\w=&.%-]*)?)$/);
+    // /pc/3d/list and /pc/3d/file too: the 3D models (threed.js), for Open in 3D and the 3D view in chats; /pc/vault/*: the Vault (vault.js)
+    const jx = req.url.match(/^(\/(?:jarvis|pc)\/(?:[a-z]+|3d\/(?:list|file)|vault\/[a-z]+)(?:\?[\w=&.%-]*)?)$/);
     if (jx && jarvis) {
       const origin = req.headers.origin || "";
       if (origin && !ORIGINS.test(origin)) { res.writeHead(403); return res.end(); }
@@ -109,7 +109,7 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
       }
       let body = "";
       // the Monitor takes pictures and videos from the device in pieces of a few MB
-      const max = jx[1] === "/pc/monitor" || jx[1] === "/pc/dropchunk" ? 12e6 : 1e5;
+      const max = jx[1] === "/pc/monitor" || jx[1] === "/pc/dropchunk" || jx[1] === "/pc/vault/put" || jx[1] === "/pc/vault/setindex" ? 12e6 : 1e5;
       req.on("data", (c) => { body += c; if (body.length > max) req.destroy(); });
       req.on("end", async () => {
         // remote desktop's pictures: a stream, not one answer

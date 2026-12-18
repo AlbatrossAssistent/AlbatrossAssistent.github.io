@@ -1275,7 +1275,7 @@ $("#powerBtn").onclick = async () => {
 let offArmed = 0, offPending = 0;
 // Chats, lists and requests that keep running on the PC belong to the signed-in account: they carry its sign-in token (inside
 // the end-to-end encryption), which the PC checks (host/account.js).
-const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp(?:\/windows)?|3d\/list|3d\/file)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
+const ACCT_PATHS = /^\/(chats|jobs|pcfiles)\/|^\/pc\/(list|beamchat|whatsapp(?:\/windows)?|3d\/list|3d\/file|vault\/[a-z]+)$|^\/agent\/(list|read|readfile|write|move|mkdir|upload|print|upscale\/)|^\/files\/upload-/;
 let acctReadyOk = false;
 const acctReady = new Promise((res) => { window.acctResolve = () => { acctReadyOk = true; res(true); }; });
 async function acctToken() {
@@ -6322,8 +6322,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground", "goBoard"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List|Board/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground", "goBoard", "goVault"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List|Board|Vault/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6374,7 +6374,7 @@ loadImgFields();
 function setView(v, opt) {
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
-  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts", "board"].includes(v)) {
+  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts", "board", "vault"].includes(v)) {
     toast("Not available in guest mode");
     return;
   }
@@ -6404,6 +6404,7 @@ function setView(v, opt) {
   document.body.classList.toggle("aigames-view", v === "aigames");
   document.body.classList.toggle("playground-view", v === "playground");
   document.body.classList.toggle("board-view", v === "board");
+  document.body.classList.toggle("vault-view", v === "vault");
   $("#goHome").classList.toggle("on", v === "home");
   $("#goJarvis").classList.toggle("on", v === "jarvis");
   $("#goNotes").classList.toggle("on", v === "notes");
@@ -6417,7 +6418,8 @@ function setView(v, opt) {
   $("#goAigames").classList.toggle("on", v === "aigames");
   $("#goPlayground").classList.toggle("on", v === "playground");
   $("#goBoard").classList.toggle("on", v === "board");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground", "board"].includes(v));
+  $("#goVault").classList.toggle("on", v === "vault");
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground", "board", "vault"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
@@ -6426,6 +6428,7 @@ function setView(v, opt) {
   if (v === "learning") window.learningOpen(); else window.learningClose();
   if (v === "playground") window.playgroundOpen && window.playgroundOpen(); else window.playgroundClose && window.playgroundClose();
   if (v === "board") window.boardOpen && window.boardOpen(); else window.boardClose && window.boardClose();
+  if (v === "vault") window.vaultOpen && window.vaultOpen(); else window.vaultClose && window.vaultClose();
   if (v === "aigames") window.aigamesOpen && window.aigamesOpen(opt && opt.tab); else window.aigamesClose && window.aigamesClose();
   if (v === "mail") window.mailOpen && window.mailOpen(opt);
   if (v === "notes") window.notesOpen && window.notesOpen();
@@ -6506,6 +6509,7 @@ function renderHome() {
       ["sidepanel", I.panel, "Side panel", "explain the screen, control the PC", "desk"],
       ["browser", I.browser, "Browser", "chrome, web", "owner"],
       ["pcfiles", ICON_FILES, "Files", "folders, downloads", "owner"],
+      ["vault", $("#goVault svg").outerHTML, "Vault", "encrypted files, safe, password, private", "owner"],
       ["hub", I.hub, "Hub", "media, volume, programs", "owner"],
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
@@ -6590,6 +6594,7 @@ function renderHome() {
     else if (g === "learning") setView("learning");
     else if (g === "playground") setView("playground");
     else if (g === "board") setView("board");
+    else if (g === "vault") setView("vault");
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
@@ -8244,6 +8249,7 @@ $("#goPlayground").onclick = () => { setView("playground"); $("#sidebar").classL
   nav.addEventListener("scroll", more, { passive: true }); addEventListener("resize", more); new ResizeObserver(more).observe(nav); setTimeout(more, 500);
   $("#toolsLabel").onclick = () => { const on = !$("#sidebar").classList.contains("tools-folded"); fold(on); store.set("toolsFolded", on); requestAnimationFrame(more); }; }
 $("#goBoard").onclick = () => { setView("board"); $("#sidebar").classList.remove("open"); };
+$("#goVault").onclick = () => { setView("vault"); $("#sidebar").classList.remove("open"); };
 $("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
@@ -8318,8 +8324,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.6";
+const APP_VERSION = "2026-12-18.7";
 const WHATS_NEW = [
+  ["2026-12-18.7", ["New: the Vault (Tools → Vault). Keep files on your PC that only your vault password opens. They're encrypted on your device before they leave it, so the PC only holds scrambled pieces, and nobody, not even someone with your code, can open, change or delete them without the password. There's no reset: keep the password safe."]],
   ["2026-12-18.6", ["3D models have sharper textures. Detailed paints the colours on a finer grid, and with Pixal3D the side facing the camera takes its colours straight from your picture."]],
   ["2026-12-18.5", ["3D models: the button above the message box now picks the quality: Fast, Standard or Detailed (instead of Strength)"]],
   ["2026-12-18.4", ["3D models: a Strength button above the message box: how strictly the 3D shape follows the picture, from Loose to Strict"]],

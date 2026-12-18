@@ -1,0 +1,32 @@
+/* ---------- Vault (vault.js): files on the PC that only the vault password opens ---------- */
+body:not(.vault-view) #vaultPage { display: none; }
+body.vault-view main > :not(#vaultPage):not(.topbar) { display: none !important; }
+body.vault-view #typeBadge, body.vault-view #model { display: none !important; }
+#vaultPage { flex: 1; min-height: 0; overflow-y: auto; }
+.vl-wrap { max-width: 860px; margin: 0 auto; padding: 18px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
+.vl-head { display: flex; align-items: center; gap: 12px; }
+.vl-head h2 { margin: 0; font-size: 20px; }
+.vl-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); flex: none; }
+.vl-ico svg { width: 20px; height: 20px; }
+.vl-muted { color: var(--muted); font-size: 13px; }
+.vl-card { display: flex; flex-direction: column; gap: 10px; max-width: 440px; padding: 18px; border-radius: 18px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.vl-card h3 { margin: 0; font-size: 16px; }
+.vl-card p { margin: 0; }
+.vl-card label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.vl-warn { font-size: 13px; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, #e0a020 16%, transparent); }
+.vl-row { display: flex; gap: 8px; }
+.vl-err { color: var(--danger); font-size: 13.5px; }
+.vl-busy { font-size: 13px; color: var(--muted); min-height: 1em; }
+.vl-busy:empty { display: none; }
+.vl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vl-sp { flex: 1; }
+.vl-drop { border-radius: 18px; border: 1px dashed transparent; min-height: 160px; transition: border-color .15s, background .15s; }
+.vl-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.vl-empty { text-align: center; padding: 50px 16px; line-height: 1.7; }
+.vl-list { display: flex; flex-direction: column; gap: 2px; }
+.vl-file { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; }
+.vl-file:hover, .vl-file.on { background: var(--soft); }
+.vl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.vl-file .icon-btn svg { width: 17px; height: 17px; }
+.vl-armed { color: var(--danger); }
+@media (max-width: 560px) { .vl-date { display: none; } }

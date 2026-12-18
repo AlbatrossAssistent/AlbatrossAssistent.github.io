@@ -278,6 +278,41 @@ window.albatrossSelfTest = async function (w) {
       w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
+  await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens the file again", async () => {
+    // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
+    const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
+    w.pcCall = async (path, b) => {
+      const op = path.split("/").pop(); seen.push(JSON.stringify(b));
+      if (op === "meta") return store.key ? { exists: true, ...store.key, rev: store.rev } : { exists: false };
+      if (op === "init") { store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped }; return { ok: true }; }
+      if (op === "index") return { rev: store.rev, data: store.index };
+      if (op === "setindex") { if (b.rev !== store.rev) throw new Error("The vault changed on another device"); store.index = b.data; return { rev: ++store.rev }; }
+      if (op === "put") { store.pieces[b.id + "/" + b.n] = b.data; return { ok: true }; }
+      if (op === "get") return { data: store.pieces[b.id + "/" + b.n] };
+      if (op === "ids") return { ids: [] };
+      if (op === "del") return { ok: true };
+      throw new Error("unexpected " + op);
+    };
+    const page = () => d.querySelector("#vaultPage"), until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await sleep(30); return f(); };
+    const type = (sel, v) => { page().querySelector(sel).value = v; };
+    try {
+      T.reset(); w.setView("vault");
+      if (!(await until(() => page().querySelector("#vlP1")))) return "no create form: " + page().textContent.slice(0, 120);
+      type("#vlP1", "a good vault pw"); type("#vlP2", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
+      if (!(await until(() => page().querySelector("#vlAdd")))) return "not unlocked after making it: " + page().textContent.slice(0, 160);
+      await T.addFiles([new w.File(["top secret 123"], "passport scan.txt", { type: "text/plain" })]); T.render();
+      if (!/passport scan\.txt/.test(page().textContent)) return "the file isn't listed";
+      if (seen.some((t) => /a good vault pw|top secret|passport/.test(t))) return "the password, a name or the contents went to the PC";
+      page().querySelector("#vlLock").click();
+      if (!page().querySelector("#vlPass")) return "Lock didn't lock";
+      type("#vlPass", "not the password"); page().querySelector("#vlForm").requestSubmit();
+      if (!(await until(() => /isn't the vault password/.test(page().textContent)))) return "a wrong password wasn't refused";
+      type("#vlPass", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
+      if (!(await until(() => /passport scan\.txt/.test(page().textContent)))) return "the right password didn't open it";
+      const text = await (await T.readFile(T.state.V.files[0])).text();
+      return text === "top secret 123" || "read back " + text;
+    } finally { w.pcCall = keep; T.reset(); w.setView("home"); }
+  });
   await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {
     const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];
     let n = 0, made = null;
