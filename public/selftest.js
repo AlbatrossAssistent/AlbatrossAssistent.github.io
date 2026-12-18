@@ -281,13 +281,18 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens it; files go in and out only when confirmed; pictures preview", async () => {
     // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
     const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
-    let vname = "";
+    let vname = "", tries = 0;
+    const shaHex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     w.pcCall = async (path, b) => {
       const op = path.split("/").pop(); seen.push(JSON.stringify(b));
       if (op === "list") return { vaults: store.key ? [{ name: vname, size: 1000, at: Date.now() }] : [] };
       if (op !== "init" && store.key && b.vault !== vname) throw new Error("wrong vault " + b.vault);
-      if (op === "meta") return store.key ? { exists: true, ...store.key, rev: store.rev } : { exists: false };
-      if (op === "init") { vname = b.vault; store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped }; return { ok: true }; }
+      if (op === "meta") return store.key ? { exists: true, salt: store.key.salt, iter: store.key.iter, checked: true, left: 10 - tries } : { exists: false };
+      if (op === "init") { vname = b.vault; store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped, check: b.check }; return { ok: true }; }
+      if (op === "open") {
+        if ((await shaHex(b.proof)) === store.key.check) { tries = 0; return { wrapped: store.key.wrapped, rev: store.rev }; }
+        tries++; throw new Error(`That isn't the vault password. ${10 - tries} tries left before this vault destroys itself.`);
+      }
       if (op === "index") return { rev: store.rev, data: store.index };
       if (op === "setindex") { if (b.rev !== store.rev) throw new Error("The vault changed on another device"); store.index = b.data; return { rev: ++store.rev }; }
       if (op === "put") { store.pieces[b.id + "/" + b.n] = b.data; return { ok: true }; }
@@ -311,6 +316,8 @@ window.albatrossSelfTest = async function (w) {
       if (!page().querySelector("#vlPass")) return "Lock didn't lock";
       type("#vlPass", "not the password"); page().querySelector("#vlForm").requestSubmit();
       if (!(await until(() => /isn't the vault password/.test(page().textContent)))) return "a wrong password wasn't refused";
+      if (!/9 tries left/.test(page().textContent)) return "the tries left aren't shown: " + page().textContent.slice(0, 200);
+      if (seen.some((t) => /"wrapped"/.test(t) && !/"init"|salt/.test(t))) return "the wrapped key was sent where it shouldn't be";
       type("#vlPass", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
       if (!(await until(() => /passport scan\.txt/.test(page().textContent)))) return "the right password didn't open it";
       const text = await (await T.readFile(T.state.V.files[0])).text();

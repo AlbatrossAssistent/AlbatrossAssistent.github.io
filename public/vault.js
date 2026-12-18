@@ -32,9 +32,16 @@ const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join(
 const newId = () => hex(rnd(16));
 
 // ---------- crypto ----------
+// the password's key (KEK) and the proof the PC checks before it hands out the wrapped file key: SHA-256 of the KEK, so the PC
+// can count wrong passwords (ten in a row destroy the vault) without ever seeing the password or the KEK
 async function kekFrom(pass, salt, iter) {
-  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, 256));
+  const kek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const label = te.encode("albatross-vault-proof|"), both = new Uint8Array(label.length + raw.length); both.set(label); both.set(raw, label.length);
+  const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", both)));
+  raw.fill(0); both.fill(0);
+  return { kek, proof };
 }
 async function seal(key, data, aad) {
   const iv = rnd(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode(aad) }, key, data));
@@ -76,20 +83,33 @@ async function saveIndex(fn) {
 // ---------- unlock, create, lock ----------
 async function create(name, pass) {
   cur = name;
-  const salt = rnd(16), raw = rnd(32), kek = await kekFrom(pass, salt, ITER);
+  const salt = rnd(16), raw = rnd(32), { kek, proof } = await kekFrom(pass, salt, ITER);
   const wrapped = toB64(await seal(kek, raw, "albatross-vault-key"));
   const { dek, token } = await useDek(raw);
-  try { await pcCall("/pc/vault/init", { vault: name, salt: toB64(salt), iter: ITER, wrapped, auth: await sha256hex(token) }); } catch (e) { cur = null; throw e; }
+  try { await pcCall("/pc/vault/init", { vault: name, salt: toB64(salt), iter: ITER, wrapped, check: await sha256hex(proof), auth: await sha256hex(token) }); } catch (e) { cur = null; throw e; }
   vaults = null;
   V = { dek, token, wrapped, rev: 0, files: [] };
-  meta = { exists: true, salt: toB64(salt), iter: ITER, wrapped };
+  meta = { exists: true, salt: toB64(salt), iter: ITER, wrapped, checked: true, left: 10 };
 }
 async function unlock(pass) {
   meta = await call("meta");
   if (!meta.exists) throw new Error("This vault isn't on the PC any more");
-  const kek = await kekFrom(pass, fromB64(meta.salt), meta.iter);
-  let raw; try { raw = await open(kek, fromB64(meta.wrapped), "albatross-vault-key"); } catch { throw new Error("That isn't the vault password"); }
-  V = { ...(await useDek(raw)), wrapped: meta.wrapped, rev: 0, files: [] };
+  const { kek, proof } = await kekFrom(pass, fromB64(meta.salt), meta.iter);
+  let wrapped = meta.wrapped;
+  if (meta.checked) {
+    // the PC checks the password and counts the wrong ones; the tenth destroys the vault
+    try { wrapped = (await call("open", { proof })).wrapped; }
+    catch (e) {
+      if (/destroyed itself/.test(e.message)) { cur = null; meta = null; vaults = null; }
+      else { const m = /(\d+) tr(?:y|ies) left/.exec(e.message); if (m && meta) meta.left = Number(m[1]); }
+      throw e;
+    }
+  }
+  let raw; try { raw = await open(kek, fromB64(wrapped), "albatross-vault-key"); } catch { throw new Error("That isn't the vault password"); }
+  V = { ...(await useDek(raw)), wrapped, rev: 0, files: [] };
+  meta = { ...meta, wrapped, left: 10 };
+  // a vault made before the PC checked passwords: give it its check now, so the ten-try limit holds for it too
+  if (!meta.checked) { await call("setcheck", { check: await sha256hex(proof) }); meta.checked = true; }
   await loadIndex();
   tidy();
 }
@@ -116,11 +136,11 @@ async function tidy() {
   } catch {}
 }
 async function rekey(oldPass, pass) {
-  const kek0 = await kekFrom(oldPass, fromB64(meta.salt), meta.iter);
+  const { kek: kek0 } = await kekFrom(oldPass, fromB64(meta.salt), meta.iter);
   let raw; try { raw = await open(kek0, fromB64(meta.wrapped), "albatross-vault-key"); } catch { throw new Error("The current password isn't right"); }
-  const salt = rnd(16), kek = await kekFrom(pass, salt, ITER);
+  const salt = rnd(16), { kek, proof } = await kekFrom(pass, salt, ITER);
   const wrapped = toB64(await seal(kek, raw, "albatross-vault-key")); raw.fill(0);
-  await call("rekey", { salt: toB64(salt), iter: ITER, wrapped });
+  await call("rekey", { salt: toB64(salt), iter: ITER, wrapped, check: await sha256hex(proof) });
   meta = { ...meta, salt: toB64(salt), iter: ITER, wrapped };
 }
 
@@ -281,6 +301,7 @@ function render() {
       <h3>Locked</h3>
       <input type="text" autocomplete="username" value="${esc(cur)}" hidden>
       <label>Password for “${esc(cur)}”<input class="hub-in" type="password" id="vlPass" autocomplete="current-password" required></label>
+      ${meta.checked && meta.left < 10 ? `<p class="vl-warn"><b>${10 - meta.left} wrong password${10 - meta.left === 1 ? "" : "s"} in a row.</b> ${meta.left} ${meta.left === 1 ? "try" : "tries"} left: after that the vault destroys itself and nothing in it can be opened again.</p>` : `<p class="vl-muted">10 wrong passwords in a row destroy this vault.</p>`}
       <div class="vl-row"><button class="btn primary" type="submit">${IC.lock}Unlock</button></div>${msg()}</form>`); back(el);
     el.querySelector("#vlForm").onsubmit = (e) => { e.preventDefault(); const p = el.querySelector("#vlPass").value; run(async () => { busy = "Unlocking…"; paintBusy(); await unlock(p); touch(); }); };
     el.querySelector("#vlPass").focus();
@@ -376,7 +397,7 @@ function renderList(el) {
     ${open ? `<form class="vl-card" id="vlForm" autocomplete="off">
       <h3>${fresh ? "Make your first vault" : "New vault"}</h3>
       <p class="vl-muted">A vault is one file on your PC. Only Moonbase and the password you choose here open it; to anything else it's scrambled bytes. Your files are encrypted on this device before they go to the PC.</p>
-      <p class="vl-warn"><b>Nobody can reset the password.</b> If you forget it, the files in this vault can't be opened by anyone, not even you.</p>
+      <p class="vl-warn"><b>Nobody can reset the password.</b> If you forget it, the files in this vault can't be opened by anyone, not even you. <b>10 wrong passwords in a row destroy the vault.</b></p>
       <label>Name<input class="hub-in" id="vlName" maxlength="60" required value="${fresh ? "My vault" : ""}" autocomplete="off"></label>
       <label>Password<input class="hub-in" type="password" id="vlP1" autocomplete="new-password" minlength="8" required></label>
       <label>Again<input class="hub-in" type="password" id="vlP2" autocomplete="new-password" required></label>

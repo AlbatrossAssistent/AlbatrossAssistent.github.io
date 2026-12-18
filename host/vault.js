@@ -10,7 +10,14 @@
 //   1 piece    16-byte file id, u32 piece number, f64 time, the encrypted piece (AES-256-GCM, done in the browser)
 //   2 list     u32 revision, the encrypted list of files (names, sizes, types)
 //   3 delete   16-byte file id: its pieces are gone
-//   4 key      JSON { salt, iter, wrapped }: a new password (the same file key, wrapped again)
+//   4 key      JSON { salt, iter, wrapped, check }: a new password (the same file key, wrapped again)
+//   5 tries    u32: wrong passwords in a row (0 again after the right one)
+// Ten wrong passwords in a row and the vault destroys itself: every copy of the wrapped key in the file is overwritten with
+// random bytes, then the file is deleted. To count them, the PC checks each password before it hands out the wrapped key:
+// the browser sends a proof (SHA-256 of the password-derived key, so the password itself never comes here) and the PC
+// compares its SHA-256 with "check". A vault file made before this has no check yet: the browser adds it the next time it is
+// opened. (A copy of the file elsewhere still opens in Moonbase anywhere, but outside Moonbase nothing stops someone from
+// trying passwords on a copy: what keeps a copy safe is a long password.)
 // Adding a file only appends; reading looks pieces up in a table built once per file. When deleted and replaced records take
 // more than a third of the file (and over 1 MB), the file is written again without them (to a temporary file, then renamed).
 // A record cut off at the end (the PC went off while writing) is dropped the next time the file is read.
@@ -20,10 +27,12 @@
 //
 // The routes (POST, JSON; "vault" is the vault's name):
 //   /pc/vault/list     {}                               -> { vaults: [{ name, size, at }] }
-//   /pc/vault/meta     { vault }                        -> { exists, salt, iter, wrapped, rev }
-//   /pc/vault/init     { vault, salt, iter, wrapped, auth }   a new vault file
+//   /pc/vault/meta     { vault }                        -> { exists, salt, iter, checked, left }   (wrapped too, only for a vault without a check yet)
+//   /pc/vault/open     { vault, proof }                 -> { wrapped, rev }; a wrong proof -> 401 { left } or 410 { destroyed }
+//   /pc/vault/setcheck { vault, check, token }          the check for a vault made before checks
+//   /pc/vault/init     { vault, salt, iter, wrapped, check, auth }   a new vault file
 //   /pc/vault/adopt    { file }                         a vault file the Windows app took in (double-click) -> { name }
-//   /pc/vault/rekey    { vault, salt, iter, wrapped, token }
+//   /pc/vault/rekey    { vault, salt, iter, wrapped, check, token }
 //   /pc/vault/index    { vault }                        -> { rev, data }
 //   /pc/vault/setindex { vault, rev, data, token }      -> { rev }   (rev must be the current one: two devices can't overwrite each other)
 //   /pc/vault/put      { vault, id, n, data, token }    one piece (base64, at most 2 MB)
@@ -45,7 +54,9 @@ const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} _().,'&+-]{0,59}$/u;
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
 const MAX_PIECE = 2 * 1024 * 1024, MAX_INDEX = 8 * 1024 * 1024, MAX_N = 1e6;
-const T_PIECE = 1, T_INDEX = 2, T_DEL = 3, T_KEY = 4;
+const T_PIECE = 1, T_INDEX = 2, T_DEL = 3, T_KEY = 4, T_TRIES = 5;
+const MAX_TRIES = 10;
+const HEX64 = /^[a-f0-9]{64}$/;
 
 // the first vault (a folder of pieces, before vault files): the owner chose to start fresh, so it goes
 try { fs.rmSync(path.join(DATA, "vault"), { recursive: true, force: true }); } catch {}
@@ -73,12 +84,12 @@ function load(f) {
   const fd = fs.openSync(f, "r+");
   try {
     const { head, start } = readHead(fd);
-    const v = { size: st.size, mtime: 0, head, key: { salt: head.salt, iter: head.iter, wrapped: head.wrapped }, pieces: new Map(), index: null, dead: 0 };
+    const v = { size: st.size, mtime: 0, head, key: { salt: head.salt, iter: head.iter, wrapped: head.wrapped, check: head.check || "" }, keyAt: [], tries: Number(head.tries) || 0, pieces: new Map(), index: null, dead: 0 };
     let off = start; const rh = Buffer.alloc(5);
     while (off + 5 <= st.size) {
       fs.readSync(fd, rh, 0, 5, off);
       const type = rh[0], len = rh.readUInt32LE(1), body = off + 5;
-      if (type < T_PIECE || type > T_KEY || body + len > st.size) break;           // cut off: dropped below
+      if (type < T_PIECE || type > T_TRIES || body + len > st.size) break;           // cut off: dropped below
       if (type === T_PIECE && len >= 28 + 28) {
         const m = Buffer.alloc(28); fs.readSync(fd, m, 0, 28, body);
         const k = m.subarray(0, 16).toString("hex") + ":" + m.readUInt32LE(16), old = v.pieces.get(k);
@@ -94,8 +105,10 @@ function load(f) {
         v.dead += 5 + 16;
       } else if (type === T_KEY) {
         const m = Buffer.alloc(len); fs.readSync(fd, m, 0, len, body);
-        try { const k = JSON.parse(m.toString("utf8")); v.key = { salt: k.salt, iter: k.iter, wrapped: k.wrapped }; } catch {}
-        v.dead += 5 + len;
+        try { const k = JSON.parse(m.toString("utf8")); v.key = { salt: k.salt, iter: k.iter, wrapped: k.wrapped, check: k.check || "" }; } catch {}
+        v.keyAt.push([body, len]); v.dead += 5 + len;
+      } else if (type === T_TRIES && len === 4) {
+        const m = Buffer.alloc(4); fs.readSync(fd, m, 0, 4, body); v.tries = m.readUInt32LE(0); v.dead += 5 + 4;
       }
       off = body + len;
     }
@@ -123,7 +136,7 @@ function compact(f, v, force = false) {
   let out;
   try {
     out = fs.openSync(tmp, "w");
-    const head = { ...v.head, ...v.key }, hb = headBuf(head);
+    const head = { ...v.head, ...v.key, tries: v.tries }, hb = headBuf(head);
     fs.writeSync(out, hb);
     let off = hb.length; const pieces = new Map();
     const copy = (type, meta, at, len) => {
@@ -141,7 +154,7 @@ function compact(f, v, force = false) {
     if (v.index) { const m = Buffer.alloc(4); m.writeUInt32LE(v.index[2]); index = [copy(T_INDEX, m, v.index[0], v.index[1]), v.index[1], v.index[2]]; }
     fs.fsyncSync(out); fs.closeSync(out); out = undefined; fs.closeSync(src);
     fs.renameSync(tmp, f);
-    Object.assign(v, { head, pieces, index, dead: 0, size: off, mtime: fs.statSync(f).mtimeMs });
+    Object.assign(v, { head, pieces, index, keyAt: [], dead: 0, size: off, mtime: fs.statSync(f).mtimeMs });
   } catch (e) {
     if (out !== undefined) try { fs.closeSync(out); } catch {}
     try { fs.closeSync(src); } catch {}
@@ -150,9 +163,23 @@ function compact(f, v, force = false) {
   }
 }
 function readAt(f, at, len) { const b = Buffer.alloc(len), fd = fs.openSync(f, "r"); try { fs.readSync(fd, b, 0, len, at); } finally { fs.closeSync(fd); } return b; }
+// the tenth wrong password: every place the wrapped key is written gets random bytes (the header, each key record), then
+// the file goes. Without the wrapped key nothing in the file can be decrypted, not even with the right password.
+function destroy(f, v) {
+  const fd = fs.openSync(f, "r+");
+  try {
+    const h = Buffer.alloc(12); fs.readSync(fd, h, 0, 12, 0);
+    const hl = h.readUInt32LE(8);
+    fs.writeSync(fd, crypto.randomBytes(hl), 0, hl, 12);
+    for (const [at, len] of v.keyAt) fs.writeSync(fd, crypto.randomBytes(len), 0, len, at);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  fs.rmSync(f, { force: true }); cache.delete(f);
+}
+function setTries(f, v, n) { const m = Buffer.alloc(4); m.writeUInt32LE(n); append(f, v, T_TRIES, [m]); v.tries = n; v.dead += 9; }
 const keyOk = (j) => {
   const salt = b64(j.salt, 64), wrapped = b64(j.wrapped, 256), iter = Math.floor(Number(j.iter));
-  return salt && salt.length >= 16 && wrapped && wrapped.length >= 40 && iter >= 100000 && iter <= 10000000 ? { salt: j.salt, iter, wrapped: j.wrapped } : null;
+  return salt && salt.length >= 16 && wrapped && wrapped.length >= 40 && iter >= 100000 && iter <= 10000000 && HEX64.test(String(j.check || "")) ? { salt: j.salt, iter, wrapped: j.wrapped, check: j.check } : null;
 };
 
 // ---------- the routes ----------
@@ -191,18 +218,36 @@ function handle(method, p, body, space) {
   if (op === "init") {
     if (fs.existsSync(f)) return [409, { error: "There is a vault with that name already" }];
     const k = keyOk(j);
-    if (!k || !/^[a-f0-9]{64}$/.test(String(j.auth || ""))) return [400, { error: "Bad key" }];
+    if (!k || !HEX64.test(String(j.auth || ""))) return [400, { error: "Bad key" }];
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(f + ".tmp", headBuf({ v: 1, ...k, auth: j.auth }));
     fs.renameSync(f + ".tmp", f);
     return [200, { ok: true }];
   }
   let v; try { v = load(f); } catch (e) { return [400, { error: e.message }]; }
-  if (op === "meta") return [200, v ? { exists: true, ...v.key, rev: v.index ? v.index[2] : 0 } : { exists: false }];
+  if (op === "meta") {
+    if (!v) return [200, { exists: false }];
+    const { salt, iter, wrapped, check } = v.key;
+    return [200, { exists: true, salt, iter, checked: !!check, left: MAX_TRIES - v.tries, ...(check ? {} : { wrapped, rev: v.index ? v.index[2] : 0 }) }];
+  }
   if (!v) return [404, { error: "There is no vault called " + name }];
 
+  // the password, checked here so wrong ones can be counted
+  if (op === "open") {
+    if (!v.key.check) return [200, { wrapped: v.key.wrapped, rev: v.index ? v.index[2] : 0 }];
+    const a = Buffer.from(sha(j.proof || ""), "hex"), b = Buffer.from(v.key.check, "hex");
+    if (HEX64.test(String(j.proof || "")) && crypto.timingSafeEqual(a, b)) {
+      if (v.tries) setTries(f, v, 0);
+      return [200, { wrapped: v.key.wrapped, rev: v.index ? v.index[2] : 0 }];
+    }
+    const n = v.tries + 1;
+    if (n >= MAX_TRIES) { destroy(f, v); return [410, { error: `That was the ${MAX_TRIES}th wrong password: the vault “${name}” has destroyed itself`, destroyed: true }]; }
+    setTries(f, v, n);
+    const left = MAX_TRIES - n;
+    return [401, { error: `That isn't the vault password. ${left} ${left === 1 ? "try" : "tries"} left before this vault destroys itself.`, left }];
+  }
   // every change needs the token only an unlocked vault has (compared in constant time)
-  if (["rekey", "setindex", "put", "del", "wipe"].includes(op)) {
+  if (["rekey", "setindex", "put", "del", "wipe", "setcheck"].includes(op)) {
     const a = Buffer.from(sha(j.token || ""), "hex"), b = Buffer.from(String(v.head.auth || ""), "hex");
     if (!/^[a-f0-9]{64}$/.test(String(j.token || "")) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return [403, { error: "Unlock the vault first" }];
   }
@@ -212,6 +257,14 @@ function handle(method, p, body, space) {
     const len = Buffer.byteLength(JSON.stringify(k));
     append(f, v, T_KEY, [Buffer.from(JSON.stringify(k), "utf8")]); v.key = k; v.dead += 5 + len;
     // the old wrapped key goes from the file at once: written again with the new one in the header
+    compact(f, v, true);
+    return [200, { ok: true }];
+  }
+  if (op === "setcheck") {
+    if (v.key.check) return [409, { error: "This vault has its check already" }];
+    if (!HEX64.test(String(j.check || ""))) return [400, { error: "Bad check" }];
+    const k = { ...v.key, check: j.check };
+    append(f, v, T_KEY, [Buffer.from(JSON.stringify(k), "utf8")]); v.key = k;
     compact(f, v, true);
     return [200, { ok: true }];
   }
@@ -252,4 +305,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown vault request" }];
 }
 
-module.exports = { handle, ROOT, INCOMING, EXT, dirOf, fileOf, validName, _load: load };
+module.exports = { handle, ROOT, INCOMING, EXT, MAX_TRIES, dirOf, fileOf, validName, _load: load };

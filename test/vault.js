@@ -145,3 +145,56 @@ test("each account has its own vaults", async () => {
   space = "";
   await opened("Taxes", "new password 2");
 });
+
+test("wrong passwords are counted by the PC: tries left shown, the right one resets, the 10th destroys the vault", async () => {
+  const V = browser(); await V.create("Fragile", "the right one 1");
+  await V.addFiles([fileOf("secret.txt", new TextEncoder().encode("gone soon"))]);
+  const meta = await pcCall("/pc/vault/meta", { vault: "Fragile" });
+  assert.ok(meta.checked && meta.left === 10 && !("wrapped" in meta), "a checked vault hands out its wrapped key without the password");
+  const B = browser(); B.open("Fragile");
+  await assert.rejects(B.unlock("wrong 1"), /9 tries left/);
+  await assert.rejects(B.unlock("wrong 2"), /8 tries left/);
+  assert.strictEqual(B.state.meta.left, 8);
+  await B.unlock("the right one 1");                                       // resets the count
+  assert.strictEqual((await pcCall("/pc/vault/meta", { vault: "Fragile" })).left, 10);
+  const file = host.fileOf(space, "Fragile"), wrapped = B.state.meta.wrapped;
+  const C = browser(); C.open("Fragile");
+  for (let i = 1; i <= 9; i++) await assert.rejects(C.unlock("nope " + i), new RegExp(`${10 - i} tr(y|ies) left`));
+  await assert.rejects(C.unlock("still wrong"), /destroyed itself/);
+  assert.ok(!fs.existsSync(file), "the vault file is still there");
+  assert.strictEqual(C.state.cur, null);
+  assert.ok(!(await pcCall("/pc/vault/list", {})).vaults.some((v) => v.name === "Fragile"));
+  const D = browser(); D.open("Fragile");
+  await assert.rejects(D.unlock("the right one 1"), /isn't on the PC/, "the right password must not open a destroyed vault");
+  // the wrapped key that was in the file: gone with it (the file is deleted, and its key bytes were overwritten first)
+  assert.ok(wrapped.length > 40);
+});
+
+test("the count survives a restart of the PC's host (it is kept in the file)", async () => {
+  const V = browser(); await V.create("Counted", "right password 7");
+  const B = browser(); B.open("Counted");
+  for (let i = 0; i < 3; i++) await assert.rejects(B.unlock("wrong"), /tr(y|ies) left/);
+  const file = host.fileOf(space, "Counted");
+  const again = host._load(file); assert.strictEqual(again.tries, 3);
+  fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));               // a fresh read of the file, as after a restart
+  assert.strictEqual((await pcCall("/pc/vault/meta", { vault: "Counted" })).left, 7);
+});
+
+test("a vault made before password checks gets its check when it is opened, and the limit holds from then on", async () => {
+  const V = browser(); await V.create("Older", "old vault pw 1");
+  await V.addFiles([fileOf("old.txt", new TextEncoder().encode("from before"))]);
+  // take the check out of the file, as vault files made before this had none
+  const file = host.fileOf(space, "Older"), b = fs.readFileSync(file), hl = b.readUInt32LE(8);
+  const head = JSON.parse(b.subarray(12, 12 + hl).toString("utf8")); delete head.check;
+  const hj = Buffer.from(JSON.stringify(head)), n = Buffer.alloc(4); n.writeUInt32LE(hj.length);
+  fs.writeFileSync(file, Buffer.concat([b.subarray(0, 8), n, hj, b.subarray(12 + hl)]));
+  const m = await pcCall("/pc/vault/meta", { vault: "Older" });
+  assert.ok(!m.checked && m.wrapped, "an older vault should still open as before");
+  const B = browser(); B.open("Older");
+  await B.unlock("old vault pw 1");
+  assert.strictEqual(await (await B.readFile(B.state.V.files[0])).text(), "from before");
+  const m2 = await pcCall("/pc/vault/meta", { vault: "Older" });
+  assert.ok(m2.checked && !("wrapped" in m2));
+  const C = browser(); C.open("Older");
+  await assert.rejects(C.unlock("wrong"), /9 tries left/);
+});
