@@ -6509,7 +6509,7 @@ function renderHome() {
       ["sidepanel", I.panel, "Side panel", "explain the screen, control the PC", "desk"],
       ["browser", I.browser, "Browser", "chrome, web", "owner"],
       ["pcfiles", ICON_FILES, "Files", "folders, downloads", "owner"],
-      ["vault", $("#goVault svg").outerHTML, "Vault", "encrypted files, safe, password, private", "owner"],
+      ["vault", $("#goVault svg").outerHTML, "Vault", "encrypted vault files, safe, password, private", "owner"],
       ["hub", I.hub, "Hub", "media, volume, programs", "owner"],
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
@@ -8324,8 +8324,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.8";
+const APP_VERSION = "2026-12-18.9";
 const WHATS_NEW = [
+  ["2026-12-18.9", ["Vault: every vault is now one file (.mbvault) in Moonbase's own folder on your PC, and you can have several, each with its own password. Only Moonbase and that password open a vault file; to anything else it's scrambled bytes. In the Windows app, double-clicking a .mbvault file opens it in Moonbase. The vault from before is gone: make your first vault file under Tools → Vault."]],
   ["2026-12-18.8", ["Vault: pictures open in a preview (decrypted only on screen; ← → for the next one), and files go in or come out only after you confirm. The box lists them and reminds you that copies you take out aren't protected."]],
   ["2026-12-18.7", ["New: the Vault (Tools → Vault). Keep files on your PC that only your vault password opens. They're encrypted on your device before they leave it, so the PC only holds scrambled pieces, and nobody, not even someone with your code, can open, change or delete them without the password. There's no reset: keep the password safe."]],
   ["2026-12-18.6", ["3D models have sharper textures. Detailed paints the colours on a finer grid, and with Pixal3D the side facing the camera takes its colours straight from your picture."]],

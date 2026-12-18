@@ -281,10 +281,13 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens it; files go in and out only when confirmed; pictures preview", async () => {
     // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
     const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
+    let vname = "";
     w.pcCall = async (path, b) => {
       const op = path.split("/").pop(); seen.push(JSON.stringify(b));
+      if (op === "list") return { vaults: store.key ? [{ name: vname, size: 1000, at: Date.now() }] : [] };
+      if (op !== "init" && store.key && b.vault !== vname) throw new Error("wrong vault " + b.vault);
       if (op === "meta") return store.key ? { exists: true, ...store.key, rev: store.rev } : { exists: false };
-      if (op === "init") { store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped }; return { ok: true }; }
+      if (op === "init") { vname = b.vault; store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped }; return { ok: true }; }
       if (op === "index") return { rev: store.rev, data: store.index };
       if (op === "setindex") { if (b.rev !== store.rev) throw new Error("The vault changed on another device"); store.index = b.data; return { rev: ++store.rev }; }
       if (op === "put") { store.pieces[b.id + "/" + b.n] = b.data; return { ok: true }; }
@@ -298,8 +301,9 @@ window.albatrossSelfTest = async function (w) {
     try {
       T.reset(); w.setView("vault");
       if (!(await until(() => page().querySelector("#vlP1")))) return "no create form: " + page().textContent.slice(0, 120);
-      type("#vlP1", "a good vault pw"); type("#vlP2", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
+      type("#vlName", "Papers"); type("#vlP1", "a good vault pw"); type("#vlP2", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
       if (!(await until(() => page().querySelector("#vlAdd")))) return "not unlocked after making it: " + page().textContent.slice(0, 160);
+      if (vname !== "Papers" || !/Papers/.test(page().querySelector("h2").textContent)) return "the vault's name: " + vname;
       await T.addFiles([new w.File(["top secret 123"], "passport scan.txt", { type: "text/plain" })]); T.render();
       if (!/passport scan\.txt/.test(page().textContent)) return "the file isn't listed";
       if (seen.some((t) => /a good vault pw|top secret|passport/.test(t))) return "the password, a name or the contents went to the PC";
@@ -334,7 +338,13 @@ window.albatrossSelfTest = async function (w) {
       page().querySelector(".vl-file [data-view]").click();
       if (!(await until(() => d.querySelector(".vl-pv img")?.complete && d.querySelector(".vl-pv img").naturalWidth === 40))) return "the picture preview didn't show the picture";
       d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
-      return !d.querySelector(".vl-pv") || "Esc didn't close the preview";
+      if (d.querySelector(".vl-pv")) return "Esc didn't close the preview";
+      // All vaults locks it and lists the vault files; picking one asks for its password
+      page().querySelector("#vlAll").click();
+      if (!(await until(() => page().querySelector('.vl-vault[data-v="Papers"]')))) return "All vaults doesn't list the vault";
+      if (T.state.V) return "leaving didn't lock";
+      page().querySelector('.vl-vault[data-v="Papers"]').click();
+      return (await until(() => page().querySelector("#vlPass"))) || "picking a vault doesn't ask for its password";
     } finally { w.pcCall = keep; T.reset(); w.setView("home"); }
   });
   await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {

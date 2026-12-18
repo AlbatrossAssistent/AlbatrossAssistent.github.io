@@ -53,3 +53,11 @@ body.vault-view #typeBadge, body.vault-view #model { display: none !important; }
 .vl-pvnav:hover { background: rgba(255,255,255,.22); }
 .vl-pvnav.l { left: 8px; } .vl-pvnav.r { right: 8px; }
 .vl-pvbar .vl-name { flex: 0 1 auto; font-weight: 600; }
+
+/* the account's vault files */
+.vl-vaults { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.vl-vault { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--fg); font: inherit; cursor: pointer; }
+.vl-vault:hover { background: var(--soft); }
+.vl-vault svg { grid-row: span 2; width: 20px; height: 20px; }
+.vl-vault .vl-name { font-weight: 600; }
+.vl-danger { margin-top: 10px; border-color: color-mix(in srgb, var(--danger) 35%, transparent); }

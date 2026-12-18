@@ -3,7 +3,7 @@
 // - keeps sending files to your PC after the page was closed (best effort: the browser decides how long a worker may run).
 importScripts("xfer.js");
 
-const CACHE = "albatross-shell-v62";
+const CACHE = "albatross-shell-v63";
 const SHELL = ["./", "index.html", "language.js", "de.js", "app.css", "beam.css", "glass.css", "wallpaper-light.svg", "wallpaper-dark.svg", "waves.js", "moon.js", "liquid-glass.js", "icons.js", "app.js", "whatsapp.js", "whatsapp.css", "beamfiles.js", "beamchat.js", "account.js", "network.js", "notes.js", "mail.js", "music.js", "sound.js", "tour.js", "voice.js", "speechwave.js", "hub.js", "monitor.js", "remote.js", "spare.js", "button-feedback/tap.css", "button-feedback/tap.js", "shortcuts.js", "learning.css", "learning-data.js", "learning-engine.js", "learning-lab.js", "learning.js", "aigames.js", "card-ai.js", "card-screen.js", "lies-art.js", "peter-engine.js", "lies-engine.js", "lies.js", "lies.css", "quartett-engine.js", "quartett.js", "quartett.css", "quartett.json", "quartett.html", "nightjar.js", "nightjar.css", "nightjar-mask.svg", "nightjar-wolf.svg", "qr.js", "list.js", "board.js", "board.css", "vault.js", "vault.css", "viewer3d.js", "gencards.js", "gencards.css", "scenes.js", "starfield.js", "orb.js", "xfer.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

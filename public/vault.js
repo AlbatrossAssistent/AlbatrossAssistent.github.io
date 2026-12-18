@@ -1,7 +1,9 @@
 "use strict";
-// The Vault (Tools → Vault): files kept on your PC that only your vault password opens. Everything is encrypted here, in the
-// browser, before it leaves this device; the PC (host/vault.js) only ever stores scrambled pieces and never sees the
-// password, the key, the names or the contents. There is no way to reset the password: forgotten means gone.
+// The Vault (Tools → Vault): vault files (<name>.mbvault, in Moonbase's data folder on the PC) that only Moonbase and their own
+// password open. You can have several, each with its own password. Everything is encrypted here, in the browser, before it
+// leaves this device; the PC (host/vault.js) only ever stores scrambled bytes and never sees a password, a key, a name or the
+// contents. Double-clicking a .mbvault file in Windows opens it here (vaultOpenFile). No password can be reset: forgotten
+// means gone.
 //
 //   password + salt --PBKDF2-SHA256, 600 000 rounds--> KEK (AES-GCM)    wraps the file key (DEK, 32 random bytes)
 //   DEK --AES-256-GCM--> every 1 MB piece of every file; the piece's place is bound in (AAD "id|n|pieces"), so pieces can't be
@@ -20,6 +22,7 @@ const te = new TextEncoder(), td = new TextDecoder();
 const page = () => $("#vaultPage");
 let V = null;          // unlocked: { dek: CryptoKey, hk: CryptoKey (HKDF), token, wrapped, rev, files }
 let meta = null, busy = "", err = "", idleT = 0, sel = new Set(), armed = "";
+let cur = null, vaults = null;   // the vault shown (its name) and the account's vault files on the PC ([{ name, size, at }])
 
 // ---------- bytes ----------
 const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
@@ -52,7 +55,7 @@ const sha256hex = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SH
 const pieceAad = (id, n, count) => `albatross-vault-piece|${id}|${n}|${count}`;
 
 // ---------- the PC ----------
-const call = (op, body = {}) => pcCall("/pc/vault/" + op, V && !("token" in body) ? { ...body, token: V.token } : body);
+const call = (op, body = {}) => pcCall("/pc/vault/" + op, { vault: cur, ...(V && !("token" in body) ? { ...body, token: V.token } : body) });
 
 async function loadIndex() {
   const j = await call("index");
@@ -71,17 +74,19 @@ async function saveIndex(fn) {
 }
 
 // ---------- unlock, create, lock ----------
-async function create(pass) {
+async function create(name, pass) {
+  cur = name;
   const salt = rnd(16), raw = rnd(32), kek = await kekFrom(pass, salt, ITER);
   const wrapped = toB64(await seal(kek, raw, "albatross-vault-key"));
   const { dek, token } = await useDek(raw);
-  await pcCall("/pc/vault/init", { salt: toB64(salt), iter: ITER, wrapped, auth: await sha256hex(token) });
+  try { await pcCall("/pc/vault/init", { vault: name, salt: toB64(salt), iter: ITER, wrapped, auth: await sha256hex(token) }); } catch (e) { cur = null; throw e; }
+  vaults = null;
   V = { dek, token, wrapped, rev: 0, files: [] };
   meta = { exists: true, salt: toB64(salt), iter: ITER, wrapped };
 }
 async function unlock(pass) {
-  meta = await pcCall("/pc/vault/meta", {});
-  if (!meta.exists) throw new Error("There is no vault on this PC any more");
+  meta = await call("meta");
+  if (!meta.exists) throw new Error("This vault isn't on the PC any more");
   const kek = await kekFrom(pass, fromB64(meta.salt), meta.iter);
   let raw; try { raw = await open(kek, fromB64(meta.wrapped), "albatross-vault-key"); } catch { throw new Error("That isn't the vault password"); }
   V = { ...(await useDek(raw)), wrapped: meta.wrapped, rev: 0, files: [] };
@@ -93,6 +98,13 @@ function lock(why) {
   V = null; sel.clear(); armed = ""; clearTimeout(idleT);
   if (why) toast(why);
   if (page() && document.body.classList.contains("vault-view")) render();
+}
+// back to the list of vaults (locks the open one)
+function leave() { lock(); cur = null; meta = null; vaults = null; err = ""; render(); }
+async function wipe() {
+  await call("wipe");
+  const name = cur; lock(); cur = null; meta = null; vaults = null;
+  toast(`The vault “${name}” is deleted`);
 }
 function touch() { clearTimeout(idleT); if (V) idleT = setTimeout(() => lock("The vault locked itself after 15 minutes"), IDLE); }
 // pieces of uploads that never finished (no entry in the list, a day old): away with them
@@ -239,7 +251,8 @@ const IC = {
   eye: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>'),
 };
-const shell = (body) => `<div class="vl-wrap"><div class="vl-head"><span class="vl-ico">${IC.lock}</span><div><h2>Vault</h2><div class="vl-muted">Files on your PC that only your vault password opens</div></div></div>${body}</div>`;
+const shell = (body) => `<div class="vl-wrap"><div class="vl-head"><span class="vl-ico">${IC.lock}</span><div><h2>${cur ? esc(cur) : "Vault"}</h2><div class="vl-muted">${cur ? `A vault file on your PC · only its password opens it` : "Vault files on your PC that only Moonbase and their password open"}</div></div>${cur ? `<span class="vl-sp"></span><button class="btn small ghost" id="vlAll">All vaults</button>` : ""}</div>${body}</div>`;
+const back = (el) => { const b = el.querySelector("#vlAll"); if (b) b.onclick = leave; };
 const msg = () => (err ? `<div class="vl-err" role="alert">${esc(err)}</div>` : "") + `<div class="vl-busy" aria-live="polite">${esc(busy)}</div>`;
 function paintBusy() { const b = page()?.querySelector(".vl-busy"); if (b) b.textContent = busy; }
 
@@ -252,39 +265,23 @@ async function run(fn) {
 
 function render() {
   const el = page(); if (!el) return;
+  if (!cur) return renderList(el);
   if (!meta) {
-    el.innerHTML = shell(`<p class="vl-muted">Asking your PC…</p>${msg()}`);
-    pcCall("/pc/vault/meta", {}).then((m) => { meta = m; render(); }, (e) => { meta = { failed: true }; err = e.message; render(); });
+    el.innerHTML = shell(`<p class="vl-muted">Asking your PC…</p>${msg()}`); back(el);
+    call("meta").then((m) => { meta = m; if (!m.exists) { cur = null; meta = null; vaults = null; err = "That vault isn't on the PC any more"; } render(); }, (e) => { meta = { failed: true }; err = e.message; render(); });
     return;
   }
   if (meta.failed) {
-    el.innerHTML = shell(`${msg()}<p><button class="btn small" id="vlRetry">Try again</button></p>`);
+    el.innerHTML = shell(`${msg()}<p><button class="btn small" id="vlRetry">Try again</button></p>`); back(el);
     el.querySelector("#vlRetry").onclick = () => { meta = null; err = ""; render(); };
-    return;
-  }
-  if (!meta.exists) {
-    el.innerHTML = shell(`<form class="vl-card" id="vlForm" autocomplete="off">
-      <h3>Make your vault</h3>
-      <p class="vl-muted">Choose a password just for the vault. Your files are encrypted on this device before they go to your PC, and only this password opens them again.</p>
-      <p class="vl-warn"><b>Nobody can reset it.</b> If you forget the password, the files in the vault can't be opened by anyone, not even you.</p>
-      <label>Vault password<input class="hub-in" type="password" id="vlP1" autocomplete="new-password" minlength="8" required></label>
-      <label>Again<input class="hub-in" type="password" id="vlP2" autocomplete="new-password" required></label>
-      <div class="vl-row"><button class="btn primary" type="submit">Make the vault</button></div>${msg()}</form>`);
-    el.querySelector("#vlForm").onsubmit = (e) => {
-      e.preventDefault();
-      const a = el.querySelector("#vlP1").value, b = el.querySelector("#vlP2").value;
-      if (a.length < 8) { err = "Use at least 8 characters"; return render(); }
-      if (a !== b) { err = "The two passwords aren't the same"; return render(); }
-      run(async () => { await create(a); touch(); toast("Your vault is ready"); });
-    };
-    el.querySelector("#vlP1").focus();
     return;
   }
   if (!V) {
     el.innerHTML = shell(`<form class="vl-card" id="vlForm" autocomplete="off">
       <h3>Locked</h3>
-      <label>Vault password<input class="hub-in" type="password" id="vlPass" autocomplete="current-password" required></label>
-      <div class="vl-row"><button class="btn primary" type="submit">${IC.lock}Unlock</button></div>${msg()}</form>`);
+      <input type="text" autocomplete="username" value="${esc(cur)}" hidden>
+      <label>Password for “${esc(cur)}”<input class="hub-in" type="password" id="vlPass" autocomplete="current-password" required></label>
+      <div class="vl-row"><button class="btn primary" type="submit">${IC.lock}Unlock</button></div>${msg()}</form>`); back(el);
     el.querySelector("#vlForm").onsubmit = (e) => { e.preventDefault(); const p = el.querySelector("#vlPass").value; run(async () => { busy = "Unlocking…"; paintBusy(); await unlock(p); touch(); }); };
     el.querySelector("#vlPass").focus();
     return;
@@ -310,6 +307,7 @@ function render() {
         <button class="icon-btn${armed === f.id ? " vl-armed" : ""}" data-del title="${armed === f.id ? "Click again to delete" : "Delete"}">${IC.del}</button>
       </div>`).join("")}</div>` : `<p class="vl-empty">Drop files here, or use Add files.<br><span class="vl-muted">They're encrypted on this device before they go to your PC.</span></p>`}</div>`);
   const $$ = (s) => el.querySelector(s);
+  back(el);
   $$("#vlLock").onclick = () => lock();
   $$("#vlAdd").onclick = () => $$("#vlPick").click();
   $$("#vlPick").onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; putIn(l); };
@@ -342,7 +340,13 @@ function render() {
       <label>Current password<input class="hub-in" type="password" id="vlR0" autocomplete="current-password" required></label>
       <label>New password<input class="hub-in" type="password" id="vlR1" autocomplete="new-password" minlength="8" required></label>
       <label>Again<input class="hub-in" type="password" id="vlR2" autocomplete="new-password" required></label>
-      <div class="vl-row"><button class="btn small primary" type="submit">Change it</button></div></form>`;
+      <div class="vl-row"><button class="btn small primary" type="submit">Change it</button></div></form>
+      <div class="vl-card vl-danger"><h3>Delete this vault</h3><p class="vl-muted">The vault file and everything in it are deleted from the PC. This can't be undone.</p>
+      <div class="vl-row"><button class="btn small danger" id="vlWipe">${IC.del}Delete “${esc(cur)}”</button></div></div>`;
+    box.querySelector("#vlWipe").onclick = (e) => {
+      if (armed !== "wipe") { armed = "wipe"; e.currentTarget.textContent = "Click again: delete it for good"; setTimeout(() => { if (armed === "wipe") { armed = ""; const b = box.querySelector("#vlWipe"); if (b) b.innerHTML = `${IC.del}Delete “${esc(cur)}”`; } }, 4000); return; }
+      armed = ""; run(wipe);
+    };
     box.querySelector("#vlRk").onsubmit = (e) => {
       e.preventDefault();
       const o = box.querySelector("#vlR0").value, a = box.querySelector("#vlR1").value, b = box.querySelector("#vlR2").value;
@@ -354,8 +358,63 @@ function render() {
   };
 }
 
-window.vaultOpen = () => { err = ""; meta = V ? meta : null; render(); touch(); };
+// the account's vaults, and making a new one
+function renderList(el) {
+  if (!vaults) {
+    el.innerHTML = shell(`<p class="vl-muted">Asking your PC…</p>${msg()}`);
+    pcCall("/pc/vault/list", {}).then((j) => { vaults = j.vaults || []; render(); }, (e) => { vaults = { failed: e.message }; render(); });
+    return;
+  }
+  if (vaults.failed) {
+    el.innerHTML = shell(`<div class="vl-err" role="alert">${esc(vaults.failed)}</div><p><button class="btn small" id="vlRetry">Try again</button></p>`);
+    el.querySelector("#vlRetry").onclick = () => { vaults = null; render(); };
+    return;
+  }
+  const fresh = !vaults.length, open = fresh || makeOpen;
+  el.innerHTML = shell(`
+    ${vaults.length ? `<div class="vl-vaults">${vaults.map((v) => `<button class="vl-vault" data-v="${esc(v.name)}">${IC.lock}<span class="vl-name">${esc(v.name)}</span><span class="vl-muted">${size(v.size)} · ${when(v.at)}</span></button>`).join("")}</div>` : ""}
+    ${open ? `<form class="vl-card" id="vlForm" autocomplete="off">
+      <h3>${fresh ? "Make your first vault" : "New vault"}</h3>
+      <p class="vl-muted">A vault is one file on your PC. Only Moonbase and the password you choose here open it; to anything else it's scrambled bytes. Your files are encrypted on this device before they go to the PC.</p>
+      <p class="vl-warn"><b>Nobody can reset the password.</b> If you forget it, the files in this vault can't be opened by anyone, not even you.</p>
+      <label>Name<input class="hub-in" id="vlName" maxlength="60" required value="${fresh ? "My vault" : ""}" autocomplete="off"></label>
+      <label>Password<input class="hub-in" type="password" id="vlP1" autocomplete="new-password" minlength="8" required></label>
+      <label>Again<input class="hub-in" type="password" id="vlP2" autocomplete="new-password" required></label>
+      <div class="vl-row"><button class="btn primary" type="submit">Make the vault</button>${fresh ? "" : `<button class="btn small ghost" type="button" id="vlCancel">Cancel</button>`}</div>${msg()}</form>`
+    : `<div class="vl-row"><button class="btn small" id="vlNew">${IC.add}New vault</button></div>${msg()}`}`);
+  el.querySelectorAll(".vl-vault").forEach((b) => (b.onclick = () => { cur = b.dataset.v; meta = null; err = ""; render(); }));
+  const nb = el.querySelector("#vlNew"); if (nb) nb.onclick = () => { makeOpen = true; err = ""; render(); };
+  const cb = el.querySelector("#vlCancel"); if (cb) cb.onclick = () => { makeOpen = false; err = ""; render(); };
+  const form = el.querySelector("#vlForm");
+  if (form) {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const name = el.querySelector("#vlName").value.trim(), a = el.querySelector("#vlP1").value, b = el.querySelector("#vlP2").value;
+      if (!/^[\p{L}\p{N}][\p{L}\p{N} _().,'&+-]{0,59}$/u.test(name) || /[ .]$/.test(name)) { err = "Use letters, numbers, spaces and simple punctuation for the name"; return render(); }
+      if (vaults.some((v) => v.name.toLowerCase() === name.toLowerCase())) { err = "There is a vault with that name already"; return render(); }
+      if (a.length < 8) { err = "Use at least 8 characters for the password"; return render(); }
+      if (a !== b) { err = "The two passwords aren't the same"; return render(); }
+      makeOpen = false;
+      run(async () => { busy = "Making the vault…"; paintBusy(); await create(name, a); touch(); toast(`The vault “${name}” is ready`); });
+    };
+    (fresh ? el.querySelector("#vlP1") : el.querySelector("#vlName")).focus();
+  }
+}
+let makeOpen = false;
+
+// a .mbvault file double-clicked in Windows: the Windows app put it in the PC's vaults\_incoming; take it in and show it
+async function openFile(file) {
+  try {
+    const { name } = await pcCall("/pc/vault/adopt", { file });
+    if (V && cur !== name) lock();
+    cur = name; meta = null; vaults = null; err = "";
+    if (typeof setView === "function") setView("vault"); else render();
+  } catch (e) { toast("Couldn't open that vault file: " + e.message); }
+}
+
+window.vaultOpen = () => { err = ""; if (!V) { meta = null; vaults = null; } render(); touch(); };
+window.vaultOpenFile = openFile;
 window.vaultClose = () => { closeDialog(); closePreview(); };
 addEventListener("pagehide", () => { V = null; });
-window.Vault = { _test: { create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, putIn, takeOut, preview, isPic, pieceAad, toB64, fromB64, get state() { return { V, meta }; }, reset() { V = null; meta = null; err = ""; busy = ""; sel.clear(); armed = ""; } } };
+window.Vault = { _test: { create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, putIn, takeOut, preview, isPic, leave, wipe, openFile, pieceAad, toB64, fromB64, get state() { return { V, meta, cur, vaults }; }, open(name) { cur = name; meta = null; }, reset() { V = null; meta = null; cur = null; vaults = null; makeOpen = false; err = ""; busy = ""; sel.clear(); armed = ""; } } };
 })();

@@ -61,11 +61,55 @@ if (!SELFTEST_ONLY && !app.requestSingleInstanceLock({ hidden })) { app.quit(); 
 // another start while Moonbase runs opens the window, but only when you started it: not a hidden start (Windows sign-in, the
 // relaunch after a quiet update), not a self-check, not during quiet mode
 app.on("second-instance", (_e, argv, _cwd, data) => {
+  const vf = vaultArg(argv); if (vf) return takeVault(vf);     // a .mbvault file double-clicked while Moonbase runs
   if ((data && data.hidden) || argv.includes("--hidden") || argv.includes("--selftest") || quiet()) return;
   show();
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Vault files (.mbvault, host/vault.js): Windows opens them with Moonbase (registerVaultFiles, for this Windows user). The file
+// is copied to the host's vaults\_incoming; the page then takes it into the account's vaults and shows it, asking for its
+// password (vaultOpenFile in public/vault.js). The same file opened twice stays one vault.
+const VAULT_IN = path.join(DATA, "vaults", "_incoming");
+const vaultArg = (argv) => (argv || []).find((a) => /\.mbvault$/i.test(String(a)) && fs.existsSync(String(a)));
+let pendingVault = null, deliveringVault = false;
+function takeVault(file) {
+  try {
+    const name = path.basename(file), dst = path.join(VAULT_IN, name);
+    fs.mkdirSync(VAULT_IN, { recursive: true });
+    if (path.resolve(file).toLowerCase() !== path.resolve(dst).toLowerCase()) fs.copyFileSync(file, dst);
+    pendingVault = name;
+    deliverVault();
+  } catch (e) { dialog.showErrorBox("Moonbase", "Couldn't open the vault file: " + e.message); }
+}
+// hands it to the page once the page is there (at a first start that can take a few minutes: update check, host start)
+async function deliverVault() {
+  if (deliveringVault) return;
+  deliveringVault = true;
+  try {
+    for (let i = 0; i < 600 && pendingVault; i++) {
+      if (app.isReady() && !starting) show();
+      if (win && !win.isDestroyed()) {
+        const ready = await win.webContents.executeJavaScript("typeof window.vaultOpenFile === 'function' && typeof window.setView === 'function'").catch(() => false);
+        if (ready) { const n = pendingVault; pendingVault = null; await win.webContents.executeJavaScript(`vaultOpenFile(${JSON.stringify(n)})`).catch(() => {}); return; }
+      }
+      await sleep(1000);
+    }
+  } finally { deliveringVault = false; }
+}
+// .mbvault → "Moonbase vault", opened by this Albatross.exe (only the installed app; written at every start, so it follows the install folder)
+function registerVaultFiles() {
+  if (!app.isPackaged || /win-unpacked/i.test(process.execPath) || process.platform !== "win32") return;
+  const C = "HKCU\\Software\\Classes\\", exe = process.execPath;
+  const add = (key, val) => new Promise((r) => execFile("reg.exe", ["add", C + key, "/ve", "/d", val, "/f"], { windowsHide: true }, () => r()));
+  (async () => {
+    await add(".mbvault", "Moonbase.Vault");
+    await add("Moonbase.Vault", "Moonbase vault");
+    await add("Moonbase.Vault\\DefaultIcon", `"${exe}",0`);
+    await add("Moonbase.Vault\\shell\\open\\command", `"${exe}" "%1"`);
+  })();
+}
 const reachable = (url, ms = 1500) => fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => r.status < 500, () => false);
 const ollamaUp = () => reachable("http://127.0.0.1:11434/api/version");
 const ollamaExe = () => [path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe")].find((f) => fs.existsSync(f));
@@ -403,6 +447,8 @@ app.whenReady().then(async () => {
   } catch {}
   makeTray();
   setUpHelpers();
+  registerVaultFiles();
+  { const vf = vaultArg(process.argv); if (vf) takeVault(vf); }
   if (app.isPackaged && !/win-unpacked/i.test(process.execPath) && !app.getLoginItemSettings().openAtLogin && !fs.existsSync(path.join(DATA, ".asked-autostart"))) {
     // first start: start with Windows by default (the host is then ready for your phone); can be switched off in the tray menu
     app.setLoginItemSettings({ openAtLogin: true, args: ["--hidden"] });
