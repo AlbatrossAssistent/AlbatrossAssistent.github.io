@@ -100,7 +100,6 @@ function clientIp(req) {
   return req.socket.remoteAddress;
 }
 // what the proxies said, for checking clientIp (sent back only to the PC itself, when it registers)
-const ipChain = (req) => ({ xff: String(req.headers["x-forwarded-for"] || ""), cf: String(req.headers["cf-connecting-ip"] || ""), real: String(req.headers["x-real-ip"] || ""), tci: String(req.headers["true-client-ip"] || ""), sock: req.socket.remoteAddress || "" });
 
 // ---------- web search tools (uses Ollama's web search API) ----------
 // Set OLLAMA_API_KEY on the server (free key: https://ollama.com/settings/keys)
@@ -511,7 +510,7 @@ wss.on("connection", (ws, req) => {
       hosts.set(code, { ws, name: String(msg.name || "PC").slice(0, 60), secretHash: sha(msg.secret), pending: new Map(), hooks: new Map() });
       setNoBan(code, msg.noBan === true);
       console.log(`[relay] device online: ${code} (${msg.name || "PC"})`);
-      return safeSend(ws, { type: "registered", code, ip: publicIp, ipChain: req ? ipChain(req) : null });
+      return safeSend(ws, { type: "registered", code, ip: publicIp });
     }
 
     const host = myCode && hosts.get(myCode);
