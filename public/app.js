@@ -5992,6 +5992,7 @@ $("#settingsSection").onchange = e => $("#settings .tabs [data-tab='" + e.target
 function switchTab(name) {
   $("#settingsSection").value = name;
   if (name === "phone") window.phoneSettings && window.phoneSettings();
+  if (name === "storage") window.paintStorage && window.paintStorage();
   if (name === "models") { paintPullSugg(); watchPulls(); watchDrops(); $("#modelGet").hidden = guestMode; $("#modelDropBox").hidden = guestMode; }
   $$("#settings .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
   $$("#settings .pane[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
@@ -8357,8 +8358,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.13";
+const APP_VERSION = "2026-12-18.14";
 const WHATS_NEW = [
+  ["2026-12-18.14", ["New in Settings: Storage shows where Moonbase keeps everything, on this device, on your PC and online, with sizes. Click a path to copy it, or Open to see the folder on the PC. Keep it safe asks the browser never to clear Moonbase's storage when the disk is full."]],
   ["2026-12-18.13", ["Fixes found by a stricter self-check: the closed sidebar shows only its icons again; What's this? no longer keeps catching clicks after it ends; a model's reasoning can't flash into the answer while it streams; PDFs read on the Moonbase server's website again; a List step pasted as several lines no longer doubles; the phone gets the shopping list's aisles again; voice mode names the pages it read before the search results."]],
   ["2026-12-18.12", ["Security fixes from a full review: your PC no longer trusts two old website addresses that anyone could have claimed; the Moonbase server can't be stopped by one broken link, can't be made to show a page a fake PC sends, and counts wrong codes by the real sender; any website could stop the host on your PC with one broken link, now it can't; links leaving the Windows app open only if they're web or mail links. Wake-on-LAN (Settings → Connection) now shows what you entered and what was detected from your PC as two separate sets, each used on its own, with a button to copy the detected one over. Also: newer packages with known problems fixed, a German translation that got lost, the chat export is now called moonbase-chats, and leftovers removed."]],
   ["2026-12-18.11", ["Vault: every vault is now tied to your Moonbase account. It opens only with its password while you're signed in to that account, so a copy of the file is useless to anyone else, even with the password. Your vaults move over by themselves the next time you open one signed in. New security tests attack copies of a vault (made only for the test) and show nothing opens without both."]],

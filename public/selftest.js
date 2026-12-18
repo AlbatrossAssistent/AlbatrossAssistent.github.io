@@ -851,6 +851,48 @@ window.albatrossSelfTest = async function (w) {
     d.querySelector("#settings").close();
     return (shown && hole.width > 10 && moved && closed) || JSON.stringify({ shown, hole: hole.width, moved, closed });
   });
+  await tryIt("Settings → Storage: this device, the PC's folders with sizes (Open asks the PC by name, never by path), and online", async () => {
+    const o = JSON.parse(await w.eval(`(async () => {
+      const orig = window.pcCall, keepConn = connected, calls = [], out = {};
+      const places = [
+        { id: "chats", group: "Your things", title: "Chats", what: "Every chat", path: "C:/Users/x/AppData/Local/Albatross/Chats", exists: true, bytes: 1536 * 1024 * 1024, files: 80, more: false },
+        { id: "ollama", group: "Models and add-ons", title: "Chat models (Ollama)", what: "Models", path: "C:/Moonbase/Ollama/models", exists: true, bytes: 50 * 1024 ** 3, files: 88, more: true },
+        { id: "songs", group: "Your things", title: "Songs", what: "Songs", path: "C:/x/songs", exists: false, bytes: 0, files: 0, more: false },
+      ];
+      window.pcCall = async (path, body, method) => { calls.push((method || "POST") + " " + path + (body && body.id ? ":" + body.id : "")); if (path === "/pc/storage") return { places, disk: { drive: "C:", free: 200 * 1024 ** 3, total: 900 * 1024 ** 3 } }; return { ok: true }; };
+      connected = true;
+      try {
+        openSettings("storage"); await new Promise((r) => setTimeout(r, 300));
+        const box = document.querySelector("#storageBox");
+        out.on = document.querySelector('#settings .pane[data-pane="storage"]').classList.contains("on");
+        out.heads = [...box.querySelectorAll(".st-h")].map((h) => h.textContent).join("|");
+        out.groups = [...box.querySelectorAll(".st-group")].map((h) => h.textContent).join("|");
+        out.chats = box.querySelector('[data-id="chats"] .st-size').textContent;
+        out.models = box.querySelector('[data-id="ollama"] .st-size').textContent;
+        out.path = box.querySelector('[data-id="chats"] .st-path').textContent;
+        out.missing = !box.querySelector('[data-id="songs"] [data-open]') && /not there yet/.test(box.querySelector('[data-id="songs"]').textContent);
+        out.sub = box.querySelector("#stPC .st-sub").textContent;
+        box.querySelector('[data-id="ollama"] [data-open]').click(); await new Promise((r) => setTimeout(r, 50));
+        out.calls = calls.filter((c) => c.includes("/pc/storage")).join(",");     // (opening Settings asks the PC other things too)
+        out.device = box.querySelectorAll("#stDevice .st-row").length;
+        connected = false; window.paintStorage(); await new Promise((r) => setTimeout(r, 100));
+        out.off = box.querySelector("#stPC .st-sub").textContent;
+        document.querySelector("#settings").close();
+      } finally { window.pcCall = orig; connected = keepConn; }
+      return JSON.stringify(out);
+    })()`));
+    const bad = [];
+    if (!o.on || o.heads !== "This device|Your PC|Online") bad.push("sections " + o.heads);
+    if (o.groups !== "Your things|Models and add-ons") bad.push("groups " + o.groups);
+    if (!/^1\.5 GB80 files$/.test(o.chats) || !/^50\.0 GB\+88 files$/.test(o.models)) bad.push("sizes " + o.chats + " / " + o.models);
+    if (o.path !== "C:/Users/x/AppData/Local/Albatross/Chats") bad.push("path " + o.path);
+    if (!o.missing) bad.push("a folder that isn't there yet can still be opened");
+    if (!/200\.0 GB free of 900\.0 GB/.test(o.sub) || !/uses 51\.5 GB/.test(o.sub)) bad.push("totals " + o.sub);
+    if (o.calls !== "GET /pc/storage,POST /pc/storage/open:ollama") bad.push("calls " + o.calls);
+    if (o.device < 5) bad.push("this device's rows: " + o.device);
+    if (!/Connect to your PC/.test(o.off)) bad.push("without a PC: " + o.off);
+    return bad.length ? bad.join(" | ") : true;
+  });
   await tryIt("help: the Settings tab lists the tours and What's this? explains a click", async () => {
     w.openSettings("help"); await sleep(150);
     const topics = d.querySelectorAll("#helpTopics .help-topic").length, tab = d.querySelector('#settings .tabs [data-tab="help"]').classList.contains("on");

@@ -113,6 +113,9 @@ const pcPower = {
     // (+ glucoLink, so the website can read Gluco's mailbox on the server while this PC is off)
     if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
+    // Settings → Storage: where everything is kept on this PC (guests never get here: /pc/ is closed to them)
+    if (method === "GET" && p === "/pc/storage") return [200, require("./storage").list()];
+    if (method === "POST" && p === "/pc/storage/open") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return require("./storage").open(String(j.id || "")); }
     if (method === "GET" && p === "/pc/extorigins") return [200, { origins: require("./browserext").origins() }];   // the paired Chrome extensions (app.js, the sidebar)
     if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
     if (p === "/pc/whatsapp" || p === "/pc/whatsapp/windows") {

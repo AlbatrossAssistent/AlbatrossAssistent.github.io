@@ -45,6 +45,7 @@
     appearance: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>',
     sound: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
     data: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+    storage: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>',
     goShortcuts: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
   };
@@ -57,7 +58,7 @@
     goShortcuts: "shortcuts", goAigames: "aigames", goRemote: "remote", goHost: "host", goList: "list", goTools: "hub", openSettings: "settings" };
   const TABS = { connection: ["connect", "#0A84FF"], phone: ["phone", "#FF9500"], account: ["account", "#5856D6"], chat: ["chat", "#34C759"], image: ["image", "#FF2D55"],
     tools: ["tools", "#8E8E93"], model: ["model", "#AF52DE"], models: ["models", "#5E5CE6"], appearance: ["appearance", "#3A3A3C"], sound: ["sound", "#FF3B30"],
-    data: ["data", "#30B0C7"], help: ["help", "#32ADE6"] };
+    data: ["data", "#30B0C7"], storage: ["storage", "#FF9F0A"], help: ["help", "#32ADE6"] };
   function apply() {
     for (const [id, k] of Object.entries(SIDE)) {
       const b = document.getElementById(id), old = b && b.querySelector(":scope > svg");

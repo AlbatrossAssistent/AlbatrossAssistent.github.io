@@ -3082,3 +3082,18 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
 #bvConsoleDlg h2 { margin: 0 0 .75rem; }
 #bvConsoleDlg .row { flex-wrap: wrap; }
 #bvConsoleOutput { max-height: 48dvh; overflow: auto; padding: .8rem; background: var(--soft); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Settings → Storage: where everything is kept */
+#storageBox .st-h { margin: 18px 0 2px; font-size: 15px; }
+#storageBox .st-sub { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+#storageBox .st-group { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#storageBox .st-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+#storageBox .st-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#storageBox .st-t small { color: var(--muted); }
+#storageBox .st-path { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; cursor: copy; }
+#storageBox .st-path:hover { color: var(--fg); }
+#storageBox .st-size { flex: none; text-align: right; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: flex-end; min-width: 70px; }
+#storageBox .st-size small { color: var(--muted); }
+#storageBox .st-size.ok { color: var(--accent); }
+#storageBox .st-total b { font-weight: 700; }
+#storageBox .st-none { opacity: .55; }
