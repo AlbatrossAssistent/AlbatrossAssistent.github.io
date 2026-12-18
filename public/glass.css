@@ -84,6 +84,10 @@ aside { border-radius: 26px; padding: 14px 10px 12px; }
 :root aside .side-btn:not(.power-form *), :root[data-theme="dark"] aside .side-btn:not(.power-form *) {
   min-height: 34px; border-radius: 9px; padding: 0 10px; font-size: 14px; font-weight: 500; color: var(--fg);
 }
+/* the closed (icon-only) sidebar keeps its icons only: these rules are stronger than app.css, so repeat its rail look here */
+@media (min-width: 821px) {
+  :root aside.rail .side-btn:not(.power-form *), :root[data-theme="dark"] aside.rail .side-btn:not(.power-form *) { font-size: 0; padding: 0; min-height: 46px; justify-content: center; }
+}
 :root aside .side-btn:not(.power-form *) svg { color: var(--accent); }
 :root aside .side-btn:not(.power-form *):hover, :root[data-theme="dark"] aside .side-btn:not(.power-form *):hover { background: var(--fill); }
 :root aside .side-btn.on:not(.power-form *), :root[data-theme="dark"] aside .side-btn.on:not(.power-form *) { background: var(--fill-2); color: var(--fg); font-weight: 600; }

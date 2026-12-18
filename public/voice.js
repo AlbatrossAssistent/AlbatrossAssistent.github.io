@@ -267,10 +267,8 @@ const PH = {
 // the sites it looked at (pages it read first, then the top search results), at most two
 function sourcesOf(blocks) {
   const out = [];
-  for (const b of blocks || []) {
-    if (b.type === "fetch" && b.url && !b.error) out.push(hostOf(b.url));
-    if (b.type === "search" && !b.error) for (const r of (b.results || []).slice(0, 3)) out.push(hostOf(r.url));
-  }
+  for (const b of blocks || []) if (b.type === "fetch" && b.url && !b.error) out.push(hostOf(b.url));
+  for (const b of blocks || []) if (b.type === "search" && !b.error) for (const r of (b.results || []).slice(0, 3)) out.push(hostOf(r.url));
   return [...new Set(out.filter(Boolean))].slice(0, 2);
 }
 // the next piece of the answer to read: whole sentences, once there are enough of them (or all that is left when it is final)

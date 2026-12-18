@@ -15,7 +15,7 @@ const CHROME = process.env.CHROME || [
 ].find((p) => fs.existsSync(p));
 if (!CHROME) { console.error("smoke: no Chrome found (set CHROME=...)"); process.exit(2); }
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 // Every page load gets a first script that records errors, so even an error while the app's own scripts load is caught.
 const RECORDER = `<script>window.__errs=[];addEventListener("error",function(e){window.__errs.push((e.message||"error")+" @ "+String(e.filename||"").split("/").pop()+":"+e.lineno)});</script>`;
 
@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => {
 });
 server.listen(0, "127.0.0.1", () => {
   const port = server.address().port, prof = fs.mkdtempSync(path.join(os.tmpdir(), "albatross-smoke-"));
-  const args = ["--headless=new", "--disable-gpu", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1300,900", "--virtual-time-budget=120000", "--dump-dom", `http://127.0.0.1:${port}/__smoke.html`];
+  const args = ["--headless=new", "--disable-gpu", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1300,900", "--virtual-time-budget=300000", "--dump-dom", `http://127.0.0.1:${port}/__smoke.html`];
   const ch = spawn(CHROME, args, { stdio: ["ignore", "pipe", "pipe"] });
   let out = "", err = ""; ch.stdout.on("data", (d) => (out += d)); ch.stderr.on("data", (d) => (err = (err + d).slice(-3000)));   // Chrome's own messages, shown when it fails
   const kill = setTimeout(() => ch.kill(), 180000);

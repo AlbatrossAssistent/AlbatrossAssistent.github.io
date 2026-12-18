@@ -22,7 +22,8 @@
 // never saved): arrows or ← → go through the vault's pictures.
 // Uses the main page's helpers: $, esc, toast, pcCall.
 (() => {
-const ITER = 600000, PIECE = 1 << 20, IDLE = 15 * 60e3;
+const PIECE = 1 << 20, IDLE = 15 * 60e3;
+let ITER = 600000; // PBKDF2 rounds for a new vault (the self-test lowers it: 600k rounds don't finish in its virtual time)
 const te = new TextEncoder(), td = new TextDecoder();
 const page = () => $("#vaultPage");
 let V = null;          // unlocked: { dek: CryptoKey, hk: CryptoKey (HKDF), token, wrapped, rev, files }
@@ -205,7 +206,8 @@ async function addFiles(list) {
   busy = "";
 }
 async function readFile(f) {
-  const parts = [];
+  const parts = [], was = busy;     // shows its progress, then puts back what was shown before
+  try {
   for (let n = 0; n < f.pieces; n++) {
     busy = `Opening ${f.name} · ${Math.round((n / f.pieces) * 100)}%`; paintBusy();
     const j = await call("get", { id: f.id, n });
@@ -213,6 +215,7 @@ async function readFile(f) {
     catch { throw new Error(`${f.name} is damaged or was changed on the PC`); }
     touch();
   }
+  } finally { busy = was; paintBusy(); }
   return new Blob(parts, { type: f.type || "application/octet-stream" });
 }
 function saveBlob(blob, name) {
@@ -483,5 +486,5 @@ window.vaultOpen = () => { err = ""; if (!V) { meta = null; vaults = null; } ren
 window.vaultOpenFile = openFile;
 window.vaultClose = () => { closeDialog(); closePreview(); };
 addEventListener("pagehide", () => { V = null; });
-window.Vault = { _test: { create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, putIn, takeOut, preview, isPic, leave, wipe, openFile, pieceAad, toB64, fromB64, get state() { return { V, meta, cur, vaults }; }, open(name) { cur = name; meta = null; }, reset() { V = null; meta = null; cur = null; vaults = null; makeOpen = false; err = ""; busy = ""; sel.clear(); armed = ""; } } };
+window.Vault = { _test: { setIter(n) { ITER = n; }, create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, putIn, takeOut, preview, isPic, leave, wipe, openFile, pieceAad, toB64, fromB64, get state() { return { V, meta, cur, vaults }; }, open(name) { cur = name; meta = null; }, reset() { V = null; meta = null; cur = null; vaults = null; makeOpen = false; err = ""; busy = ""; sel.clear(); armed = ""; } } };
 })();

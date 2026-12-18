@@ -37,6 +37,13 @@ test("a broken address doesn't stop the server", async () => {
   }
 });
 
+test("the website's own files have the right type (the PDF reader is a JavaScript module: .mjs)", async () => {
+  for (const [f, type] of [["/app.js", /javascript/], ["/vendor/pdfjs/pdf.min.mjs", /javascript/], ["/app.css", /text\/css/]]) {
+    const r = await fetch(BASE + f); await r.arrayBuffer();
+    assert.equal(r.status, 200, f); assert.match(r.headers.get("content-type") || "", type, f);
+  }
+});
+
 test("a PC can't make the relay show a web page", async () => {
   const pc = await fakePC((m) => [{ type: "head", id: m.id, status: 200, contentType: "text/html" }, { type: "chunk", id: m.id, data: "<script>alert(1)</script>" }, { type: "end", id: m.id }]);
   const r = await fetch(`${BASE}/relay/${pc.code}/api/tags`);

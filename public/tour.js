@@ -158,7 +158,9 @@ async function start(id) {
   state = { topic, i: -1 };
   await step(0);
 }
+let whatsOff = null;     // What's this? listens to every click: however it ends (Done, Esc, another tour, stop()), the listening ends too
 function stop() {
+  if (whatsOff) { const off = whatsOff; whatsOff = null; off(); }
   if (state) { const st = state.topic.steps[state.i]; if (st && st.after) { try { st.after(); } catch {} } }
   state = null;
   if (root) { try { if (root.matches(":popover-open")) root.hidePopover(); } catch {} root.dataset.mode = ""; }
@@ -179,7 +181,7 @@ function whatsThis() {
   c.querySelector(".tour-step").textContent = "What's this?"; c.querySelector("h3").textContent = "Click anything"; c.querySelector("p").textContent = "Click any part of Moonbase and it says what it does. Esc to stop.";
   root.querySelector('[data-a="back"]').hidden = true; root.querySelector('[data-a="next"]').textContent = "Done";
   h.style.opacity = "0"; c.style.left = "50%"; c.style.top = "20px"; c.style.transform = "translateX(-50%)";
-  const stopW = () => { document.removeEventListener("click", onClick, true); document.removeEventListener("keydown", onKey, true); c.style.transform = ""; stop(); };
+  const stopW = () => { whatsOff = null; document.removeEventListener("click", onClick, true); document.removeEventListener("keydown", onKey, true); c.style.transform = ""; stop(); };
   const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stopW(); } };
   const onClick = (e) => {
     if (e.target.closest(".tour-card")) { if (e.target.closest("[data-a]")) stopW(); return; }
@@ -192,6 +194,7 @@ function whatsThis() {
     if (target && visible(target)) { place(null, null, target); } else { h.style.opacity = "0"; }
   };
   document.addEventListener("click", onClick, true); document.addEventListener("keydown", onKey, true);
+  whatsOff = stopW;
 }
 // walks every step and reports the ones whose element is missing: so a tour can't quietly rot
 async function check() {

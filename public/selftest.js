@@ -4,8 +4,10 @@
 window.albatrossSelfTest = async function (w) {
   const d = w.document, ev = (s) => w.eval(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const R = { checks: [], errors: [] };
-  const ok = (name, cond, info) => R.checks.push({ name, ok: !!cond, info: info == null ? "" : String(info).slice(0, 200) });
-  const tryIt = async (name, fn) => { try { const v = await fn(); ok(name, v !== false, v === true ? "" : v); } catch (e) { ok(name, false, e.message); } };
+  const ok = (name, cond, info) => R.checks.push({ name, ok: !!cond, info: info == null ? "" : String(info).slice(0, window.selfTestOnly ? 4000 : 200) });
+  // a check passes when it returns true or nothing; a returned message (or false) is a failure
+  // while debugging, window.selfTestOnly = /a name/ runs only the checks whose name matches
+  const tryIt = async (name, fn) => { if (window.selfTestOnly && !window.selfTestOnly.test(name)) return; try { const v = await fn(); ok(name, v === true || v === undefined, v === true || v === undefined ? "" : v === false ? "failed" : v); } catch (e) { ok(name, false, e.message); } };
   await tryIt("app started (setView, md, S exist)", () => typeof w.setView === "function" && typeof ev("md") === "function" && !!ev("S"));
   await tryIt("app version is set", () => /^\d{4}-\d\d-\d\d\.\d+$/.test(ev("APP_VERSION")) || ev("APP_VERSION"));
   for (const v of ["home", "chat", "notes", "mail", "hub", "monitor", "remote", "agent", "jarvis", "pc", "browser"]) {
@@ -117,7 +119,7 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("mail: manual reply/forward plus the Agent beside it; icon rail; gold sparks", async () => {
     w.setView("mail"); await sleep(150);
     ev('appSky.draw(1000, { palette: "gold", dark: true }); appSky.draw(1100, { palette: "gold", dark: false }); appSky.draw(1200, { palette: "night" })');
-    ev("S.sideRail = true; applyRail()"); const railOk = w.getComputedStyle(d.querySelector("#goHome")).fontSize === "0px" && d.querySelector("#sidebar").getBoundingClientRect().width < 90; ev("S.sideRail = false; applyRail()");
+    d.querySelector("#sidebar").style.transition = "none"; ev("S.sideRail = true; applyRail()"); const railOk = w.getComputedStyle(d.querySelector("#goHome")).fontSize === "0px" && d.querySelector("#sidebar").getBoundingClientRect().width < 90; ev("S.sideRail = false; applyRail()"); d.querySelector("#sidebar").style.transition = "";
     if (!railOk) return "closed sidebar still shows labels";
     if (!d.querySelector("#mailPage .mail-ai textarea")) return "no Agent next to the mail";
     return !!d.querySelector("#mlNew") && !d.querySelector("#mlAsk") && !/AI next to it/.test(d.querySelector("#mailPage").textContent) || "AI parts still in Mail";
@@ -279,7 +281,7 @@ window.albatrossSelfTest = async function (w) {
   });
   await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens it; files go in and out only when confirmed; pictures preview", async () => {
     // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
-    const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
+    const keep = w.pcCall, T = w.Vault._test; T.setIter(1000); const store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
     let vname = "", tries = 0;
     // signed in: the account's vault key (public/account.js keeps it with the account)
     const keepAcct = w.albAcct, AK = crypto.getRandomValues(new Uint8Array(32));
@@ -353,8 +355,8 @@ window.albatrossSelfTest = async function (w) {
       if (!(await until(() => page().querySelector('.vl-vault[data-v="Papers"]')))) return "All vaults doesn't list the vault";
       if (T.state.V) return "leaving didn't lock";
       page().querySelector('.vl-vault[data-v="Papers"]').click();
-      return (await until(() => page().querySelector("#vlPass"))) || "picking a vault doesn't ask for its password";
-    } finally { w.pcCall = keep; w.albAcct = keepAcct; T.reset(); w.setView("home"); }
+      return !!(await until(() => page().querySelector("#vlPass"))) || "picking a vault doesn't ask for its password";
+    } finally { w.pcCall = keep; w.albAcct = keepAcct; T.reset(); T.setIter(600000); w.setView("home"); }
   });
   await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {
     const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];
@@ -572,16 +574,17 @@ window.albatrossSelfTest = async function (w) {
     d.getElementById("pvClose").click();
     return !dlg.open && src === px || "close " + dlg.open;
   });
-  await tryIt("shopping list sorts by aisle and hands the lists to the Android app", async () => {
-    const S = w.eval("S"), keep = S.notes;
-    S.notes = [{ id: "nshop", title: "Shopping", kind: "shopping", items: [{ t: "2 milk" }, { t: "Äpfel" }, { t: "soap", done: true }, { t: "batteries" }], paper: "yellow", updated: 1 }];
+  await tryIt("shopping list: hands the lists to the Android app sorted by aisle; the full screen list puts ticked things last", async () => {
+    const S = w.eval("S"), keep = S.shop;
+    S.shop = { id: "shopping", title: "Shopping list", kind: "shopping", items: [{ t: "2 milk" }, { t: "soap", done: true }, { t: "Äpfel" }, { t: "batteries" }], aliases: [], updated: 1 };
     try {
       const l = w.notesLists()[0], aisle = Object.fromEntries(l.items.map((x) => [x.t, x.aisle]));
-      if (aisle["2 milk"] !== "Milk, cheese & eggs" || aisle["Äpfel"] !== "Fruit & vegetables" || aisle["batteries"] !== "Household & care") return JSON.stringify(aisle);
-      w.setView("notes"); await sleep(120);
-      const heads = [...d.querySelectorAll("#notesPage .shop-aisle")].map((h) => h.firstChild.textContent);
-      return heads.includes("Fruit & vegetables") && heads.some((h) => /In the basket \(1\)/.test(h)) || heads.join("|");
-    } finally { S.notes = keep; }
+      if (l.id !== "shopping" || aisle["2 milk"] !== "Milk, cheese & eggs" || aisle["Äpfel"] !== "Fruit & vegetables" || aisle["batteries"] !== "Household & care") return JSON.stringify(aisle);
+      w.shopFull(); await sleep(60);
+      const rows = [...d.querySelectorAll(".shopx .shopx-list li")].map((li) => (li.className === "done" ? "x " : "") + li.textContent);
+      d.querySelector(".shopx")?.remove();
+      return rows.join("|") === "2 milk|Äpfel|batteries|x soap" || rows.join("|");
+    } finally { S.shop = keep; }
   });
   await tryIt("hub draws its tiles", async () => { w.setView("hub"); await sleep(150); return d.querySelectorAll("#hubPage .hub-tile").length > 0; });
   await tryIt("notes page draws", async () => { w.setView("notes"); await sleep(150); return !!d.querySelector("#notesPage .notes-grid"); });
@@ -684,7 +687,7 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("Settings → Tools → Music: song model and sound banks", async () => {
     const o = JSON.parse(await w.eval(`(async () => {
       const orig = window.pcCall, out = {}, box = () => document.querySelector("#musicBox");
-      document.body.insertAdjacentHTML("beforeend", '<div id="musicBox"></div>');
+      const had = !!box(); if (!had) document.body.insertAdjacentHTML("beforeend", '<div id="musicBox"></div>');   // the real one in Settings, if it is there
       const mk = (song, banks) => (window.pcCall = async (path) => path === "/agent/music/status" ? song : { banks });
       const bank = (id, extra) => ({ id, name: id === "musescore" ? "MuseScore General" : "GeneralUser GS", about: "x", license: "MIT", size: 39900972, installed: false, ...extra });
       mk({ installed: false, hasComfy: true, sizeBytes: 7699743341, download: { running: false } }, [bank("musescore"), bank("generaluser", { installed: true })]);
@@ -697,7 +700,7 @@ window.albatrossSelfTest = async function (w) {
       mk({ installed: true, hasComfy: true, sizeBytes: 7699743341, download: { running: false } }, []);
       await paintMusicSetup(); out.installed = box().textContent + "|" + box().querySelector("button")?.textContent;
       window.pcCall = async () => { throw new Error("offline"); }; await paintMusicSetup(); out.offline = box().textContent;
-      window.pcCall = orig; box().remove(); clearTimeout(musicPoll);
+      window.pcCall = orig; if (!had) box().remove(); else box().innerHTML = ""; clearTimeout(musicPoll);
       return JSON.stringify(out);
     })()`));
     const bad = [];
@@ -713,7 +716,8 @@ window.albatrossSelfTest = async function (w) {
     const o = JSON.parse(await w.eval(`(async () => {
       const orig = window.pcCall, out = {}, box = () => document.querySelector("#addonsBox");
       const had = !!box(); if (!had) document.body.insertAdjacentHTML("beforeend", '<div id="addonsBox"></div>');
-      const mk = (up, kk, sx) => (window.pcCall = async (path) => path.startsWith("/agent/upscale/") ? up : path.startsWith("/agent/kokoro/") ? kk : path.startsWith("/agent/searxng/") ? sx : { scans: true });
+      // the two voice add-ons (Chatterbox, Qwen3-TTS) follow the Kokoro row's state unless given
+      const mk = (up, kk, sx, cl = { installed: !!kk.installed, install: {} }, qt = cl) => (window.pcCall = async (path) => path.startsWith("/agent/upscale/") ? up : path.startsWith("/agent/kokoro/") ? kk : path.startsWith("/agent/searxng/") ? sx : path.startsWith("/agent/clone/") ? cl : path.startsWith("/agent/qwentts/") ? qt : { scans: true });
       const voices = [{ id: "af_heart", name: "Heart · American, woman" }, { id: "bm_george", name: "George · British, man" }];
       mk({ installed: false, hasComfy: true, sizeBytes: 67040989, download: {} }, { installed: false, sizeBytes: 560e6, install: {} }, { installed: false, sizeBytes: 60e6, install: {} });
       await paintAddons(); let rows = [...box().querySelectorAll(".mem-item")];
@@ -731,10 +735,10 @@ window.albatrossSelfTest = async function (w) {
       return JSON.stringify(out);
     })()`));
     const bad = [];
-    if (o.rows !== 4 || o.btns.slice(0, 3).join() !== "Download (64 MB),Download (534 MB),Download (57 MB)" || o.btns[3] !== "") bad.push("rows " + JSON.stringify([o.rows, o.btns]));
-    if (!/Real-ESRGAN/.test(o.text) || !/Kokoro/.test(o.text) || !/SearXNG/.test(o.text) || !/built into Windows/.test(o.text)) bad.push("names " + o.text.slice(0, 120));
+    if (o.rows !== 6 || o.btns.slice(0, 5).join() !== "Download (64 MB),Download (534 MB),Download (6.5 GB),Download (301 MB),Download (57 MB)" || o.btns[5] !== "") bad.push("rows " + JSON.stringify([o.rows, o.btns]));
+    if (!/Real-ESRGAN/.test(o.text) || !/Kokoro/.test(o.text) || !/SearXNG/.test(o.text) || !/Chatterbox/.test(o.text) || !/Qwen3-TTS/.test(o.text) || !/built into Windows/.test(o.text)) bad.push("names " + o.text.slice(0, 120));
     if (!/Downloading… 49%/.test(o.running) || !/voice model… 25%/.test(o.running) || !/Installing what it needs/.test(o.running)) bad.push("progress " + o.running.slice(0, 300));
-    if (o.ok.join() !== "Remove,Remove,Remove" || o.voice !== "bm_george" || o.on !== true || o.flags.join() !== "true,true") bad.push("installed " + JSON.stringify([o.ok, o.voice, o.on, o.flags]));
+    if (o.ok.join() !== "Remove,Remove,Remove,Remove,Remove" || o.voice !== "bm_george" || o.on !== true || o.flags.join() !== "true,true") bad.push("installed " + JSON.stringify([o.ok, o.voice, o.on, o.flags]));
     if (!/Needs the picture engine/.test(o.noComfy) || !/btn=0/.test(o.noComfy) || !/Not enough free disk space/.test(o.err)) bad.push("no ComfyUI / error " + o.noComfy.slice(-60));
     if (!/Connect to your PC/.test(o.offline)) bad.push("offline " + o.offline);
     return bad.length ? bad.join(" | ") : true;
@@ -762,8 +766,9 @@ window.albatrossSelfTest = async function (w) {
   });
   await tryIt("web searches go to the PC first (SearXNG there when installed), the server only when the PC's search fails", async () => {
     const o = JSON.parse(await w.eval(`(async () => {
-      const orig = window.pcCall, keepConn = connected, keepFetch = window.fetch, calls = [];
+      const orig = window.pcCall, keepConn = connected, keepFetch = window.fetch, keepVis = window.visibleSearchVia, calls = [];
       let pcDown = false;
+      window.visibleSearchVia = () => "";     // the quiet search first; the visible one (in a browser tab) at the end
       window.pcCall = async (path, body) => { calls.push(path + ":" + body.query); if (pcDown) throw new Error("offline"); return { results: [{ title: "t", url: "https://example.org/" }], via: "searxng" }; };
       window.fetch = async () => { calls.push("server"); return new Response("{}", { status: 500 }); };
       connected = true; window.searxOk = true;
@@ -772,10 +777,12 @@ window.albatrossSelfTest = async function (w) {
       await webTool("web_search", { query: "rtx 5070" }).catch(() => {});
       pcDown = true; calls.push("--");
       await webTool("web_search", { query: "rtx 5070" }).catch(() => {});
-      connected = keepConn; window.pcCall = orig; window.fetch = keepFetch;
+      pcDown = false; calls.push("--"); window.visibleSearchVia = () => "pc";
+      await webTool("web_search", { query: "rtx 5070" }).catch(() => {});
+      connected = keepConn; window.pcCall = orig; window.fetch = keepFetch; window.visibleSearchVia = keepVis;
       return JSON.stringify({ via: j.via, calls });
     })()`));
-    const want = ["/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "server"];
+    const want = ["/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "--", "/agent/search:rtx 5070", "server", "--", "/browser/search:rtx 5070"];
     return (o.via === "searxng" && JSON.stringify(o.calls) === JSON.stringify(want)) || "calls " + JSON.stringify(o);
   });
   await tryIt("Input & Output: the page, Jarvis's devices, and sound following the chosen speakers", async () => {
@@ -848,6 +855,7 @@ window.albatrossSelfTest = async function (w) {
     w.openSettings("help"); await sleep(150);
     const topics = d.querySelectorAll("#helpTopics .help-topic").length, tab = d.querySelector('#settings .tabs [data-tab="help"]').classList.contains("on");
     d.querySelector("#settings").close();
+    w.setView("chat"); await sleep(150);     // the effort button is in the chat's composer
     w.AlbatrossTour.whatsThis(); await sleep(150);
     const root = d.querySelector("#tour"), rect = d.querySelector("#effortBtn").getBoundingClientRect();
     d.querySelector("#effortBtn").dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8 }));
@@ -860,7 +868,8 @@ window.albatrossSelfTest = async function (w) {
     const o = JSON.parse(await w.eval(`(async () => {
       const calls = [], out = {};
       // without the Windows app the button explains itself
-      document.querySelector("#screenBtn").click(); await new Promise(r => setTimeout(r, 200)); out.noApp = document.querySelector("#toast").textContent;
+      const keepToast = window.toast; window.toast = (t) => { out.noApp = t; };     // its own message (an earlier check's late toast can't overwrite it)
+      try { document.querySelector("#screenBtn").click(); await new Promise(r => setTimeout(r, 200)); } finally { window.toast = keepToast; }
       window.albatrossDesktop = {
         screenAvailable: async () => true,
         screenLook: async (opts) => { calls.push(["look", opts]); return { ok: true, title: "Demo app", proc: "demo", rect: {}, image: { b64: "QUJD", w: 10, h: 10 }, elements: [{ n: 1, kind: "button", name: "Save", src: "ui" }, { n: 2, kind: "text", name: "Welcome", src: "ocr" }], list: "1 button 'Save'; 2 text 'Welcome' (read from the screen)" }; },
@@ -1030,13 +1039,13 @@ window.albatrossSelfTest = async function (w) {
         // Settings → Tools → Your tools…
         hostTools.at = 0; document.querySelector("#ptOpen").click(); await new Promise(r => setTimeout(r, 400));
         const dlg = document.querySelector("#ptDlg");
-        out.dlgOpen = dlg.open; out.cards = dlg.querySelectorAll(".pt-card").length; out.editBtns = dlg.querySelectorAll(".pt-card button").length;
-        out.servers = /files \(1 tools\)/.test(document.querySelector("#ptServers").textContent);
+        out.dlgOpen = dlg.open; out.cards = dlg.querySelectorAll("#ptList .pt-card").length; out.editBtns = dlg.querySelectorAll("#ptList .pt-card button").length;   // (#ptCat has the server catalog)
+        out.serversText = document.querySelector("#ptServers").textContent; out.servers = out.serversText.includes("files (1 tools)");
         document.querySelector("#ptNew").click(); await new Promise(r => setTimeout(r, 50));
         out.catalog = [...dlg.querySelectorAll(".pt-cat button")].map(b => { try { const j = JSON.parse(b.dataset.config), n = Object.keys(j.servers)[0]; return j.servers[n].command + ":" + j.servers[n].args.length; } catch { return "bad"; } }).join();
         out.editorShown = !document.querySelector("#ptEdit").hidden && document.querySelector("#ptListView").hidden;
         document.querySelector("#ptKind").value = "prompt"; document.querySelector("#ptKind").onchange();
-        out.kindFields = [...dlg.querySelectorAll("[data-k]")].map(f => f.dataset.k + ":" + (f.hidden ? "hidden" : "shown")).join();
+        out.kindFields = [...new Set([...dlg.querySelectorAll("[data-k]")].map(f => f.dataset.k + ":" + (f.hidden ? "hidden" : "shown")))].join();
         dlg.close();
       } finally { window.chatApi = origApi; window.getCaps = origCaps; window.pcCall = origPc; hostTools.at = 0; hostTools.list = []; hostTools.info = null; saveChats(); }
       return JSON.stringify(out);
@@ -1076,6 +1085,7 @@ window.albatrossSelfTest = async function (w) {
         out.streaks = root.dataset.walllook === "streaks" && getComputedStyle(cv).display === "block" && lit > 200;
         document.querySelector("#inner").innerHTML = ""; renderEmpty();
         out.emptyChat = document.querySelectorAll("#inner .empty > *").length;
+        setView("chat"); await new Promise(r => setTimeout(r, 150));     // folding away is for the chat: the home page always shows the sidebar
         const keepSide = [S.sideGone, S.sideRail, S.sideIcons]; S.sideIcons = false; S.sideRail = false; S.sideGone = false; toggleSide();
         out.sideGone = document.body.classList.contains("side-gone") && getComputedStyle(document.querySelector("#sidebar")).display === "none" && getComputedStyle(document.querySelector("#menuBtn")).display !== "none";
         document.querySelector("#menuBtn").click(); out.sideBack = !document.body.classList.contains("side-gone");
@@ -1111,7 +1121,7 @@ window.albatrossSelfTest = async function (w) {
   await tryIt("attached files: a PDF is read, a scan and a Word file open the converter, the converted text goes with the message", async () => {
     const o = JSON.parse(await w.eval(`(async () => {
       const NL = String.fromCharCode(10), out = {}, enc = new TextEncoder(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const pdf = (body) => { const s = "BT /F1 24 Tf 20 60 Td (" + body + ") Tj ET"; return enc.encode(["%PDF-1.4", "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj", "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+      const pdf = (body) => { const s = "BT /F1 10 Tf 20 60 Td (" + body + ") Tj ET"; return enc.encode(["%PDF-1.4", "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj", "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
         "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
         "4 0 obj << /Length " + (body ? s.length : 0) + " >> stream", body ? s : "", "endstream endobj", "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj", "trailer << /Root 1 0 R >>", "%%EOF"].join(NL)); };
       const zip = async (files) => {
@@ -1128,8 +1138,8 @@ window.albatrossSelfTest = async function (w) {
         return new Uint8Array(await new Blob([...parts, ...cen, e]).arrayBuffer());
       };
       try {
-        const p1 = pdf("Hello PDF world"), c1 = await prepareFile({ name: "a.pdf", size: p1.length, bytes: p1 });
-        out.pdf = c1.status + "|" + (c1.text || "").includes("Hello PDF world") + "|" + c1.pages;
+        const p1 = pdf("Hello PDF world, this page has plenty of real text"), c1 = await prepareFile({ name: "a.pdf", size: p1.length, bytes: p1 });
+        out.pdf = c1.status + "|" + (c1.text || "").includes("Hello PDF world, this page has plenty of real text") + "|" + c1.pages;
         const p2 = pdf(""), c2 = await prepareFile({ name: "scan.pdf", size: p2.length, bytes: p2 });
         out.scan = c2.status;
         out.binary = (await prepareFile({ name: "x.bin", size: 3000, bytes: new Uint8Array(3000) })).status;

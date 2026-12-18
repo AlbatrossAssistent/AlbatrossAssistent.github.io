@@ -248,7 +248,7 @@ async function pcStream(path, body, signal) {
   return remotePC() ? e2eFetch(path, { method: "POST", body: JSON.stringify(body), base: hostBase(), signal })
     : fetch("http://127.0.0.1:4747" + path, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, signal });
 }
-const chatApi = (body, signal, chatId) => jobApi("/api/chat", body, signal, chatId);
+function chatApi(body, signal, chatId) { return jobApi("/api/chat", body, signal, chatId); }   // a function, so the self-test can stand in for it
 const myJobs = new Set();   // jobs this page is reading itself (pickupJobs leaves them alone)
 // path: /api/chat (an answer) or /api/generate (a picture)
 async function jobApi(path, body, signal, chatId) {
@@ -1688,13 +1688,14 @@ const EFFORT_HINT = {
 function splitThinking(raw) {
   let s = String(raw || ""), think = "", open = false;
   if (/<\|(channel|start|message)\|>/.test(s)) {
-    s = s.replace(/<\|channel\|>\s*analysis\s*<\|message\|>([\s\S]*?)(<\|end\|>|$)/g, (m, t, end) => { think += t; if (!end) open = true; return ""; })
+    s = s.replace(/<\|channel\|>[^<]*(<(\|([a-z]+\|?)?)?)?$/i, () => { open = true; return ""; })   // a channel header still coming in
+      .replace(/<\|channel\|>\s*analysis\s*<\|message\|>([\s\S]*?)(<\|end\|>|$)/g, (m, t, end) => { think += t; if (!end) open = true; return ""; })
       .replace(/<\|channel\|>\s*(final|commentary)[^<]*<\|message\|>/g, "").replace(/<\|(start|end|return|message|channel|constrain|call)\|>(assistant)?/g, "");
   }
   s = s.replace(/<think>([\s\S]*?)(<\/think>|$)/gi, (m, t, end) => { think += t; if (!end) open = true; return ""; });
   const lone = s.search(/<\/think>/i);
   if (lone >= 0) { think = s.slice(0, lone) + think; s = s.slice(lone + 8); }
-  s = s.replace(/<\/?(t(h(i(n(k)?)?)?)?)?$/i, "");   // a tag that is only half here yet
+  s = s.replace(/<\/?(t(h(i(n(k)?)?)?)?)?$/i, "").replace(/<\|([a-z]+\|?)?$/i, "");   // a tag that is only half here yet
   return { think: think.trim(), answer: s.replace(/^\s+/, ""), open };
 }
 // Max's last look at its own answer: "OK" keeps the answer and a corrected answer replaces it, but a remark about the answer
@@ -8356,8 +8357,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.12";
+const APP_VERSION = "2026-12-18.13";
 const WHATS_NEW = [
+  ["2026-12-18.13", ["Fixes found by a stricter self-check: the closed sidebar shows only its icons again; What's this? no longer keeps catching clicks after it ends; a model's reasoning can't flash into the answer while it streams; PDFs read on the Moonbase server's website again; a List step pasted as several lines no longer doubles; the phone gets the shopping list's aisles again; voice mode names the pages it read before the search results."]],
   ["2026-12-18.12", ["Security fixes from a full review: your PC no longer trusts two old website addresses that anyone could have claimed; the Moonbase server can't be stopped by one broken link, can't be made to show a page a fake PC sends, and counts wrong codes by the real sender; any website could stop the host on your PC with one broken link, now it can't; links leaving the Windows app open only if they're web or mail links. Wake-on-LAN (Settings → Connection) now shows what you entered and what was detected from your PC as two separate sets, each used on its own, with a button to copy the detected one over. Also: newer packages with known problems fixed, a German translation that got lost, the chat export is now called moonbase-chats, and leftovers removed."]],
   ["2026-12-18.11", ["Vault: every vault is now tied to your Moonbase account. It opens only with its password while you're signed in to that account, so a copy of the file is useless to anyone else, even with the password. Your vaults move over by themselves the next time you open one signed in. New security tests attack copies of a vault (made only for the test) and show nothing opens without both."]],
   ["2026-12-18.10", ["Vault: 10 wrong passwords in a row and the vault destroys itself: its key is overwritten and the file deleted, so nothing in it can be opened again. The PC checks each password (without ever seeing it) and the unlock screen shows how many tries are left; the right password resets the count. Vaults made before this get the limit the next time you open them."]],

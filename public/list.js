@@ -100,6 +100,7 @@ function stepEl(s, i) {
   ta.oninput = () => { s.prompt = ta.value; saveSoon(); };
   // "image 3x: …" sets the kind and count; several such lines pasted at once become several steps
   ta.onblur = () => {
+    if (!steps.includes(s)) return;     // this box was redrawn already (removing the focused box fires a blur too)
     const lines = ta.value.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     const parsed = lines.map(parse);
     if (lines.length > 1 && parsed.every(Boolean)) {

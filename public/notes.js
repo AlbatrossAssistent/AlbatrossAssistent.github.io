@@ -331,7 +331,7 @@ window.notesNow = notesNow;
 // the lists, for the Android app's notifications: [{ id, title, kind, items: [{ t, done }] }]
 window.notesLists = () => shopEntries().concat(notes().map((n) => ({ id: n.id, title: n.title || "Note", kind: n.kind, items: n.kind === "text" ? String(n.text || "").split("\n").filter(Boolean).map((t) => ({ t })) : n.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done, aisle: n.kind === "shopping" ? aisleName(aisleOf(x.t)) : undefined })) })));
 function shopEntries() {
-  const sh = shop(), items = sh.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done }));
+  const sh = shop(), items = sh.items.filter((x) => x.t).map((x) => ({ t: x.t, done: !!x.done, aisle: aisleName(aisleOf(x.t)) }));
   return ["shopping", ...(sh.aliases || [])].map((id) => ({ id, title: "Shopping list", kind: "shopping", items, alias: id !== "shopping" || undefined }));
 }
 window.notesApply = (changes) => { const ids = applyNoteChanges(changes); saveSettings(); synced(); if (document.body.classList.contains("notes-view")) renderPage(); return ids; };
