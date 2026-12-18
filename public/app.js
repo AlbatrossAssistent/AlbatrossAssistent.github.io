@@ -863,7 +863,7 @@ function fillModelSelect() {
 const Q3D_LEVELS = [
   ["fast", "Fast", "A quick look: fewer faces, smaller bakes; the quickest"],
   ["standard", "Standard", "The usual: a good shape with 2K textures"],
-  ["high", "Detailed", "Most detail: 700k faces before baking and 4K textures; takes the longest"],
+  ["high", "Detailed", "Most detail: the sharpest colours, 4K textures, and with Pixal3D the picture itself painted on the front; takes the longest"],
 ];
 function quality3dNow() { return Q3D_LEVELS.some(x => x[0] === S.img.q3d) ? S.img.q3d : "standard"; }
 function paintQuality3d() {
@@ -8318,8 +8318,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.5";
+const APP_VERSION = "2026-12-18.6";
 const WHATS_NEW = [
+  ["2026-12-18.6", ["3D models have sharper textures. Detailed paints the colours on a finer grid, and with Pixal3D the side facing the camera takes its colours straight from your picture."]],
   ["2026-12-18.5", ["3D models: the button above the message box now picks the quality: Fast, Standard or Detailed (instead of Strength)"]],
   ["2026-12-18.4", ["3D models: a Strength button above the message box: how strictly the 3D shape follows the picture, from Loose to Strict"]],
   ["2026-12-18.3", ["Open in 3D and the 3D view in chats work again (the PC turned them away)", "Settings → Image → Avoid: what pictures should not have", "PC files has a 3D Models folder; a model opens in the 3D viewer"]],

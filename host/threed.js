@@ -30,19 +30,24 @@ const PIXAL = {
   DETAILS: { ...DETAILS, family: "pixal3d" },
 };
 
-// how detailed: "fast" for a quick look, "high" as in ComfyUI's template (4K textures, 700k faces before baking)
+// how detailed: "fast" for a quick look, "high" as in ComfyUI's template (4K textures, 700k faces before baking).
+// The colours come from a voxel grid as fine as upsample (cells across the model), so that, not the texture size, is what
+// makes them sharp: "high" uses 2048, the most Trellis2UpsampleStage takes, and more steps for painting the materials (texSteps).
 const QUALITY = {
-  fast: { upsample: 1024, remesh: 512, faces: 200000, unwrap: 2048, texture: 2048, normal: 1024, ao: 512, aoSamples: 32 },
-  standard: { upsample: 1536, remesh: 768, faces: 400000, unwrap: 2048, texture: 2048, normal: 2048, ao: 1024, aoSamples: 64 },
-  high: { upsample: 1536, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64 },
+  fast: { upsample: 1024, remesh: 512, faces: 200000, unwrap: 2048, texture: 2048, normal: 1024, ao: 512, aoSamples: 32, texSteps: 12 },
+  standard: { upsample: 1536, remesh: 768, faces: 400000, unwrap: 2048, texture: 2048, normal: 2048, ao: 1024, aoSamples: 64, texSteps: 16 },
+  high: { upsample: 2048, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64, texSteps: 24 },
 };
+// Pixal3D only: the picture itself painted onto the side the camera sees (host/comfy_nodes/albatross_nodes), sharper than
+// the voxel colours. comfy.js asks for it (project: true) once the running ComfyUI has the node.
+const PROJECT_NODE = "AlbatrossProjectPicture";
 
 // how strictly the shape follows the picture: the guidance (CFG) of the structure and shape stages, 7.5 as in TRELLIS.2.
 // Lower lets the model fill in on its own (softer, smoother, may stray); higher holds on to the picture (sharper, can get noisy).
 const STRENGTH = { min: 2, max: 12, normal: 7.5 };
 const strengthOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(STRENGTH.max, Math.max(STRENGTH.min, n)) : STRENGTH.normal; };
 
-function workflow({ image, quality = "standard", seed, strength, model = NAME }) {
+function workflow({ image, quality = "standard", seed, strength, model = NAME, project = false }) {
   const pixal = model === PIXAL.NAME, F = pixal ? PIXAL.FILES : FILES;
   const Q = QUALITY[quality] || QUALITY.standard;
   const g = strengthOf(strength);
@@ -77,7 +82,7 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME })
     27: { class_type: "VaeDecodeShapeTrellis", inputs: { samples: ["26", 0], vae: ["16", 0] } },
     // 3) the materials, as coloured voxels (base colour, metallic, roughness, alpha)
     28: { class_type: "Trellis2TextureStage", inputs: { positive: ["25", 0], negative: ["25", 1], shape_latent: ["26", 0] } },
-    29: K(["10", 0], ["28", 0], ["28", 1], ["28", 2], s + 3, 12, 1),
+    29: K(["10", 0], ["28", 0], ["28", 1], ["28", 2], s + 3, Q.texSteps, 1),
     30: { class_type: "VaeDecodeTextureTrellis", inputs: { samples: ["29", 0], vae: ["17", 0], shape_subdivides: ["27", 1] } },
     // 4) a clean mesh with UVs, and the textures baked onto it
     40: { class_type: "RemeshMesh", inputs: { mesh: ["27", 0], resolution: Q.remesh, sign_mode: "udf", "sign_mode.qef": false, "sign_mode.drop_inverted_components": false, "sign_mode.drop_enclosed_components": false, band: 1, project_back: 0, fix_poles: false, smooth_iters: 20, drop_small_components: 0.01, precluster_max_verts: 20000000 } },
@@ -101,12 +106,19 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME })
     w[8] = { class_type: "MoGeInference", inputs: { moge_model: ["7", 0], image: ["4", 0], resolution_level: 9, fov_x_degrees: 0, batch_size: 4, force_projection: true, apply_mask: true, refine_steps: 3 } };
     w[9] = { class_type: "MoGeGeometryToFOV", inputs: { moge_geometry: ["8", 0], axis: "horizontal", unit: "degrees" } };
     w[6] = { class_type: "Pixal3DConditioning", inputs: { clip_vision_model: ["5", 0], image: ["4", 0], camera_angle_x: ["9", 0] } };
+    if (project) {
+      // the cut-out's mask, cropped exactly like the picture (node 4), then the picture painted on through Pixal3D's camera
+      w[70] = { class_type: "MaskToImage", inputs: { mask: ["3", 0] } };
+      w[71] = { class_type: "ImageCropToMask", inputs: { ...w[4].inputs, images: ["70", 0] } };
+      w[50] = { class_type: PROJECT_NODE, inputs: { mesh: ["43", 0], base_color: ["44", 0], image: ["4", 0], fov: ["9", 0], strength: 1, match: 0.5, mask: ["71", 0], reference_mesh: ["27", 0] } };
+      w[47].inputs.base_color = ["50", 0];
+    }
   }
   return w;
 }
 // what each stage is called while it runs (for the progress line)
 // [node]: [stage key (the page draws its timeline from these), words]
-const STAGE = { 3: ["cut", "Cutting out the subject"], 8: ["cut", "Measuring the camera"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 49: ["save", "Saving the model"] };
+const STAGE = { 3: ["cut", "Cutting out the subject"], 8: ["cut", "Measuring the camera"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 50: ["colour", "Painting the picture on"], 49: ["save", "Saving the model"] };
 const STAGES = Object.fromEntries(Object.entries(STAGE).map(([k, v]) => [k, v[1]]));
 const PREVIEW_NODE = "61";
 
@@ -140,4 +152,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, PROJECT_NODE, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };

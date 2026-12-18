@@ -96,7 +96,9 @@ const VRAM_3D = (process.env.MOONBASE_3D_VRAM || "").split(/\s+/).filter(Boolean
 function ensureRunning(log, status = () => {}, kind = "") {
   if (starting) return starting;
   starting = (async () => {
+    if (hasPython()) syncNodes(log);
     if (await up()) return;
+    nodeKnown.clear();
     // still starting from an earlier request (from a slow disk this takes minutes): wait for it, don't start a second one
     if (!alive()) {
       log(kind === "3d" ? "Starting ComfyUI for 3D models…" : "Starting ComfyUI for image generation…");
@@ -310,7 +312,7 @@ const expired = () => lastUsed && Date.now() - lastUsed > keepMs;
 async function killComfy() {
   if (process.platform === "win32") await ps(`${COMFY_PROC} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
   else if (child) try { child.kill(); } catch {}
-  child = null; loaded = false; lastUsed = 0;
+  child = null; loaded = false; lastUsed = 0; nodeKnown.clear();
   for (let i = 0; i < 30 && (await up()); i++) await sleep(500);
 }
 async function queueBusy() { try { const q = await (await fetch(COMFY + "/queue")).json(); return !!(q.queue_running?.length || q.queue_pending?.length); } catch { return true; } }
@@ -385,7 +387,7 @@ async function generateOnce(body, emit, signal, log) {
     const refs = MODELS[name].details.edit || threeD ? await uploadRefs(threeD ? (body.images || []).slice(0, 1) : body.images) : [];
     if (threeD && !refs.length) throw new Error("The 3D model needs a picture to start from");
     if (refs.length) log(threeD ? `${name.split(":")[0]}: a 3D model from the picture` : `${name.split(":")[0]}: editing with ${refs.length} reference picture${refs.length > 1 ? "s" : ""}`);
-    const wf = threeD ? T3.workflow({ image: refs[0], quality: body.quality, seed: opts.seed, strength: body.strength, model: name }) : (body.warm ? (x) => x : (x) => applyAvoid(x, body.negative))( MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts));
+    const wf = threeD ? T3.workflow({ image: refs[0], quality: body.quality, seed: opts.seed, strength: body.strength, model: name, project: name === T3.PIXAL.NAME && body.project !== false && await hasNode(T3.PROJECT_NODE) }) : (body.warm ? (x) => x : (x) => applyAvoid(x, body.negative))( MODELS[name].custom ? flows.workflow(MODELS[name], { ...opts, refs }) : name.startsWith("qwen-image") ? qwenWorkflow({ ...opts, refs }) : name.startsWith("flux2") ? fluxWorkflow({ ...opts, refs }) : name.startsWith("omnigen2") ? omnigenWorkflow({ ...opts, refs }) : zimageWorkflow(opts));
     const r = await fetch(COMFY + "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: wf, client_id: clientId }) });
     const j = await r.json();
     if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || JSON.stringify(j.node_errors || j).slice(0, 300));
@@ -498,6 +500,33 @@ const ps = (cmd) => new Promise((res) => execFile("powershell.exe", ["-NoProfile
   { windowsHide: true, timeout: 15000 }, (e, out) => res(String(out || "").trim())));
 const COMFY_PROC = "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -like '*ComfyUI*main.py*' }";
 
+// Albatross's own nodes (host/comfy_nodes/<add-on>, e.g. the picture projection for 3D models): copied into ComfyUI's
+// custom_nodes when they differ, so a changed one has a newer date and retireOutdated restarts ComfyUI to load it.
+function syncNodes(log = () => {}) {
+  const src = path.join(__dirname, "comfy_nodes");
+  try {
+    for (const a of fs.readdirSync(src, { withFileTypes: true })) {
+      if (!a.isDirectory()) continue;
+      const to = path.join(COMFY_DIR, "ComfyUI", "custom_nodes", a.name);
+      for (const f of fs.readdirSync(path.join(src, a.name))) {
+        if (!f.endsWith(".py")) continue;
+        const buf = fs.readFileSync(path.join(src, a.name, f));
+        let old = null; try { old = fs.readFileSync(path.join(to, f)); } catch {}
+        if (old && old.equals(buf)) continue;
+        fs.mkdirSync(to, { recursive: true }); fs.writeFileSync(path.join(to, f), buf);
+        log(`ComfyUI add-on ${a.name} updated`);
+      }
+    }
+  } catch {}
+}
+// Is this node there in the running ComfyUI? (asked once per start; an add-on copied after the start isn't loaded yet)
+const nodeKnown = new Map();
+async function hasNode(type) {
+  if (nodeKnown.has(type)) return nodeKnown.get(type);
+  let ok = false; try { const j = await (await fetch(COMFY + "/object_info/" + type, { signal: AbortSignal.timeout(5000) })).json(); ok = !!j[type]; } catch {}
+  nodeKnown.set(type, ok); return ok;
+}
+
 // Newest change to an add-on's own code (custom_nodes/<add-on>/*.py), so a patched add-on gets picked up.
 function addonsChanged() {
   let newest = 0;
@@ -512,6 +541,7 @@ function addonsChanged() {
 }
 
 async function retireOutdated(log) {
+  if (hasPython()) syncNodes(log);
   if (process.platform !== "win32" || !(await up())) return;
   try {
     const argv = (await (await fetch(COMFY + "/system_stats")).json()).system?.argv || [];
@@ -522,6 +552,7 @@ async function retireOutdated(log) {
     const q = await (await fetch(COMFY + "/queue")).json();
     if (q.queue_running?.length || q.queue_pending?.length) return;
     await ps(`${COMFY_PROC} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
+    nodeKnown.clear();
     log(flagsOk ? "Restarted ComfyUI so it picks up its updated add-ons (it starts again with the next picture)"
       : "Restarted ComfyUI with faster loading settings (it starts again with the next picture)");
   } catch {}
