@@ -222,6 +222,7 @@ dialog::backdrop { background: rgba(0,0,0,.16); -webkit-backdrop-filter: blur(2p
 .tools-pop button { border-radius: 9px; }
 .tools-pop button:hover, .tools-pop button:focus-visible { background: var(--accent); color: var(--accent-fg); }
 .attach-menu, .effort-menu { border-radius: 18px; }
+.strength-menu { min-width: 290px; }
 .tour-card, .qr-dlg { border-radius: 22px; }
 
 /* ---------- Home: a large title, a search field, widgets, and the tools as app icons ---------- */

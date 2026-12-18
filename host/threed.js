@@ -27,8 +27,14 @@ const QUALITY = {
   high: { upsample: 1536, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64 },
 };
 
-function workflow({ image, quality = "standard", seed }) {
+// how strictly the shape follows the picture: the guidance (CFG) of the structure and shape stages, 7.5 as in TRELLIS.2.
+// Lower lets the model fill in on its own (softer, smoother, may stray); higher holds on to the picture (sharper, can get noisy).
+const STRENGTH = { min: 2, max: 12, normal: 7.5 };
+const strengthOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(STRENGTH.max, Math.max(STRENGTH.min, n)) : STRENGTH.normal; };
+
+function workflow({ image, quality = "standard", seed, strength }) {
   const Q = QUALITY[quality] || QUALITY.standard;
+  const g = strengthOf(strength);
   const s = Number.isFinite(seed) ? Math.abs(Math.round(seed)) % 2 ** 32 : Math.floor(Math.random() * 2 ** 32);
   const K = (model, positive, negative, latent, sd, steps, cfg, scheduler = "normal") => ({ class_type: "KSampler", inputs: { model, seed: sd, steps, cfg, sampler_name: "euler", scheduler, positive, negative, latent_image: latent, denoise: 1 } });
   return {
@@ -50,13 +56,13 @@ function workflow({ image, quality = "standard", seed }) {
     17: { class_type: "VAELoader", inputs: { vae_name: FILES.textureVae[1] } },
     // 1) the rough structure (which voxels are filled)
     20: { class_type: "EmptyTrellis2LatentStructure", inputs: { batch_size: 1 } },
-    21: K(["13", 0], ["6", 0], ["6", 1], ["20", 0], s, 12, 7.5),
+    21: K(["13", 0], ["6", 0], ["6", 1], ["20", 0], s, 12, g),
     22: { class_type: "VaeDecodeStructureTrellis2", inputs: { samples: ["21", 0], vae: ["16", 0], resolution: "32" } },
     // 2) the shape, then the shape at a higher resolution
     23: { class_type: "Trellis2ShapeStage", inputs: { positive: ["6", 0], negative: ["6", 1], voxel: ["22", 0] } },
-    24: K(["15", 0], ["23", 0], ["23", 1], ["23", 2], s + 1, 20, 7.5),
+    24: K(["15", 0], ["23", 0], ["23", 1], ["23", 2], s + 1, 20, g),
     25: { class_type: "Trellis2UpsampleStage", inputs: { positive: ["23", 0], negative: ["23", 1], shape_latent: ["24", 0], vae: ["16", 0], target_resolution: Q.upsample } },
-    26: K(["15", 0], ["25", 0], ["25", 1], ["25", 2], s + 2, 12, 7.5, "simple"),
+    26: K(["15", 0], ["25", 0], ["25", 1], ["25", 2], s + 2, 12, g, "simple"),
     27: { class_type: "VaeDecodeShapeTrellis", inputs: { samples: ["26", 0], vae: ["16", 0] } },
     // 3) the materials, as coloured voxels (base colour, metallic, roughness, alpha)
     28: { class_type: "Trellis2TextureStage", inputs: { positive: ["25", 0], negative: ["25", 1], shape_latent: ["26", 0] } },
@@ -115,4 +121,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, QUALITY, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, QUALITY, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };

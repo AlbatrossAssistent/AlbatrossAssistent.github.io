@@ -856,7 +856,29 @@ function fillModelSelect() {
   if ([...sel.options].some(o => o.value === want)) sel.value = want;
   if (!imageMode) speechOptions(sel);
   fillCtxModels();
+  paintStrength();
 }
+// ---------- 3D strength (the button above the message box while the 3D model is picked) ----------
+// how strictly TRELLIS.2 follows the picture: its guidance for the structure and shape (threed.js); sent as body.strength
+const STRENGTHS = [
+  ["3", "Loose", "Freer shape: smoother, fills in what the picture doesn't show, may drift from it"],
+  ["5.5", "Gentle", "A little freer than normal; good for drawings and stylised pictures"],
+  ["7.5", "Normal", "As TRELLIS.2 is tuned: the usual balance"],
+  ["10", "Strong", "Holds on to the picture: sharper details, can get a bit noisy"],
+  ["12", "Strict", "As close to the picture as it goes; best for clean photos of one object"],
+];
+function strengthNow() { return STRENGTHS.some(x => x[0] === String(S.img.strength3d)) ? String(S.img.strength3d) : "7.5"; }
+function paintStrength() {
+  const b = $("#strengthBtn"); if (!b) return;
+  const on = !!models.find(m => m.name === $("#model").value && m.details?.threed);
+  b.hidden = !on; if (!on) { $("#strengthMenu").hidden = true; return; }
+  const v = strengthNow(), row = STRENGTHS.find(x => x[0] === v);
+  $("#strengthName").textContent = row[1];
+  $("#strengthMenu").innerHTML = STRENGTHS.map(([k, n, sub]) => `<button class="effort-opt${k === v ? " on" : ""}" data-s="${k}" role="menuitemradio" aria-checked="${k === v}"><b>${n}</b><small>${sub}</small></button>`).join("");
+  $("#strengthMenu").querySelectorAll(".effort-opt").forEach(o => (o.onclick = () => { S.img.strength3d = o.dataset.s; saveSettings(); $("#strengthMenu").hidden = true; b.setAttribute("aria-expanded", "false"); paintStrength(); }));
+}
+$("#strengthBtn").onclick = (ev) => { ev.stopPropagation(); const m = $("#strengthMenu"); m.style.left = $("#strengthBtn").offsetLeft + "px"; m.hidden = !m.hidden; $("#strengthBtn").setAttribute("aria-expanded", String(!m.hidden)); };
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#strengthBtn, #strengthMenu")) { $("#strengthMenu").hidden = true; $("#strengthBtn").setAttribute("aria-expanded", "false"); } });
 const ICON_CUBE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4L12 21.2 4 16.7V7.3z"/><path d="M4 7.3 12 12l8-4.7M12 12v9.2"/></svg>';
 // A 3D model in a chat: the picture it came from until the model is there, then the model itself, turning (drag to turn it).
 // It loads by itself when the PC is this one (or the file is small), otherwise on a tap. The live viewers are kept while the
@@ -5478,7 +5500,7 @@ async function generateImage(model, prompt, refs = []) {
   const is3d = !!models.find(m => m.name === model)?.details?.threed;     // the 3D model: picture (or text) → GLB
   const avoid = (S.img.avoid || "").trim();       // Settings → Image → Avoid: the negative prompt (the PC works it into every picture model)
   if (avoid && !(is3d && refs.length)) body.negative = avoid;
-  if (is3d) { body.pictureModel = pickImageModel(); body.quality = S.img.q3d || "standard"; delete body.width; delete body.height; delete body.steps; }
+  if (is3d) { body.pictureModel = pickImageModel(); body.quality = S.img.q3d || "standard"; body.strength = Number(strengthNow()); delete body.width; delete body.height; delete body.steps; }
   let drawing = false, loadSeconds = 0, loadPct = null, loadNote = model;
   const drawLabel = is3d ? "Building the 3D model" : isVid ? "Rendering video" : "Drawing image";
   card.update("Starting the model", model);
@@ -8298,8 +8320,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.3";
+const APP_VERSION = "2026-12-18.4";
 const WHATS_NEW = [
+  ["2026-12-18.4", ["3D models: a Strength button above the message box: how strictly the 3D shape follows the picture, from Loose to Strict"]],
   ["2026-12-18.3", ["Open in 3D and the 3D view in chats work again (the PC turned them away)", "Settings → Image → Avoid: what pictures should not have", "PC files has a 3D Models folder; a model opens in the 3D viewer"]],
   ["2026-12-18.2", ["New progress cards. A picture paints itself while it is made, and the live previews sharpen with every step. A 3D model shows its picture being cut out, then lifts into voxels, then turns as a clay shape (the real one) while it is painted. A timeline shows the stages and the time left.", "3D models in a chat now turn right in the message: drag to look around, or open them full screen.", "The sidebar: all tools line up evenly, the tools scroll when the window is short so your chats keep their room, and “Tools” folds the list away."]],
   ["2026-12-18.1", ["3D models are much faster: up to 30 times faster, and no more runs that take hours. The PC now manages the graphics card’s memory for 3D itself, also while a game or browser uses part of it.", "Deleting now really deletes. A chat you delete, or a message, takes its pictures and 3D models off the PC at once. So does Delete in PC files. Only pictures no chat holds any more wait in the recycle bin, for 7 days."]],
