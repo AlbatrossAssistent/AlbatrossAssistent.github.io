@@ -282,13 +282,16 @@ window.albatrossSelfTest = async function (w) {
     // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
     const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
     let vname = "", tries = 0;
+    // signed in: the account's vault key (public/account.js keeps it with the account)
+    const keepAcct = w.albAcct, AK = crypto.getRandomValues(new Uint8Array(32));
+    w.albAcct = { ...(keepAcct || {}), vaultKey: async () => AK.slice() };
     const shaHex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     w.pcCall = async (path, b) => {
       const op = path.split("/").pop(); seen.push(JSON.stringify(b));
       if (op === "list") return { vaults: store.key ? [{ name: vname, size: 1000, at: Date.now() }] : [] };
       if (op !== "init" && store.key && b.vault !== vname) throw new Error("wrong vault " + b.vault);
-      if (op === "meta") return store.key ? { exists: true, salt: store.key.salt, iter: store.key.iter, checked: true, left: 10 - tries } : { exists: false };
-      if (op === "init") { vname = b.vault; store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped, check: b.check }; return { ok: true }; }
+      if (op === "meta") return store.key ? { exists: true, salt: store.key.salt, iter: store.key.iter, acct: store.key.acct, aid: store.key.aid, checked: true, left: 10 - tries } : { exists: false };
+      if (op === "init") { vname = b.vault; store.key = { salt: b.salt, iter: b.iter, wrapped: b.wrapped, check: b.check, acct: b.acct, aid: b.aid }; if (!b.acct) throw new Error("not tied to the account"); return { ok: true }; }
       if (op === "open") {
         if ((await shaHex(b.proof)) === store.key.check) { tries = 0; return { wrapped: store.key.wrapped, rev: store.rev }; }
         tries++; throw new Error(`That isn't the vault password. ${10 - tries} tries left before this vault destroys itself.`);
@@ -352,7 +355,7 @@ window.albatrossSelfTest = async function (w) {
       if (T.state.V) return "leaving didn't lock";
       page().querySelector('.vl-vault[data-v="Papers"]').click();
       return (await until(() => page().querySelector("#vlPass"))) || "picking a vault doesn't ask for its password";
-    } finally { w.pcCall = keep; T.reset(); w.setView("home"); }
+    } finally { w.pcCall = keep; w.albAcct = keepAcct; T.reset(); w.setView("home"); }
   });
   await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {
     const savedApi = w.api, keepModels = ev("models"), keepState = w.Playground.state, keepCurrent = ev("current"), sent = [];

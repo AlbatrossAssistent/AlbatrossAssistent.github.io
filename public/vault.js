@@ -11,6 +11,11 @@
 //   DEK --AES-256-GCM--> the list of files (names, sizes, types, dates)
 //   DEK --HKDF--> a token the PC asks for before any change (it keeps only its SHA-256), so the PC's code alone can't change
 //                 or delete what is in the vault
+//   account vault key (32 random bytes kept with the signed-in account, public/account.js) + the PBKDF2 output --HKDF--> KEK
+//                 so a vault opens only with its password AND its account: a copy of the file elsewhere is useless, however
+//                 many passwords someone tries on it. The file holds a fingerprint of the account key ("aid") to tell
+//                 "wrong account" from "wrong password" before any try is counted. Vaults made before this are moved onto
+//                 the account key the next time they're opened while signed in.
 // A new password wraps the same DEK again, so nothing has to be encrypted twice. The unlocked key lives only in this page's
 // memory (not extractable) and is dropped by Lock, after 15 minutes without use, and when the page closes.
 // Files only go in or come out after a confirmation that lists them. Pictures open in a preview (decrypted here, in memory,
@@ -32,16 +37,40 @@ const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join(
 const newId = () => hex(rnd(16));
 
 // ---------- crypto ----------
-// the password's key (KEK) and the proof the PC checks before it hands out the wrapped file key: SHA-256 of the KEK, so the PC
-// can count wrong passwords (ten in a row destroy the vault) without ever seeing the password or the KEK
-async function kekFrom(pass, salt, iter) {
+// the account's vault key (Uint8Array(32)); null when nobody is signed in
+async function acctKey() {
+  const a = window.albAcct;
+  if (!a || typeof a.vaultKey !== "function") return null;
+  const k = await a.vaultKey();
+  return k && k.length === 32 ? k : null;
+}
+const NEED_ACCT = "Sign in to your Moonbase account to use vaults (Settings → Account): a vault opens only with its password and its account";
+const aidOf = async (ak) => { const l = te.encode("albatross-vault-account|"), b = new Uint8Array(l.length + 32); b.set(l); b.set(ak, l.length); return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b))).slice(0, 32); };
+// the password's key (KEK) and the proof the PC checks before it hands out the wrapped file key: a hash of what the KEK is made
+// from, so the PC can count wrong passwords (ten in a row destroy the vault) without ever seeing the password or the KEK.
+// With ak (the account key) both come from password AND account; without it (vaults from before), from the password only.
+async function kekFrom(pass, salt, iter, ak) {
   const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits"]);
-  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, 256));
-  const kek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-  const label = te.encode("albatross-vault-proof|"), both = new Uint8Array(label.length + raw.length); both.set(label); both.set(raw, label.length);
+  const pw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, 256));
+  if (ak) {
+    const ikm = new Uint8Array(64); ikm.set(pw); ikm.set(ak, 32); pw.fill(0);
+    const hk = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]); ikm.fill(0);
+    const bits = async (info) => new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info: te.encode(info) }, hk, 256));
+    const raw = await bits("albatross-vault-kek"), pr = await bits("albatross-vault-proof");
+    const kek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+    raw.fill(0);
+    return { kek, proof: hex(pr) };
+  }
+  const kek = await crypto.subtle.importKey("raw", pw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const label = te.encode("albatross-vault-proof|"), both = new Uint8Array(label.length + pw.length); both.set(label); both.set(pw, label.length);
   const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", both)));
-  raw.fill(0); both.fill(0);
+  pw.fill(0); both.fill(0);
   return { kek, proof };
+}
+// a new wrapping of the file key with this password and this account: what init and rekey send
+async function wrapFor(raw, pass, ak) {
+  const salt = rnd(16), { kek, proof } = await kekFrom(pass, salt, ITER, ak);
+  return { salt: toB64(salt), iter: ITER, wrapped: toB64(await seal(kek, raw, "albatross-vault-key")), check: await sha256hex(proof), acct: true, aid: await aidOf(ak) };
 }
 async function seal(key, data, aad) {
   const iv = rnd(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode(aad) }, key, data));
@@ -82,19 +111,24 @@ async function saveIndex(fn) {
 
 // ---------- unlock, create, lock ----------
 async function create(name, pass) {
+  const ak = await acctKey();
+  if (!ak) throw new Error(NEED_ACCT);
   cur = name;
-  const salt = rnd(16), raw = rnd(32), { kek, proof } = await kekFrom(pass, salt, ITER);
-  const wrapped = toB64(await seal(kek, raw, "albatross-vault-key"));
+  const raw = rnd(32), k = await wrapFor(raw, pass, ak);
   const { dek, token } = await useDek(raw);
-  try { await pcCall("/pc/vault/init", { vault: name, salt: toB64(salt), iter: ITER, wrapped, check: await sha256hex(proof), auth: await sha256hex(token) }); } catch (e) { cur = null; throw e; }
+  try { await pcCall("/pc/vault/init", { vault: name, ...k, auth: await sha256hex(token) }); } catch (e) { cur = null; throw e; }
   vaults = null;
-  V = { dek, token, wrapped, rev: 0, files: [] };
-  meta = { exists: true, salt: toB64(salt), iter: ITER, wrapped, checked: true, left: 10 };
+  V = { dek, token, wrapped: k.wrapped, rev: 0, files: [] };
+  meta = { exists: true, ...k, checked: true, left: 10 };
 }
 async function unlock(pass) {
   meta = await call("meta");
   if (!meta.exists) throw new Error("This vault isn't on the PC any more");
-  const { kek, proof } = await kekFrom(pass, fromB64(meta.salt), meta.iter);
+  const ak = await acctKey();
+  // tied to an account: without it, or with another account, no password can open it (and no try is counted)
+  if (meta.acct && !ak) throw new Error("This vault belongs to a Moonbase account. Sign in to it (Settings → Account) to open the vault.");
+  if (meta.acct && meta.aid && meta.aid !== (await aidOf(ak))) throw new Error("This vault belongs to another Moonbase account. Sign in to that account to open it.");
+  const { kek, proof } = await kekFrom(pass, fromB64(meta.salt), meta.iter, meta.acct ? ak : null);
   let wrapped = meta.wrapped;
   if (meta.checked) {
     // the PC checks the password and counts the wrong ones; the tenth destroys the vault
@@ -106,10 +140,21 @@ async function unlock(pass) {
     }
   }
   let raw; try { raw = await open(kek, fromB64(wrapped), "albatross-vault-key"); } catch { throw new Error("That isn't the vault password"); }
+  const keep = !meta.acct && ak ? raw.slice() : null;
   V = { ...(await useDek(raw)), wrapped, rev: 0, files: [] };
   meta = { ...meta, wrapped, left: 10 };
-  // a vault made before the PC checked passwords: give it its check now, so the ten-try limit holds for it too
-  if (!meta.checked) { await call("setcheck", { check: await sha256hex(proof) }); meta.checked = true; }
+  if (keep) {
+    // a vault from before account keys, opened while signed in: from now on it opens only with this account too (the old
+    // wrapping, password only, is taken out of the file)
+    const k = await wrapFor(keep, pass, ak); keep.fill(0);
+    await call("rekey", k);
+    meta = { ...meta, ...k, checked: true };
+    V.wrapped = k.wrapped;
+    toast("This vault is now tied to your account: a copy of it opens only with your password and this account");
+  } else if (!meta.checked) {
+    // a vault made before the PC checked passwords (and nobody signed in): give it its check now, so the limit holds for it too
+    await call("setcheck", { check: await sha256hex(proof) }); meta.checked = true;
+  }
   await loadIndex();
   tidy();
 }
@@ -136,12 +181,13 @@ async function tidy() {
   } catch {}
 }
 async function rekey(oldPass, pass) {
-  const { kek: kek0 } = await kekFrom(oldPass, fromB64(meta.salt), meta.iter);
+  const ak = await acctKey();
+  if (!ak) throw new Error(NEED_ACCT);
+  const { kek: kek0 } = await kekFrom(oldPass, fromB64(meta.salt), meta.iter, meta.acct ? ak : null);
   let raw; try { raw = await open(kek0, fromB64(meta.wrapped), "albatross-vault-key"); } catch { throw new Error("The current password isn't right"); }
-  const salt = rnd(16), { kek, proof } = await kekFrom(pass, salt, ITER);
-  const wrapped = toB64(await seal(kek, raw, "albatross-vault-key")); raw.fill(0);
-  await call("rekey", { salt: toB64(salt), iter: ITER, wrapped, check: await sha256hex(proof) });
-  meta = { ...meta, salt: toB64(salt), iter: ITER, wrapped };
+  const k = await wrapFor(raw, pass, ak); raw.fill(0);
+  await call("rekey", k);
+  meta = { ...meta, ...k };
 }
 
 // ---------- files ----------
@@ -396,8 +442,8 @@ function renderList(el) {
     ${vaults.length ? `<div class="vl-vaults">${vaults.map((v) => `<button class="vl-vault" data-v="${esc(v.name)}">${IC.lock}<span class="vl-name">${esc(v.name)}</span><span class="vl-muted">${size(v.size)} · ${when(v.at)}</span></button>`).join("")}</div>` : ""}
     ${open ? `<form class="vl-card" id="vlForm" autocomplete="off">
       <h3>${fresh ? "Make your first vault" : "New vault"}</h3>
-      <p class="vl-muted">A vault is one file on your PC. Only Moonbase and the password you choose here open it; to anything else it's scrambled bytes. Your files are encrypted on this device before they go to the PC.</p>
-      <p class="vl-warn"><b>Nobody can reset the password.</b> If you forget it, the files in this vault can't be opened by anyone, not even you. <b>10 wrong passwords in a row destroy the vault.</b></p>
+      <p class="vl-muted">A vault is one file on your PC. It opens only in Moonbase, with the password you choose here, while you're signed in to this account; to anything else it's scrambled bytes. Your files are encrypted on this device before they go to the PC.</p>
+      <p class="vl-warn"><b>Nobody can reset the password.</b> If you forget it, the files in this vault can't be opened by anyone, not even you. <b>10 wrong passwords in a row destroy the vault.</b> Deleting your Moonbase account makes its vaults unopenable too.</p>
       <label>Name<input class="hub-in" id="vlName" maxlength="60" required value="${fresh ? "My vault" : ""}" autocomplete="off"></label>
       <label>Password<input class="hub-in" type="password" id="vlP1" autocomplete="new-password" minlength="8" required></label>
       <label>Again<input class="hub-in" type="password" id="vlP2" autocomplete="new-password" required></label>

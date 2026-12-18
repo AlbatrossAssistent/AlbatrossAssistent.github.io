@@ -20,9 +20,12 @@ async function pcCall(p, body) {
   if (status !== 200) throw new Error(out.error || "HTTP " + status);
   return JSON.parse(JSON.stringify(out));
 }
+// the signed-in account's vault key (public/account.js keeps it with the account); null: nobody signed in
+const ACCOUNT_A = new Uint8Array(32).fill(0xa1), ACCOUNT_B = new Uint8Array(32).fill(0xb2);
+let account = ACCOUNT_A;
 // the browser's file in a sandbox with the page helpers it uses (no page on screen: render() finds no #vaultPage)
 function browser() {
-  const ctx = { window: {}, crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, Blob, URL, clearTimeout,
+  const ctx = { window: { albAcct: { vaultKey: async () => (account ? account.slice() : null) } }, crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, Blob, URL, clearTimeout,
     setTimeout: (f, t) => { const h = setTimeout(f, t); h.unref(); return h; },
     $: () => null, esc: (s) => s, toast: () => {}, pcCall, addEventListener: () => {}, document: { body: { classList: { contains: () => false } } } };
   vm.createContext(ctx);
@@ -197,4 +200,55 @@ test("a vault made before password checks gets its check when it is opened, and 
   assert.ok(m2.checked && !("wrapped" in m2));
   const C = browser(); C.open("Older");
   await assert.rejects(C.unlock("wrong"), /9 tries left/);
+});
+
+// a vault as Moonbase made them before account keys: password only (the old browser code, written out here)
+async function oldStyleVault(name, pass, text) {
+  const sub = crypto.subtle, te = new TextEncoder(), hex = (u) => Buffer.from(u).toString("hex"), b64 = (u) => Buffer.from(u).toString("base64");
+  const salt = crypto.getRandomValues(new Uint8Array(16)), raw = crypto.getRandomValues(new Uint8Array(32));
+  const base = await sub.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const pw = new Uint8Array(await sub.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, base, 256));
+  const kek = await sub.importKey("raw", pw, "AES-GCM", false, ["encrypt"]), iv = crypto.getRandomValues(new Uint8Array(12));
+  const wrapped = Buffer.concat([iv, Buffer.from(await sub.encrypt({ name: "AES-GCM", iv, additionalData: te.encode("albatross-vault-key") }, kek, raw))]);
+  const proof = hex(await sub.digest("SHA-256", Buffer.concat([te.encode("albatross-vault-proof|"), pw])));
+  const hk = await sub.importKey("raw", raw, "HKDF", false, ["deriveBits"]);
+  const token = hex(new Uint8Array(await sub.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: te.encode("albatross-vault-auth") }, hk, 256)));
+  const sha = (t) => require("crypto").createHash("sha256").update(t).digest("hex");
+  await pcCall("/pc/vault/init", { vault: name, salt: b64(salt), iter: 600000, wrapped: b64(wrapped), check: sha(proof), auth: sha(token) });
+  // the PC still has its old wrapping (password only): its bytes, to check they're gone after the move
+  return wrapped;
+}
+
+test("a vault opens only with its password AND its account: another account, or nobody signed in, can't (and no try is counted)", async () => {
+  account = ACCOUNT_A;
+  const V = browser(); await V.create("Bound", "bound password 1");
+  await V.addFiles([fileOf("b.txt", new TextEncoder().encode("only for A"))]);
+  account = ACCOUNT_B;
+  const B = browser(); B.open("Bound");
+  await assert.rejects(B.unlock("bound password 1"), /another Moonbase account/);
+  account = null;
+  await assert.rejects(B.unlock("bound password 1"), /belongs to a Moonbase account/);
+  await assert.rejects(browser().create("Unbound", "some password 1"), /Sign in/);
+  assert.strictEqual((await pcCall("/pc/vault/meta", { vault: "Bound" })).left, 10, "a try was counted");
+  account = ACCOUNT_A;
+  const A = await opened("Bound", "bound password 1");
+  assert.strictEqual(await (await A.readFile(A.state.V.files[0])).text(), "only for A");
+});
+
+test("a vault from before account keys moves onto the account the next time it's opened, and then needs it", async () => {
+  account = ACCOUNT_A;
+  const oldWrapped = await oldStyleVault("Legacy", "legacy password 1");
+  const before = await pcCall("/pc/vault/meta", { vault: "Legacy" });
+  assert.ok(!before.acct);
+  const B = await opened("Legacy", "legacy password 1");
+  await B.addFiles([fileOf("l.txt", new TextEncoder().encode("moved over"))]);
+  const after = await pcCall("/pc/vault/meta", { vault: "Legacy" });
+  assert.ok(after.acct && after.aid && after.checked);
+  assert.ok(!fs.readFileSync(host.fileOf(space, "Legacy")).includes(oldWrapped), "the password-only wrapping is still in the file");
+  account = null;
+  const C = browser(); C.open("Legacy");
+  await assert.rejects(C.unlock("legacy password 1"), /belongs to a Moonbase account/);
+  account = ACCOUNT_A;
+  const D = await opened("Legacy", "legacy password 1");
+  assert.strictEqual(await (await D.readFile(D.state.V.files[0])).text(), "moved over");
 });

@@ -10,7 +10,10 @@
 //   1 piece    16-byte file id, u32 piece number, f64 time, the encrypted piece (AES-256-GCM, done in the browser)
 //   2 list     u32 revision, the encrypted list of files (names, sizes, types)
 //   3 delete   16-byte file id: its pieces are gone
-//   4 key      JSON { salt, iter, wrapped, check }: a new password (the same file key, wrapped again)
+//   4 key      JSON { salt, iter, wrapped, check, acct, aid }: a new password (the same file key, wrapped again)
+//   acct: the wrapped key is locked with the password AND the account's vault key (kept with the account in Firestore, see
+//   public/account.js), so a copy of the file is useless without the account, whatever password someone tries; aid: a
+//   fingerprint of that account key, so the page can say "another account" before a try is counted
 //   5 tries    u32: wrong passwords in a row (0 again after the right one)
 // Ten wrong passwords in a row and the vault destroys itself: every copy of the wrapped key in the file is overwritten with
 // random bytes, then the file is deleted. To count them, the PC checks each password before it hands out the wrapped key:
@@ -84,7 +87,7 @@ function load(f) {
   const fd = fs.openSync(f, "r+");
   try {
     const { head, start } = readHead(fd);
-    const v = { size: st.size, mtime: 0, head, key: { salt: head.salt, iter: head.iter, wrapped: head.wrapped, check: head.check || "" }, keyAt: [], tries: Number(head.tries) || 0, pieces: new Map(), index: null, dead: 0 };
+    const v = { size: st.size, mtime: 0, head, key: { salt: head.salt, iter: head.iter, wrapped: head.wrapped, check: head.check || "", acct: !!head.acct, aid: /^[a-f0-9]{32}$/.test(String(head.aid || "")) ? head.aid : "" }, keyAt: [], tries: Number(head.tries) || 0, pieces: new Map(), index: null, dead: 0 };
     let off = start; const rh = Buffer.alloc(5);
     while (off + 5 <= st.size) {
       fs.readSync(fd, rh, 0, 5, off);
@@ -105,7 +108,7 @@ function load(f) {
         v.dead += 5 + 16;
       } else if (type === T_KEY) {
         const m = Buffer.alloc(len); fs.readSync(fd, m, 0, len, body);
-        try { const k = JSON.parse(m.toString("utf8")); v.key = { salt: k.salt, iter: k.iter, wrapped: k.wrapped, check: k.check || "" }; } catch {}
+        try { const k = JSON.parse(m.toString("utf8")); v.key = { salt: k.salt, iter: k.iter, wrapped: k.wrapped, check: k.check || "", acct: !!k.acct, aid: /^[a-f0-9]{32}$/.test(String(k.aid || "")) ? k.aid : "" }; } catch {}
         v.keyAt.push([body, len]); v.dead += 5 + len;
       } else if (type === T_TRIES && len === 4) {
         const m = Buffer.alloc(4); fs.readSync(fd, m, 0, 4, body); v.tries = m.readUInt32LE(0); v.dead += 5 + 4;
@@ -179,7 +182,7 @@ function destroy(f, v) {
 function setTries(f, v, n) { const m = Buffer.alloc(4); m.writeUInt32LE(n); append(f, v, T_TRIES, [m]); v.tries = n; v.dead += 9; }
 const keyOk = (j) => {
   const salt = b64(j.salt, 64), wrapped = b64(j.wrapped, 256), iter = Math.floor(Number(j.iter));
-  return salt && salt.length >= 16 && wrapped && wrapped.length >= 40 && iter >= 100000 && iter <= 10000000 && HEX64.test(String(j.check || "")) ? { salt: j.salt, iter, wrapped: j.wrapped, check: j.check } : null;
+  return salt && salt.length >= 16 && wrapped && wrapped.length >= 40 && iter >= 100000 && iter <= 10000000 && HEX64.test(String(j.check || "")) ? { salt: j.salt, iter, wrapped: j.wrapped, check: j.check, acct: !!j.acct, aid: /^[a-f0-9]{32}$/.test(String(j.aid || "")) ? j.aid : "" } : null;
 };
 
 // ---------- the routes ----------
@@ -227,8 +230,8 @@ function handle(method, p, body, space) {
   let v; try { v = load(f); } catch (e) { return [400, { error: e.message }]; }
   if (op === "meta") {
     if (!v) return [200, { exists: false }];
-    const { salt, iter, wrapped, check } = v.key;
-    return [200, { exists: true, salt, iter, checked: !!check, left: MAX_TRIES - v.tries, ...(check ? {} : { wrapped, rev: v.index ? v.index[2] : 0 }) }];
+    const { salt, iter, wrapped, check, acct, aid } = v.key;
+    return [200, { exists: true, salt, iter, acct, aid, checked: !!check, left: MAX_TRIES - v.tries, ...(check ? {} : { wrapped, rev: v.index ? v.index[2] : 0 }) }];
   }
   if (!v) return [404, { error: "There is no vault called " + name }];
 

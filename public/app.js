@@ -8324,8 +8324,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.10";
+const APP_VERSION = "2026-12-18.11";
 const WHATS_NEW = [
+  ["2026-12-18.11", ["Vault: every vault is now tied to your Moonbase account. It opens only with its password while you're signed in to that account, so a copy of the file is useless to anyone else, even with the password. Your vaults move over by themselves the next time you open one signed in. New security tests attack copies of a vault (made only for the test) and show nothing opens without both."]],
   ["2026-12-18.10", ["Vault: 10 wrong passwords in a row and the vault destroys itself: its key is overwritten and the file deleted, so nothing in it can be opened again. The PC checks each password (without ever seeing it) and the unlock screen shows how many tries are left; the right password resets the count. Vaults made before this get the limit the next time you open them."]],
   ["2026-12-18.9", ["Vault: every vault is now one file (.mbvault) in Moonbase's own folder on your PC, and you can have several, each with its own password. Only Moonbase and that password open a vault file; to anything else it's scrambled bytes. In the Windows app, double-clicking a .mbvault file opens it in Moonbase. The vault from before is gone: make your first vault file under Tools → Vault."]],
   ["2026-12-18.8", ["Vault: pictures open in a preview (decrypted only on screen; ← → for the next one), and files go in or come out only after you confirm. The box lists them and reminds you that copies you take out aren't protected."]],

@@ -17,7 +17,26 @@ const app = initializeApp(FIREBASE);
 const auth = getAuth(app), db = getFirestore(app);
 let user = null, cloud = null, vaultKey = null, pushTimer = 0, applying = false;
 // for the main page: the signed-in account's ID token (Firebase renews it every hour), so the PC keeps chats and lists per account
-window.albAcct = { displayName: () => user?.displayName || "", token: () => (user ? user.getIdToken() : Promise.resolve("")), publicSettings: () => publicSettings(), applyCloud: (s) => applyCloud(s) };
+window.albAcct = { displayName: () => user?.displayName || "", token: () => (user ? user.getIdToken() : Promise.resolve("")), publicSettings: () => publicSettings(), applyCloud: (s) => applyCloud(s), vaultKey: () => vaultFilesKey() };
+
+// The account's vault key (public/vault.js): 32 random bytes, made once per account and kept in the account's record, so every
+// vault file opens only with its password AND this account (a copy is useless without both). Losing it (deleting the account)
+// makes the account's vaults unopenable for good, so "Delete my cloud data" keeps it.
+let vkCache = null;           // { uid, key: Uint8Array }
+async function vaultFilesKey() {
+  if (!user) return null;
+  const uid = user.uid;
+  if (vkCache && vkCache.uid === uid) return vkCache.key.slice();
+  const read = async () => { const snap = await getDoc(doc(db, "users", uid)); const b = snap.exists() ? snap.data()?.vaultFiles?.key : ""; return b ? b64ToU8(b) : null; };
+  let key = await read();
+  if (!key) {
+    await setDoc(doc(db, "users", uid), { vaultFiles: { key: toB64(crypto.getRandomValues(new Uint8Array(32))), made: serverTimestamp() } }, { merge: true });
+    key = await read();                // read back: if two devices made one at once, both use the one that was kept
+  }
+  if (!key || key.length !== 32 || !user || user.uid !== uid) return null;
+  vkCache = { uid, key };
+  return key.slice();
+}
 
 const msg = (t, bad) => { const m = $("#accMsg"); m.hidden = !t; m.textContent = t || ""; m.style.color = bad ? "var(--danger)" : ""; };
 const nice = (e) => ({
@@ -115,7 +134,7 @@ function renderVault() {
 }
 
 onAuthStateChanged(auth, async (u) => {
-  user = u; vaultKey = null; cloud = null;
+  user = u; vaultKey = null; cloud = null; vkCache = null;
   if (window.onAccountChange) window.onAccountChange(u ? u.uid : "");     // this account's chats and lists
   $("#accOut").hidden = !!u; $("#accIn").hidden = !u;
   if (!u) { msg(""); return; }
@@ -188,6 +207,12 @@ $("#vaultBtn").onclick = async () => {
   renderVault();
 };
 $("#accDelete").onclick = () => armed2("cloud", async () => {
-  try { await deleteDoc(doc(db, "users", user.uid)); cloud = null; vaultKey = null; renderVault(); toast("Cloud data deleted. Sign out to stop syncing."); }
+  try {
+    // the vault key stays: without it no vault of this account could ever be opened again
+    const snap = await getDoc(doc(db, "users", user.uid)), vf = snap.exists() ? snap.data()?.vaultFiles : null;
+    await deleteDoc(doc(db, "users", user.uid));
+    if (vf?.key) await setDoc(doc(db, "users", user.uid), { vaultFiles: vf });
+    cloud = null; vaultKey = null; renderVault(); toast("Cloud data deleted (your vaults' account key is kept, so your vaults still open). Sign out to stop syncing.");
+  }
   catch (e) { msg(nice(e), true); }
 });
