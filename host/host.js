@@ -529,6 +529,17 @@ async function upstream(method, p, body, signal) {
     t.models = [...(t.models || []).filter((m) => !isCloud(m.name)), ...comfy.models()];
     return Response.json(t);
   }
+  // what is in memory: Ollama only knows its own models, so the picture/3D model ComfyUI holds (for its keep time) is added;
+  // without it the website said "Nothing loaded" while a picture model sat on the graphics card
+  if (p === "/api/ps" && r.ok) {
+    const t = await r.json().catch(() => ({}));
+    const st = comfy.state();
+    if (st.loaded && st.model && comfy.models().some((m) => m.name === st.model) && !(t.models || []).some((m) => m.name === st.model)) {
+      const left = Math.max(0, st.keepMinutes * 60e3 - st.idleFor);
+      t.models = [...(t.models || []), { name: st.model, model: st.model, size: 0, details: { family: "comfyui" }, expires_at: new Date(Date.now() + (st.busy ? st.keepMinutes * 60e3 : left)).toISOString() }];
+    }
+    return Response.json(t);
+  }
   if (unload) comfy.free(); // "Free GPU memory" on the website frees ComfyUI's memory too
   return r;
 }
