@@ -221,7 +221,6 @@ async function wavFile(song) {
 const fileName = (s, ext) => (s.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/\s+/g, " ") || "song") + "." + ext;
 
 // ---------- the chat tool ----------
-const NOTATION = `Notes are written as PITCH/BEATS separated by spaces: C4/1 is middle C for one beat (a quarter note), E4/0.5 an eighth note, G4/2 a half note, R/1 a one-beat rest, and a chord is [C4 E4 G4]/2. Repeat a group with (...)xN: (A2/0.5 A3/0.5)x8 is a driving bass for two bars; use it for every repeated figure so the answer stays short. Sharps and flats: F#4, Bb3. 4 beats make one bar. Melodies sit around octave 4 to 5, chords around 3 to 4, bass around 2 to 3.`;
 // ---------- the composer: the model has the musical idea, the app writes the notes ----------
 // Models are poor at writing raw notes (out of key, no pulse, random wandering). So the model only decides the idea: a style, a key,
 // the chords as roman numerals, a short motif in scale degrees and how the piece is built. The app then writes the music from it with
@@ -285,7 +284,7 @@ const STYLES = {
   game:      { bpm: [124, 152], swing: 0, inst: { chords: "lead", bass: "synthbass", lead: "bells", pad: "organ" }, chord: ["arp", "arp", "arp"], bass: ["eighths", "eighths", "eighths"], pad: 99, drums: { kick: "x...x...x...x...", snare: "", hat: "x.x.x.x.x.x.x.x.", clap: "....x.......x...", openhat: "" } },
 };
 function chordNotes(pat, v, alt) {   // [{ t, d, n: [pitches] }] for one bar
-  const top = v[v.length - 1], four = v.length > 3 ? v[3] : v[0] + 12, r = v[0], at = (list) => list.map(([t, d]) => ({ t, d, n: v }));
+  const four = v.length > 3 ? v[3] : v[0] + 12, r = v[0], at = (list) => list.map(([t, d]) => ({ t, d, n: v }));
   if (pat === "block" || pat === "pad") return [{ t: 0, d: 3.9, n: v }];
   if (pat === "comp") return at(alt ? [[0, 1.5], [1.75, .5], [3, .75]] : [[0, 1.25], [1.5, .5], [2.75, 1]]);
   if (pat === "stab") return [.5, 1.5, 2.5, 3.5].map((t) => ({ t, d: .35, n: v }));

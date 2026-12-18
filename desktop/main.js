@@ -201,8 +201,11 @@ function openMain() {
   win.loadURL(APP_URL);
   win.once("ready-to-show", () => { win.show(); if (splash && !splash.isDestroyed()) splash.close(); });
   // links to other sites open in the normal browser; the app itself stays here
-  win.webContents.setWindowOpenHandler(({ url }) => { if (!url.startsWith(PANEL)) shell.openExternal(url); return { action: "deny" }; });
-  win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(PANEL)) { e.preventDefault(); shell.openExternal(url); } });
+  // links that leave the app open in the normal browser (or mail program); only web and mail links: other kinds (file:, ms-msdt:,
+  // search-ms: and the like) can start programs on Windows, so they are never handed on
+  const outside = (url) => { if (/^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url).catch(() => {}); };
+  win.webContents.setWindowOpenHandler(({ url }) => { if (!url.startsWith(PANEL)) outside(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(PANEL)) { e.preventDefault(); outside(url); } });
   win.on("close", (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });     // closing keeps it in the tray
   // an update that's ready installs quietly once the window has been in the tray for a minute
   win.on("hide", () => { if (update && update.ready && !quitting) setTimeout(() => { if (update && update.ready && !quitting && win && !win.isDestroyed() && !win.isVisible()) installUpdate({ hidden: true }); }, 60e3); });

@@ -63,7 +63,6 @@
     return { status: meta.s, json };
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const NETWORK = "network";
 
   // Sends (or continues) one file. rec = { tid, name, size, file, base, route }.
   // o = { key, signal, cancelled(), onProgress(got, size) }. Resolves with the saved file name.

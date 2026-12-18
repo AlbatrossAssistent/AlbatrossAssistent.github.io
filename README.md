@@ -22,7 +22,7 @@ npm install
 npm start               # runs on port 8080 (set PORT=... to change)
 ```
 
-Put it behind HTTPS, for example with Caddy: `caddy reverse-proxy --from your-domain.com --to localhost:8080`. Caddy handles certificates and WebSockets automatically.
+Put it behind HTTPS, for example with Caddy: `caddy reverse-proxy --from your-domain.com --to localhost:8080`. Caddy handles certificates and WebSockets automatically. Behind a proxy like that, set `TRUST_PROXY=1`, so the limits (wrong codes, wake-ups, searches) count each visitor by the address the proxy reports. Without it they count the connection's own address, which behind a proxy is the proxy's. On Render this is automatic.
 
 ## 2. Share your PC's AI
 
@@ -49,10 +49,10 @@ Releases are made by GitHub Actions (`.github/workflows/desktop.yml`): when `des
 
 ### Start at boot (Windows)
 
-Flip **Start at boot** in the control center, or double-click `autostart-on.bat`. Windows asks for admin rights and your account password (a Microsoft account's password, not your PIN). Windows Task Scheduler stores the password; Burrow never sees it. From the next restart, Ollama and Burrow start by themselves, even before you sign in. The PC stays locked; Burrow just runs in the background.
+Flip **Start at boot** in the control center, or double-click `autostart-on.bat`. Windows asks for admin rights and your account password (a Microsoft account's password, not your PIN). Windows Task Scheduler stores the password; Moonbase never sees it. From the next restart, Ollama and Moonbase start by themselves, even before you sign in. The PC stays locked; Moonbase just runs in the background.
 
-- Run `burrow-host.bat` once first, so Burrow knows your server.
-- While Burrow runs in the background, `burrow-host.bat` just opens the control center.
+- Run `burrow-host.bat` once first, so Moonbase knows your server.
+- While Moonbase runs in the background, `burrow-host.bat` just opens the control center.
 - The log is in `host/background.log`.
 - To turn it off, use the switch or `autostart-off.bat`.
 
@@ -77,7 +77,7 @@ Open `https://burrow-72h3.onrender.com` (or https://albatrossassistent.github.io
 
 ## Using it only on your own PC (no server)
 
-Open `public/index.html` in your browser. It talks to `http://localhost:11434`. If it can't connect, run `setx OLLAMA_ORIGINS "*"` (Windows) and restart Ollama.
+Open `public/index.html` in your browser. It talks to `http://localhost:11434`. If it can't connect, allow the page's own address, e.g. `setx OLLAMA_ORIGINS "https://albatrossassistent.github.io"` (Windows), and restart Ollama. Don't use `*`: that lets every website you visit use your Ollama.
 
 ## Security
 
@@ -90,7 +90,7 @@ Open `public/index.html` in your browser. It talks to `http://localhost:11434`. 
 
 ## Thinking
 
-Models that can reason, like `qwen3`, `deepseek-r1` and `gpt-oss`, show a live "Thinking…" panel that folds into "Thought for X seconds". Burrow detects which models support this automatically. You can switch it off in Settings → Chat.
+Models that can reason, like `qwen3`, `deepseek-r1` and `gpt-oss`, show a live "Thinking…" panel that folds into "Thought for X seconds". Moonbase detects which models support this automatically. You can switch it off in Settings → Chat.
 
 ## Web search
 
@@ -106,15 +106,15 @@ set OLLAMA_API_KEY=your_key && npm start   # Windows (cmd)
 - Search only works with models that support tools, like `qwen3`, `llama3.1`, `gpt-oss` and `mistral`.
 - For long web pages, set Settings → Model → Context length to 16384 or higher.
 - The key stays on the server and is never sent to the browser. Each IP can make up to 60 searches per 10 minutes.
-- Search needs the Burrow server, so it doesn't work when you open `index.html` directly as a file.
+- Search needs the Moonbase server, so it doesn't work when you open `index.html` directly as a file.
 
 ## Image generation
 
 **On macOS**, Ollama can make images itself: `ollama pull x/z-image-turbo` (or `x/flux2-klein`). Image models show up automatically in **Image** mode.
 
-**On Windows (and Linux)**, Ollama can't make images yet, so the Burrow host uses [ComfyUI](https://github.com/Comfy-Org/ComfyUI) instead:
+**On Windows (and Linux)**, Ollama can't make images yet, so the Moonbase host uses [ComfyUI](https://github.com/Comfy-Org/ComfyUI) instead:
 
-1. Download `ComfyUI_windows_portable_nvidia.7z` from the [ComfyUI releases](https://github.com/Comfy-Org/ComfyUI/releases) and unpack it into a `ComfyUI` folder next to the Burrow folder (for example `C:\Burrow\app` and `C:\Burrow\ComfyUI\ComfyUI_windows_portable`). Set `COMFY_DIR` if you put it somewhere else.
+1. Download `ComfyUI_windows_portable_nvidia.7z` from the [ComfyUI releases](https://github.com/Comfy-Org/ComfyUI/releases) and unpack it into a `ComfyUI` folder next to the Moonbase folder (for example `C:\Moonbase\app` and `C:\Moonbase\ComfyUI\ComfyUI_windows_portable`). Set `COMFY_DIR` if you put it somewhere else.
 2. From [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo/tree/main/split_files), put these into `ComfyUI\models`:
    - `diffusion_models/z_image_turbo_nvfp4.safetensors` (4.5 GB, for RTX 50-series; use `z_image_turbo_int8_convrot.safetensors` on older cards and change its file name in `MODELS` in `host/comfy.js`)
    - `text_encoders/qwen_3_4b_fp8_mixed.safetensors` (5.6 GB)

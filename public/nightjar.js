@@ -3797,8 +3797,7 @@
         x += 4 * s;
       }
     }
-    const floor = Math.min(h - 50, Math.floor(h * 0.72)),
-      scale = Math.max(1, Math.min(3, Math.floor(w / 144), Math.floor(h / 98)));
+    const floor = Math.min(h - 50, Math.floor(h * 0.72));
     rect(ink, 0, 0, w, h);
     let caption = subtitle;
     if (phase === "Village") return paintVillage(w, h, shot, { rect, dot, disc, label, ink, cream, gold });

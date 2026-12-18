@@ -211,7 +211,6 @@
   // and keeps its speed when you let go. On phones and tablets gravity follows how the device is tilted.
   window.createPolygonField = function (container) {
     if (!container) return null;
-    const SVG = "http://www.w3.org/2000/svg";
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const coarse = matchMedia("(pointer: coarse)").matches;
     const G = 2300, STEP = 1 / 120, ITER = 10, SLOP = .6, BETA = .22, FRICTION = .45, BOUNCE = .22, FLOOR_GAP = 6;
@@ -383,7 +382,7 @@
           b.vx += b.invM * ix; b.vy += b.invM * iy; b.w += b.invI * (rx * iy - ry * ix);
         }
         for (const c of cs) {
-          const { A, B, nx, ny } = c;
+          const { nx, ny } = c;
           let j = c.mn * (c.bias - relV(c, nx, ny));
           const jn = Math.max(0, c.jn + j); j = jn - c.jn; c.jn = jn;
           push(c, nx * j, ny * j);

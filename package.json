@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "host": "node host/host.js",
-    "test": "node test/smoke.js && node test/mytools.js && node --test test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/remote-pointer.js test/remote-display.js test/gluco-screen.js test/model-memory.js test/website-console.js test/direct-channel.js test/app-browser.js test/quartett.js test/card-games.js test/learning.js test/vault.js test/vault-security.js",
+    "test": "node test/smoke.js && node test/mytools.js && node --test test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/remote-pointer.js test/remote-display.js test/gluco-screen.js test/model-memory.js test/website-console.js test/direct-channel.js test/app-browser.js test/quartett.js test/card-games.js test/learning.js test/vault.js test/vault-security.js test/server-safety.js test/game-screen.js test/nightjar.js",
     "install-hook": "node test/install-hook.js"
   },
   "engines": {
@@ -14,6 +14,6 @@
   },
   "dependencies": {
     "pdfjs-dist": "^5.4.296",
-    "ws": "^8.18.0"
+    "ws": "^8.23.4"
   }
 }

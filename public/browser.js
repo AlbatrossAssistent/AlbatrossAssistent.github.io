@@ -168,7 +168,7 @@ function renderTabs() {
     c.onclick = async () => {
       if (Date.now() - armed > 4000) { armed = Date.now(); c.textContent = "Tap again to clear"; setTimeout(() => (c.textContent = "Clear history"), 4000); return; }
       c.textContent = "Clearing…";
-      try { const r = await call("/browser/clearhistory", {}); toast("History cleared on your PC"); await sleepMs(600); BV.open = false; open(); } catch (e) { toast("Couldn't clear it: " + e.message); }
+      try { await call("/browser/clearhistory", {}); toast("History cleared on your PC"); await sleepMs(600); BV.open = false; open(); } catch (e) { toast("Couldn't clear it: " + e.message); }
     };
     box.appendChild(c);
   }

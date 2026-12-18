@@ -63,6 +63,7 @@
     if (attr) n.setAttribute(attr, shown);
     else {
       const opt = n.parentElement;
+      // an <option> without a value takes its text as its value: fixed to the English text here, so translating it changes nothing
       if (opt?.tagName === "OPTION" && !opt.hasAttribute("value")) opt.value = opt.value;
       n.data = shown;
     }

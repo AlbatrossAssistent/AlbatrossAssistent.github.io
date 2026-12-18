@@ -92,7 +92,7 @@ class HttpResponse(private val out: OutputStream) {
     private fun head(status: Int, type: String, extra: String) {
         val sb = StringBuilder("HTTP/1.1 $status ${reason(status)}\r\n")
         sb.append("Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n")
-        sb.append("Cache-Control: no-store\r\n")
+        sb.append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n")
         if (type.isNotEmpty()) sb.append("Content-Type: ").append(type).append("\r\n")
         sb.append(extra)
         if (close) sb.append("Connection: close\r\n")

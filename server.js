@@ -1,4 +1,4 @@
-// Burrow relay server
+// Moonbase relay server
 // - Serves the website from ./public
 // - Lets a "host" PC (running host/host.js next to Ollama) register with an XXXX-XXXX code
 // - Forwards requests from /relay/<CODE>/api/... to that PC and streams the answer back
@@ -77,6 +77,7 @@ const MIME = {
 };
 
 function cors(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -85,9 +86,21 @@ function sendJson(res, status, obj) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(obj));
 }
+// Who is asking, for the limits below (wrong codes, links, wake-ups, searches). Never the first X-Forwarded-For entry: the sender
+// writes that himself, so changing it per request would dodge every limit. Headers only count where a known proxy sets them:
+//   on Render (RENDER is set there): every request comes through Cloudflare, which puts the real address into CF-Connecting-IP
+//     (replacing any the sender sent); else the last X-Forwarded-For entry, the one Render's own proxy added
+//   TRUST_PROXY=1 (behind your own proxy, e.g. Caddy): the last X-Forwarded-For entry
+//   otherwise: the connection's own address
+const PROXY = process.env.RENDER ? "render" : process.env.TRUST_PROXY === "1" ? "xff" : "";
 function clientIp(req) {
-  return (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress;
+  const last = () => { const x = String(req.headers["x-forwarded-for"] || "").split(",").map((v) => v.trim()).filter(Boolean); return x[x.length - 1]; };
+  if (PROXY === "render") return String(req.headers["cf-connecting-ip"] || "").trim() || last() || req.socket.remoteAddress;
+  if (PROXY === "xff") return last() || req.socket.remoteAddress;
+  return req.socket.remoteAddress;
 }
+// what the proxies said, for checking clientIp (sent back only to the PC itself, when it registers)
+const ipChain = (req) => ({ xff: String(req.headers["x-forwarded-for"] || ""), cf: String(req.headers["cf-connecting-ip"] || ""), real: String(req.headers["x-real-ip"] || ""), tci: String(req.headers["true-client-ip"] || ""), sock: req.socket.remoteAddress || "" });
 
 // ---------- web search tools (uses Ollama's web search API) ----------
 // Set OLLAMA_API_KEY on the server (free key: https://ollama.com/settings/keys)
@@ -212,6 +225,13 @@ function liveConfig() {
 }
 
 const server = http.createServer((req, res) => {
+  // nothing a request sends may stop the server for everyone: a request that breaks something gets a 400 and the rest goes on
+  try { route(req, res); }
+  catch (e) { console.log("[server] bad request:", req.method, String(req.url).slice(0, 200), e.message); try { if (!res.headersSent) { res.writeHead(400); res.end("Bad request"); } else res.end(); } catch {} }
+});
+server.on("clientError", (err, socket) => { try { socket.end("HTTP/1.1 400 Bad Request\r\n\r\n"); } catch {} });
+function route(req, res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/version") {
     cors(res);
@@ -228,16 +248,16 @@ const server = http.createServer((req, res) => {
 
   // static files
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
-  let p = decodeURIComponent(url.pathname);
+  let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end("Bad address"); }
   if (p === "/") p = "/index.html";
   const file = path.normalize(path.join(PUBLIC_DIR, p));
-  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", ...(/\.(html|webmanifest)$|sw\.js$/.test(file) ? { "Cache-Control": "no-cache" } : {}) });
     res.end(data);
   });
-});
+}
 
 function handleRelay(req, res, url) {
   cors(res);
@@ -367,6 +387,10 @@ function handleHook(req, res, url) {
   });
 }
 
+// The kinds of answer a PC may give through the relay: Ollama's JSON and streams, and the PC's encrypted replies. Never a web page:
+// a made-up PC could otherwise have this server show its own page (and scripts) under this server's address.
+const RELAY_TYPES = /^(application\/(json|x-ndjson|octet-stream)|text\/(plain|event-stream))(\s*;\s*charset=[\w-]+)?$/i;
+const relayType = (t) => (RELAY_TYPES.test(String(t || "")) ? String(t) : "application/json");
 function finish(host, id, errorText) {
   const p = host.pending.get(id);
   if (!p) return;
@@ -391,7 +415,7 @@ function handleWake(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
   const ip = clientIp(req), now = Date.now();
   const times = (wakeUse.get(ip) || []).filter((t) => now - t < 10 * 60e3);
-  if (times.length >= 12) return sendJson(res, 429, { error: "Too many wake-ups. Wait a few minutes." });
+  if (times.length >= 8) return sendJson(res, 429, { error: "Too many wake-ups. Wait a few minutes." });
   times.push(now); wakeUse.set(ip, times);
   let raw = "";
   req.on("data", (c) => { raw += c; if (raw.length > 2000) req.destroy(); });
@@ -402,26 +426,49 @@ function handleWake(req, res) {
     const host = String(b.host || "").trim();
     const port = Math.min(65535, Math.max(1, Number(b.port) || 9));
     if (mac.length !== 12) return sendJson(res, 400, { error: "That network card address (MAC) doesn't look right." });
-    if (!/^[a-z0-9.-]{3,253}$/i.test(host) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/i.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host))
-      return sendJson(res, 400, { error: "Enter your home's public address (for example its MyFRITZ! address), not a local one." });
+    const notPublic = "Enter your home's public address (for example its MyFRITZ! address), not a local one.";
+    if (!/^[a-z0-9.:-]{3,253}$/i.test(host)) return sendJson(res, 400, { error: notPublic });
+    // the name is looked up here and every address it has must be public: a name that points into a private network (or at this
+    // server) would otherwise get through. The packets then go to the address that was checked, not to a second lookup.
+    let ipAddr;
+    try {
+      const all = net.isIP(host) ? [{ address: host }] : await require("dns").promises.lookup(host, { all: true, verbatim: true });
+      if (!all.length || all.some((a) => !isPublicIp(a.address))) return sendJson(res, 400, { error: notPublic });
+      ipAddr = (all.find((a) => net.isIPv4(a.address)) || all[0]).address;
+    } catch { return sendJson(res, 400, { error: "That home address couldn't be found. Check its spelling." }); }
     const packet = Buffer.alloc(102, 0xff);
     const m = Buffer.from(mac, "hex");
     for (let i = 0; i < 16; i++) m.copy(packet, 6 + i * 6);
-    const sock = dgram.createSocket("udp4");
+    const sock = dgram.createSocket(net.isIPv6(ipAddr) ? "udp6" : "udp4");
     const sent = await new Promise((done) => {
       let n = 0, ok = 0;
-      for (let i = 0; i < 3; i++) sock.send(packet, port, host, (err) => { if (!err) ok++; if (++n === 3) { sock.close(); done(ok); } });
+      for (let i = 0; i < 3; i++) sock.send(packet, port, ipAddr, (err) => { if (!err) ok++; if (++n === 3) { sock.close(); done(ok); } });
     }).catch(() => 0);
-    // the knock: just opening a connection is enough for a router that starts the PC on access
-    const knock = await new Promise((done) => {
-      const c = net.connect({ host, port: Number(b.knockPort) || port, timeout: 3000 });
-      const end = (r) => { c.destroy(); done(r); };
-      c.on("connect", () => end("open")); c.on("timeout", () => end("waiting")); c.on("error", (e) => end(e.code || "error"));
+    // the knock: just opening a connection is enough for a router that starts the PC on access. Whether the port answered isn't
+    // reported back, so this can't be used to find out which ports of some address are open.
+    const knockPort = Math.min(65535, Math.max(1, Number(b.knockPort) || port));
+    await new Promise((done) => {
+      const c = net.connect({ host: ipAddr, port: knockPort, timeout: 3000 });
+      const end = () => { c.destroy(); done(); };
+      c.on("connect", end); c.on("timeout", end); c.on("error", end);
     });
-    sendJson(res, 200, { ok: true, sent, knock });
+    sendJson(res, 200, { ok: true, sent });
   });
 }
 
+// an address on the internet (not this machine, a home or company network, link-local, carrier NAT, multicast or reserved)
+function isPublicIp(a) {
+  if (net.isIPv4(a)) {
+    const [x, y] = a.split(".").map(Number);
+    return !(x === 0 || x === 10 || x === 127 || (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 192 && y === 0) || (x === 198 && (y === 18 || y === 19)) || x >= 224);
+  }
+  if (net.isIPv6(a)) {
+    const v = a.toLowerCase();
+    const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v); if (m) return isPublicIp(m[1]);
+    return !(v === "::" || v === "::1" || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || /^ff/.test(v) || /^64:ff9b:/.test(v) || /^2001:db8/.test(v));
+  }
+  return false;
+}
 function safeSend(ws, obj) { try { ws.send(JSON.stringify(obj)); } catch {} }
 
 // ---------- WebSockets: /host for host PCs, /peer for people sending files to their contacts ----------
@@ -429,7 +476,7 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 80 * 1024 * 1024 }
 const peerWss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
 const quartettWss = require("./quartett-server")();
 server.on("upgrade", (req, socket, head) => {
-  const p = new URL(req.url, "http://x").pathname;
+  let p = ""; try { p = new URL(req.url, "http://x").pathname; } catch { return socket.destroy(); }
   const target = p === "/host" ? wss : p === "/peer" ? peerWss : p === "/quartett" ? quartettWss : null;
   if (!target) return socket.destroy();
   target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
@@ -444,6 +491,10 @@ wss.on("connection", (ws, req) => {
   ws.on("message", (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== "object") return;
+    try { onHostMessage(msg); } catch (e) { console.log("[relay] bad message from a PC:", e.message); }
+  });
+  function onHostMessage(msg) {
 
     if (msg.type === "register") {
       const code = String(msg.code || "").toUpperCase();
@@ -460,7 +511,7 @@ wss.on("connection", (ws, req) => {
       hosts.set(code, { ws, name: String(msg.name || "PC").slice(0, 60), secretHash: sha(msg.secret), pending: new Map(), hooks: new Map() });
       setNoBan(code, msg.noBan === true);
       console.log(`[relay] device online: ${code} (${msg.name || "PC"})`);
-      return safeSend(ws, { type: "registered", code, ip: publicIp });
+      return safeSend(ws, { type: "registered", code, ip: publicIp, ipChain: req ? ipChain(req) : null });
     }
 
     const host = myCode && hosts.get(myCode);
@@ -479,16 +530,17 @@ wss.on("connection", (ws, req) => {
     if (!p) return;
 
     if (msg.type === "head") {
-      if (!p.res.headersSent) p.res.writeHead(msg.status || 200, { "Content-Type": msg.contentType || "application/json" });
+      const st = Number(msg.status) >= 200 && Number(msg.status) < 600 ? Number(msg.status) : 200;
+      if (!p.res.headersSent) p.res.writeHead(st, { "Content-Type": relayType(msg.contentType), "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" });
     } else if (msg.type === "chunk") {
-      if (!p.res.headersSent) p.res.writeHead(200, { "Content-Type": "application/json" });
-      p.res.write(msg.data);
+      if (!p.res.headersSent) p.res.writeHead(200, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" });
+      if (typeof msg.data === "string") p.res.write(msg.data);
     } else if (msg.type === "end") {
       finish(host, msg.id);
     } else if (msg.type === "fail") {
-      finish(host, msg.id, msg.error || "Device error");
+      finish(host, msg.id, String(msg.error || "Device error").slice(0, 300));
     }
-  });
+  }
 
   ws.on("close", () => {
     const host = myCode && hosts.get(myCode);
@@ -669,6 +721,6 @@ setInterval(() => {
 }, 30 * 1000).unref();
 
 server.listen(PORT, () => {
-  console.log(`Burrow server running on http://localhost:${PORT}`);
+  console.log(`Moonbase server running on http://localhost:${PORT}`);
   console.log(OLLAMA_API_KEY ? "Web search: on" : "Web search: off (set OLLAMA_API_KEY to turn it on)");
 });

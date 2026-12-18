@@ -116,7 +116,6 @@ window.albatrossSelfTest = async function (w) {
   });
   await tryIt("mail: manual reply/forward plus the Agent beside it; icon rail; gold sparks", async () => {
     w.setView("mail"); await sleep(150);
-    const src = ev("String(window.mailOpen)");
     ev('appSky.draw(1000, { palette: "gold", dark: true }); appSky.draw(1100, { palette: "gold", dark: false }); appSky.draw(1200, { palette: "night" })');
     ev("S.sideRail = true; applyRail()"); const railOk = w.getComputedStyle(d.querySelector("#goHome")).fontSize === "0px" && d.querySelector("#sidebar").getBoundingClientRect().width < 90; ev("S.sideRail = false; applyRail()");
     if (!railOk) return "closed sidebar still shows labels";

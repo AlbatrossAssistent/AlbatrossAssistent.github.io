@@ -10,8 +10,12 @@ const APP_DIR = path.resolve(__dirname, "..", "public");
 const APP_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
 
 // The panel's port doubles as a lock: if it's taken, another Burrow host is already running (onBusy).
-// Websites allowed to use the local doorway to Ollama (/ollama/...): the Albatross pages and this PC.
-const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrowgeneral\.github\.io|burrow-uu7e\.onrender\.com|burrow-72h3\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// Websites allowed to use the local doorway (/ollama/..., /pc/..., /jarvis/...): the Moonbase website, its server, and this PC.
+// Only addresses we own: a page on any address listed here can do on this PC what the website can, so an old address whose
+// account or service is gone (burrowgeneral.github.io, burrow-uu7e.onrender.com) must never be listed: someone could claim it.
+const ORIGINS = /^https:\/\/(albatrossassistent\.github\.io|burrow-72h3\.onrender\.com)$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// a part of the address, decoded; a broken %-code gives null instead of an error (which would stop the whole host)
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 function startPanel({ port, direct, getState, glucose, actions, files, guestFile, load, proxy, jarvis, code, chats, jobs, jobsStream, agent, modelUpload, browser, browserStream, deskStream, monitor, onListening, onBusy }) {
   const clients = new Set();
@@ -50,7 +54,14 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
     });
   }
 
+  // Nothing a request sends may stop the host: any web page can make the browser ask this address (an <img> is enough), so an
+  // error inside a route answers 400/500 and everything else goes on.
   const server = http.createServer((req, res) => {
+    try { route(req, res); }
+    catch (e) { console.log("Control center: a request failed:", String(req.url).slice(0, 120), e.message); try { if (!res.headersSent) { res.writeHead(400); res.end(); } else res.end(); } catch {} }
+  });
+  server.on("clientError", (err, socket) => { try { socket.end("HTTP/1.1 400 Bad Request\r\n\r\n"); } catch {} });
+  function route(req, res) {
     // Block other hostnames (DNS rebinding) so only pages on this PC can talk to the panel.
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (host !== "127.0.0.1" && host !== "localhost") { res.writeHead(403); return res.end(); }
@@ -287,12 +298,13 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
     const lp = req.method === "GET" && req.url.match(/^\/load(?:\?model=([^&]*))?$/);
     if (lp && load) {
       res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
-      return res.end(JSON.stringify(load(lp[1] ? decodeURIComponent(lp[1]) : "")));
+      return res.end(JSON.stringify(load(lp[1] ? decode(lp[1]) || "" : "")));
     }
     // Files: download one that arrived from a device, or add one for devices to download (see files.js).
     const gf = req.method === "GET" && req.url.match(/^\/guest-file\?recap=([^&]+)&file=([^&]+)$/);
     if (gf && guestFile) {
-      const f = guestFile(decodeURIComponent(gf[1]), decodeURIComponent(gf[2]));
+      const a = decode(gf[1]), b = decode(gf[2]);
+      const f = a != null && b != null ? guestFile(a, b) : null;
       if (!f || !f.path || !fs.existsSync(f.path)) { res.writeHead(404); return res.end(); }
       const ext = path.extname(f.path).toLowerCase();
       const ct = ext === ".png" ? "image/png" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : ext === ".webp" ? "image/webp" : "application/octet-stream";
@@ -302,14 +314,16 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
     }
     const dl = req.method === "GET" && req.url.match(/^\/received\/(.+)$/);
     if (dl && files) {
-      const f = files.receivedPath(decodeURIComponent(dl[1]));
+      const name = decode(dl[1]), f = name != null ? files.receivedPath(name) : null;
       if (!f) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(f))}` });
       return fs.createReadStream(f).pipe(res);
     }
     const up = req.method === "POST" && req.url.match(/^\/upload\?name=(.+)$/);
     if (up && files && req.headers["x-burrow"] === "1") {
-      files.saveToOutbox(decodeURIComponent(up[1]), req)
+      const name = decode(up[1]);
+      if (name == null) { res.writeHead(400); return res.end(); }
+      files.saveToOutbox(name, req)
         .then((r) => { push(); res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(r)); })
         .catch((e) => { res.writeHead(400, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: e.message })); });
       return;
@@ -326,7 +340,7 @@ function startPanel({ port, direct, getState, glucose, actions, files, guestFile
       return;
     }
     res.writeHead(404); res.end();
-  });
+  }
 
   let timer = 0;
   const push = () => {

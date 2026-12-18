@@ -840,8 +840,6 @@ function noFormMemory() {
     fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(j));
   } catch {}
 }
-// Search sites keep their own list of recent searches in the site's storage (not in Chrome's history). Wiped for the big ones; cookies stay, so logins stay.
-const SEARCH_SITES = ["https://www.google.com", "https://google.com", "https://www.google.de", "https://www.google.at", "https://www.google.ch", "https://www.bing.com", "https://duckduckgo.com", "https://www.youtube.com", "https://m.youtube.com", "https://search.yahoo.com", "https://www.ecosia.org"];
 async function clearHistory() {
   await stop();
   for (let i = 0; i < 40 && B.proc; i++) await sleep(250);

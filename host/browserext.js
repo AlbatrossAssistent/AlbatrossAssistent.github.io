@@ -140,4 +140,6 @@ async function consoleLog() {
   if ((X.info?.version || "0").localeCompare("1.11.0", "en", { numeric: true }) < 0) throw Error("Reload Albatross Chrome extension 1.11.0 or later.");
   return call({ type: "console" });
 }
-module.exports = { listen, driver, status, handle, mirror, whatsapp, consoleLog };
+// the Chrome extensions paired with this PC (chrome-extension://<id>): the app in Chrome's sidebar only listens to these
+const origins = () => [...new Set(keys().map((k) => k.origin).filter((o) => /^chrome-extension:\/\/[a-p]{32}$/.test(o)))];
+module.exports = { listen, driver, status, handle, mirror, whatsapp, consoleLog, origins };

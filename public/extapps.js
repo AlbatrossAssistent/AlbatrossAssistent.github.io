@@ -64,7 +64,6 @@ const CSS = `
 #extPage .qr { width: 220px; padding: 12px; border-radius: 16px; background: #fff; margin-top: 4px; } #extPage .qr svg { display: block; width: 100%; height: auto; }`;
 
 const P = { kind: "", timers: [], gl: null, glAt: 0, devs: null, qr: false };
-const ls = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const page = () => document.getElementById("extPage");
 

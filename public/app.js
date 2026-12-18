@@ -38,8 +38,13 @@ window.EMBED_CHROME = new URLSearchParams(location.search).get("embed") === "chr
 window.chromeTab = null;
 if (window.EMBED_CHROME) {
   document.documentElement.classList.add("embed-chrome");
+  // only the Moonbase extension may talk to the app in Chrome's sidebar: once it is paired with this PC, the PC knows its address
+  // (chrome-extension://<id>) and others are ignored; before any pairing, any extension that embeds the app (as before)
+  let extOk = null;
+  fetch("/pc/extorigins", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (Array.isArray(j.origins) && j.origins.length) extOk = new Set(j.origins); }).catch(() => {});
+  const fromExt = (e) => e.source === window.parent && /^chrome-extension:\/\/[a-p]{32}$/.test(e.origin) && (!extOk || extOk.has(e.origin));
   addEventListener("message", (e) => {
-    if (e.source !== window.parent || !/^chrome-extension:\/\/[a-p]{32}$/.test(e.origin) || !e.data || e.data.type !== "albatross-tab") return;
+    if (!fromExt(e) || !e.data || e.data.type !== "albatross-tab") return;
     const t = e.data.tab || {};
     window.chromeTab = { title: String(t.title || "").slice(0, 200), url: String(t.url || "").slice(0, 500), follow: !!t.follow };
     if (typeof current !== "undefined" && current && !current.messages.length && typeof renderMessages === "function") renderMessages();   // the start screen names the page
@@ -56,7 +61,7 @@ if (window.EMBED_CHROME) {
     try { window.parent.postMessage({ type: "albatross-tool-call", id, name, args }, "*"); } catch (e) { clearTimeout(timer); toolCalls.delete(id); reject(e); }
   });
   addEventListener("message", (e) => {
-    if (e.source !== window.parent || !/^chrome-extension:\/\/[a-p]{32}$/.test(e.origin) || !e.data) return;
+    if (!fromExt(e) || !e.data) return;
     const d = e.data;
     if (d.type === "albatross-tools" && Array.isArray(d.tools)) {
       window.chromeTools = d.tools.slice(0, 40).filter((x) => x && /^[a-z0-9_]{1,40}$/.test(x.name)).map((x) => ({
@@ -354,7 +359,8 @@ async function pollLock() { if (!connected || guestMode) return; try { setLocked
 setInterval(() => { if (connected && !document.hidden) pollLock(); }, 15000);
 // Asks to continue when the PC is locked and waits for it to be unlocked. Resolves true when it is, false if cancelled.
 function ensureUnlocked(what) {
-  return new Promise(async (resolve) => {
+  // (an async function inside: anything that fails there ends this as "not unlocked" instead of leaving the caller waiting forever)
+  return new Promise((resolve) => (async () => {
     await pollLock();
     if (!pcLocked) return resolve(true);
     const d = $("#lockDlg"); let timer = 0, done = false;
@@ -371,7 +377,7 @@ function ensureUnlocked(what) {
       timer = setInterval(async () => { await pollLock(); if (!pcLocked) { toast("Your PC is unlocked, continuing"); finish(true); } }, 2000);
     };
     d.showModal();
-  });
+  })().catch(() => resolve(false)));
 }
 
 // ======================================================================
@@ -1201,26 +1207,43 @@ async function learnPC() {
     const hostAuto = store.get("wakeHostAuto", "");
     if (j.mac) store.set("wakeMacAuto", j.mac);
     if (j.publicIp) { store.set("wakeHostAuto", j.publicIp); if (hostAuto && hostAuto !== j.publicIp) moved = true; }
+    if (j.mac || j.publicIp) store.set("wakeAutoAt", Date.now());
     showDetected(); updatePowerBox(connected);
-    if (moved) toast("Your PC is on a different network now: Turn on also uses its new address");
+    if (moved) toast("Your PC is on a different network now: the detected set has its new address");
   } catch { learnedAt = 0; }
 }
-// what Turn on wakes: the typed home address, the second address, and the detected one (each with a network card: the typed
-// one, else the detected one), without doubles
+// what Turn on wakes: two separate sets, each used whole and never mixed with the other:
+//   entered   the home address (and the second one) you typed, with the network card you typed
+//   detected  the home's public address and the network card your PC reported while it was connected
+// Both use the entered port (9 if none): a port is a router setting the PC can't report. A set that isn't complete is left out.
+const macNorm = (m) => String(m || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
 function wakeTargets(w) {
   const ah = store.get("wakeHostAuto", ""), am = store.get("wakeMacAuto", ""), seen = new Set(), out = [];
-  for (const [host, mac] of [[w.host, w.mac || am], [w.host2, w.mac || am], [ah, am || w.mac]]) {
-    if (!host || !mac) continue;
-    const k = host.toLowerCase() + "|" + mac.replace(/[^0-9a-f]/gi, "").toLowerCase();
-    if (!seen.has(k)) { seen.add(k); out.push({ host, mac, port: w.port }); }
-  }
+  const add = (host, mac, src) => {
+    if (!host || macNorm(mac).length !== 12) return;
+    const k = host.toLowerCase() + "|" + macNorm(mac);
+    if (!seen.has(k)) { seen.add(k); out.push({ host, mac, port: w.port, src }); }
+  };
+  add(w.host, w.mac, "entered"); add(w.host2, w.mac, "entered"); add(ah, am, "detected");
   return out;
 }
 function showDetected() {
-  const el = $("#wakeDetected"); if (!el) return;
-  const h = store.get("wakeHostAuto", ""), m = store.get("wakeMacAuto", "");
-  el.textContent = h || m ? `Detected from your PC: ${h || "no address yet"} · ${m || "no network card yet"}. Turn on uses this as well as what you typed.`
-    : "Detected from your PC: nothing yet (it fills in while the PC is connected).";
+  const h = store.get("wakeHostAuto", ""), m = store.get("wakeMacAuto", ""), at = +store.get("wakeAutoAt", 0) || 0;
+  if ($("#wakeDetHost")) $("#wakeDetHost").textContent = h || "–";
+  if ($("#wakeDetMac")) $("#wakeDetMac").textContent = m || "–";
+  if ($("#wakeDetAt")) $("#wakeDetAt").textContent = at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "not yet";
+  const st = $("#wakeDetState");
+  if (st) { const ok = !!(h && macNorm(m).length === 12); st.textContent = ok ? "complete: Turn on uses it" : h || m ? "not complete yet" : "nothing yet: fills in while the PC is connected"; st.className = ok ? "ok" : ""; }
+  if ($("#wakeUseDetected")) $("#wakeUseDetected").disabled = !(h || m);
+  showEntered();
+}
+function showEntered() {
+  const st = $("#wakeEnteredState"); if (!st) return;
+  const f = (id) => ($("#" + id) ? $("#" + id).value.trim() : store.get(id, ""));        // the fields as typed (before they're saved)
+  const w = { host: f("wakeHost"), host2: f("wakeHost2"), mac: f("wakeMac") }, host = w.host || w.host2, mac = macNorm(w.mac).length === 12;
+  if (!host && !w.mac) { st.textContent = "nothing entered"; st.className = ""; }
+  else if (host && mac) { st.textContent = "complete: Turn on uses it"; st.className = "ok"; }
+  else { st.textContent = host ? "add the network card (MAC): without it this set isn't used" : "add a home address: without it this set isn't used"; st.className = "bad"; }
 }
 function pushWake() {
   if (guestMode || !(remotePC() || viaHost || hosting())) return;
@@ -1250,7 +1273,7 @@ $("#powerBtn").onclick = async () => {
   try {
     const targets = wakeTargets(w);
     if (targets.length) {
-      // to every address at the same time (typed, second, detected): the PC wakes from whichever reaches it
+      // to both sets at the same time (entered, detected): the PC wakes from whichever reaches it
       const send = async (t) => {
         const r = await fetch(toolsBase() + "/power/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(t) });
         const j = await r.json().catch(() => ({}));
@@ -1258,7 +1281,9 @@ $("#powerBtn").onclick = async () => {
       };
       const res = await Promise.allSettled(targets.map(send)), bad = res.filter((x) => x.status === "rejected");
       if (bad.length === targets.length) throw bad[0].reason;
-      msg.textContent = (targets.length < 2 ? "Wake-up signal sent. " : bad.length ? `Wake-up signal sent to ${targets.length - bad.length} of ${targets.length} addresses (${bad[0].reason.message}). ` : `Wake-up signal sent to all ${targets.length} addresses. `)
+      const name = (t) => (t.src === "detected" ? "the detected address" : "your address " + t.host);
+      const sentTo = targets.filter((t, i) => res[i].status === "fulfilled").map(name);
+      msg.textContent = (bad.length ? `Wake-up signal sent to ${sentTo.join(" and ")} (${bad.length} didn't work: ${bad[0].reason.message}). ` : `Wake-up signal sent to ${sentTo.join(" and ")}. `)
         + "Your PC is starting, which usually takes 1 to 2 minutes. This connects by itself.";
       waitForPC(msg, "wol");
     } else if (/^https:\/\//i.test(url)) {
@@ -1445,7 +1470,15 @@ $("#powerUrl").onchange = e => {
   toast(v ? "Turn-on link saved" : "Turn-on link removed");
   updatePowerBox(connected);
 };
-for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); store.set("wakeAt", Date.now()); pushWake(); updatePowerBox(connected); };
+// copy the detected set into the entered fields (only on request: what you entered is never changed by itself)
+$("#wakeUseDetected").onclick = () => {
+  const h = store.get("wakeHostAuto", ""), m = store.get("wakeMacAuto", "");
+  if (h) { $("#wakeHost").value = h; $("#wakeHost").dispatchEvent(new Event("change")); }
+  if (m) { $("#wakeMac").value = m; $("#wakeMac").dispatchEvent(new Event("change")); }
+  toast("Copied into “Entered by you”");
+};
+for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) $("#" + k).addEventListener("input", showEntered);
+for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) $("#" + k).onchange = (e) => { const v = e.target.value.trim(); if (v) store.set(k, v); else store.del(k); store.set("wakeAt", Date.now()); pushWake(); updatePowerBox(connected); showEntered(); };
 // hidden with CSS, not type="password": a password field made browsers treat the page as a login and
 // autofill a saved "username" (the server address) into the chat search
 $("#powerUrlShow").onclick = () => { const m = $("#powerUrl").classList.toggle("masked"); $("#powerUrlShow").textContent = m ? "Show" : "Hide"; };
@@ -4951,7 +4984,6 @@ How to work:
     const str = { type: "string" }, int = { type: "integer" };
     const schema = (acts) => ({ type: "object", properties: { thought: str, action: { type: "string", enum: acts }, offset: int, length: int, min: int, n: int, text: str, pattern: str, method: str, key: str, name: str, channels: str, regex: { type: "boolean" }, found: { type: "boolean" }, answer: str, how: str },
       required: ["thought", "action", "offset", "length", "min", "n", "text", "pattern", "method", "key", "name", "channels", "regex", "found", "answer", "how"] });
-    const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
     const fileLatin = new TextDecoder("latin1").decode(file.bytes.subarray(0, 8e6)), fileUtf = new TextDecoder().decode(file.bytes.subarray(0, 8e6));
     // Did the answer really show up (as a whole word or text, not as the start or end of a longer lowercase word)?
     // An uppercase letter or a symbol right behind it is fine: inside archives text is often followed directly by the next header.
@@ -5907,6 +5939,7 @@ function applyType() {
 // Settings dialog
 // ======================================================================
 function openSettings(tab) {
+  fillToolSwitches();                 // the Tools tab's switches show the current settings
   const d = $("#settings");
   if ($("#phoneTab")) $("#phoneTab").hidden = !window.AlbatrossAndroid;
   window.pcToolsPaint && window.pcToolsPaint();
@@ -5921,7 +5954,7 @@ function openSettings(tab) {
   $("#serverHint").textContent = S.conn.relay || DEFAULT_SERVER;
   $("#powerUrl").value = store.get("powerUrl", ""); $("#powerUrl").classList.add("masked"); $("#powerUrlShow").textContent = "Show";
   if (!guestMode) { loadSchedule(); loadOwnerGuestInfo(); }
-  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakeHost2").value = store.get("wakeHost2", ""); showDetected(); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", "");
+  $("#wakeHost").value = store.get("wakeHost", ""); $("#wakeHost2").value = store.get("wakeHost2", ""); $("#wakePort").value = store.get("wakePort", ""); $("#wakeMac").value = store.get("wakeMac", ""); showDetected();
   $("#connResult").textContent = "";
   // params
   for (const k of ["temperature", "top_p", "top_k", "repeat_penalty"]) { const r = $("#p_" + k); r.value = S.params[k]; r.nextElementSibling.textContent = r.value; }
@@ -6072,6 +6105,7 @@ async function useConn(c) {
   saveSettings(); applyAppearance();
   $("#ollamaUrl").value = S.conn.url; $("#codeInput").value = S.conn.code; $("#relayUrl").value = S.conn.relay; setConnCards(S.conn.mode);
   for (const k of ["wakeHost", "wakeHost2", "wakePort", "wakeMac"]) if ($("#" + k)) $("#" + k).value = store.get(k, "");
+  showEntered();
   $("#connResult").textContent = "Connecting to " + c.name + "…"; renderSavedConns();
   const ok = await connect(true);
   if (seq !== connSeq) return;
@@ -6195,7 +6229,7 @@ function paintAccents() {
 }
 $("#fontSize").addEventListener("input", e => { S.fontSize = Number(e.target.value); e.target.nextElementSibling.textContent = S.fontSize + "px"; saveSettings(); applyAppearance(); });
 $("#replayIntro").onclick = () => { $("#settings").close(); playIntro(); };
-$("#exportAll").onclick = () => download(`burrow-chats-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(chats, null, 2)], { type: "application/json" }));
+$("#exportAll").onclick = () => download(`moonbase-chats-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(chats, null, 2)], { type: "application/json" }));
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   try {
@@ -6293,8 +6327,6 @@ async function paintDocs() {
 }
 function fillToolSwitches() { paintDocs(); paintDeckPreset(); paintMusicSetup(); paintAddons(); $("#glassOn").checked = S.glass !== false; for (const el of $$("[data-tool]")) el.checked = toolOn(el.dataset.tool); }
 for (const el of $$("[data-tool]")) el.onchange = () => { S.tools = { ...(S.tools || {}), [el.dataset.tool]: el.checked }; saveSettings(); };
-const _openSettings = openSettings;
-openSettings = function (tab) { fillToolSwitches(); return _openSettings(tab); };
 // the menu at the top of the sidebar can be folded away
 // the whole sidebar as a slim strip of icons (wide screens; on phones it is a slide-out menu anyway)
 function applyRail() {
@@ -7194,7 +7226,7 @@ async function checkHost() {
     setHost("ok", "Connected to " + (st.name || "your PC"), "End-to-end encrypted with your code");
     renderOutbox(list.outbox || []);
   } catch (e) {
-    if (/not allowed/i.test(e.message)) setHost("bad", "Your PC runs an older Moonbase host", "Restart the PC or burrow-host.bat to update it.");
+    if (/not allowed/i.test(e.message)) setHost("bad", "Your PC runs an older Moonbase host", "Update it: PC → Host → Update host, or restart Moonbase on the PC.");
     else setHost("bad", "Your PC is offline", "Start it, or check that Moonbase runs on it.");
     renderOutbox([]);
   }
@@ -8324,8 +8356,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.11";
+const APP_VERSION = "2026-12-18.12";
 const WHATS_NEW = [
+  ["2026-12-18.12", ["Security fixes from a full review: your PC no longer trusts two old website addresses that anyone could have claimed; the Moonbase server can't be stopped by one broken link, can't be made to show a page a fake PC sends, and counts wrong codes by the real sender; any website could stop the host on your PC with one broken link, now it can't; links leaving the Windows app open only if they're web or mail links. Wake-on-LAN (Settings → Connection) now shows what you entered and what was detected from your PC as two separate sets, each used on its own, with a button to copy the detected one over. Also: newer packages with known problems fixed, a German translation that got lost, the chat export is now called moonbase-chats, and leftovers removed."]],
   ["2026-12-18.11", ["Vault: every vault is now tied to your Moonbase account. It opens only with its password while you're signed in to that account, so a copy of the file is useless to anyone else, even with the password. Your vaults move over by themselves the next time you open one signed in. New security tests attack copies of a vault (made only for the test) and show nothing opens without both."]],
   ["2026-12-18.10", ["Vault: 10 wrong passwords in a row and the vault destroys itself: its key is overwritten and the file deleted, so nothing in it can be opened again. The PC checks each password (without ever seeing it) and the unlock screen shows how many tries are left; the right password resets the count. Vaults made before this get the limit the next time you open them."]],
   ["2026-12-18.9", ["Vault: every vault is now one file (.mbvault) in Moonbase's own folder on your PC, and you can have several, each with its own password. Only Moonbase and that password open a vault file; to anything else it's scrambled bytes. In the Windows app, double-clicking a .mbvault file opens it in Moonbase. The vault from before is gone: make your first vault file under Tools → Vault."]],
@@ -8811,7 +8844,7 @@ $("#screenBtn").onclick = async () => {
   $("#send").click();
 };
 async function paintHealthToggle() {
-  const on = $("#healthPopupOn"), note = $("#healthNote"); if (!on) return;
+  const on = $("#healthPopupOn"); if (!on) return;
   const api = desktopApi();
   if (!api || !api.healthPopup) { on.disabled = true; on.checked = false; return; }
   try { on.checked = !!(await api.healthPopup()); on.disabled = false; } catch { on.disabled = true; }

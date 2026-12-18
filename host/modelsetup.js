@@ -97,7 +97,7 @@ function classify(info) {
       return { target: "no", why: `This is a speech or sound model (${arch || "audio"}), not a chat model: Ollama can't run it. For answers read aloud in your own voice, use Settings → Tools → Add-ons → Your own voice.` };
     if (kv["tokenizer.ggml.model"]) return { target: "ollama", label: "Chat model (" + (arch || "GGUF") + ")" };
   }
-  const all = Object.keys(info.shapes), has = (k) => Object.prototype.hasOwnProperty.call(info.shapes, k), pre = (p) => all.some((k) => k.startsWith(p));
+  const all = Object.keys(info.shapes), pre = (p) => all.some((k) => k.startsWith(p));
   if (!all.length) return { target: "no", why: "There is no model inside this file." };
   if (all.some((k) => /lora_(up|down|A|B)\b|\.lora_|^lora_unet_|^lora_te/.test(k))) return { target: "comfy", dir: "loras", label: "LoRA (kept for later: Albatross doesn't use LoRAs yet)" };
   if (pre("model.diffusion_model.") && (pre("first_stage_model.") || pre("vae."))) {

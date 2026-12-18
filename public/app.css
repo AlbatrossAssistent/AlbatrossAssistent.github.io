@@ -536,6 +536,16 @@ dialog[open] { animation: pop .3s cubic-bezier(.2,.8,.2,1); }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > label { font-weight: 600; font-size: 14px; }
 .field small { color: var(--muted); font-size: 12.5px; }
+/* Wake-on-LAN: what you entered and what the PC reported, as two separate sets (Settings → Connection) */
+.wake-set { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; }
+.wake-set-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.wake-set-head span { color: var(--muted); font-size: 12.5px; }
+.wake-set-head span.ok { color: var(--ok, #2e9d5b); }
+.wake-set-head span.bad { color: var(--danger); }
+.wake-det { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.wake-det > div { display: flex; flex-direction: column; gap: 2px; min-width: 140px; }
+.wake-det small, #wakeDetected { color: var(--muted); font-size: 12.5px; }
+.wake-det code { font-size: 13.5px; user-select: all; }
 .field input:focus, .field textarea:focus, .field select:focus, select:focus { outline: none; border-color: color-mix(in srgb, var(--fg) 30%, transparent); box-shadow: var(--glass-hi), 0 0 0 4px var(--soft); }
 .field textarea { padding: 10px 12px; min-height: 90px; resize: vertical; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }

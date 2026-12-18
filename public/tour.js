@@ -66,7 +66,7 @@ const TOPICS = [
 ];
 const HELP = TOPICS.flatMap((t) => t.steps.filter((s) => s.t).map((s) => ({ sel: s.t, title: s.title, text: s.text })));
 
-let root = null, state = null, whats = null;
+let root = null, state = null;
 function ensure() {
   if (root) return root;
   root = document.createElement("div"); root.id = "tour"; root.setAttribute("popover", "manual");
@@ -160,7 +160,7 @@ async function start(id) {
 }
 function stop() {
   if (state) { const st = state.topic.steps[state.i]; if (st && st.after) { try { st.after(); } catch {} } }
-  state = null; whats = null;
+  state = null;
   if (root) { try { if (root.matches(":popover-open")) root.hidePopover(); } catch {} root.dataset.mode = ""; }
 }
 // "What's this?": click anything, read what it does
@@ -173,7 +173,7 @@ function helpFor(el) {
 function whatsThis() {
   stop(); ensure();
   const dlg = $("#settings"); if (dlg.open) dlg.close();
-  whats = { on: true }; top();
+  top();
   root.dataset.mode = "whats";
   const c = root.querySelector(".tour-card"), h = root.querySelector(".tour-hole");
   c.querySelector(".tour-step").textContent = "What's this?"; c.querySelector("h3").textContent = "Click anything"; c.querySelector("p").textContent = "Click any part of Moonbase and it says what it does. Esc to stop.";

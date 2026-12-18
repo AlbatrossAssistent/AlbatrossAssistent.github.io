@@ -281,7 +281,6 @@ function nextPiece(p, spoken, final) {
   if (final) cut = rest.length;
   return cut && (cut >= 60 || final) ? { piece: rest.slice(0, cut).trim(), cut } : { piece: "", cut: 0 };
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 // Watches the answer being written (window.liveReply) while the AI works, and talks: fillers first, then the answer as it comes.

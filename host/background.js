@@ -64,8 +64,11 @@ async function startOllama() {
     const ollamaLog = fs.openSync(path.join(process.env.ALBATROSS_DATA || __dirname, "ollama-background.log"), "a");
     // One model in memory at a time, also for the website used directly on this PC.
     // The website talks to Ollama directly when used on this PC, so Ollama must accept its origin.
-    const origins = new Set((process.env.OLLAMA_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean));
-    for (const o of ["https://albatrossassistent.github.io", "https://burrowgeneral.github.io", "https://burrow-uu7e.onrender.com", "https://burrow-72h3.onrender.com"]) origins.add(o);
+    // what was set by hand stays, except old Moonbase addresses that are gone (older setups saved them into OLLAMA_ORIGINS)
+    const DEAD = new Set(["https://burrowgeneral.github.io", "https://burrow-uu7e.onrender.com"]);
+    const origins = new Set((process.env.OLLAMA_ORIGINS || "").split(",").map((o) => o.trim()).filter((o) => o && !DEAD.has(o.replace(/\/+$/, ""))));
+    // only addresses we own (see ORIGINS in panel.js): an old address someone else could claim must never be listed here
+    for (const o of ["https://albatrossassistent.github.io", "https://burrow-72h3.onrender.com"]) origins.add(o);
     // Flash attention and an 8-bit memory of the conversation (the "KV cache"): the same answers, about half the memory for long
     // conversations. Without it qwen3:14b at 16k context needs 12.2 GB, doesn't fit the 12 GB card and drops from 60 to 16 tokens/s.
     const env = { ...process.env, OLLAMA_MAX_LOADED_MODELS: "1", OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: "q8_0", OLLAMA_ORIGINS: [...origins].join(",") };

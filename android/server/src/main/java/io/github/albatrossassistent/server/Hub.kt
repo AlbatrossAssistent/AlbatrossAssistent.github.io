@@ -25,6 +25,10 @@ class Hub(private val log: (String) -> Unit, var publicUrl: () -> String = { "" 
         const val TIMEOUT_MS = 15 * 60 * 1000L
         val CODE_RE = Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}$")
         val ALLOWED = setOf("GET /api/tags", "GET /api/ps", "GET /api/version", "POST /api/show", "POST /api/chat", "POST /api/generate", "POST /e2e")
+        /** The kinds of answer a PC may give (Ollama's JSON and streams, the PC's encrypted replies); never a web page, which a
+         *  made-up PC could otherwise have this server show under its own address (server.js does the same). */
+        private val RELAY_TYPES = Regex("^(application/(json|x-ndjson|octet-stream)|text/(plain|event-stream))(\\s*;\\s*charset=[\\w-]+)?$", RegexOption.IGNORE_CASE)
+        fun relayType(t: String): String = if (RELAY_TYPES.matches(t)) t else "application/json"
         fun sha(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
@@ -99,7 +103,7 @@ class Hub(private val log: (String) -> Unit, var publicUrl: () -> String = { "" 
                 if (ev == null) { if (!res.started) res.error(502, "Timed out waiting for the device") else { res.end() }; return true }
                 try {
                     when (ev.optString("type")) {
-                        "head" -> if (!res.started) res.start(ev.optInt("status", 200).takeIf { it in 200..599 } ?: 200, ev.optString("contentType").ifEmpty { "application/json" })
+                        "head" -> if (!res.started) res.start(ev.optInt("status", 200).takeIf { it in 200..599 } ?: 200, relayType(ev.optString("contentType")))
                         "chunk" -> {
                             if (!res.started) res.start(200, "application/json")
                             val d = ev.optString("data").toByteArray()

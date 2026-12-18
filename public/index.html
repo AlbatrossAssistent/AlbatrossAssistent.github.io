@@ -18,12 +18,12 @@
 <link rel="stylesheet" href="beam.css?v=2026-12-14.22">
 <link rel="stylesheet" href="button-feedback/tap.css?v=2">
 <link rel="stylesheet" href="glass.css?v=2026-12-14.22-live">
-<link rel="stylesheet" href="learning.css?v=2026-12-18.11">
-<link rel="stylesheet" href="playground.css?v=2026-12-18.11">
+<link rel="stylesheet" href="learning.css?v=2026-12-18.12">
+<link rel="stylesheet" href="playground.css?v=2026-12-18.12">
 <link rel="stylesheet" href="board.css">
-<link rel="stylesheet" href="vault.css?v=2026-12-18.11">
+<link rel="stylesheet" href="vault.css?v=2026-12-18.12">
 <link rel="stylesheet" href="gencards.css">
-<script src="de.js?v=2026-12-18.11"></script><script src="language.js"></script>
+<script src="de.js?v=2026-12-18.12"></script><script src="language.js"></script>
 </head>
 <body class="intro">
 <canvas id="waves" aria-hidden="true"></canvas>
@@ -443,14 +443,26 @@
           <div class="saved-conns" id="savedConns"></div>
           <div class="row"><input id="saveConnName" placeholder="Name, e.g. Home PC" autocomplete="off" style="flex:1 1 180px"><button class="btn" id="saveConnBtn" type="button">Save this connection</button></div>
           <h3>Turn your PC on and off</h3>
-          <div class="note" style="margin:0">Wake-on-LAN: the Moonbase server sends a wake-up signal to your home, and your router starts the PC. Turn on uses what you type below and also the details detected from your PC while it's connected (shown under the fields). One-time setup on the router: see the tip under the fields.</div>
+          <div class="note" style="margin:0">Wake-on-LAN: the Moonbase server sends a wake-up signal to your home, and your router starts the PC. Turn on uses two separate sets of details: the ones you enter, and the ones detected from your PC while it's connected. Each set is used on its own and never mixed with the other. One-time setup on the router: see the tip below.</div>
+          <div class="wake-set" id="wakeEntered">
+          <div class="wake-set-head"><b>Entered by you</b><span id="wakeEnteredState"></span></div>
           <div class="row">
             <div class="field" style="flex:2 1 220px"><label for="wakeHost">Home address</label><input id="wakeHost" autocomplete="off" spellcheck="false" placeholder="e.g. xyz123.myfritz.net or your public IP"></div>
             <div class="field" style="flex:2 1 220px"><label for="wakeHost2">Second address (optional)</label><input id="wakeHost2" autocomplete="off" spellcheck="false" placeholder="another home or router: tried as well"></div>
             <div class="field" style="flex:1 1 90px"><label for="wakePort">Port</label><input id="wakePort" type="number" min="1" max="65535" placeholder="9"></div>
             <div class="field" style="flex:1 1 170px"><label for="wakeMac">PC network card (MAC)</label><input id="wakeMac" autocomplete="off" spellcheck="false" placeholder="AA-BB-CC-DD-EE-FF"></div>
           </div>
-          <small id="wakeDetected" style="color:var(--muted);font-size:12.5px;margin-top:-8px"></small>
+          </div>
+          <div class="wake-set" id="wakeDetectedSet">
+            <div class="wake-set-head"><b>Detected from your PC</b><span id="wakeDetState"></span></div>
+            <div class="wake-det">
+              <div><small>Home address</small><code id="wakeDetHost">–</code></div>
+              <div><small>PC network card (MAC)</small><code id="wakeDetMac">–</code></div>
+              <div><small>Last seen</small><span id="wakeDetAt">–</span></div>
+            </div>
+            <small id="wakeDetected">Filled in by itself while the PC is connected. It uses the port you entered above (9 if none): a port is a router setting the PC can't see.</small>
+            <div class="row" style="margin:0"><button class="btn small" type="button" id="wakeUseDetected" disabled>Copy into “Entered by you”</button></div>
+          </div>
           <small style="color:var(--muted);font-size:12.5px;margin-top:-4px">FRITZ!Box: Internet → Permit Access → Port Sharing → your PC → add a sharing for this port, and tick <b>"Start this computer automatically when it is accessed from the internet"</b>. In the PC's BIOS, switch on Wake-on-LAN ("Power On By PCI-E"). Saved on this device, and in your account encrypted if you're signed in.</small>
           <h3>Schedule</h3>
           <div class="sched"><input type="checkbox" class="switch" id="schedIdleOn"><span>When nobody uses the PC for</span><input id="schedIdleHours" type="number" min="0.25" max="24" step="0.25"><span>hours:</span><select id="schedIdleAction"><option value="sleep">sleep</option><option value="shutdown">shut down</option></select></div>
@@ -1001,22 +1013,22 @@
 <script src="quartett-engine.js?v=2026-12-14.22"></script>
 <script src="quartett.js?v=2026-12-14.22"></script>
 <script src="aigames.js?v=2026-12-14.22"></script>
-<script src="playground.js?v=2026-12-18.11"></script>
+<script src="playground.js?v=2026-12-18.12"></script>
 <script src="viewer3d.js"></script>
 <script src="gencards.js"></script>
 <script src="board.js"></script>
-<script src="vault.js?v=2026-12-18.11"></script>
+<script src="vault.js?v=2026-12-18.12"></script>
 <script src="xfer.js"></script>
 <script src="puzzle.js"></script>
 <script src="qr.js"></script>
-<script src="learning-data.js?v=2026-12-18.11"></script>
-<script src="learning-engine.js?v=2026-12-18.11"></script>
-<script src="learning-lab.js?v=2026-12-18.11"></script>
-<script src="learning.js?v=2026-12-18.11"></script>
-<script src="app.js?v=2026-12-18.11"></script>
+<script src="learning-data.js?v=2026-12-18.12"></script>
+<script src="learning-engine.js?v=2026-12-18.12"></script>
+<script src="learning-lab.js?v=2026-12-18.12"></script>
+<script src="learning.js?v=2026-12-18.12"></script>
+<script src="app.js?v=2026-12-18.12"></script>
 <script src="beamfiles.js?v=2026-12-14.22"></script>
 <script src="beamchat.js?v=2026-12-14.22"></script>
-<script type="module" src="account.js?v=2026-12-18.11"></script>
+<script type="module" src="account.js?v=2026-12-18.12"></script>
 <script src="whatsapp.js?v=2026-12-14.22"></script>
 <script src="agent.js?v=2026-12-14.22"></script>
 <script src="voice.js?v=2026-12-14.22"></script>
