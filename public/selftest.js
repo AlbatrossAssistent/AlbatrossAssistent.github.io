@@ -278,7 +278,7 @@ window.albatrossSelfTest = async function (w) {
       w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
-  await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens the file again", async () => {
+  await tryIt("Vault: make it, lock a file away, lock, a wrong password is refused, the right one opens it; files go in and out only when confirmed; pictures preview", async () => {
     // a PC in memory (the real one, host/vault.js, is tested against this same code in test/vault.js)
     const keep = w.pcCall, T = w.Vault._test, store = { key: null, index: "", rev: 0, pieces: {} }, seen = [];
     w.pcCall = async (path, b) => {
@@ -310,7 +310,31 @@ window.albatrossSelfTest = async function (w) {
       type("#vlPass", "a good vault pw"); page().querySelector("#vlForm").requestSubmit();
       if (!(await until(() => /passport scan\.txt/.test(page().textContent)))) return "the right password didn't open it";
       const text = await (await T.readFile(T.state.V.files[0])).text();
-      return text === "top secret 123" || "read back " + text;
+      if (text !== "top secret 123") return "read back " + text;
+      // going in needs a yes: Cancel adds nothing, the button adds it; a picture opens in the preview
+      const c = d.createElement("canvas"); c.width = 40; c.height = 30; c.getContext("2d").fillRect(0, 0, 40, 30);
+      const png = await new Promise((r) => c.toBlob(r, "image/png")), pic = new w.File([png], "holiday.png", { type: "image/png" });
+      T.putIn([pic]); await sleep(30);
+      const dlg = () => d.querySelector(".vl-dialog");
+      if (!dlg() || !/holiday\.png/.test(dlg().textContent)) return "no confirmation before a file goes in";
+      dlg().querySelector("[data-no]").click(); await sleep(30);
+      if (dlg() || T.state.V.files.length !== 1) return "Cancel didn't stop it";
+      T.putIn([pic]); await sleep(30); dlg().querySelector("[data-yes]").click();
+      if (!(await until(() => T.state.V.files.length === 2 && /holiday\.png/.test(page().textContent)))) return "the confirmed picture didn't go in";
+      // coming out needs a yes too
+      const saved = []; const keepClick = w.HTMLAnchorElement.prototype.click; w.HTMLAnchorElement.prototype.click = function () { saved.push(this.download); };
+      try {
+        page().querySelector(".vl-file [data-get]").click(); await sleep(30);
+        if (!dlg() || !/aren't protected/.test(dlg().textContent)) return "no confirmation before a file comes out";
+        dlg().querySelector("[data-no]").click(); await sleep(60);
+        if (saved.length) return "Cancel still took it out";
+        page().querySelector(".vl-file [data-get]").click(); await sleep(30); dlg().querySelector("[data-yes]").click();
+        if (!(await until(() => saved.length === 1))) return "the confirmed file didn't come out";
+      } finally { w.HTMLAnchorElement.prototype.click = keepClick; }
+      page().querySelector(".vl-file [data-view]").click();
+      if (!(await until(() => d.querySelector(".vl-pv img")?.complete && d.querySelector(".vl-pv img").naturalWidth === 40))) return "the picture preview didn't show the picture";
+      d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+      return !d.querySelector(".vl-pv") || "Esc didn't close the preview";
     } finally { w.pcCall = keep; T.reset(); w.setView("home"); }
   });
   await tryIt("Playground: looks like the chat, every message editable; the AI takes edited replies as its own unless told", async () => {

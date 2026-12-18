@@ -11,6 +11,8 @@
 //                 or delete what is in the vault
 // A new password wraps the same DEK again, so nothing has to be encrypted twice. The unlocked key lives only in this page's
 // memory (not extractable) and is dropped by Lock, after 15 minutes without use, and when the page closes.
+// Files only go in or come out after a confirmation that lists them. Pictures open in a preview (decrypted here, in memory,
+// never saved): arrows or ← → go through the vault's pictures.
 // Uses the main page's helpers: $, esc, toast, pcCall.
 (() => {
 const ITER = 600000, PIECE = 1 << 20, IDLE = 15 * 60e3;
@@ -87,6 +89,7 @@ async function unlock(pass) {
   tidy();
 }
 function lock(why) {
+  closeDialog(); closePreview();
   V = null; sel.clear(); armed = ""; clearTimeout(idleT);
   if (why) toast(why);
   if (page() && document.body.classList.contains("vault-view")) render();
@@ -121,6 +124,7 @@ async function addFiles(list) {
     }
     await saveIndex((fs) => fs.push({ id, name: file.name, size: file.size, type: file.type || "", at: Date.now(), pieces: count }));
   }
+  busy = "";
 }
 async function readFile(f) {
   const parts = [];
@@ -142,6 +146,87 @@ async function removeFiles(ids) {
   for (const id of ids) { try { await call("del", { id }); } catch {} }
 }
 
+// ---------- confirming what goes in and out ----------
+let dlg = null;
+function closeDialog(v = false) { if (!dlg) return; const d = dlg; dlg = null; d.el.remove(); removeEventListener("keydown", d.key, true); d.done(v); }
+// a box listing the files; resolves true (the button) or false (Cancel, Esc, a click beside it)
+function confirmFiles({ title, text, warn, files, ok }) {
+  closeDialog();
+  return new Promise((done) => {
+    const el = document.createElement("div"); el.className = "vl-dim";
+    const shown = files.slice(0, 8), more = files.length - shown.length, total = files.reduce((t, f) => t + (f.size || 0), 0);
+    el.innerHTML = `<div class="vl-dialog" role="dialog" aria-modal="true" aria-labelledby="vlDlgT">
+      <h3 id="vlDlgT">${esc(title)}</h3><p class="vl-muted">${esc(text)}</p>
+      <ul class="vl-dlist">${shown.map((f) => `<li><span class="vl-name">${esc(f.name)}</span><span class="vl-muted">${size(f.size || 0)}</span></li>`).join("")}${more > 0 ? `<li class="vl-muted">and ${more} more</li>` : ""}</ul>
+      <div class="vl-muted">${files.length} file${files.length === 1 ? "" : "s"} · ${size(total)}</div>
+      ${warn ? `<p class="vl-warn">${warn}</p>` : ""}
+      <div class="vl-row vl-end"><button class="btn small" data-no>Cancel</button><button class="btn small primary" data-yes>${esc(ok)}</button></div></div>`;
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeDialog(false); } };
+    dlg = { el, key, done };
+    el.onclick = (e) => { if (e.target === el) closeDialog(false); };
+    el.querySelector("[data-no]").onclick = () => closeDialog(false);
+    el.querySelector("[data-yes]").onclick = () => closeDialog(true);
+    addEventListener("keydown", key, true);
+    document.body.appendChild(el);
+    el.querySelector("[data-yes]").focus();
+  });
+}
+async function putIn(list) {
+  if (!list.length || busy) return;
+  const yes = await confirmFiles({ title: list.length === 1 ? "Lock this file away?" : `Lock these ${list.length} files away?`,
+    text: "They're encrypted on this device and kept on your PC, where only the vault password opens them.",
+    warn: "The originals stay where they are. Delete them yourself if only the vault should have them.", files: list, ok: list.length === 1 ? "Lock it away" : `Lock ${list.length} away` });
+  if (yes) run(async () => { await addFiles(list); toast(list.length === 1 ? "Locked away in the vault" : `${list.length} files locked away in the vault`); });
+}
+async function takeOut(list) {
+  if (!list.length || busy) return;
+  const yes = await confirmFiles({ title: list.length === 1 ? "Take this file out?" : `Take these ${list.length} files out?`,
+    text: "They're decrypted and saved to this device's downloads.",
+    warn: "<b>The saved copies aren't protected.</b> Anyone who can use this device can open them. The vault keeps its own copy.", files: list, ok: list.length === 1 ? "Take it out" : `Take ${list.length} out` });
+  if (yes) run(async () => { for (const f of list) saveBlob(await readFile(f), f.name); });
+}
+
+// ---------- picture preview ----------
+const PIC = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+const isPic = (f) => /^image\//.test(f.type || "") || PIC.test(f.name);
+let pv = null;     // { el, url, id, key }
+function closePreview() { if (!pv) return; URL.revokeObjectURL(pv.url || ""); removeEventListener("keydown", pv.key, true); pv.el.remove(); pv = null; }
+async function preview(f) {
+  const pics = [...V.files].sort((a, b) => b.at - a.at).filter(isPic), at = pics.findIndex((x) => x.id === f.id);
+  if (!pv) {
+    const el = document.createElement("div"); el.className = "vl-dim vl-pv";
+    const key = (e) => {
+      if (dlg) return;
+      if (e.key === "Escape") { e.stopPropagation(); closePreview(); }
+      else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
+    };
+    pv = { el, key, url: "", id: "" };
+    el.onclick = (e) => { if (e.target === el || e.target.classList.contains("vl-pvimg")) closePreview(); };
+    addEventListener("keydown", key, true);
+    document.body.appendChild(el);
+  }
+  const step = (d) => { const list = [...V.files].sort((a, b) => b.at - a.at).filter(isPic), i = list.findIndex((x) => x.id === pv.id); if (list.length > 1) preview(list[(i + d + list.length) % list.length]); };
+  pv.id = f.id;
+  pv.el.innerHTML = `<div class="vl-pvbar"><span class="vl-name">${esc(f.name)}</span><span class="vl-muted">${size(f.size)} · ${at + 1} of ${pics.length}</span><span class="vl-sp"></span>
+    <button class="btn small" data-out>${IC.down}Take out</button><button class="btn small" data-x>Close</button></div>
+    <div class="vl-pvimg"><span class="vl-muted">Decrypting…</span></div>
+    ${pics.length > 1 ? `<button class="vl-pvnav l" data-prev aria-label="Previous picture">‹</button><button class="vl-pvnav r" data-next aria-label="Next picture">›</button>` : ""}`;
+  pv.el.querySelector("[data-x]").onclick = closePreview;
+  pv.el.querySelector("[data-out]").onclick = () => takeOut([f]);
+  pv.el.querySelector("[data-prev]")?.addEventListener("click", () => step(-1));
+  pv.el.querySelector("[data-next]")?.addEventListener("click", () => step(1));
+  const want = f.id;
+  try {
+    const blob = await readFile(f); busy = ""; paintBusy();
+    if (!pv || pv.id !== want) return;
+    URL.revokeObjectURL(pv.url || ""); pv.url = URL.createObjectURL(blob);
+    const img = new Image(); img.alt = f.name; img.src = pv.url;
+    img.onerror = () => { const b = pv && pv.el.querySelector(".vl-pvimg"); if (b) b.innerHTML = '<span class="vl-muted">This picture can\'t be shown here. Take it out to open it.</span>'; };
+    const box = pv.el.querySelector(".vl-pvimg"); box.innerHTML = ""; box.appendChild(img);
+    touch();
+  } catch (e) { busy = ""; paintBusy(); const b = pv && pv.id === want && pv.el.querySelector(".vl-pvimg"); if (b) b.innerHTML = `<span class="vl-err">${esc(e.message)}</span>`; }
+}
+
 // ---------- the page ----------
 const size = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB" : (b / 1073741824).toFixed(1) + " GB";
 const when = (t) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -151,6 +236,7 @@ const IC = {
   add: svg('<path d="M12 5v14M5 12h14"/>'),
   down: svg('<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>'),
   del: svg('<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  eye: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>'),
 };
 const shell = (body) => `<div class="vl-wrap"><div class="vl-head"><span class="vl-ico">${IC.lock}</span><div><h2>Vault</h2><div class="vl-muted">Files on your PC that only your vault password opens</div></div></div>${body}</div>`;
@@ -208,7 +294,7 @@ function render() {
     <div class="vl-bar">
       <button class="btn small primary" id="vlAdd">${IC.add}Add files</button>
       <span class="vl-muted">${files.length} file${files.length === 1 ? "" : "s"} · ${size(total)}</span><span class="vl-sp"></span>
-      ${sel.size ? `<button class="btn small" id="vlGetSel">${IC.down}Download ${sel.size}</button><button class="btn small danger" id="vlDelSel">${IC.del}${armed === "sel" ? "Click again to delete" : "Delete " + sel.size}</button>` : ""}
+      ${sel.size ? `<button class="btn small" id="vlGetSel">${IC.down}Take out ${sel.size}</button><button class="btn small danger" id="vlDelSel">${IC.del}${armed === "sel" ? "Click again to delete" : "Delete " + sel.size}</button>` : ""}
       <button class="btn small ghost" id="vlRekey">${IC.key}Password</button>
       <button class="btn small" id="vlLock">${IC.lock}Lock</button>
       <input type="file" id="vlPick" multiple hidden>
@@ -218,31 +304,32 @@ function render() {
     <div class="vl-drop" id="vlDrop">${files.length ? `<div class="vl-list" role="list">${files.map((f) => `
       <div class="vl-file${sel.has(f.id) ? " on" : ""}" role="listitem" data-id="${f.id}">
         <input type="checkbox" aria-label="Select ${esc(f.name)}"${sel.has(f.id) ? " checked" : ""}>
-        <span class="vl-name" title="${esc(f.name)}">${esc(f.name)}</span>
+        ${isPic(f) ? `<button class="vl-name vl-link" data-view title="Preview ${esc(f.name)}">${esc(f.name)}</button>` : `<span class="vl-name" title="${esc(f.name)}">${esc(f.name)}</span>`}
         <span class="vl-muted">${size(f.size)}</span><span class="vl-muted vl-date">${when(f.at)}</span>
-        <button class="icon-btn" data-get title="Download">${IC.down}</button>
+        ${isPic(f) ? `<button class="icon-btn" data-view title="Preview">${IC.eye}</button>` : `<span class="icon-btn vl-gap" aria-hidden="true">${IC.eye}</span>`}<button class="icon-btn" data-get title="Take out (download)">${IC.down}</button>
         <button class="icon-btn${armed === f.id ? " vl-armed" : ""}" data-del title="${armed === f.id ? "Click again to delete" : "Delete"}">${IC.del}</button>
       </div>`).join("")}</div>` : `<p class="vl-empty">Drop files here, or use Add files.<br><span class="vl-muted">They're encrypted on this device before they go to your PC.</span></p>`}</div>`);
   const $$ = (s) => el.querySelector(s);
   $$("#vlLock").onclick = () => lock();
   $$("#vlAdd").onclick = () => $$("#vlPick").click();
-  $$("#vlPick").onchange = (e) => { const l = [...e.target.files]; if (l.length) run(async () => { await addFiles(l); toast(l.length === 1 ? "Locked away in the vault" : `${l.length} files locked away in the vault`); }); };
+  $$("#vlPick").onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; putIn(l); };
   const drop = $$("#vlDrop");
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const l = [...(e.dataTransfer?.files || [])]; if (l.length) run(() => addFiles(l)); };
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); putIn([...(e.dataTransfer?.files || [])]); };
   const byId = (id) => V.files.find((f) => f.id === id);
   el.querySelectorAll(".vl-file").forEach((row) => {
     const id = row.dataset.id, f = byId(id);
     row.querySelector("input").onchange = (e) => { e.target.checked ? sel.add(id) : sel.delete(id); armed = ""; render(); };
-    row.querySelector("[data-get]").onclick = () => run(async () => saveBlob(await readFile(f), f.name));
+    row.querySelector("[data-get]").onclick = () => takeOut([f]);
+    row.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => preview(f)));
     row.querySelector("[data-del]").onclick = () => {
       if (armed !== id) { armed = id; render(); setTimeout(() => { if (armed === id) { armed = ""; render(); } }, 4000); return; }
       armed = ""; sel.delete(id); run(() => removeFiles([id]));
     };
   });
   if (sel.size) {
-    $$("#vlGetSel").onclick = () => run(async () => { for (const id of sel) { const f = byId(id); if (f) saveBlob(await readFile(f), f.name); } });
+    $$("#vlGetSel").onclick = () => takeOut([...sel].map(byId).filter(Boolean));
     $$("#vlDelSel").onclick = () => {
       if (armed !== "sel") { armed = "sel"; render(); setTimeout(() => { if (armed === "sel") { armed = ""; render(); } }, 4000); return; }
       armed = ""; const ids = [...sel]; sel.clear(); run(() => removeFiles(ids));
@@ -268,7 +355,7 @@ function render() {
 }
 
 window.vaultOpen = () => { err = ""; meta = V ? meta : null; render(); touch(); };
-window.vaultClose = () => {};
+window.vaultClose = () => { closeDialog(); closePreview(); };
 addEventListener("pagehide", () => { V = null; });
-window.Vault = { _test: { create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, pieceAad, toB64, fromB64, get state() { return { V, meta }; }, reset() { V = null; meta = null; err = ""; busy = ""; sel.clear(); armed = ""; } } };
+window.Vault = { _test: { create, unlock, lock, rekey, addFiles, readFile, removeFiles, render, putIn, takeOut, preview, isPic, pieceAad, toB64, fromB64, get state() { return { V, meta }; }, reset() { V = null; meta = null; err = ""; busy = ""; sel.clear(); armed = ""; } } };
 })();

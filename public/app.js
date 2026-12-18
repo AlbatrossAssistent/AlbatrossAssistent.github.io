@@ -8324,8 +8324,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.7";
+const APP_VERSION = "2026-12-18.8";
 const WHATS_NEW = [
+  ["2026-12-18.8", ["Vault: pictures open in a preview (decrypted only on screen; ← → for the next one), and files go in or come out only after you confirm. The box lists them and reminds you that copies you take out aren't protected."]],
   ["2026-12-18.7", ["New: the Vault (Tools → Vault). Keep files on your PC that only your vault password opens. They're encrypted on your device before they leave it, so the PC only holds scrambled pieces, and nobody, not even someone with your code, can open, change or delete them without the password. There's no reset: keep the password safe."]],
   ["2026-12-18.6", ["3D models have sharper textures. Detailed paints the colours on a finer grid, and with Pixal3D the side facing the camera takes its colours straight from your picture."]],
   ["2026-12-18.5", ["3D models: the button above the message box now picks the quality: Fast, Standard or Detailed (instead of Strength)"]],
