@@ -97,27 +97,27 @@ function pfViewPics(pics, at) {
     actions: (f, v) => [
       ["Use in chat", async () => { PF.sel = { spec: pfSpecOf(f), f }; v.close(); await pfUse(); }, "primary"],
       ["Download", async () => { try { const j = await pfCall("/pcfiles/read", { spec: pfSpecOf(f), b64: true }); download(f.name, new Blob([b64ToU8(j.b64)], { type: j.mime })); } catch (e) { toast(e.message); } }],
-      ["Delete", async () => { try { await pfCall("/pcfiles/trash", { spec: pfSpecOf(f) }); toast(f.name + " is in the recycle bin"); v.drop(); if (PF.root + ":" + PF.path === dir) pfGo(); } catch (e) { toast("Couldn't delete: " + e.message); } }, "danger"],
+      ["Delete", async () => { if (!confirm(`Delete ${f.name} for good? It can't be brought back.`)) return; try { await pfCall("/pcfiles/trash", { spec: pfSpecOf(f) }); toast(f.name + " is deleted"); v.drop(); if (PF.root + ":" + PF.path === dir) pfGo(); } catch (e) { toast("Couldn't delete: " + e.message); } }, "danger"],
     ],
   });
 }
-// The app's own recycle bin (host/bin.js): what was deleted here, and pictures from deleted chats. None of it shows up anywhere
-// else (PC files, the AI, the Monitor page). Put back, or deleted for good (that goes to the Windows Recycle Bin).
+// The app's own recycle bin (host/bin.js): only pictures no chat holds whose chat isn't known (what the user deletes is gone at once).
+// None of it shows up anywhere else (PC files, the AI, the Monitor page). Put back, or deleted for good; after 7 days it goes by itself.
 const binCall = (path, body) => pfCall(path, body || {});
 async function pfBin() {
   $("#pfPrev").hidden = true;
-  $("#pfCrumb").innerHTML = '<small class="pf-bin-note">Pictures from deleted chats, and what you delete here. Nothing in it shows up anywhere else. “Delete for good” moves it to the Windows Recycle Bin.</small>';
+  $("#pfCrumb").innerHTML = '<small class="pf-bin-note">Pictures no chat holds any more. They are deleted for good after 7 days. What you delete yourself, and the pictures and 3D models of chats you delete, are gone at once.</small>';
   const box = $("#pfList"); box.innerHTML = '<div class="empty-note">Loading…</div>';
   let j; try { j = await binCall("/pcfiles/bin/list"); } catch (e) { box.innerHTML = `<div class="empty-note">${esc(/Unknown request/.test(e.message) ? "Your PC runs an older Moonbase. Update the Windows app to get the recycle bin." : e.message)}</div>`; return; }
   box.innerHTML = "";
   if (!j.items.length) { box.innerHTML = '<div class="empty-note">The recycle bin is empty.</div>'; return; }
   const from = (it) => { const [root, ...rest] = String(it.from || "").split(":"); const r = (PF.roots.find((x) => x.id === root) || {}).name || root; const dir = rest.join(":").split("/").slice(0, -1).join("/"); return r + (dir ? " › " + dir : ""); };
-  const sub = (it) => (it.why === "chat deleted" ? "From a deleted chat" : "Deleted") + " · " + new Date(it.at).toLocaleDateString() + " · from " + from(it) + (it.dir ? "" : " · " + fsize(it.size));
+  const sub = (it) => (it.why === "chat deleted" || it.why === "no chat holds it" ? "No chat holds it" : "Deleted") + " · " + new Date(it.at).toLocaleDateString() + " · from " + from(it) + (it.dir ? "" : " · " + fsize(it.size));
   const restore = async (it) => { try { const r = await binCall("/pcfiles/bin/restore", { id: it.id }); toast(r.name + " is back in " + from(it)); return true; } catch (e) { toast("Couldn't put it back: " + e.message); } };
-  const forGood = async (it) => { try { await binCall("/pcfiles/bin/delete", { id: it.id }); toast(it.name + " is in the Windows Recycle Bin"); return true; } catch (e) { toast("Couldn't delete it: " + e.message); } };
+  const forGood = async (it) => { try { await binCall("/pcfiles/bin/delete", { id: it.id }); toast(it.name + " is deleted"); return true; } catch (e) { toast("Couldn't delete it: " + e.message); } };
   const head = document.createElement("div"); head.className = "pf-bin-head";
   head.innerHTML = `<span>${j.items.length} item${j.items.length === 1 ? "" : "s"}</span>`;
-  head.appendChild(armBtn("Empty the recycle bin", "Delete all for good?", async () => { try { const r = await binCall("/pcfiles/bin/empty"); toast(r.deleted + " moved to the Windows Recycle Bin"); } catch (e) { toast(e.message); } pfBin(); }));
+  head.appendChild(armBtn("Empty the recycle bin", "Delete all for good?", async () => { try { const r = await binCall("/pcfiles/bin/empty"); toast(r.deleted + " deleted for good"); } catch (e) { toast(e.message); } pfBin(); }));
   box.appendChild(head);
   const pics = j.items.filter((it) => !it.dir && IMG.test(it.mime));
   for (const it of j.items) {
@@ -144,16 +144,16 @@ function armBtn(label, sure, act) {
   };
   return b;
 }
-// Delete: asks twice (the button turns into "Sure?"), then the PC moves it to the app's recycle bin. Only the user can do this, the Agent can't.
+// Delete: asks twice (the button turns into "Sure?"), then the PC deletes it for good. Only the user can do this, the Agent can't.
 function pfTrashBtn(f) {
-  const b = document.createElement("button"); b.type = "button"; b.className = "pf-del"; b.title = "Delete (to the recycle bin)"; b.setAttribute("aria-label", "Delete " + f.name);
+  const b = document.createElement("button"); b.type = "button"; b.className = "pf-del"; b.title = "Delete for good"; b.setAttribute("aria-label", "Delete " + f.name);
   b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   let armed = 0;
   b.onclick = async (e) => {
     e.stopPropagation();
     if (!armed) { armed = setTimeout(() => { armed = 0; b.classList.remove("armed"); b.textContent = ""; b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'; }, 3500); b.classList.add("armed"); b.textContent = f.dir ? "Delete folder?" : "Sure?"; return; }
     clearTimeout(armed); b.disabled = true;
-    try { await pfCall("/pcfiles/trash", { spec: PF.root + ":" + (PF.path ? PF.path + "/" : "") + f.name }); toast(f.name + " is in the recycle bin"); pfGo(); }
+    try { await pfCall("/pcfiles/trash", { spec: PF.root + ":" + (PF.path ? PF.path + "/" : "") + f.name }); toast(f.name + " is deleted"); pfGo(); }
     catch (err) { toast("Couldn't delete: " + err.message); b.disabled = false; }
   };
   return b;

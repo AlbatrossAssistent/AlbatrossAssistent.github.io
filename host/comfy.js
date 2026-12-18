@@ -85,19 +85,27 @@ function models() {
 
 let starting = null, child = null;
 const alive = () => child && child.exitCode === null && !child.killed;
-function ensureRunning(log, status = () => {}) {
+// what ComfyUI was started for: "3d" (TRELLIS.2) or "" (pictures, video, songs); the 3D model needs other memory settings
+let startedFor = "";
+// 3D (TRELLIS.2) is five models one after another (cut-out, vision, shape, texture, two decoders), and how much memory the texture
+// stage needs depends on the object. --highvram turns ComfyUI's dynamic VRAM off: once the graphics card is full, Windows quietly moves
+// the rest into the RAM and every step gets ~50-100× slower (23 minutes instead of 12 seconds for the colours, seen 2026-12-16 and
+// 2026-12-18). Without it, dynamic VRAM watches the card's free memory (other programs' too) and moves models out before it fills up.
+const VRAM_3D = (process.env.MOONBASE_3D_VRAM || "").split(/\s+/).filter(Boolean);
+function ensureRunning(log, status = () => {}, kind = "") {
   if (starting) return starting;
   starting = (async () => {
     if (await up()) return;
     // still starting from an earlier request (from a slow disk this takes minutes): wait for it, don't start a second one
     if (!alive()) {
-      log("Starting ComfyUI for image generation…");
+      log(kind === "3d" ? "Starting ComfyUI for 3D models…" : "Starting ComfyUI for image generation…");
+      startedFor = kind;
       const out = fs.openSync(path.join(process.env.ALBATROSS_DATA || __dirname, "comfyui.log"), "a");
       child = spawn(path.join(COMFY_DIR, "python_embeded", "python.exe"),
         ["-s", path.join("ComfyUI", "main.py"), "--windows-standalone-build", "--listen", "127.0.0.1", "--port", new URL(COMFY).port || "8188", "--disable-auto-launch",
          // keep the image model and its text encoder on the graphics card between pictures: the text encoder is stored
          // in 8-bit (half the memory, barely any quality difference) so both fit in 12 GB and nothing gets swapped out
-         "--fp8_e4m3fn-text-enc", "--highvram",
+         ...(kind === "3d" ? VRAM_3D : ["--fp8_e4m3fn-text-enc", "--highvram"]),
          // pinning 6+ GB of RAM squeezes a 16 GB PC into swapping while a model loads
          // (don't add --disable-mmap: it reads whole model files into RAM first, which is far worse with 16 GB)
          "--disable-pinned-memory",
@@ -300,7 +308,8 @@ async function generate(body, emit, signal, log) {
   try {
     // out of the time frame, or another picture model than last time (it has to come from disk anyway, and the old one would
     // stay in the RAM next to it): start from a fresh ComfyUI
-    if ((expired() || (lastModel && lastModel !== name && loaded)) && (await up()) && !(await queueBusy())) {
+    const kind = is3d(name) ? "3d" : "";
+    if ((expired() || (lastModel && lastModel !== name && loaded) || startedFor !== kind) && (await up()) && !(await queueBusy())) {
       log(expired() ? `More than ${keepMinutes()} min since the last picture: loading ${name.split(":")[0]} fresh` : `Switching to ${name.split(":")[0]}: restarting ComfyUI so the old model leaves the memory`);
       emit({ model: body.model, status: "Restarting the picture engine…", done: false });
       await killComfy();
@@ -321,7 +330,7 @@ async function generateOnce(body, emit, signal, log) {
   if (!hasPython() || !hasFiles(name)) throw new Error(`${name} isn't fully installed on this PC`);
   const t0 = Date.now();
   const status = (text) => emit({ model: name, status: text, done: false });
-  await ensureRunning(log, status);
+  await ensureRunning(log, status, is3d(name) ? "3d" : "");
   const clamp = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Math.round(Number(v) || d)));
   const opts = {
     prompt: String(body.prompt || ""),

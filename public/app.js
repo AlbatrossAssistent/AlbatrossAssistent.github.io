@@ -1482,7 +1482,7 @@ function deleteChat(c) {
 let pendingDelete = null;
 function confirmInline(c) {
   if (pendingDelete === c) { pendingDelete = null; return true; }
-  pendingDelete = c; toast("Click delete again to confirm"); setTimeout(() => { if (pendingDelete === c) pendingDelete = null; }, 3000);
+  pendingDelete = c; toast("Click delete again: the chat and its pictures and 3D models are deleted for good"); setTimeout(() => { if (pendingDelete === c) pendingDelete = null; }, 3000);
   return false;
 }
 const TYPE_ICON = {
@@ -8249,8 +8249,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-16.4";
+const APP_VERSION = "2026-12-18.1";
 const WHATS_NEW = [
+  ["2026-12-18.1", ["3D models are much faster: up to 30 times faster, and no more runs that take hours. The PC now manages the graphics card’s memory for 3D itself, also while a game or browser uses part of it.", "Deleting now really deletes. A chat you delete, or a message, takes its pictures and 3D models off the PC at once. So does Delete in PC files. Only pictures no chat holds any more wait in the recycle bin, for 7 days."]],
   ["2026-12-16.4", ["3D models: pick “trellis2:comfyui (3D)” and describe something, or attach a photo. Your PC makes a 3D model with real materials (metal, roughness, normal maps). Open it in 3D right in the chat: turn it, zoom in, change the light, or look at each material channel.", "New: Nodes (Tools → Nodes). Connect boxes with wires: text → AI → picture → 3D model → 3D viewer. What one box makes goes into the next.", "Lists have a 3D step: it turns the pictures of the step before into 3D models."]],
   ["2026-12-16.3", ["In the Playground, the AI now takes whatever you write in its replies as its own words. The “written by you” and “edited by you” marks are only for you. To tell the AI anyway, switch on “Tell the AI what you wrote” in the Playground's settings."]],
   ["2026-12-16.2", ["The Playground now looks like a normal chat, with its settings beside it. Edit any message with ✎, including the AI's own replies. Anything you write or change in a reply is marked “written by you” or “edited by you”, and the AI is told those words came from you."]],

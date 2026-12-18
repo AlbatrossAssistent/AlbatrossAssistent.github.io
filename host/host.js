@@ -810,8 +810,18 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
   }
   if (typeof p === "string" && p.startsWith("/chats/")) {
     let status = 500, out;
-    try { const [uid, b] = await account.fromBody(body); [status, out] = chatStore.handle(method, p, b, note, uid); } catch (e) { status = e.status || 500; out = { error: e.message }; }
-    if (p === "/chats/delete" && status === 200) require("./bin").sweepSoon(chatStore.ROOT, note);     // its pictures go to the app's recycle bin
+    try {
+      const [uid, b] = await account.fromBody(body);
+      // deleting a chat, or saving one without some of its messages, deletes their pictures and 3D models for good (bin.js)
+      const bin = require("./bin"), olds = [];
+      if (p === "/chats/delete" || p === "/chats/put") {
+        let j = {}; try { j = JSON.parse(b || "{}"); } catch {}
+        const ids = p === "/chats/put" ? [j.chat && j.chat.id] : Array.isArray(j.ids) ? j.ids : [j.id];
+        for (const id of ids.slice(0, 500)) { try { const [st, r] = chatStore.handle("POST", "/chats/get", JSON.stringify({ id }), () => {}, uid); if (st === 200) olds.push(r.chat); } catch {} }
+        [status, out] = chatStore.handle(method, p, b, note, uid);
+        if (status === 200 && !(out && out.kept)) for (const old of olds) bin.forget(uid, bin.droppedFrom(old, p === "/chats/put" ? j.chat : null), chatStore.ROOT, note);
+      } else [status, out] = chatStore.handle(method, p, b, note, uid);
+    } catch (e) { status = e.status || 500; out = { error: e.message }; }
     reply({ k: "m", s: status, c: "application/json" }); reply({ k: "d", d: JSON.stringify(out) }); reply({ k: "e" });
     return send({ type: "end", id });
   }
