@@ -20,6 +20,16 @@ const FILES = {
 };
 const DETAILS = { family: "trellis2", parameter_size: "4B", format: "comfyui", threed: true, pbr: true };
 
+// Pixal3D (Tencent ARC, SIGGRAPH 2026): the same pipeline and decoders, its own model, and a picture reading that ties every
+// pixel to the 3D grid through the camera (so the shape keeps closer to the picture). The camera's field of view comes from
+// MoGe (geometry estimation). Same template as above, switch set to Pixal3D. Comfy-Org's files: MIT; Tencent's own model
+// page names its own terms (check them before selling what it makes).
+const PIXAL = {
+  NAME: "pixal3d:comfyui",
+  FILES: { ...FILES, model: ["diffusion_models", "pixal3d_int8_convrot.safetensors"], moge: ["geometry_estimation", "moge_2_vitl_normal_fp16.safetensors"] },
+  DETAILS: { ...DETAILS, family: "pixal3d" },
+};
+
 // how detailed: "fast" for a quick look, "high" as in ComfyUI's template (4K textures, 700k faces before baking)
 const QUALITY = {
   fast: { upsample: 1024, remesh: 512, faces: 200000, unwrap: 2048, texture: 2048, normal: 1024, ao: 512, aoSamples: 32 },
@@ -32,21 +42,22 @@ const QUALITY = {
 const STRENGTH = { min: 2, max: 12, normal: 7.5 };
 const strengthOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(STRENGTH.max, Math.max(STRENGTH.min, n)) : STRENGTH.normal; };
 
-function workflow({ image, quality = "standard", seed, strength }) {
+function workflow({ image, quality = "standard", seed, strength, model = NAME }) {
+  const pixal = model === PIXAL.NAME, F = pixal ? PIXAL.FILES : FILES;
   const Q = QUALITY[quality] || QUALITY.standard;
   const g = strengthOf(strength);
   const s = Number.isFinite(seed) ? Math.abs(Math.round(seed)) % 2 ** 32 : Math.floor(Math.random() * 2 ** 32);
   const K = (model, positive, negative, latent, sd, steps, cfg, scheduler = "normal") => ({ class_type: "KSampler", inputs: { model, seed: sd, steps, cfg, sampler_name: "euler", scheduler, positive, negative, latent_image: latent, denoise: 1 } });
-  return {
+  const w = {
     // the picture: background removed, the subject cropped square (pad_factor 1.0 for TRELLIS.2)
     1: { class_type: "LoadImage", inputs: { image } },
     2: { class_type: "LoadBackgroundRemovalModel", inputs: { bg_removal_name: FILES.bg[1] } },
     3: { class_type: "RemoveBackground", inputs: { bg_removal_model: ["2", 0], image: ["1", 0] } },
-    4: { class_type: "ImageCropToMask", inputs: { images: ["1", 0], masks: ["3", 0], width: 1024, height: 1024, pad_factor: 1.0, grow_mask: 0, background: "#000000" } },
+    4: { class_type: "ImageCropToMask", inputs: { images: ["1", 0], masks: ["3", 0], width: 1024, height: 1024, pad_factor: pixal ? 1.1 : 1.0, grow_mask: 0, background: "#000000" } },
     5: { class_type: "CLIPVisionLoader", inputs: { clip_name: FILES.vision[1] } },
     6: { class_type: "Trellis2Conditioning", inputs: { clip_vision_model: ["5", 0], image: ["4", 0] } },
     // the model, tuned per stage as in the original pipeline (CFG override + rescale)
-    10: { class_type: "UNETLoader", inputs: { unet_name: FILES.model[1], weight_dtype: "default" } },
+    10: { class_type: "UNETLoader", inputs: { unet_name: F.model[1], weight_dtype: "default" } },
     11: { class_type: "CFGOverride", inputs: { model: ["10", 0], cfg: 1, start_percent: 0.667, end_percent: 1 } },
     12: { class_type: "RescaleCFG", inputs: { model: ["11", 0], multiplier: 0.7 } },
     13: { class_type: "ModelSamplingSD3", inputs: { model: ["12", 0], shift: 5 } },
@@ -84,10 +95,18 @@ function workflow({ image, quality = "standard", seed, strength }) {
     60: { class_type: "DecimateMesh", inputs: { mesh: ["42", 0], target_face_count: 30000, placement_mode: "midpoint" } },
     61: { class_type: "SaveGLB", inputs: { mesh: ["60", 0], filename_prefix: "3d/moonbase-preview" } },
   };
+  if (pixal) {
+    // the camera's field of view from the picture (MoGe), then Pixal3D's pixel-aligned conditioning in place of TRELLIS.2's
+    w[7] = { class_type: "LoadMoGeModel", inputs: { model_name: F.moge[1] } };
+    w[8] = { class_type: "MoGeInference", inputs: { moge_model: ["7", 0], image: ["4", 0], resolution_level: 9, fov_x_degrees: 0, batch_size: 4, force_projection: true, apply_mask: true, refine_steps: 3 } };
+    w[9] = { class_type: "MoGeGeometryToFOV", inputs: { moge_geometry: ["8", 0], axis: "horizontal", unit: "degrees" } };
+    w[6] = { class_type: "Pixal3DConditioning", inputs: { clip_vision_model: ["5", 0], image: ["4", 0], camera_angle_x: ["9", 0] } };
+  }
+  return w;
 }
 // what each stage is called while it runs (for the progress line)
 // [node]: [stage key (the page draws its timeline from these), words]
-const STAGE = { 3: ["cut", "Cutting out the subject"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 49: ["save", "Saving the model"] };
+const STAGE = { 3: ["cut", "Cutting out the subject"], 8: ["cut", "Measuring the camera"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 49: ["save", "Saving the model"] };
 const STAGES = Object.fromEntries(Object.entries(STAGE).map(([k, v]) => [k, v[1]]));
 const PREVIEW_NODE = "61";
 
@@ -121,4 +140,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, QUALITY, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
