@@ -94,6 +94,7 @@ let startedFor = "";
 // 2026-12-18). Without it, dynamic VRAM watches the card's free memory (other programs' too) and moves models out before it fills up.
 const VRAM_3D = (process.env.MOONBASE_3D_VRAM || "").split(/\s+/).filter(Boolean);
 function ensureRunning(log, status = () => {}, kind = "") {
+  if (global.albatrossHold && global.albatrossHold.comfy) return Promise.reject(new Error("ComfyUI is being moved to another drive (Settings → Storage). Try again when it is done."));
   if (starting) return starting;
   starting = (async () => {
     if (hasPython()) syncNodes(log);
@@ -819,4 +820,4 @@ async function upscaleHandle(p, body) {
   return [404, { error: "Unknown sharpen request" }];
 }
 
-module.exports = { M, COMFY_DIR, hasPython, syncCustom, upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow, applyAvoid, zimageWorkflow, qwenWorkflow, fluxWorkflow, omnigenWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };
+module.exports = { stop: killComfy, M, COMFY_DIR, hasPython, syncCustom, upscaleHandle, upscaleInstalled, _test: { fetchResumable, upscaleWorkflow, applyAvoid, zimageWorkflow, qwenWorkflow, fluxWorkflow, omnigenWorkflow }, songInstalled, songState, makeSong, serveSong, songHandle, get MODEL() { return defaultModel(); }, isComfy, models, generate, free, release, setKeep, state, installed, bytes, warm, retireOutdated };

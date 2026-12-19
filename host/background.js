@@ -56,6 +56,7 @@ function runtimeCopy() {
 
 let starting = false;
 async function startOllama() {
+  if (global.albatrossHold && global.albatrossHold.ollama) return;     // its models are being moved to another drive (storage.js)
   if (starting) return;
   starting = true;
   try {
@@ -91,6 +92,7 @@ async function startOllama() {
   if (!(await up())) { console.log("Starting Ollama"); await startOllama(); }
   else console.log("Ollama was already running");
 
+  global.albatrossStartOllama = () => { if (!starting) startOllama(); };
   process.argv.push("--no-panel", "--background");
   require("./host.js");
   // Ollama can stop while the host keeps running (an app update ended it, it crashed, someone quit it in the tray): without it

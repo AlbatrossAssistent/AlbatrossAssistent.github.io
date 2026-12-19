@@ -895,7 +895,7 @@ window.albatrossSelfTest = async function (w) {
         { id: "ollama", group: "Models and add-ons", title: "Chat models (Ollama)", what: "Models", path: "C:/Moonbase/Ollama/models", exists: true, bytes: 50 * 1024 ** 3, files: 88, more: true },
         { id: "songs", group: "Your things", title: "Songs", what: "Songs", path: "C:/x/songs", exists: false, bytes: 0, files: 0, more: false },
       ];
-      window.pcCall = async (path, body, method) => { calls.push((method || "POST") + " " + path + (body && body.id ? ":" + body.id : "")); if (path === "/pc/storage") return { places, disk: { drive: "C:", free: 200 * 1024 ** 3, total: 900 * 1024 ** 3 } }; return { ok: true }; };
+      window.pcCall = async (path, body, method) => { calls.push((method || "POST") + " " + path + (body && body.id ? ":" + body.id : "")); if (path === "/pc/storage") return { places, disk: { drive: "C:", free: 200 * 1024 ** 3, total: 900 * 1024 ** 3 } }; if (path === "/pc/storage/backups") return { backups: [], folder: "C:/x/Backups" }; return { ok: true }; };
       connected = true;
       try {
         openSettings("storage"); await new Promise((r) => setTimeout(r, 300));
@@ -918,15 +918,83 @@ window.albatrossSelfTest = async function (w) {
       return JSON.stringify(out);
     })()`));
     const bad = [];
-    if (!o.on || o.heads !== "This device|Your PC|Online") bad.push("sections " + o.heads);
+    if (!o.on || o.heads !== "This device|Your PC|Backups|Online") bad.push("sections " + o.heads);
     if (o.groups !== "Your things|Models and add-ons") bad.push("groups " + o.groups);
     if (!/^1\.5 GB80 files$/.test(o.chats) || !/^50\.0 GB\+88 files$/.test(o.models)) bad.push("sizes " + o.chats + " / " + o.models);
     if (o.path !== "C:/Users/x/AppData/Local/Albatross/Chats") bad.push("path " + o.path);
     if (!o.missing) bad.push("a folder that isn't there yet can still be opened");
     if (!/200\.0 GB free of 900\.0 GB/.test(o.sub) || !/uses 51\.5 GB/.test(o.sub)) bad.push("totals " + o.sub);
-    if (o.calls !== "GET /pc/storage,POST /pc/storage/open:ollama") bad.push("calls " + o.calls);
+    if (o.calls !== "GET /pc/storage,GET /pc/storage/backups,POST /pc/storage/open:ollama") bad.push("calls " + o.calls);
     if (o.device < 5) bad.push("this device's rows: " + o.device);
     if (!/Connect to your PC/.test(o.off)) bad.push("without a PC: " + o.off);
+    return bad.length ? bad.join(" | ") : true;
+  });
+  await tryIt("Settings → Storage: clean-ups count first and ask, models you don't use, moving to another drive, a full drive warned, backup and restore", async () => {
+    const o = JSON.parse(await w.eval(`(async () => {
+      const orig = window.pcCall, origConfirm = window.confirm, origConnect = window.connect, keepConn = connected, keepModels = models, calls = [], asked = [], out = {};
+      window.connect = async () => { calls.push("connect"); };
+      const GB = 1024 ** 3, now = Date.now(); let moving = null;
+      const places = [
+        { id: "ollama", group: "Models and add-ons", title: "Chat models (Ollama)", what: "Models", path: "C:/Moonbase/Ollama/models", exists: true, bytes: 40 * GB, files: 9, clean: [], movable: true },
+        { id: "comfy", group: "Models and add-ons", title: "Picture engine (ComfyUI)", what: "ComfyUI", path: "C:/Moonbase/ComfyUI", real: "E:/Moonbase/ComfyUI", exists: true, bytes: 30 * GB, files: 9, movable: true,
+          clean: [{ task: "comfy-temp", title: "ComfyUI's temp files", what: "Previews. Deleted." }] },
+      ];
+      window.pcCall = async (path, body, method) => {
+        calls.push((method || "POST") + " " + path + (body ? " " + JSON.stringify(body).slice(0, 160) : ""));
+        if (path === "/pc/storage") return { places, disk: { drive: "C:/", free: 2 * GB, total: 900 * GB }, low: [{ drive: "C:/", free: 2 * GB, total: 900 * GB, full: true }], move: moving };
+        if (path === "/pc/storage/clean") return body.dry ? { files: 3, bytes: 3 * 1024 ** 2 } : { files: 3, of: 3, bin: false };
+        if (path === "/pc/loadtimes") return { used: { "big:70b": now - 40 * 86400e3, "daily:8b": now - 3600e3, since: now - 90 * 86400e3 } };
+        if (path === "/pc/storage/drives") return { drives: [{ drive: "C:/", free: 2 * GB, total: 900 * GB }, { drive: "D:/", free: 500 * GB, total: 1000 * GB }, { drive: "F:/", free: 5 * GB, total: 64 * GB }] };
+        if (path === "/pc/storage/move") return { move: moving = { id: body.id, title: "Chat models (Ollama)", to: "D:/Moonbase/Ollama models", phase: "copying", total: 40 * GB, copied: 0, done: false, at: now } };   // (and the list says so from now on)
+        if (path === "/pc/storage/backups") return { backups: [{ name: "Moonbase backup 2026-12-19 10-00-00.zip", bytes: 2e6, at: now }], folder: "C:/x/Backups" };
+        if (path === "/pc/storage/backup") return { name: "b.zip", bytes: 1e6, parts: { chats: 2, vaults: 1, tools: 0, device: 3 } };
+        if (path === "/pc/storage/restore") return { got: { chats: 1, vaults: 0, tools: 0 }, device: null };
+        return { ok: true };
+      };
+      window.confirm = (q) => { asked.push(q); return !/this device's settings/.test(q); };
+      models = [{ name: "daily:8b", size: 5 * GB }, { name: "big:70b", size: 40 * GB }, { name: "cloudy:cloud", size: 1, cloud: true }];
+      connected = true;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      try {
+        openSettings(); switchTab("storage"); await wait(300);
+        const box = document.querySelector("#storageBox");
+        out.warn = box.querySelector(".st-warn")?.textContent || "";
+        out.real = box.querySelector('[data-id="comfy"] .st-real')?.textContent || "";
+        out.ollamaActs = [...box.querySelectorAll('[data-id="ollama"] .st-acts button')].map((b) => b.textContent).join("|");
+        out.step = 1; box.querySelector('[data-id="comfy"] [data-clean]').click(); await wait(80);
+        out.clean = calls.filter((c) => c.includes("/pc/storage/clean")).join(" ; ");
+        out.cleanAsk = asked[0] || "";
+        out.step = 2; box.querySelector('[data-id="ollama"] [data-unused]').click(); await wait(80);
+        out.unused = [...box.querySelectorAll('[data-id="ollama"] .st-model')].map((r) => r.dataset.name + "=" + r.querySelector("small").textContent).join(" ; ");
+        out.step = 3; box.querySelector('[data-id="ollama"] .st-model button').click(); await wait(50);
+        out.removed = calls.filter((c) => c.includes("/pc/modeldelete")).join(" ; "); out.reconnected = calls.includes("connect");
+        out.step = 4; box.querySelector('[data-id="ollama"] [data-unused]').click(); box.querySelector('[data-id="comfy"] [data-move]').click(); await wait(80);
+        out.comfyDrives = [...box.querySelectorAll('[data-id="comfy"] [data-drive]')].map((b) => b.dataset.drive + (b.disabled ? "(no room)" : "") + "=" + b.firstChild.textContent).join(" ; ");
+        out.step = 5; box.querySelector('[data-id="comfy"] [data-drive="D:/"]').click(); await wait(80);
+        out.move = calls.filter((c) => c.includes("/pc/storage/move")).join(" ; ");
+        out.moving = box.querySelector(".st-move")?.textContent || "";
+        out.step = 6; document.querySelector("#stBackupNow").click(); await wait(80);
+        out.backup = calls.find((c) => c.includes("/pc/storage/backup ")) || "";
+        out.step = 7; box.querySelector("#stBackup [data-restore]").click(); await wait(80);
+        out.restore = calls.filter((c) => c.includes("/pc/storage/restore")).join(" ; ");
+        document.querySelector("#settings").close();
+      } catch (e) { out.err = "step " + out.step + ": " + e.message; } finally { window.pcCall = orig; window.confirm = origConfirm; window.connect = origConnect; connected = keepConn; models = keepModels; }
+      return JSON.stringify(out);
+    })()`));
+    const bad = o.err ? [o.err] : [];
+    if (!/Drive C:\/ is full: 2\.0 GB free/.test(o.warn)) bad.push("warning " + o.warn);
+    if (!/Moved to E:\/Moonbase\/ComfyUI/.test(o.real)) bad.push("moved " + o.real);
+    if (o.ollamaActs !== "Models you don't use|Move to another drive") bad.push("ollama actions " + o.ollamaActs);
+    if (!/"dry":true/.test(o.clean.split(" ; ")[0] || "") || !/comfy-temp/.test(o.clean) || o.clean.split(" ; ").length !== 2 || /"dry":true/.test(o.clean.split(" ; ")[1])) bad.push("clean " + o.clean);
+    if (!/3 files, 3\.0 MB/.test(o.cleanAsk)) bad.push("clean question " + o.cleanAsk);
+    if (o.unused !== "big:70b=used 40 days ago ; daily:8b=used today") bad.push("unused " + o.unused);
+    if (!/modeldelete \{"name":"big:70b"\}/.test(o.removed)) bad.push("remove " + o.removed);
+    if (!o.reconnected) bad.push("the model list isn't refreshed after a removal");
+    if (o.comfyDrives !== "C:/(no room)=Back to C:/ ; D:/=To D:/ ; F:/(no room)=To F:/") bad.push("drives " + o.comfyDrives);
+    if (!/"id":"comfy","drive":"D:\/"/.test(o.move)) bad.push("move " + o.move);
+    if (!/Copying: 0 bytes of 40\.0 GB/.test(o.moving)) bad.push("progress " + o.moving);
+    if (!/burrow\.settings/.test(o.backup)) bad.push("backup sends this device's settings: " + o.backup);
+    if (!/"device":false/.test(o.restore) || !/Moonbase backup 2026-12-19 10-00-00\.zip/.test(o.restore)) bad.push("restore " + o.restore);
     return bad.length ? bad.join(" | ") : true;
   });
   await tryIt("help: the Settings tab lists the tours and What's this? explains a click", async () => {

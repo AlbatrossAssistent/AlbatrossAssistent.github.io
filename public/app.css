@@ -3098,3 +3098,20 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
 #storageBox .st-size.ok { color: var(--accent); }
 #storageBox .st-total b { font-weight: 700; }
 #storageBox .st-none { opacity: .55; }
+#storageBox .st-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#storageBox .st-acts .btn { font-size: 12px; }
+#storageBox .st-real code { font-size: 11.5px; overflow-wrap: anywhere; }
+#storageBox .st-panel { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+#storageBox .st-panel > small { color: var(--muted); }
+#storageBox .st-model { display: flex; align-items: center; gap: 10px; }
+#storageBox .st-model > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+#storageBox .st-model small { color: var(--muted); }
+#storageBox .st-drives { display: flex; flex-wrap: wrap; gap: 6px; }
+#storageBox .st-drives .btn { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+#storageBox .st-drives .btn small { color: var(--muted); font-size: 11px; }
+#storageBox .st-warn { margin: 6px 0 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; background: rgba(255, 159, 10, .14); border: 1px solid rgba(255, 159, 10, .45); }
+#storageBox .st-warn.full { background: rgba(255, 69, 58, .14); border-color: rgba(255, 69, 58, .5); }
+#storageBox .st-move { margin: 6px 0 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#storageBox .st-move small { color: var(--muted); }
+#storageBox .st-move.bad { border-color: rgba(255, 69, 58, .5); }
+#storageBox .st-move progress { width: 100%; height: 6px; accent-color: var(--accent); }

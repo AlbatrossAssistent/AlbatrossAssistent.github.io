@@ -1210,6 +1210,13 @@ async function learnPC() {
     if (j.mac || j.publicIp) store.set("wakeAutoAt", Date.now());
     showDetected(); updatePowerBox(connected);
     if (moved) toast("Your PC is on a different network now: the detected set has its new address");
+    // a drive on the PC getting full (storage.js lowDisk): said at most every six hours, with the way to Settings → Storage
+    const low = (j.lowDisk || []).sort((x, y) => x.free - y.free)[0];
+    if (low && Date.now() - (+store.get("lowDiskSeen", 0) || 0) > 6 * 3600e3) {
+      store.set("lowDiskSeen", Date.now());
+      const gb = (low.free / 2 ** 30).toFixed(low.free < 10 * 2 ** 30 ? 1 : 0);
+      setTimeout(() => toast(`Your PC's drive ${low.drive} is ${low.full ? "full" : "almost full"}: ${gb} GB free`, { action: "See what takes space", onAction: () => { openSettings(); switchTab("storage"); } }), moved ? 2500 : 0);
+    }
   } catch { learnedAt = 0; }
 }
 // what Turn on wakes: two separate sets, each used whole and never mixed with the other:
@@ -8362,8 +8369,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.1";
+const APP_VERSION = "2026-12-19.2";
 const WHATS_NEW = [
+  ["2026-12-19.2", ["Storage: clean-ups, models you don't use, moving big folders to another drive, backup and restore, a warning when a drive gets full"]],
   ["2026-12-19.1", ["VS Code tool: VS Code on your PC, fitted to this screen's shape with readable text, its shortcuts in the bar"]],
   ["2026-12-18.14", ["New in Settings: Storage shows where Moonbase keeps everything, on this device, on your PC and online, with sizes. Click a path to copy it, or Open to see the folder on the PC. Keep it safe asks the browser never to clear Moonbase's storage when the disk is full."]],
   ["2026-12-18.13", ["Fixes found by a stricter self-check: the closed sidebar shows only its icons again; What's this? no longer keeps catching clicks after it ends; a model's reasoning can't flash into the answer while it streams; PDFs read on the Moonbase server's website again; a List step pasted as several lines no longer doubles; the phone gets the shopping list's aisles again; voice mode names the pages it read before the search results."]],

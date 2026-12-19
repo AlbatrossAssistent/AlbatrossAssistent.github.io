@@ -94,7 +94,7 @@ const pcPower = {
   async handle(method, p, body, note) {
     // + wake: the Wake-on-LAN settings someone typed in on one of the devices, kept here so every device connected to this PC
     // gets the same ones (the newest wins, by its time)
-    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform, wake: state.wake || null }];
+    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform, wake: state.wake || null, lowDisk: require("./storage").lowDisk() }];
     if (method === "POST" && p === "/pc/wake") {
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
       const str = (v, n) => String(v || "").trim().slice(0, n);
@@ -107,15 +107,14 @@ const pcPower = {
       const cpus = os.cpus();
       return [200, { name: NAME, cpu: cpuLast, coresPct: coreLast, net: await netRates(), cpuName: (cpus[0]?.model || "").trim(), cores: cpus.length, memUsedGB: (os.totalmem() - os.freemem()) / 1e9, memTotalGB: os.totalmem() / 1e9, uptimeH: os.uptime() / 3600, gpu: await gpuStats(), disk, locked: await isLocked().catch(() => lockCache.v) }];
     }
-    if (method === "GET" && p === "/pc/loadtimes") return [200, { times: loadTimes.all() }];
+    if (method === "GET" && p === "/pc/loadtimes") return [200, { times: loadTimes.all(), used: loadTimes.lastUsed() }];
     if (method === "POST" && p === "/pc/loadtime") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: loadTimes.record(j.model, j.secs) }]; }
     // + when Albatross Gluco last sent a reading (Home → Extension apps)
     // (+ glucoLink, so the website can read Gluco's mailbox on the server while this PC is off)
     if (method === "GET" && p === "/pc/devices") return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }];
     if (method === "POST" && p === "/pc/devices") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} if (j.me) seeDevice(j.me); return [200, { devices: drops.list(), gluco: shortcuts.glucose().got || 0, glucoLink: shortcuts.glucoLink() }]; }
     // Settings → Storage: where everything is kept on this PC (guests never get here: /pc/ is closed to them)
-    if (method === "GET" && p === "/pc/storage") return [200, require("./storage").list()];
-    if (method === "POST" && p === "/pc/storage/open") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return require("./storage").open(String(j.id || "")); }
+    if (p === "/pc/storage" || p.startsWith("/pc/storage/")) return (await require("./storage").handle(method, p, body, note)) || [404, { error: "Unknown storage request" }];
     if (method === "GET" && p === "/pc/extorigins") return [200, { origins: require("./browserext").origins() }];   // the paired Chrome extensions (app.js, the sidebar)
     if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
     if (p === "/pc/whatsapp" || p === "/pc/whatsapp/windows") {
@@ -1149,6 +1148,7 @@ async function pollOllama() {
     const ps = await (await fetch(OLLAMA + "/api/ps", { signal: AbortSignal.timeout(2500) })).json();
     o.up = true;
     o.models = (ps.models || []).map((m) => ({ name: m.name, size: m.size, vram: m.size_vram, context: m.context_length, expires: m.expires_at }));
+    loadTimes.used(o.models.map((m) => m.name));           // when each model was last in memory (Settings → Storage: models you don't use)
     if (!o.version) o.version = (await (await fetch(OLLAMA + "/api/version", { signal: AbortSignal.timeout(2500) })).json()).version || "";
   } catch {
     o.up = false; o.models = []; o.version = "";
