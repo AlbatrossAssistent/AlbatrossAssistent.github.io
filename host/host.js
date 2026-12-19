@@ -130,6 +130,7 @@ const pcPower = {
       const [uid, payload] = await account.fromBody(body);
       return require("./beamchat").handle(method, uid, payload);
     }
+    if (p === "/pc/sunline") return require("./sunline").handle(method);
     if (p === "/pc/hostupdate") return hostUpdate.handle(method, body);
     if (method === "POST" && p === "/pc/handover") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return hostUpdate.stepAside(String(j.token || "")); }
     if (method === "POST" && p === "/pc/forgetdevice") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, { ok: drops.forget(j.id) }]; }

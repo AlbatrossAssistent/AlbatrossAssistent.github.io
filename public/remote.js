@@ -213,7 +213,7 @@ function shell() {
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
     </div>
     <div id="rdDetails" hidden><span></span> <button type="button" id="rdRetry" hidden>Retry live video</button></div>
-    <div class="rd-keys"${R.app ? " hidden" : ""}><button type="button" id="rdFindWindow" aria-expanded="false" aria-controls="rdWindows">Bring a window here</button></div>
+    <div class="rd-keys"${R.app ? " hidden" : ""}><button type="button" id="rdFindWindow" aria-expanded="false" aria-controls="rdWindows">Bring a window here</button><button type="button" id="rdSunline">Play Sunline</button></div>
     ${R.app ? '<div class="rd-keys"><button type="button" id="rdZoomOut" title="Smaller text in VS Code">Text −</button><button type="button" id="rdZoomIn" title="Larger text in VS Code">Text +</button><button type="button" id="rdRefit" title="Fit the window to this screen again">Fit again</button></div>' : ""}
     <div class="rd-windows" id="rdWindows" hidden>
       <select class="rd-sel" id="rdWindow" aria-label="Open windows"></select>
@@ -1308,6 +1308,8 @@ window.remoteOpen = function () {
   if (R.app) { R.fitWant = false; R.coverWant = false; R.screens = []; R.screen = null; }
   $("#goRemote")?.classList.toggle("on", !R.app); $("#goVSCode")?.classList.toggle("on", !!R.app);
   shell();
+  $("#rdSunline").hidden = !!R.app || window.isGuestMode();
+  $("#rdSunline").onclick = () => window.playSunline();
   if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
   syncVisibleHeight();
   window.visualViewport?.addEventListener("resize", syncVisibleHeight);

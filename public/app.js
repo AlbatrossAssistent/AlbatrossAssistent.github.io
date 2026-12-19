@@ -1418,6 +1418,76 @@ async function pcCall(path, body, method = "POST", shared = false) {
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
   return j;
 }
+// Start on the connected owner PC, open the player on the device that tapped.
+// Keep pairing data out of URLs, history, storage, notifications and logs.
+let sunlinePanel;
+window.playSunline = async function () {
+  if (guestMode) return toast("Sunline is available to the PC owner.");
+  if (!connected) return toast("Connect to your PC first (Home → Connect).");
+  if (sunlinePanel?.open) return;
+  const dialog = sunlinePanel = document.createElement("dialog");
+  dialog.style.cssText = "width:min(390px,92vw);padding:24px;line-height:1.5";
+  dialog.innerHTML = '<h2 style="margin:0">Sunline 2</h2><p role="status">Connecting Tailscale and starting the game host on your PC…</p>' +
+    '<details hidden><summary style="cursor:pointer">Show pairing code</summary><output style="font:600 24px monospace;letter-spacing:.14em"></output><p>Use within five minutes. Keep this code private.</p></details>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px"><button type="button" class="btn">Close</button><a class="btn primary" target="_blank" rel="noreferrer" hidden>Open game</a></div>';
+  (document.fullscreenElement || document.body).appendChild(dialog);
+  const status = dialog.querySelector("p"), link = dialog.querySelector("a"), details = dialog.querySelector("details");
+  let tab, origin, pin, timer, sent = false;
+  const native = window.AlbatrossAndroid || window.albatrossDesktop;
+  const forget = () => {
+    window.removeEventListener("message", receive);
+    clearTimeout(timer);
+    pin = "";
+    details.hidden = true;
+    dialog.querySelector("output").textContent = "";
+  };
+  function receive(event) {
+    if (!pin || event.source !== tab || event.origin !== origin || !dialog.open || guestMode) return;
+    if (event.data === "sunline-ready" && !sent) {
+      sent = true;
+      tab.postMessage({ type: "sunline-pair", code: pin }, origin);
+    } else if (event.data === "sunline-joined" && sent) {
+      forget();
+      dialog.close();
+    }
+  }
+  dialog.onclose = () => { forget(); dialog.remove(); };
+  dialog.querySelector("button").onclick = () => dialog.close();
+  dialog.showModal();
+  // Reserve the browsing context during the tap so Safari permits it.
+  if (!native) {
+    try {
+      tab = window.open("about:blank", "_blank");
+      if (tab) {
+        tab.document.title = "Starting Sunline";
+        tab.document.body.style.cssText = "color:#f3f5ef;background:#101615;display:grid;place-items:center;height:90vh;font:18px system-ui";
+        tab.document.body.textContent = "Connecting to Sunline on your PC…";
+      }
+    } catch { tab = null; }
+  }
+  try {
+    const result = await pcCall("/pc/sunline", {});
+    if (!dialog.open || guestMode) { tab?.close(); return; }
+    if (!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net:8443$/.test(result.url) ||
+        !/^\d{8}$/.test(result.code)) throw new Error("The PC returned an invalid game address.");
+    origin = result.url;
+    pin = result.code;
+    link.href = origin;
+    link.hidden = details.hidden = false;
+    dialog.querySelector("output").textContent = pin;
+    status.textContent = "Your PC is ready. Connect this device to Tailscale. If the game asks for a code, use the one below.";
+    timer = setTimeout(forget, 290000);
+    if (native) location.assign(origin);
+    else if (tab && !tab.closed) {
+      window.addEventListener("message", receive);
+      tab.location.replace(origin + "/#albatross");
+    }
+  } catch (e) {
+    tab?.close();
+    status.textContent = /unknown|404/i.test(e.message) ? "Update Albatross on the PC to launch Sunline." : e.message;
+  }
+};
+
 let sleepArmed = 0;
 $("#sleepBtn").onclick = async () => {
   if (Date.now() - sleepArmed > 4000) { sleepArmed = Date.now(); $("#sleepText").textContent = "Click again"; setTimeout(() => ($("#sleepText").textContent = "Sleep"), 4000); return; }
@@ -6547,6 +6617,7 @@ function renderHome() {
       ["mail", I.mail, "Mail", "inbox, write", "owner"],
     ]],
     ["This PC", [
+      ["sunline", svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3 11q9-5 18 0M4 13l6 1 1 7m9-8-6 1-1 7"/>'), "Play Sunline", "start private game hosting and open the drive with Tailscale", "owner"],
       ["remote", I.remote, "Remote desktop", "screen, mouse, keyboard", "owner"],
       ["vscode", $("#goVSCode svg").outerHTML, "VS Code", "code editor on your PC, fitted to this screen", "owner"],
       ["sidepanel", I.panel, "Side panel", "explain the screen, control the PC", "desk"],
@@ -6641,6 +6712,7 @@ function renderHome() {
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
+    else if (g === "sunline") window.playSunline();
     else if (g === "remote") { if (window.remoteAppMode && window.remoteAppMode()) window.remoteClose(); setView("remote"); }
     else if (g === "vscode") window.vscodeOpen();
     else if (g === "browser") setView("browser");
@@ -8369,8 +8441,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.9";
+const APP_VERSION = "2026-12-19.10";
 const WHATS_NEW = [
+  ["2026-12-19.10", ["Play Sunline from Home or Remote desktop. Your Windows PC starts the private game host and your device opens the game over Tailscale."]],
   ["2026-12-19.9", ["Remote desktop opens again after an update (a slow start no longer blocks it), and the Chrome extension and Moonbase Browser links come back after the host hands over"]],
   ["2026-12-19.8", ["Gluco carbs from a photo: the PC gets a sharper photo, works out the dish first, and always uses its best picture model"]],
   ["2026-12-19.7", ["The host keeps running while the Windows app updates: a new host starts next to the old one and takes over in about a second. Switch it off under PC → Host"]],
