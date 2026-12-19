@@ -2,7 +2,6 @@ package io.github.albatrossassistent.gluco
 
 import android.content.Context
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.models.beta.AnthropicBeta
 import com.anthropic.models.beta.messages.BetaBase64ImageSource
 import com.anthropic.models.beta.messages.BetaContentBlockParam
 import com.anthropic.models.beta.messages.BetaImageBlockParam
@@ -51,7 +50,7 @@ object Carbs {
 2. For each, estimate the weight in grams (or millilitres for drinks) from the plate, cutlery, packaging and hands in view.
 3. For each, estimate the carbohydrates in grams from typical nutrition values for that amount.
 Foods without carbohydrates (meat, fish, eggs, cheese, most vegetables in small amounts) are listed with carbs 0.
-Be realistic, not cautious in either direction. Say in "notes" what makes the estimate uncertain (hidden sauce, portion hard to judge, unknown recipe).
+Be realistic, not cautious in either direction. Never leave a food out because you are unsure: give your best educated guess. Say in "notes" what makes the estimate uncertain (hidden sauce, portion hard to judge, unknown recipe).
 Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0}],"notes":"…"}"""
 
     /** runs on a background thread; [say] tells the screen what is happening */
@@ -90,7 +89,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
     private fun pc(hook: String, b64: String, note: String): Result {
         val id = http("$hook/carbs", JSONObject().put("img", b64).put("note", note).toString()).optString("id")
         if (id.isEmpty()) throw Exception("The PC didn't start (update Moonbase on the PC)")
-        val until = System.currentTimeMillis() + 200_000L
+        val until = System.currentTimeMillis() + 90_000L
         while (System.currentTimeMillis() < until) {
             Thread.sleep(2500)
             val j = http("$hook/carbs/$id", null)
@@ -110,33 +109,36 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
                 .build()
             val text = BetaTextBlockParam.builder().text(PROMPT + if (note.isNotBlank()) "\nThe person says about this meal: $note" else "").build()
             val params = MessageCreateParams.builder()
-                .model("claude-opus-5-5")
-                .maxTokens(16000L)
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                .fallbacksDefault()
+                .model("claude-haiku-5-5")     // the light Claude: thinks before it answers, a fraction of a cent a photo
+                .maxTokens(8000L)
                 .addUserMessageOfContentBlockParams(listOf(BetaContentBlockParam.ofImage(image), BetaContentBlockParam.ofText(text)))
                 .build()
             val msg = client.beta().messages().create(params)
             if (msg.stopReason().map { it.toString() }.orElse("") == "refusal") throw Exception("Claude declined to look at this photo")
             val out = msg.content().mapNotNull { b -> b.text().map { it.text() }.orElse(null) }.joinToString("")
             val json = out.substring(out.indexOf('{').coerceAtLeast(0), (out.lastIndexOf('}') + 1).coerceAtLeast(0))
-            return parse(JSONObject(json), "Claude")
+            return parse(JSONObject(json), "Claude Haiku")
         } finally { client.close() }
     }
 
-    // Gemini (Google AI Studio key, generativelanguage.googleapis.com): the key goes in a header, never in the address. The newest
-    // Flash model by its alias first, a fixed one if the alias isn't there.
+    // Gemini (Google AI Studio key, generativelanguage.googleapis.com): the key goes in a header, never in the address. The light
+    // Flash-Lite model (quick, cheap, a free tier) with a short think first; without the think if a model doesn't take it; the
+    // fixed name if the alias isn't there.
     private fun gemini(key: String, b64: String, note: String): Result {
-        val body = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
-                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
-                .put(JSONObject().put("text", PROMPT + if (note.isNotBlank()) "\nThe person says about this meal: $note" else "")))))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2))
-            .toString()
+        fun body(think: Boolean): String {
+            val config = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2)
+            if (think) config.put("thinkingConfig", JSONObject().put("thinkingBudget", 1024))
+            return JSONObject()
+                .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
+                    .put(JSONObject().put("text", PROMPT + if (note.isNotBlank()) "\nThe person says about this meal: $note" else "")))))
+                .put("generationConfig", config).toString()
+        }
         var last: Exception? = null
-        for (model in listOf("gemini-flash-latest", "gemini-2.5-flash")) {
+        for ((model, think) in listOf("gemini-flash-lite-latest" to true, "gemini-flash-lite-latest" to false, "gemini-2.5-flash-lite" to true, "gemini-2.5-flash-lite" to false)) {
+            val body = body(think)
             val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000; conn.readTimeout = 120_000
+            conn.connectTimeout = 10_000; conn.readTimeout = 60_000
             conn.requestMethod = "POST"; conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("x-goog-api-key", key)
@@ -144,7 +146,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             val j = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
-            if (code == 404) { last = Exception("model $model not found"); continue }
+            if (code == 404 || (code == 400 && think)) { last = Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "model $model: HTTP $code"); continue }
             if (code !in 200..299) throw Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "HTTP $code")
             val cand = j.optJSONArray("candidates")?.optJSONObject(0)
                 ?: throw Exception(if (j.optJSONObject("promptFeedback")?.has("blockReason") == true) "Gemini declined to look at this photo" else "no answer")
@@ -152,7 +154,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             val out = (0 until parts.length()).joinToString("") { parts.optJSONObject(it)?.optString("text") ?: "" }
             if (out.isBlank()) throw Exception(if (cand.optString("finishReason") == "SAFETY") "Gemini declined to look at this photo" else "empty answer")
             val json = out.substring(out.indexOf('{').coerceAtLeast(0), (out.lastIndexOf('}') + 1).coerceAtLeast(0))
-            return parse(JSONObject(json), "Gemini")
+            return parse(JSONObject(json), "Gemini Flash-Lite")
         }
         throw last ?: Exception("no model")
     }
