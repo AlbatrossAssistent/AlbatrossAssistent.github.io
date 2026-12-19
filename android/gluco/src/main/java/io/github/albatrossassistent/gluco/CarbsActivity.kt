@@ -1,5 +1,6 @@
 package io.github.albatrossassistent.gluco
 
+import io.github.albatrossassistent.app.R
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
