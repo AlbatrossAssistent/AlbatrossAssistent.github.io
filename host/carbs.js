@@ -11,20 +11,22 @@ const KEEP = 10 * 60e3;
 
 // The same instructions as Gluco's cloud fallback (Carbs.kt), so both answer alike.
 const PROMPT = `You estimate the carbohydrates in a meal for a person with type 1 diabetes, from one photo.
-1. List every food and drink you can see, separately (e.g. "white rice", "breaded chicken", "ketchup", "cola").
-2. For each, estimate the weight in grams (or millilitres for drinks) from the plate, cutlery, packaging and hands in view.
-3. For each, estimate the carbohydrates in grams from typical nutrition values for that amount.
+1. First work out what the meal is as a whole (the dish, the cuisine, how it is usually made: e.g. "spaghetti bolognese", "döner kebab in flatbread", "muesli with milk"). Use everything in view: packaging, labels, the restaurant, the person's hint. Name it in "dish".
+2. Then list every food and drink in it separately (e.g. "spaghetti", "bolognese sauce", "parmesan"), including what is likely hidden (the bread under the filling, sugar in the sauce).
+3. For each, estimate the weight in grams (or millilitres for drinks) from the plate, cutlery, packaging and hands in view.
+4. For each, estimate the carbohydrates in grams from typical nutrition values for that amount.
 Foods without carbohydrates (meat, fish, eggs, cheese, most vegetables in small amounts) are listed with carbs 0.
-Be realistic, not cautious in either direction. Say in "notes" what makes the estimate uncertain (hidden sauce, portion hard to judge, unknown recipe).
-Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0}],"notes":"…"}`;
+Be realistic, not cautious in either direction. Never leave a food out because you are unsure: give your best educated guess. Say in "notes" what makes the estimate uncertain (hidden sauce, portion hard to judge, unknown recipe).
+Answer only with JSON of this shape: {"dish":"…","items":[{"food":"…","grams":0,"carbs":0}],"notes":"…"}`;
 
 const SCHEMA = {
   type: "object",
   properties: {
+    dish: { type: "string" },          // first, so the model names the dish before it splits it up
     items: { type: "array", items: { type: "object", properties: { food: { type: "string" }, grams: { type: "number" }, carbs: { type: "number" } }, required: ["food", "grams", "carbs"] } },
     notes: { type: "string" },
   },
-  required: ["items", "notes"],
+  required: ["dish", "items", "notes"],
 };
 
 const capsCache = new Map();
@@ -35,13 +37,12 @@ async function caps(model) {
   capsCache.set(model, c);
   return c;
 }
-// a model that can see: one already in memory first, else the biggest installed one (they judge portions better)
+// the biggest installed model that can see (they know dishes and judge portions far better; a small one already in memory, like
+// llava, guessed badly), up to 14 GB so it fits on the graphics card
 async function visionModel() {
   try {
-    const ps = await (await fetch(OLLAMA + "/api/ps", { signal: AbortSignal.timeout(2000) })).json();
-    for (const m of ps.models || []) if (!/embed/i.test(m.name) && (await caps(m.name)).includes("vision")) return m.name;
     const tags = await (await fetch(OLLAMA + "/api/tags", { signal: AbortSignal.timeout(4000) })).json();
-    const all = (tags.models || []).filter((m) => !/embed/i.test(m.name)).sort((a, b) => (b.size || 0) - (a.size || 0));
+    const all = (tags.models || []).filter((m) => !/embed/i.test(m.name) && (m.size || 0) <= 14e9).sort((a, b) => (b.size || 0) - (a.size || 0));
     for (const m of all) if ((await caps(m.name)).includes("vision")) return m.name;
   } catch {}
   return "";
@@ -53,7 +54,7 @@ function clean(j) {
   const items = (Array.isArray(j && j.items) ? j.items : []).slice(0, 20)
     .map((i) => ({ food: String((i && i.food) || "").trim().slice(0, 80), grams: num(i && i.grams, 5000), carbs: num(i && i.carbs, 500) }))
     .filter((i) => i.food);
-  return { items, total: items.reduce((s, i) => s + i.carbs, 0), notes: String((j && j.notes) || "").trim().slice(0, 400) };
+  return { items, total: items.reduce((s, i) => s + i.carbs, 0), notes: [String((j && j.dish) || "").trim().slice(0, 80), String((j && j.notes) || "").trim().slice(0, 400)].filter(Boolean).join(". ") };
 }
 
 async function analyse(img, note) {
@@ -81,7 +82,7 @@ function hook(method, id, body) {
   if (method === "POST") {
     let j; try { j = JSON.parse(body || "{}"); } catch { return [400, { error: "Not JSON" }]; }
     const img = String(j.img || "");
-    if (!/^[A-Za-z0-9+/=]{1000,70000}$/.test(img)) return [400, { error: "No photo, or it is too big" }];
+    if (!/^[A-Za-z0-9+/=]{1000,600000}$/.test(img)) return [400, { error: "No photo, or it is too big" }];
     if ([...jobs.values()].filter((x) => x.state === "working").length >= 2) return [429, { error: "The PC is still on the last photo" }];
     const job = { id: crypto.randomUUID(), at: Date.now(), state: "working" };
     jobs.set(job.id, job);

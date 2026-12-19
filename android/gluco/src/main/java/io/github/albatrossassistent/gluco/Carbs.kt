@@ -42,28 +42,36 @@ object Carbs {
         prefs(c).edit().putString("gemini", t).apply(); return null
     }
     private fun hook(c: Context) = (Glucose.prefs(c).getString("hook", "") ?: "").takeIf { it.startsWith("https://") }
+    fun hasGemini(c: Context) = gemini(c).isNotEmpty()
+    fun hasClaude(c: Context) = key(c).isNotEmpty()
+    fun hasPc(c: Context) = hook(c) != null
     fun state(c: Context): JSONObject = JSONObject().put("on", on(c)).put("cloud", key(c).isNotEmpty()).put("gemini", gemini(c).isNotEmpty()).put("pc", hook(c) != null)
 
     // the same instructions as the PC's (host/carbs.js), so both answer alike
     private const val PROMPT = """You estimate the carbohydrates in a meal for a person with type 1 diabetes, from one photo.
-1. List every food and drink you can see, separately (e.g. "white rice", "breaded chicken", "ketchup", "cola").
-2. For each, estimate the weight in grams (or millilitres for drinks) from the plate, cutlery, packaging and hands in view.
-3. For each, estimate the carbohydrates in grams from typical nutrition values for that amount.
+1. First work out what the meal is as a whole (the dish, the cuisine, how it is usually made: e.g. "spaghetti bolognese", "döner kebab in flatbread", "muesli with milk"). Use everything in view: packaging, labels, the restaurant, the person's hint. Name it in "dish".
+2. Then list every food and drink in it separately (e.g. "spaghetti", "bolognese sauce", "parmesan"), including what is likely hidden (the bread under the filling, sugar in the sauce).
+3. For each, estimate the weight in grams (or millilitres for drinks) from the plate, cutlery, packaging and hands in view.
+4. For each, estimate the carbohydrates in grams from typical nutrition values for that amount.
 Foods without carbohydrates (meat, fish, eggs, cheese, most vegetables in small amounts) are listed with carbs 0.
 Be realistic, not cautious in either direction. Never leave a food out because you are unsure: give your best educated guess. Say in "notes" what makes the estimate uncertain (hidden sauce, portion hard to judge, unknown recipe).
-Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0}],"notes":"…"}"""
+Answer only with JSON of this shape: {"dish":"…","items":[{"food":"…","grams":0,"carbs":0}],"notes":"…"}"""
 
     /** runs on a background thread; [say] tells the screen what is happening */
-    fun analyse(c: Context, jpegB64: String, note: String, say: (String) -> Unit): Result {
+    // [small]: the photo small enough for an older PC host (60 KB); [big]: sharper, for everything else. [only]: "pc", "gemini" or
+    // "claude" to ask just that one (the result screen's "Ask … instead")
+    fun analyse(c: Context, small: String, big: String, note: String, only: String? = null, say: (String) -> Unit): Result {
         val errors = mutableListOf<String>()
-        hook(c)?.let { h ->
-            try { say("Asking your PC…"); return pc(h, jpegB64, note) } catch (e: Exception) { errors += "PC: " + (e.message ?: e.javaClass.simpleName) }
+        val jpegB64 = big
+        if (only == null || only == "pc") hook(c)?.let { h ->
+            try { say("Asking your PC…"); return try { pc(h, big, note) } catch (e: Exception) { if (big != small && (e.message ?: "").contains("too big")) pc(h, small, note) else throw e } }
+            catch (e: Exception) { errors += "PC: " + (e.message ?: e.javaClass.simpleName) }
         }
-        if (gemini(c).isNotEmpty()) {
+        if ((only == null || only == "gemini") && gemini(c).isNotEmpty()) {
             try { say(if (errors.isEmpty()) "Asking Gemini…" else "Your PC didn't answer. Asking Gemini…"); return gemini(gemini(c), jpegB64, note) }
             catch (e: Exception) { errors += "Gemini: " + (e.message ?: e.javaClass.simpleName) }
         }
-        if (key(c).isNotEmpty()) {
+        if ((only == null || only == "claude") && key(c).isNotEmpty()) {
             try { say(if (errors.isEmpty()) "Asking Claude…" else if (errors.size == 1 && errors[0].startsWith("PC")) "Your PC didn't answer. Asking Claude…" else "Asking Claude…"); return cloud(key(c), jpegB64, note) }
             catch (e: Exception) { errors += "Claude: " + (e.message ?: e.javaClass.simpleName) }
         }
@@ -121,9 +129,9 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
         } finally { client.close() }
     }
 
-    // Gemini (Google AI Studio key, generativelanguage.googleapis.com): the key goes in a header, never in the address. The light
-    // Flash-Lite model (quick, cheap, a free tier) with a short think first; without the think if a model doesn't take it; the
-    // fixed name if the alias isn't there.
+    // Gemini (Google AI Studio key, generativelanguage.googleapis.com): the key goes in a header, never in the address. Flash with a
+    // short think (it knows dishes far better than Flash-Lite, and the short think keeps it quick), then Flash-Lite; without the think
+    // if a model doesn't take it.
     private fun gemini(key: String, b64: String, note: String): Result {
         fun body(think: Boolean): String {
             val config = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2)
@@ -135,7 +143,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
                 .put("generationConfig", config).toString()
         }
         var last: Exception? = null
-        for ((model, think) in listOf("gemini-flash-lite-latest" to true, "gemini-flash-lite-latest" to false, "gemini-2.5-flash-lite" to true, "gemini-2.5-flash-lite" to false)) {
+        for ((model, think) in listOf("gemini-flash-latest" to true, "gemini-flash-latest" to false, "gemini-flash-lite-latest" to true, "gemini-2.5-flash" to true)) {
             val body = body(think)
             val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
             conn.connectTimeout = 10_000; conn.readTimeout = 60_000
@@ -146,7 +154,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             val j = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
-            if (code == 404 || (code == 400 && think)) { last = Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "model $model: HTTP $code"); continue }
+            if (code == 404 || code == 400) { last = Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "model $model: HTTP $code"); continue }
             if (code !in 200..299) throw Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "HTTP $code")
             val cand = j.optJSONArray("candidates")?.optJSONObject(0)
                 ?: throw Exception(if (j.optJSONObject("promptFeedback")?.has("blockReason") == true) "Gemini declined to look at this photo" else "no answer")
@@ -154,7 +162,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             val out = (0 until parts.length()).joinToString("") { parts.optJSONObject(it)?.optString("text") ?: "" }
             if (out.isBlank()) throw Exception(if (cand.optString("finishReason") == "SAFETY") "Gemini declined to look at this photo" else "empty answer")
             val json = out.substring(out.indexOf('{').coerceAtLeast(0), (out.lastIndexOf('}') + 1).coerceAtLeast(0))
-            return parse(JSONObject(json), "Gemini Flash-Lite")
+            return parse(JSONObject(json), "Gemini (" + model.removePrefix("gemini-").removeSuffix("-latest") + ")")
         }
         throw last ?: Exception("no model")
     }
@@ -170,6 +178,7 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             if (food.isEmpty()) null else Item(food, num(o.opt("grams"), 5000), num(o.opt("carbs"), 500))
         }.toMutableList()
         if (items.isEmpty()) throw Exception("no food recognised")
-        return Result(items, j.optString("notes").trim().take(400), by)
+        val dish = j.optString("dish").trim().take(80)
+        return Result(items, listOf(dish, j.optString("notes").trim().take(400)).filter { it.isNotEmpty() }.joinToString(". "), by)
     }
 }

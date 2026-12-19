@@ -50,7 +50,7 @@
         </activity>
         <!-- carbs from a photo: opened by the button on CamAPS's meal screen (CamapsScreen); the camera app writes the photo
              into Gluco's cache through the file provider below -->
-        <activity android:name="io.github.albatrossassistent.gluco.CarbsActivity" android:exported="false" android:excludeFromRecents="true"
+        <activity android:name="io.github.albatrossassistent.gluco.CarbsActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos"
             android:exported="false" android:grantUriPermissions="true">

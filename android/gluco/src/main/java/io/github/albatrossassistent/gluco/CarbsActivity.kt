@@ -35,7 +35,8 @@ import java.io.File
  */
 class CarbsActivity : Activity() {
     private val photo by lazy { File(cacheDir, "carbs").apply { mkdirs() }.let { File(it, "meal.jpg") } }
-    private var b64 = ""
+    private var b64 = ""          // small: an older PC host takes at most 60 KB
+    private var big = ""          // sharp: about 1600 px, for the PC and the cloud
     private var dark = true
     private lateinit var body: LinearLayout
     private val fg get() = if (dark) Color.WHITE else Color.BLACK
@@ -82,17 +83,42 @@ class CarbsActivity : Activity() {
             for (q in intArrayOf(75, 60, 45)) {
                 val out = ByteArrayOutputStream(); small.compress(Bitmap.CompressFormat.JPEG, q, out)
                 val s = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                if (s.length <= 60_000) { b64 = s; photo.delete(); return small }
+                if (s.length <= 60_000) { b64 = s; big = sharp(bmp, turn); photo.delete(); return small }
             }
             side = side * 3 / 4
         }
     }
 
-    private fun ask(pic: Bitmap?, note: String) {
+    // the sharp copy: 1600 px on the long side (food is recognised by its texture), at most about 450 KB of base64
+    private fun sharp(bmp: Bitmap, turn: Float): String {
+        var side = 1600
+        while (true) {
+            val k = side.toFloat() / maxOf(bmp.width, bmp.height)
+            val m = Matrix().apply { if (k < 1f) postScale(k, k); postRotate(turn) }
+            val pic = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            for (q in intArrayOf(85, 75)) {
+                val out = ByteArrayOutputStream(); pic.compress(Bitmap.CompressFormat.JPEG, q, out)
+                val s = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                if (s.length <= 450_000 || side <= 896) return s
+            }
+            side = side * 3 / 4
+        }
+    }
+
+    // back to CamAPS (its screen as it was, with the meal form): Gluco's own screen must not come up instead, or nothing can be typed
+    private fun backToCamaps() {
+        for (pkg in getString(R.string.camaps_packages).split(',')) {
+            val i = packageManager.getLaunchIntentForPackage(pkg) ?: continue
+            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); break } catch (_: Exception) {}
+        }
+        finish()
+    }
+
+    private fun ask(pic: Bitmap?, note: String, only: String? = null) {
         show("Looking at your meal…", pic)
         Thread {
             try {
-                val r = Carbs.analyse(this, b64, note) { msg -> runOnUiThread { status?.text = msg } }
+                val r = Carbs.analyse(this, b64, big.ifEmpty { b64 }, note, only) { msg -> runOnUiThread { status?.text = msg } }
                 runOnUiThread { results(r, pic) }
             } catch (e: Exception) { runOnUiThread { show("Couldn't estimate: " + (e.message ?: ""), pic, failed = true) } }
         }.start()
@@ -119,7 +145,7 @@ class CarbsActivity : Activity() {
         status = text(msg, 16f, if (failed) 0xFFE57373.toInt() else fg).also { body.addView(it) }
         if (failed && b64.isNotEmpty()) body.addView(button("Try again", true) { ask(pic, "") })
         if (failed || b64.isEmpty()) body.addView(button("Take another photo") { takePhoto() })
-        body.addView(button("Cancel") { finish() })
+        body.addView(button("Cancel") { backToCamaps() })
     }
 
     private fun results(r: Carbs.Result, pic: Bitmap?) {
@@ -153,7 +179,7 @@ class CarbsActivity : Activity() {
         body.addView(text("This is an estimate from a photo. Check the grams in CamAPS before it gives insulin.", 14f, 0xFFFFB74D.toInt()))
         enter.setOnClickListener {
             CamapsScreen.fillCarbs(this, sum())
-            finish()
+            backToCamaps()
         }
         body.addView(enter)
         refresh()
@@ -162,7 +188,11 @@ class CarbsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) } }
         body.addView(hint)
         body.addView(button("Ask again") { ask(pic, hint.text.toString().trim()) })
+        // a second opinion from another AI (with the hint too)
+        if (!r.by.startsWith("Gemini") && Carbs.hasGemini(this)) body.addView(button("Ask Gemini instead") { ask(pic, hint.text.toString().trim(), "gemini") })
+        if (!r.by.startsWith("Claude") && Carbs.hasClaude(this)) body.addView(button("Ask Claude instead") { ask(pic, hint.text.toString().trim(), "claude") })
+        if (!r.by.startsWith("PC") && Carbs.hasPc(this)) body.addView(button("Ask your PC instead") { ask(pic, hint.text.toString().trim(), "pc") })
         body.addView(button("Take another photo") { takePhoto() })
-        body.addView(button("Cancel") { finish() })
+        body.addView(button("Cancel") { backToCamaps() })
     }
 }

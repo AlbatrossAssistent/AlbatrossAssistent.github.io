@@ -371,7 +371,8 @@ function handleHook(req, res, url) {
   if (times.length >= 30) return sendJson(res, 429, { error: "Too many in a minute. Wait a little." });
   times.push(now); hookUse.set(ip, times);
   let body = "";
-  req.on("data", (c) => { body += c; if (body.length > 65536) req.destroy(); });
+  const most = /\/carbs$/.test(url.pathname) ? 640 * 1024 : 65536;      // a meal photo (Gluco's carbs from a photo) is bigger
+  req.on("data", (c) => { body += c; if (body.length > most) req.destroy(); });
   req.on("end", () => {
     const alexa = req.method === "POST" && isAlexa(body);
     const host = hosts.get(code);

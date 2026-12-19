@@ -8369,8 +8369,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.7";
+const APP_VERSION = "2026-12-19.8";
 const WHATS_NEW = [
+  ["2026-12-19.8", ["Gluco carbs from a photo: the PC gets a sharper photo, works out the dish first, and always uses its best picture model"]],
   ["2026-12-19.7", ["The host keeps running while the Windows app updates: a new host starts next to the old one and takes over in about a second. Switch it off under PC → Host"]],
   ["2026-12-19.6", ["Remote desktop: in full screen the Win key, Alt+Tab and other system keys go to the PC instead of this computer. Hold Esc to leave full screen"]],
   ["2026-12-19.5", ["Gluco: carbs from a photo. Your PC looks at the meal photo and estimates the weight and carbs of each food for Gluco to fill in"]],
