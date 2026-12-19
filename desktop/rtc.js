@@ -375,6 +375,6 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   };
   server.listen(0, "127.0.0.1", writeInfo);
   const keep = setInterval(writeInfo, 10000); keep.unref && keep.unref();
-  return { stop, close() { ipcMain.removeHandler("rtc-capture-frame"); clearInterval(keep); stop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
+  return { stop, active: () => !!cur, close() { ipcMain.removeHandler("rtc-capture-frame"); clearInterval(keep); stop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
 }
 module.exports = { create };

@@ -6,7 +6,7 @@
 //  - lives in the tray next to the clock; can start with Windows (then it starts hidden, so the host is ready for your phone)
 //  - can make the host start when the PC boots, before anyone signs in (control center → Start at boot)
 //  - updates itself: new versions come from GitHub, download in the background and install when the app restarts
-const { app, BrowserWindow, WebContentsView, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut, clipboard, safeStorage } = require("electron");
+const { app, BrowserWindow, WebContentsView, Tray, Menu, shell, session, nativeImage, nativeTheme, dialog, ipcMain, Notification, screen, desktopCapturer, globalShortcut, clipboard, safeStorage, powerMonitor } = require("electron");
 const { execFile } = require("child_process");
 // Remote desktop's live video (rtc.js) tells the other device to show every frame the moment it's decoded instead of holding it in a
 // buffer for smoothness (WebRTC's playout delay 0, what game streaming uses): measured here, 33 ms less buffer on the other side
@@ -365,6 +365,20 @@ function startUpdates() {
   const look = () => { if (update && update.ready) return; lastLook = Date.now(); autoUpdater.checkForUpdates().catch((e) => noteUpdateError(e)); };
   setInterval(look, 5 * 60e3);
   app.on("browser-window-focus", () => { if (Date.now() - lastLook > 2 * 60e3) look(); });
+  // A downloaded update with the window open used to wait until the window was closed, sometimes for days (and no newer one came
+  // meanwhile). Now it installs by itself once nobody uses Moonbase: nothing touched on the PC for 10 minutes, or the window not in
+  // front for 20. Never during a remote desktop session. An open window comes back after the update; one in the tray stays there.
+  let lastUsed = Date.now();
+  setInterval(() => {
+    if (win && !win.isDestroyed() && win.isFocused()) lastUsed = Date.now();
+    if (!(update && update.ready) || installUpdate.busy || starting) return;
+    if (rtc && rtc.active && rtc.active()) return;
+    let idle = 0; try { idle = powerMonitor.getSystemIdleTime(); } catch {}
+    const away = Date.now() - lastUsed >= 20 * 60e3;
+    if (idle < 600 && !away) return;
+    console.log("[albatross] installing the waiting update " + update.version + " (" + (idle >= 600 ? "the PC is idle" : "the window isn't in use") + ")");
+    installUpdate({ hidden: !(win && !win.isDestroyed() && win.isVisible()) });
+  }, 60e3);
 }
 // ---------- the self-check after every update ----------
 // The first time a new version starts, Moonbase runs its self-check (public/selftest.js, the same checks as the developer smoke
