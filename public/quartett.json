@@ -1,0 +1,1070 @@
+{
+  "id": "despots-2",
+  "title": "Despots & Tyrants",
+  "source": "https://rochester.edu/college/faculty/hgoemans/data.htm",
+  "edition": "Archigos 2.9",
+  "stats": [
+    {
+      "key": "age",
+      "label": "Age at takeover",
+      "unit": "yr",
+      "high": false
+    },
+    {
+      "key": "years",
+      "label": "Time in power",
+      "unit": "yr",
+      "high": true
+    },
+    {
+      "key": "deaths",
+      "label": "Deaths linked",
+      "unit": "",
+      "high": false
+    },
+    {
+      "key": "ruth",
+      "label": "Ruthlessness",
+      "unit": "/100",
+      "high": true,
+      "satire": true
+    },
+    {
+      "key": "birth",
+      "label": "Date of birth",
+      "unit": "",
+      "high": false
+    }
+  ],
+  "cards": [
+    {
+      "header": {
+        "name": "Adolf Hitler",
+        "country": "Nazi Germany",
+        "period": "1933–1945",
+        "ref": "GMY-1933",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "black",
+          "cut": "part",
+          "moustache": "square",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": -5,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 43,
+        "years": 12,
+        "deaths": 6000000,
+        "ruth": 99,
+        "birth": 18890420
+      },
+      "line": "His plans for Berlin included a dome so big it needed its own skyline.",
+      "scope": "Jewish victims of the Holocaust",
+      "scopeDe": "Jüdische Opfer des Holocaust",
+      "lineDe": "Für Berlin plante er eine Kuppel, die eine eigene Skyline gebraucht hätte.",
+      "source": "https://dac.dk/en/magazine/nazi-architecture-and-propaganda-hitlers-germania",
+      "deathSource": "https://encyclopedia.ushmm.org/content/en/article/the-final-solution",
+      "birthSource": "https://encyclopedia.ushmm.org/content/en/article/adolf-hitler-key-dates"
+    },
+    {
+      "header": {
+        "name": "Benito Mussolini",
+        "country": "Fascist Italy",
+        "period": "1922–1943",
+        "ref": "ITA-1922-2",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 4,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 39,
+        "years": 20,
+        "deaths": 19000,
+        "ruth": 93,
+        "birth": 18830729
+      },
+      "line": "His government even policed pronouns. Italians were told to use voi instead of Lei.",
+      "scope": "Addis Ababa massacre, 1937",
+      "scopeDe": "Massaker von Addis Abeba, 1937",
+      "lineDe": "Seine Regierung überwachte sogar Pronomen. Man sollte voi statt Lei sagen.",
+      "source": "https://www.raiscuola.rai.it/italianoperstranieri/articoli/2021/06/Gli-anni-della-censura-il-Fascismo-e-la-lingua-italiana-a4322873-19c6-49c2-b236-329b4f3716cb.html",
+      "deathSource": "https://hurstpublishers.com/book/addis-ababa-massacre/"
+    },
+    {
+      "header": {
+        "name": "Francisco Franco",
+        "country": "Spain",
+        "period": "1939–1975",
+        "ref": "SPN-1939-2",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 46,
+        "years": 36,
+        "deaths": 50000,
+        "ruth": 91,
+        "birth": 18921204
+      },
+      "line": "In 1940 his Spain moved the clocks forward an hour. Even noon had to fall in line.",
+      "scope": "Postwar executions in Spain",
+      "scopeDe": "Hinrichtungen nach dem Bürgerkrieg",
+      "lineDe": "1940 stellte Spanien die Uhren eine Stunde vor. Selbst der Mittag musste sich fügen.",
+      "source": "https://www.timeanddate.com/time/change/spain?year=1940",
+      "deathSource": "https://www.pure.ed.ac.uk/ws/portalfiles/portal/11871063/A_Spanish_Genocide_Reflections_on_the_post_war_Francoist_repression.pdf#page=3"
+    },
+    {
+      "header": {
+        "name": "Nicolae Ceaușescu",
+        "country": "Romania",
+        "period": "1965–1989",
+        "ref": "RUM-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "curls",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": 6,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 47,
+        "years": 24,
+        "deaths": 162,
+        "ruth": 87,
+        "birth": 19180126
+      },
+      "line": "He commissioned a palace with about 1,100 rooms. Imagine losing the remote.",
+      "scope": "Romanian revolution before 22 Dec 1989",
+      "scopeDe": "Rumänische Revolution vor dem 22.12.1989",
+      "lineDe": "Er ließ einen Palast mit rund 1.100 Räumen bauen. Und wo liegt die Fernbedienung?",
+      "source": "https://www.romanianmonasteries.org/romania/palace-of-the-parliament",
+      "deathSource": "https://www.academia.edu/176591857/The_Romanian_Revolution_in_Court_What_Narratives_about_1989"
+    },
+    {
+      "header": {
+        "name": "Enver Hoxha",
+        "country": "Albania",
+        "period": "1944–1985",
+        "ref": "ALB-1944",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "sweep",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 36,
+        "years": 40,
+        "deaths": 6027,
+        "ruth": 90,
+        "birth": 19081016
+      },
+      "line": "He dotted Albania with concrete bunkers. The landscape got a very expensive case of spots.",
+      "scope": "Political executions under Albanian communism, including after Hoxha",
+      "scopeDe": "Politische Hinrichtungen im kommunistischen Albanien, auch nach Hoxha",
+      "lineDe": "Er übersäte Albanien mit Betonbunkern. Die Landschaft bekam teure Pickel.",
+      "source": "https://www.muzeu-fa.gov.al/english/cold-war/36-bunkerizimi",
+      "deathSource": "https://www.idmc.al/en/media/files/IDMC-vademecum-albania.pdf#page=12"
+    },
+    {
+      "header": {
+        "name": "Erich Honecker",
+        "country": "East Germany",
+        "period": "1971–1989",
+        "ref": "GDR-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "white",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": -6,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 58,
+        "years": 18,
+        "deaths": 1,
+        "ruth": 72,
+        "birth": 19120825
+      },
+      "line": "He sent rocker Udo Lindenberg a shawm. East German diplomacy had a wind section.",
+      "scope": "Chris Gueffroy at the Berlin Wall, 1989",
+      "scopeDe": "Chris Gueffroy an der Berliner Mauer, 1989",
+      "lineDe": "Er schenkte Udo Lindenberg eine Schalmei. Die DDR-Diplomatie hatte eine Bläsergruppe.",
+      "source": "https://static.daad.de/media/daad_de/infos-services-fuer-hochschulen/weiterfuehrende-infos-zu-daad-foerderprogrammen/241111_daad_zdes_magazin_04_2024.pdf#page=17",
+      "deathSource": "https://www.bundesregierung.de/breg-de/schwerpunkte/deutsche-einheit/die-letzten-todesschuesse-an-der-berliner-mauer-419568"
+    },
+    {
+      "header": {
+        "name": "Josip Broz Tito",
+        "country": "Yugoslavia",
+        "period": "1945–1980",
+        "ref": "YUG-1945",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "sweep",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "square",
+          "tilt": 3,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 52,
+        "years": 35,
+        "deaths": 400,
+        "ruth": 78,
+        "birth": 18920507
+      },
+      "line": "His island zoo received an elephant from Indira Gandhi. So much for travelling light.",
+      "scope": "Goli Otok and related camps, 1948–56",
+      "scopeDe": "Goli Otok und weitere Lager, 1948–56",
+      "lineDe": "Sein Inselzoo bekam von Indira Gandhi einen Elefanten. Von wegen leichtes Gepäck.",
+      "source": "https://np-brijuni.hr/en/safari-park",
+      "deathSource": "https://www.ustrcr.cz/wp-content/uploads/2020/12/SI_37_s230-239.pdf#page=4"
+    },
+    {
+      "header": {
+        "name": "Leonid Brezhnev",
+        "country": "Soviet Union",
+        "period": "1964–1982",
+        "ref": "RUS-1964",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "part",
+          "moustache": "none",
+          "detail": "brows",
+          "shape": "square",
+          "tilt": -4,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 57,
+        "years": 18,
+        "deaths": 137,
+        "ruth": 81,
+        "birth": 19061219
+      },
+      "line": "He was named Hero of the Soviet Union four times. His jacket deserved a medal too.",
+      "scope": "Invasion of Czechoslovakia, 1968",
+      "scopeDe": "Einmarsch in die Tschechoslowakei, 1968",
+      "lineDe": "Er wurde viermal Held der Sowjetunion. Sein Jackett hätte auch eine Medaille verdient.",
+      "source": "https://admin.library.oapen.org/bitstream/handle/20.500.12657/105662/9783111625270.pdf?isAllowed=y&sequence=1#page=117",
+      "deathSource": "https://www.rferl.org/a/czechoslovakia-politics-prague-spring/28688205.html"
+    },
+    {
+      "header": {
+        "name": "Fulgencio Batista",
+        "country": "Cuba",
+        "period": "1952–1959",
+        "ref": "CUB-1952",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "slick",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": -5,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 51,
+        "years": 6,
+        "deaths": 4,
+        "ruth": 77,
+        "birth": 19010116
+      },
+      "line": "He raised his own monthly salary from $2,000 to $12,000. Negotiations went well.",
+      "scope": "Humboldt 7, Havana, 1957",
+      "scopeDe": "Humboldt 7, Havanna, 1957",
+      "lineDe": "Er erhöhte sein Monatsgehalt von 2.000 auf 12.000 Dollar. Die Verhandlungen liefen gut.",
+      "source": "https://www.in-cubadora.com/wp-content/uploads/2021/07/heroes-martyrs-and-political-messiahs-in-revolutionary-cuba-1946-1958-by-lillian-guerra.pdf#page=102",
+      "deathSource": "https://www.archives.gov/files/research/jfk/releases/docid-32202130.pdf#page=3"
+    },
+    {
+      "header": {
+        "name": "François Duvalier",
+        "country": "Haiti",
+        "period": "1957–1971",
+        "ref": "HAI-1957-7",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "round",
+          "shape": "long",
+          "tilt": 4,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 50,
+        "years": 13,
+        "deaths": 27,
+        "ruth": 94,
+        "birth": 19070414
+      },
+      "line": "His presidency for life got an official 2.8 million yes votes. So much for the next election.",
+      "scope": "Jérémie massacre, 1964",
+      "scopeDe": "Massaker von Jérémie, 1964",
+      "lineDe": "Offiziell 2,8 Millionen Ja-Stimmen für seine Präsidentschaft auf Lebenszeit. Das war’s mit der nächsten Wahl.",
+      "source": "https://digitallibrary.un.org/record/860973/files/1964-E.pdf#page=129",
+      "deathSource": "https://www.sciencespo.fr/mass-violence-war-massacre-resistance/fr/actualites/liste-chronologique-des-massacres-commis-en-haiti-au-x-xe-siecle/"
+    },
+    {
+      "header": {
+        "name": "Jean-Claude Duvalier",
+        "country": "Haiti",
+        "period": "1971–1986",
+        "ref": "HAI-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": -3,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 19,
+        "years": 14,
+        "deaths": 60,
+        "ruth": 82,
+        "birth": 19510703
+      },
+      "line": "His wedding made the Guinness record books for extravagance. Love came with a colossal invoice.",
+      "scope": "Reported prison deaths, 1971–73",
+      "scopeDe": "Gemeldete Todesfälle in Haft, 1971–73",
+      "lineDe": "Seine prunkvolle Hochzeit kam ins Guinnessbuch. Liebe mit einer gewaltigen Rechnung.",
+      "source": "https://www.washingtonpost.com/world/the_americas/jean-claude-duvalier-ex-haitian-leader-known-as-baby-doc-dies-at-63/2014/10/04/ecdaa2bc-4be3-11e4-b72e-d60a9229cc10_story.html?tid=trending_strip_4",
+      "deathSource": "https://www.amnesty.org/fr/wp-content/uploads/sites/8/2021/07/amr360072011fr.pdf#page=17"
+    },
+    {
+      "header": {
+        "name": "Rafael Trujillo",
+        "country": "Dominican Republic",
+        "period": "1930–1961",
+        "ref": "DOM-1930-2",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "slick",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 6,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 38,
+        "years": 30,
+        "deaths": 10000,
+        "ruth": 96,
+        "birth": 18911024
+      },
+      "line": "He had the capital renamed Ciudad Trujillo. A nameplate on the door seemed too small.",
+      "scope": "Parsley massacre, 1937 · estimate 10,000–30,000",
+      "scopeDe": "Petersilienmassaker 1937 · geschätzt 10.000–30.000",
+      "lineDe": "Er ließ die Hauptstadt Ciudad Trujillo nennen. Ein Türschild war wohl zu klein.",
+      "source": "https://consultoria.gov.do/api/document/3270259#page=2",
+      "deathSource": "https://journals.ku.edu/ygas/article/download/26091/22944#page=3"
+    },
+    {
+      "header": {
+        "name": "Alfredo Stroessner",
+        "country": "Paraguay",
+        "period": "1954–1989",
+        "ref": "PAR-1954-2",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": 0,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 41,
+        "years": 34,
+        "deaths": 59,
+        "ruth": 85,
+        "birth": 19121103
+      },
+      "line": "A city bore his name twice, first as a port and then as a city. Branding mattered.",
+      "scope": "Summary executions recorded by the truth commission",
+      "scopeDe": "Von der Wahrheitskommission erfasste standrechtliche Hinrichtungen",
+      "lineDe": "Erst ein Hafen, dann eine Stadt mit seinem Namen. Markenpflege war ihm wichtig.",
+      "source": "https://libros.uchile.cl/files/presses/1/monographs/379/submission/proof/275/",
+      "deathSource": "https://documents.un.org/api/symbol/access?l=en&s=E%2FC.19%2F2013%2F13&t=pdf#page=12"
+    },
+    {
+      "header": {
+        "name": "Augusto Pinochet",
+        "country": "Chile",
+        "period": "1973–1990",
+        "ref": "CHL-1973",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "gray",
+          "cut": "crop",
+          "moustache": "brush",
+          "detail": "shades",
+          "shape": "square",
+          "tilt": -6,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 57,
+        "years": 16,
+        "deaths": 3000,
+        "ruth": 87,
+        "birth": 19151125
+      },
+      "line": "He moved from army chief to senator for life. Retirement had a reserved seat.",
+      "scope": "Chile, 1973–90 · over 3,000 killed",
+      "scopeDe": "Chile, 1973–90 · über 3.000 Getötete",
+      "lineDe": "Vom Armeechef zum Senator auf Lebenszeit. Der Ruhestand hatte einen reservierten Sitz.",
+      "source": "https://www.hsgac.senate.gov/wp-content/uploads/imo/media/doc/PINOCHETREPORTFINALwcharts0.pdf?attempt=2#page=28",
+      "deathSource": "https://www.amnesty.org/en/latest/press-release/2013/09/chile-40-years-pinochet-s-coup-impunity-must-end/"
+    },
+    {
+      "header": {
+        "name": "Jorge Rafael Videla",
+        "country": "Argentina",
+        "period": "1976–1981",
+        "ref": "ARG-1976",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "slick",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": 3,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 50,
+        "years": 5,
+        "deaths": 22,
+        "ruth": 89,
+        "birth": 19250802
+      },
+      "line": "At the 1978 World Cup final he got his hands on the trophy before Argentina’s captain.",
+      "scope": "Margarita Belén massacre, 1976",
+      "scopeDe": "Massaker von Margarita Belén, 1976",
+      "lineDe": "Beim WM-Finale 1978 hielt er den Pokal vor dem argentinischen Kapitän in den Händen.",
+      "source": "https://www.history.com/articles/world-cup-soccer-argentina-1978-dirty-war",
+      "deathSource": "https://agenciadenoticias.ar/index.php?Itemid=403&id=18334%3A13-de-diciembre-de-1976-%E2%80%93-la-masacre-de-margarita-bel%C3%A9n&option=com_k2&view=item"
+    },
+    {
+      "header": {
+        "name": "Ernesto Geisel",
+        "country": "Brazil",
+        "period": "1974–1979",
+        "ref": "BRA-1974",
+        "approx": false,
+        "portrait": {
+          "skin": 0,
+          "hair": "white",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 66,
+        "years": 5,
+        "deaths": 3,
+        "ruth": 74,
+        "birth": 19070803
+      },
+      "line": "His reforms produced so-called bionic senators. No robots, just indirect elections.",
+      "scope": "Lapa massacre, 1976",
+      "scopeDe": "Massaker von Lapa, 1976",
+      "lineDe": "Seine Reform brachte sogenannte bionische Senatoren hervor. Keine Roboter, nur indirekte Wahlen.",
+      "source": "https://www.marines.mil/Portals/1/Publications/Brazil%20Study_3.pdf#page=11",
+      "deathSource": "https://www.camara.leg.br/internet/agencia/infograficos-html5/golpe64/index.html"
+    },
+    {
+      "header": {
+        "name": "Mao Zedong",
+        "country": "China",
+        "period": "1949–1976",
+        "ref": "CHN-1949",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wings",
+          "moustache": "none",
+          "detail": "mole",
+          "shape": "round",
+          "tilt": -5,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 55,
+        "years": 26,
+        "deaths": 30000000,
+        "ruth": 99,
+        "birth": 18931226
+      },
+      "line": "He gave workers mangoes. The fruit became a political relic practically overnight.",
+      "scope": "Great Leap Forward famine · estimated excess deaths",
+      "scopeDe": "Hungersnot beim Großen Sprung · geschätzte Übersterblichkeit",
+      "lineDe": "Er schenkte Arbeitern Mangos. Über Nacht wurde das Obst zur politischen Reliquie.",
+      "source": "https://scholar.harvard.edu/files/elizabethperry/files/ruling_by_other_means.pdf#page=73",
+      "deathSource": "https://www.oecd.org/content/dam/oecd/en/publications/reports/1999/08/agriculture-in-china-and-oecd-countries_g1ghg92c/9789264173293-en.pdf#page=60"
+    },
+    {
+      "header": {
+        "name": "Kim Il Sung",
+        "country": "North Korea",
+        "period": "1948–1994",
+        "ref": "PRK-1948",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wave",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": 4,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 36,
+        "years": 45,
+        "deaths": 150,
+        "ruth": 96,
+        "birth": 19120415
+      },
+      "line": "His birthday became the Day of the Sun. Apparently a cake wasn’t enough.",
+      "scope": "Hospital killings by North Korean forces, June 1950",
+      "scopeDe": "Tötungen im Krankenhaus durch nordkoreanische Truppen, Juni 1950",
+      "lineDe": "Sein Geburtstag wurde zum Tag der Sonne. Eine Torte reichte offenbar nicht.",
+      "source": "https://en.yna.co.kr/view/AEN20240409001352315",
+      "deathSource": "https://www.jinsil.go.kr/upload/TRCK%20NewsLetter.%20Vol.%2018_1753787269852.pdf#page=27"
+    },
+    {
+      "header": {
+        "name": "Pol Pot",
+        "country": "Cambodia",
+        "period": "1975–1979",
+        "ref": "CAM-1975",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 49,
+        "years": 3,
+        "deaths": 1700000,
+        "ruth": 100,
+        "birth": 19250519
+      },
+      "line": "His regime abolished money. The change was decidedly unpopular.",
+      "scope": "Deaths under Khmer Rouge rule, 1975–79",
+      "scopeDe": "Tote unter den Roten Khmer, 1975–79",
+      "lineDe": "Sein Regime schaffte das Geld ab. Das war kein Kleingeldproblem.",
+      "source": "https://digitallibrary.un.org/nanna/record/42283/files/E_CN.4_1983_46-EN.pdf?registerDownload=1&version=1&withMetadata=0&withWatermark=0#page=4",
+      "deathSource": "https://www.un.org/sites/un2.un.org/files/2020/08/dpj_i.pdf#page=34"
+    },
+    {
+      "header": {
+        "name": "Suharto",
+        "country": "Indonesia",
+        "period": "1966–1998",
+        "ref": "INS-1966",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "part",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "round",
+          "tilt": 6,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 44,
+        "years": 32,
+        "deaths": 24,
+        "ruth": 92,
+        "birth": 19210608
+      },
+      "line": "His national car project gave special privileges to Timor, his son’s company. A family road trip.",
+      "scope": "Tanjung Priok, 1984 · commission figure",
+      "scopeDe": "Tanjung Priok, 1984 · Kommissionsangabe",
+      "lineDe": "Beim nationalen Auto bekam die Firma seines Sohnes Sonderrechte. Ein Familienausflug.",
+      "source": "https://penerbitan.pknstan.ac.id/wp-content/uploads/2021/11/Reforming-Self_FINAL.pdf#page=143",
+      "deathSource": "https://stopimpunity.org/documentation/events/99-1984-killings-tanjung-priok",
+      "birthSource": "https://assets.cambridge.org/97805217/73263/frontmatter/9780521773263_frontmatter.pdf#page=12"
+    },
+    {
+      "header": {
+        "name": "Ferdinand Marcos",
+        "country": "Philippines",
+        "period": "1965–1986",
+        "ref": "PHI-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "wave",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 48,
+        "years": 20,
+        "deaths": 3257,
+        "ruth": 83,
+        "birth": 19170911
+      },
+      "line": "His family left over a thousand pairs of Imelda’s shoes at the palace. Quite a footprint.",
+      "scope": "Martial law killings, 1972–81",
+      "scopeDe": "Tötungen unter Kriegsrecht, 1972–81",
+      "lineDe": "Seine Familie ließ über tausend Paar Schuhe von Imelda im Palast. Ein großer Fußabdruck.",
+      "source": "https://www.theguardian.com/world/2012/sep/23/imelda-marcos-shoe-collection-mould",
+      "deathSource": "https://newsinfo.inquirer.net/1559917/edsa36-remembering-those-who-gave-up-their-lives/amp"
+    },
+    {
+      "header": {
+        "name": "Ne Win",
+        "country": "Burma",
+        "period": "1962–1988",
+        "ref": "MYA-1962",
+        "approx": true,
+        "portrait": {
+          "skin": 2,
+          "hair": "gray",
+          "cut": "slick",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "pear",
+          "tilt": -6,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 50,
+        "years": 26,
+        "deaths": 15,
+        "ruth": 82,
+        "birth": 19110000
+      },
+      "line": "Under his rule Burma issued 45 and 90 kyat notes. Buying lunch became a maths test.",
+      "scope": "Rangoon student protests, 1962 · official count",
+      "scopeDe": "Studentenproteste in Rangun, 1962 · offizielle Zahl",
+      "lineDe": "Unter ihm gab es Scheine zu 45 und 90 Kyat. Mittagessen wurde zum Mathetest.",
+      "source": "https://documentation.lastradainternational.org/lsidocs/images_asia_1997_industry_0109.pdf#page=13",
+      "deathSource": "https://ndl.ethernet.edu.et/bitstream/123456789/54155/1/61.pdf.pdf#page=68",
+      "birthSource": "https://api.pageplace.de/preview/DT0400.9789814620147_A38591795/preview-9789814620147_A38591795.pdf#page=39"
+    },
+    {
+      "header": {
+        "name": "Saddam Hussein",
+        "country": "Iraq",
+        "period": "1979–2003",
+        "ref": "IRQ-1979",
+        "approx": false,
+        "portrait": {
+          "skin": 2,
+          "hair": "black",
+          "cut": "curls",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 3,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 42,
+        "years": 23,
+        "deaths": 50000,
+        "ruth": 98,
+        "birth": 19370428
+      },
+      "line": "He put his name on bricks at Babylon. Ancient history got a new signature.",
+      "scope": "Anfal campaign · estimate 50,000–100,000",
+      "scopeDe": "Anfal-Kampagne · geschätzt 50.000–100.000",
+      "lineDe": "Er ließ seinen Namen auf Ziegel in Babylon prägen. Die Antike bekam eine neue Unterschrift.",
+      "source": "https://www.latimes.com/archives/la-xpm-1994-11-06-mn-59319-story.html",
+      "deathSource": "https://www.hrw.org/report/1994/05/01/iraqs-crime-genocide-anfal-campaign-against-kurds"
+    },
+    {
+      "header": {
+        "name": "Hafez al-Assad",
+        "country": "Syria",
+        "period": "1971–2000",
+        "ref": "SYR-1971",
+        "approx": false,
+        "portrait": {
+          "skin": 1,
+          "hair": "black",
+          "cut": "wings",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 40,
+        "years": 29,
+        "deaths": 10000,
+        "ruth": 94,
+        "birth": 19301006
+      },
+      "line": "Official results gave him 99.98% in 1991. A nail-biter for the decimal point.",
+      "scope": "Hama, 1982 · estimate 10,000–25,000",
+      "scopeDe": "Hama, 1982 · geschätzt 10.000–25.000",
+      "lineDe": "1991 bekam er offiziell 99,98 Prozent. Ein Krimi für die Nachkommastelle.",
+      "source": "https://www.hrw.org/reports/pdfs/s/syria/syria923.pdf#page=3",
+      "deathSource": "https://www.washingtonpost.com/archive/politics/1983/11/16/amnesty-says-syrians-kill-political-foes/de78d9e1-6609-4969-94ba-3a68f5a1fbe9/"
+    },
+    {
+      "header": {
+        "name": "Mobutu Sese Seko",
+        "country": "Congo / Zaire",
+        "period": "1965–1997",
+        "ref": "DRC-1965",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "leopard",
+          "moustache": "none",
+          "detail": "square",
+          "shape": "round",
+          "tilt": -5,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 35,
+        "years": 31,
+        "deaths": 6,
+        "ruth": 85,
+        "birth": 19301014
+      },
+      "line": "He renamed both his country and himself. The stationery bill must have been spectacular.",
+      "scope": "Kinshasa student protest, June 1969 · initial report",
+      "scopeDe": "Studentenprotest in Kinshasa, Juni 1969 · erste Meldung",
+      "lineDe": "Er benannte sein Land und sich selbst um. Was das wohl an Briefpapier kostete?",
+      "source": "https://www.azilsrbija.rs/wp-content/uploads/2012/12/UK-Border-Agency-DR-Congo-Country-of-origin-information-report-March-2012.pdf#page=193",
+      "deathSource": "https://www.lemonde.fr/archives/article/1969/06/06/le-general-mobutu-ferme-l-universite-lovanium_2418394_1819218.html"
+    },
+    {
+      "header": {
+        "name": "Idi Amin",
+        "country": "Uganda",
+        "period": "1971–1979",
+        "ref": "UGA-1971",
+        "approx": true,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "none",
+          "detail": "none",
+          "shape": "square",
+          "tilt": 4,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 46,
+        "years": 8,
+        "deaths": 300000,
+        "ruth": 97,
+        "birth": 19250000
+      },
+      "line": "He styled himself Conqueror of the British Empire. Britain missed the memo.",
+      "scope": "Deaths under Amin · high estimate",
+      "scopeDe": "Tote unter Amin · hohe Schätzung",
+      "lineDe": "Er nannte sich Eroberer des Britischen Weltreichs. London verpasste die Nachricht.",
+      "source": "https://www.theguardian.com/news/2003/aug/18/guardianobituaries",
+      "deathSource": "https://www.monitor.co.ug/uganda/special-reports/amin/inside-state-machinery-of-disappearances-in-amin-s-rule-5488438"
+    },
+    {
+      "header": {
+        "name": "Jean-Bédel Bokassa",
+        "country": "Central African Republic",
+        "period": "1966–1979",
+        "ref": "CEN-1966",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crown",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "pear",
+          "tilt": -3,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 44,
+        "years": 13,
+        "deaths": 100,
+        "ruth": 93,
+        "birth": 19210222
+      },
+      "line": "He crowned himself emperor beside a giant golden eagle. Subtlety missed the ceremony.",
+      "scope": "Schoolchildren, April 1979 · up to 100 reported",
+      "scopeDe": "Schulkinder, April 1979 · bis zu 100 gemeldet",
+      "lineDe": "Er krönte sich neben einem riesigen Goldadler zum Kaiser. Bescheidenheit fehlte beim Fest.",
+      "source": "https://newhistories.sites.sheffield.ac.uk/volumes/2010-11/volume-2/issue-3-festivals-and-celebration/africas-napoleon-the-coronation-of-jean-bedel-bokassa",
+      "deathSource": "https://history.state.gov/historicaldocuments/frus1977-80v17p2/d119"
+    },
+    {
+      "header": {
+        "name": "Sani Abacha",
+        "country": "Nigeria",
+        "period": "1993–1998",
+        "ref": "NIG-1993-2",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "cap",
+          "moustache": "none",
+          "detail": "shades",
+          "shape": "long",
+          "tilt": 6,
+          "ink": 2
+        }
+      },
+      "stats": {
+        "age": 50,
+        "years": 4,
+        "deaths": 9,
+        "ruth": 88,
+        "birth": 19430920
+      },
+      "line": "Five parties backed him for president. A thrilling choice between Abacha and Abacha.",
+      "scope": "Execution of the Ogoni Nine, 1995",
+      "scopeDe": "Hinrichtung der Ogoni Nine, 1995",
+      "lineDe": "Fünf Parteien unterstützten ihn. Spannende Wahl zwischen Abacha und Abacha.",
+      "source": "https://pub.abuad.edu.ng/Open_Access_Research_Projects_of_Universities_-_Batch_1/POLITICAL%20SCIENCE/THE%20ROLE%20OF%20POLITICAL%20PARTIES%20IN%20DEMOCRATIC%20GOVERNANCE%20IN%20NIGERIA.pdf#page=41",
+      "deathSource": "https://teras.tetfund.gov.ng/api/asset/document/722106e2-7c53-4999-b7a9-670dadd7fc93#page=97"
+    },
+    {
+      "header": {
+        "name": "Samuel Doe",
+        "country": "Liberia",
+        "period": "1980–1990",
+        "ref": "LBR-1980",
+        "approx": false,
+        "portrait": {
+          "skin": 4,
+          "hair": "black",
+          "cut": "crop",
+          "moustache": "pencil",
+          "detail": "none",
+          "shape": "long",
+          "tilt": 0,
+          "ink": 3
+        }
+      },
+      "stats": {
+        "age": 28,
+        "years": 10,
+        "deaths": 13,
+        "ruth": 89,
+        "birth": 19510506
+      },
+      "line": "He acquired an honorary doctorate from South Korea. The uniform now had academic credentials.",
+      "scope": "Executions of former officials, 1980",
+      "scopeDe": "Hinrichtungen früherer Regierungsmitglieder, 1980",
+      "lineDe": "Er bekam einen Ehrendoktor aus Südkorea. Die Uniform trug nun einen akademischen Titel.",
+      "source": "https://www.dia.mil/FOIA/FOIA-Electronic-Reading-Room/FileId/238464/#page=243",
+      "deathSource": "https://www.amnesty.org/en/wp-content/uploads/2021/08/afr340062006en.pdf#page=1"
+    },
+    {
+      "header": {
+        "name": "Mengistu Haile Mariam",
+        "country": "Ethiopia",
+        "period": "1977–1991",
+        "ref": "ETH-1977",
+        "approx": true,
+        "portrait": {
+          "skin": 3,
+          "hair": "black",
+          "cut": "curls",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "long",
+          "tilt": -6,
+          "ink": 4
+        }
+      },
+      "stats": {
+        "age": 40,
+        "years": 14,
+        "deaths": 5000,
+        "ruth": 96,
+        "birth": 19370000
+      },
+      "line": "His government staged a lavish revolutionary anniversary during a famine. Priorities on parade.",
+      "scope": "Red Terror, Addis Ababa · estimated victims aged 13–25",
+      "scopeDe": "Roter Terror, Addis Abeba · geschätzte Opfer von 13 bis 25",
+      "lineDe": "Seine Regierung feierte mitten in einer Hungersnot ein teures Revolutionsjubiläum.",
+      "source": "https://www.govinfo.gov/content/pkg/GPO-CRECB-1987-pt4/pdf/GPO-CRECB-1987-pt4-2-1.pdf#page=54",
+      "deathSource": "https://world.jiken-db.com/en/cases/mengistu-haile-mariam-trial-red-terror-ethiopia/"
+    },
+    {
+      "header": {
+        "name": "Mohamed Siad Barre",
+        "country": "Somalia",
+        "period": "1969–1991",
+        "ref": "SOM-1969",
+        "approx": true,
+        "portrait": {
+          "skin": 3,
+          "hair": "gray",
+          "cut": "wings",
+          "moustache": "brush",
+          "detail": "none",
+          "shape": "thin",
+          "tilt": 3,
+          "ink": 0
+        }
+      },
+      "stats": {
+        "age": 57,
+        "years": 21,
+        "deaths": 50000,
+        "ruth": 95,
+        "birth": 19120000
+      },
+      "line": "Groups were trained to interrupt speeches with songs praising him. Even spontaneity had rehearsals.",
+      "scope": "Isaaq civilians · estimate 50,000–60,000",
+      "scopeDe": "Isaaq-Zivilisten · geschätzt 50.000–60.000",
+      "lineDe": "Gruppen übten, Reden mit Lobliedern auf ihn zu unterbrechen. Selbst Spontaneität wurde geprobt.",
+      "source": "https://arcadia.sba.uniroma3.it/bitstream/2307/2961/1/The%20Road%20to%20Zero.%20Somalia%27s%20Self-Destruction.pdf#page=111",
+      "deathSource": "https://www.hrw.org/reports/pdfs/g/general/general3.936/general3936full.pdf#page=105"
+    },
+    {
+      "header": {
+        "name": "Hastings Banda",
+        "country": "Malawi",
+        "period": "1964–1994",
+        "ref": "MAW-1964",
+        "approx": true,
+        "portrait": {
+          "skin": 4,
+          "hair": "gray",
+          "cut": "bald",
+          "moustache": "none",
+          "detail": "round",
+          "shape": "thin",
+          "tilt": -4,
+          "ink": 1
+        }
+      },
+      "stats": {
+        "age": 58,
+        "years": 29,
+        "deaths": 4,
+        "ruth": 76,
+        "birth": 19060000
+      },
+      "line": "His government policed men’s hair length. The barber became a political adviser.",
+      "scope": "Mwanza political killings, 1983",
+      "scopeDe": "Politische Morde in Mwanza, 1983",
+      "lineDe": "Seine Regierung kontrollierte die Haarlänge von Männern. Der Friseur wurde Politikberater.",
+      "source": "https://chreaa.org/wp-content/uploads/2024/05/No-Justice-for-the-Poor-A-Preliminary-Study-of-the-Law-and-Practice-Relating-to-Arrests-for-Nuisance-Related-Offences-in-Blantyre-Malawi.pdf#page=50",
+      "deathSource": "https://academic.oup.com/edited-volume/61663/chapter-abstract/553474945",
+      "birthSource": "https://sahistory.org.za/archive/hastings-banda-early-years-angela-thompsell-updated-01-march-2016"
+    }
+  ],
+  "cover": 26
+}

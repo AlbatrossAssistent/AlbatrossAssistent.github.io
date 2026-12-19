@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 260">
+<defs><pattern id="lines" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path stroke="#782c27" opacity=".17" d="M1 0v7"/></pattern></defs>
+<path fill="#eb7048" d="M0 0h540v260H0z"/>
+<circle cx="270" cy="142" r="127" fill="#ffc47f"/>
+<path d="M0 0h135L0 197zm540 0H415l125 197zM0 260l150-58 150 58zm540 0-160-76-90 76z" fill="#c74a36"/>
+<path fill="url(#lines)" d="M0 0h540v260H0z"/>
+<path fill="#212b2b" d="M90 260l122-59-17-69 145-10-11 71 135 67z"/>
+<path fill="#fa9760" d="M210 130l120-10-10 65-42 54-53-43z"/>
+<path fill="#b64535" d="M270 125l60-5-10 65-42 54-8-30 20-12-18-8z"/>
+<path fill="#232729" d="M202 135l68 12 70-18-9 38-41 19-17-7-26 11-35-16z"/>
+<path fill="#fff2cd" d="M221 155l41 8-17 8-14-4zm103-6-38 12 17 6 13-6z"/>
+<path fill="#22292b" d="M177 123l25-74 25-11 37 10 40-17 30 9 29 75 78 12-321 24-23-8z"/>
+<path fill="#3c3a37" d="M211 50l51 11 51-18-16 42-96 16zM103 142l77-21 178-12 68 17z"/>
+<path fill="#a53b2c" d="M186 96l167-14 9 26-184 15z"/>
+<path fill="#151f24" d="M88 260l115-46-35-34 75 20 34 60 36-67 74-23-35 47 103 43z"/>
+<path fill="#4a413b" d="M168 180l75 20 34 60-57-47zm219-10-74 23-36 67 58-54z"/>
+<g fill="#ffefc2"><path id="s" d="M79 55l4 15 13 4-13 3-4 16-4-16-13-3 13-4z"/><use href="#s" x="378" y="12"/><use href="#s" transform="translate(89 144)scale(.56)"/></g></svg>
