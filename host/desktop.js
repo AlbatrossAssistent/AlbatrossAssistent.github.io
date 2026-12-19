@@ -132,7 +132,10 @@ function rdStart() {
   rd = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "remotedesk.ps1")], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   rd.stdout.setEncoding("utf8");
   rdReady = new Promise((ok, no) => {
-    const t = setTimeout(() => no(new Error("Remote desktop didn't start on the PC.")), 20000);
+    // a slow start (the PC busy, e.g. during an update) used to leave this failed start in place for good: every later remote desktop
+    // failed at once. Now the PowerShell that didn't get ready is ended, and the next try starts a new one.
+    const me = rd;
+    const t = setTimeout(() => { no(new Error("Remote desktop didn't start on the PC. Try again.")); try { me.kill(); } catch {} }, 45000);
     rd.stdout.on("data", (d) => {
       rdBuf += d; let i;
       while ((i = rdBuf.indexOf("\n")) >= 0) {
@@ -210,7 +213,7 @@ async function run(cmd, arg) {
     await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15000, env: { ...process.env, ALB_TEXT: text } }, () => ok()));
     return { ok: true };
   }
-  if (cmd === "ping") return { ok: true, pid: process.pid, v: 10 };
+  if (cmd === "ping") return { ok: true, pid: process.pid, v: 11 };
   throw new Error("Unknown command");
 }
 

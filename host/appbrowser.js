@@ -32,7 +32,7 @@ function key() {
 }
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
-let server = null;
+let server = null, busyTries = 0;
 function listen(note) {
   if (note) X.note = note;
   if (server) return;
@@ -42,7 +42,13 @@ function listen(note) {
     // only programs on this PC: a web page always sends its Origin
     verifyClient: (info) => !info.origin || info.origin === "null",
   });
-  server.on("error", (e) => { console.log("Moonbase Browser link:", e.message); server = null; });
+  // the port still held (a host handing over to a new version lets go of it within seconds): try again, for up to 3 minutes
+  server.on("error", (e) => {
+    if (!busyTries) console.log("Moonbase Browser link:", e.message);
+    server = null;
+    if (e.code === "EADDRINUSE" && ++busyTries <= 90) setTimeout(() => listen(), 2000);
+  });
+  server.on("listening", () => { if (busyTries) console.log("Moonbase Browser link: listening again"); busyTries = 0; });
   server.on("connection", (ws) => {
     let ok = false;
     const out = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };

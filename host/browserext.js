@@ -26,7 +26,7 @@ const keys = () => { try { return JSON.parse(fs.readFileSync(FILE, "utf8")).keys
 function saveKeys(list) { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify({ keys: list }, null, 2)); }
 const hash = (k) => crypto.createHash("sha256").update(String(k)).digest("hex");
 
-let server = null;
+let server = null, busyTries = 0;
 function listen(note) {
   if (note) X.note = note;
   if (server) return;
@@ -35,7 +35,13 @@ function listen(note) {
     // websites can open connections to this PC too: only a Chrome extension is let in
     verifyClient: (info) => /^chrome-extension:\/\/[a-p]{32}$/.test(String(info.origin || "")),
   });
-  server.on("error", (e) => { console.log("Extension link:", e.message); server = null; });
+  // the port still held (a host handing over to a new version lets go of it within seconds): try again, for up to 3 minutes
+  server.on("error", (e) => {
+    if (!busyTries) console.log("Extension link:", e.message);
+    server = null;
+    if (e.code === "EADDRINUSE" && ++busyTries <= 90) setTimeout(() => listen(), 2000);
+  });
+  server.on("listening", () => { if (busyTries) console.log("Extension link: listening again"); busyTries = 0; });
   server.on("connection", (ws, req) => {
     const origin = String(req.headers.origin || "");
     let ok = false;
