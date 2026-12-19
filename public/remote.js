@@ -259,6 +259,14 @@ function shell() {
   wireShare();
   wireWindows();
   page().querySelector('[data-rd="full"]').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : page().requestFullscreen?.())?.catch(() => {}); };
+  // in full screen the whole keyboard goes to the PC: Win, Alt+Tab, Ctrl+W and the rest stop acting on this computer (Chrome, Edge,
+  // the Moonbase app). Esc still reaches the PC: hold it to leave full screen. Outside full screen no browser can take those keys.
+  document.removeEventListener("fullscreenchange", R.onFullKeys);
+  R.onFullKeys = () => {
+    const on = R.keyLock();
+    if (on && !R.keyTold) { R.keyTold = true; toast("Full screen: Win, Alt+Tab and every other key go to the PC. Hold Esc to leave"); }
+  };
+  document.addEventListener("fullscreenchange", R.onFullKeys);
   page().querySelector('[data-rd="cover"]').onclick = () => {
     R.coverWant = !R.coverWant;
     try { localStorage.setItem("burrow.rdCover", JSON.stringify(R.coverWant)); } catch {}
@@ -1160,11 +1168,11 @@ function wireInput() {
     if (on) {
       gameButtons = 0; relX = relY = 0;
       gameRaw = !raw; if (gameRaw) setRaw(true); else st.focus({ preventScroll: true });
-      try { if (document.fullscreenElement) navigator.keyboard?.lock?.(); } catch {}
+      R.keyLock();
     } else {
       gameButtonsTo(0); releaseKeys();
       if (gameRaw && raw) setRaw(false); gameRaw = false;
-      try { navigator.keyboard?.unlock?.(); } catch {}
+      R.keyLock();
     }
   };
   document.addEventListener("pointerlockchange", R.onGameLock);
@@ -1251,6 +1259,12 @@ function wireInput() {
 // keys whose character depends on the layout go by position ("sc:" + code, sent with scan: true): the PC's own layout makes the character
 const SCAN_KEYS = /^(Key[A-Z]|Digit[0-9]|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash|IntlRo|IntlYen)$/;
 const keyMsg = (code, down) => code.startsWith("sc:") ? { t: "key", code: code.slice(3), scan: true, down } : { t: "key", code, down };
+// lock the keyboard to the remote desktop while it fills the screen, let it go otherwise; true when it is locked
+R.keyLock = () => {
+  const on = !!(R.open && document.fullscreenElement && document.fullscreenElement === page() && navigator.keyboard?.lock);
+  try { if (on) navigator.keyboard.lock().catch(() => {}); else navigator.keyboard?.unlock?.(); } catch {}
+  return on;
+};
 function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
 window.addEventListener("blur", releaseKeys);
 

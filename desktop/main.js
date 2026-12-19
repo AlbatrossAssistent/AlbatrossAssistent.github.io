@@ -440,7 +440,7 @@ app.whenReady().then(async () => {
     return app.exit(r && !r.bad ? 0 : 1);
   }
   // the microphone (voice) and notifications for the app from this PC; nothing for other sites
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(String(d.requestingUrl || wc.getURL()).startsWith(PANEL) && ["media", "notifications", "clipboard-read", "clipboard-sanitized-write", "fullscreen"].includes(perm)));
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(String(d.requestingUrl || wc.getURL()).startsWith(PANEL) && ["media", "notifications", "clipboard-read", "clipboard-sanitized-write", "fullscreen", "keyboardLock"].includes(perm)));
   // the version that ran last time (read before the splash writes the new one): different means this start follows an update
   let prevVer = ""; try { prevVer = fs.readFileSync(LAST_VER, "utf8").trim(); } catch {}
   const justUpdated = !!prevVer && prevVer !== app.getVersion();
