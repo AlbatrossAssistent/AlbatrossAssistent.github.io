@@ -361,8 +361,13 @@ class CamapsScreen : AccessibilityService() {
     // CamAPS is pressed: the patient goes on in CamAPS (the calculator, the bolus) as always.
     @Volatile private var carbScreen = false
     private var carbView: View? = null
+    private var carbWhy: String? = "-"
     private fun carbButton() {
-        val want = carbScreen && camapsShown && black == null && screenReadable() && !Glucose.alarming(this) && Carbs.on(this)
+        val why = when { !carbScreen -> ""; !camapsShown -> "CamAPS isn't in front"; black != null -> "the black screen is on"
+            !screenReadable() -> "screen off or locked"; Glucose.alarming(this) -> "an alarm is on"; !Carbs.on(this) -> "switched off on Gluco's page"; else -> null }
+        val want = why == null
+        if (carbScreen && why != carbWhy) { carbWhy = why; log(if (why == null) "Carbs button shown" else "Carbs button hidden: $why") }
+        if (!carbScreen) carbWhy = "-"
         val wm = getSystemService(WindowManager::class.java)
         if (!want) { carbView?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }; carbView = null; return }
         if (carbView != null) return
@@ -389,20 +394,24 @@ class CamapsScreen : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         try {
             if (root.packageName?.toString() !in packages) return
-            val edits = mutableListOf<Pair<AccessibilityNodeInfo, Rect>>(); var label: Rect? = null; var seen = 0
+            val edits = mutableListOf<Pair<AccessibilityNodeInfo, Rect>>(); var label: Rect? = null; var row: Rect? = null; var seen = 0
             fun walk(n: AccessibilityNodeInfo, depth: Int) {
                 if (++seen > 500 || depth > 30 || !n.isVisibleToUser) return
                 val r = Rect().also(n::getBoundsInScreen)
                 if (n.isEditable && !n.isPassword) edits += n to r
-                if (n.text?.toString()?.trim() == CARB_LABEL) label = r
+                val t = n.text?.toString()?.trim()
+                if (t == CARB_LABEL) label = r
+                if (t == "Kohlenhydrate") row = r
                 for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
             }
             walk(root, 0)
-            if (label == null && edits.isEmpty()) return            // not the meal screen (yet): wait
+            if (label == null && row == null && edits.isEmpty()) return            // not the meal screen (yet): wait
             pendingFill = null
             // the field right above the "Gramm Kohlenhydrate" caption; with no caption, the screen's only field
+            // (on the bolus calculator: the field on the "Kohlenhydrate" row, right of it)
             val target = label?.let { l -> edits.filter { (_, r) -> r.centerX() in l.left..l.right && r.bottom <= l.bottom }.minByOrNull { (_, r) -> l.top - r.bottom } }
-                ?: edits.singleOrNull()?.takeIf { label == null }
+                ?: row?.let { l -> edits.filter { (_, r) -> r.centerY() in l.top..l.bottom && r.left >= l.right }.minByOrNull { (_, r) -> r.left - l.right } }
+                ?: edits.singleOrNull()?.takeIf { label == null && row == null }
             if (target == null) { tell("Couldn't find CamAPS's carb field: type ${grams} g yourself"); return }
             val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, grams.toString()) }
             val ok = target.first.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) &&
@@ -613,7 +622,9 @@ class CamapsScreen : AccessibilityService() {
         }
         try { collect(root, 0) } finally { root.recycle() }
         // CamAPS's meal screen (the grams of carbs): the "Carbs from photo" button shows while it is open
-        carbScreen = labels.any { it.text == CARB_LABEL || it.text == "Mahlzeit eingeben" }
+        // (the meal screen, the bolus calculator and the meal check: every screen where the grams of carbs are typed)
+        carbScreen = labels.map { it.text }.toSet().let { w -> CARB_LABEL in w || "Mahlzeit eingeben" in w || "Mahlzeitengröße" in w ||
+            ("Mahlzeit" in w && "Bestätigen" in w && "Abbrechen" in w) }
         val found = ScreenFields.read(rows) + CamapsForms.read(labels) + CamapsInfo.read(labels)
         val texts = CamapsInfo.texts(labels)
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
