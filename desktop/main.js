@@ -288,6 +288,24 @@ function noteUpdateError(err, version) {
   }
 }
 const clearUpdateError = () => { updateError = null; if (win && !win.isDestroyed()) win.webContents.send("update-error", null); };
+// Keep the host running during app updates (host/hostupdate.js, bridge): before the installer runs, the host moves out of this app's
+// folder and keeps answering. True when it did; false (off, an old host, a failure): update the old way, stopping it.
+async function moveHost(version) {
+  const get = async (p) => (await fetch(PANEL + p, { signal: AbortSignal.timeout(3000) })).json();
+  try {
+    const st = await get("/pc/hostupdate");
+    if (!st || st.bridge !== true) return false;
+    const r = await fetch(PANEL + "/pc/hostupdate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bridge", version }), signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return false;
+    for (let i = 0; i < 240; i++) {
+      await sleep(1000);
+      let v = null; try { v = await get("/pc/hostversion"); } catch { continue; }      // away for a moment during the handover
+      if (v && v.moved && v.version === version) return true;
+      try { if ((await get("/pc/hostupdate")).state === "error") return false; } catch {}
+    }
+  } catch {}
+  return false;
+}
 function installUpdate(opts = {}) {
   if (!canUpdate() || !(update && update.ready) || installUpdate.busy) return;
   installUpdate.busy = true; quitting = true;
@@ -296,8 +314,10 @@ function installUpdate(opts = {}) {
   else showUpdating("Installing update", null, "Moonbase will reopen automatically.");
   // the host started at boot runs with admin rights and holds the install folder; the installer can't end it, ending its task
   // can (this app runs as you, which is enough). The new version starts the host again right after.
+  // With the host moved out of the folder (moveHost) none of that is needed: the host before it ends by itself within 2 seconds.
   const go = () => autoUpdater.quitAndInstall(true, true);
-  execFile("schtasks", ["/End", "/TN", "Burrow host"], { windowsHide: true, timeout: 8000 }, () => setTimeout(go, opts.hidden ? 300 : 1200));
+  const stopHost = () => execFile("schtasks", ["/End", "/TN", "Burrow host"], { windowsHide: true, timeout: 8000 }, () => setTimeout(go, opts.hidden ? 300 : 1200));
+  moveHost(update.version).then((moved) => (moved ? setTimeout(go, 3000) : stopHost()), stopHost);
 }
 function updateAtStart() {
   if (!canUpdate()) return Promise.resolve(false);

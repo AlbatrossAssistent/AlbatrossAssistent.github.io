@@ -116,7 +116,7 @@ const pcPower = {
     // Settings → Storage: where everything is kept on this PC (guests never get here: /pc/ is closed to them)
     if (p === "/pc/storage" || p.startsWith("/pc/storage/")) return (await require("./storage").handle(method, p, body, note)) || [404, { error: "Unknown storage request" }];
     if (method === "GET" && p === "/pc/extorigins") return [200, { origins: require("./browserext").origins() }];   // the paired Chrome extensions (app.js, the sidebar)
-    if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid }];
+    if (method === "GET" && p === "/pc/hostversion") return [200, { version: hostUpdate.version(), pid: process.pid, moved: hostUpdate.moved() }];
     if (p === "/pc/whatsapp" || p === "/pc/whatsapp/windows") {
       const [owner,payload] = await account.fromBody(body);
       if (p.endsWith("/windows")) {
