@@ -16,8 +16,8 @@ import java.time.Duration
 
 /**
  * Carbs from a photo (CarbsActivity): an AI looks at the meal and lists each food, its weight and its carbohydrates.
- * Your PC first (through Gluco's link to it: POST <link>/carbs starts, GET <link>/carbs/<id> asks; host/carbs.js), then,
- * when the PC can't answer, Gemini and then Claude, with the patient's own API keys (kept on this phone only). Only an estimate: the
+ * Gemini first, then Claude (they recognise dishes best), with the patient's own API keys (kept on this phone only); then, when
+ * neither has a key or answers, your PC (through Gluco's link to it: POST <link>/carbs starts, GET <link>/carbs/<id> asks; host/carbs.js). Only an estimate: the
  * patient checks and corrects it before Gluco types the grams into CamAPS (CamapsScreen.fill).
  */
 object Carbs {
@@ -63,17 +63,19 @@ Answer only with JSON of this shape: {"dish":"…","items":[{"food":"…","grams
     fun analyse(c: Context, small: String, big: String, note: String, only: String? = null, say: (String) -> Unit): Result {
         val errors = mutableListOf<String>()
         val jpegB64 = big
-        if (only == null || only == "pc") hook(c)?.let { h ->
-            try { say("Asking your PC…"); return try { pc(h, big, note) } catch (e: Exception) { if (big != small && (e.message ?: "").contains("too big")) pc(h, small, note) else throw e } }
-            catch (e: Exception) { errors += "PC: " + (e.message ?: e.javaClass.simpleName) }
-        }
+        // Gemini, then Claude, then the PC
         if ((only == null || only == "gemini") && gemini(c).isNotEmpty()) {
-            try { say(if (errors.isEmpty()) "Asking Gemini…" else "Your PC didn't answer. Asking Gemini…"); return gemini(gemini(c), jpegB64, note) }
+            try { say("Asking Gemini…"); return gemini(gemini(c), jpegB64, note) }
             catch (e: Exception) { errors += "Gemini: " + (e.message ?: e.javaClass.simpleName) }
         }
         if ((only == null || only == "claude") && key(c).isNotEmpty()) {
-            try { say(if (errors.isEmpty()) "Asking Claude…" else if (errors.size == 1 && errors[0].startsWith("PC")) "Your PC didn't answer. Asking Claude…" else "Asking Claude…"); return cloud(key(c), jpegB64, note) }
+            try { say(if (errors.isEmpty()) "Asking Claude…" else "Gemini didn't answer. Asking Claude…"); return cloud(key(c), jpegB64, note) }
             catch (e: Exception) { errors += "Claude: " + (e.message ?: e.javaClass.simpleName) }
+        }
+        if (only == null || only == "pc") hook(c)?.let { h ->
+            try { say(if (errors.isEmpty()) "Asking your PC…" else "No answer from the cloud. Asking your PC…")
+                return try { pc(h, big, note) } catch (e: Exception) { if (big != small && (e.message ?: "").contains("too big")) pc(h, small, note) else throw e } }
+            catch (e: Exception) { errors += "PC: " + (e.message ?: e.javaClass.simpleName) }
         }
         if (errors.isEmpty()) throw Exception("No AI to ask: connect your PC or add a Gemini or Claude key on Gluco's page (Connections → Carbs from a photo)")
         throw Exception(errors.joinToString("\n"))
