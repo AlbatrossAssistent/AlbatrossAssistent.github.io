@@ -419,7 +419,18 @@ async function generateOnce(body, emit, signal, log) {
     try {
       await new Promise((ok, fail) => {
         let lastPreview = 0;
-        dog = setInterval(() => { if (Date.now() - last > (threeD ? 900000 : drawing ? 150000 : 420000)) { fetch(COMFY + "/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: id }) }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); } }, 5000);
+        // silent too long: given up on, unless (3D) ComfyUI still answers and is working on this one. A 3D step can run for
+        // many minutes without a word (the texture bake on a busy PC: 17 minutes on 2026-12-19, and the finished model was thrown away)
+        let asking = false;
+        const giveUp = () => { fetch(COMFY + "/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: id }) }).catch(() => {}); fail(Object.assign(new Error("ComfyUI stopped responding"), { stalled: true })); };
+        dog = setInterval(() => {
+          if (asking || Date.now() - last <= (threeD ? 900000 : drawing ? 150000 : 420000)) return;
+          if (!threeD || Date.now() - t0 > 3600000) return giveUp();
+          asking = true;
+          fetch(COMFY + "/queue", { signal: AbortSignal.timeout(10000) }).then((r) => r.json())
+            .then((q) => { if ((q.queue_running || []).some((x) => x[1] === id)) last = Date.now(); else giveUp(); }, giveUp)
+            .finally(() => { asking = false; });
+        }, 5000);
         ws.on("message", (raw, isBinary) => {
           last = Date.now();
           if (isBinary && threeD) return;     // (3D stages have no picture to preview)

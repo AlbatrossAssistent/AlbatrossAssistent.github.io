@@ -18,7 +18,7 @@ import torch.nn.functional as F
 
 import comfy.model_management
 from comfy.ldm.trellis2.model import build_proj_transform_matrix, _project_points_to_image, _PROJ_GRID_ROTATION
-from comfy_extras.nodes_mesh_postprocess import _bake_position_map, _back_project_positions, _normalize_uvs_to_unit, _seam_fill
+from comfy_extras.nodes_mesh_postprocess import _bake_position_map, _normalize_uvs_to_unit, _seam_fill
 
 
 def _vertex_normals(v, f):
@@ -56,12 +56,13 @@ def project_picture(mesh, base_color, image, fov, mask=None, reference_mesh=None
     uv_np = _normalize_uvs_to_unit(mesh.uvs[0, :n_v].detach().cpu().numpy())  # as BakeTextureFromVoxel and ApplyTextureToMesh do
     v_np, f_np = v.detach().cpu().numpy().astype(np.float32), f.detach().cpu().numpy().astype(np.uint32)
 
-    # each texel's place on the surface (snapped onto the dense mesh, as the colour bake does) and its normal
+    # each texel's place on the surface and its normal. Not snapped onto the dense mesh as the colour bake does: that
+    # builds a BVH over millions of triangles on a nearly full GPU (minutes, and it aborted ComfyUI), and the shift is far
+    # below one pixel of the picture. The dense mesh's vertices still go into the depth buffer below.
     pos_np, cov_np = _bake_position_map(v_np, f_np, uv_np, H)
     ref = None
     if reference_mesh is not None:
-        ref = (reference_mesh.vertices[0].float(), reference_mesh.faces[0].long())
-        pos_np = _back_project_positions(pos_np, cov_np, ref[0], ref[1])
+        ref = (reference_mesh.vertices[0].float(), None)
     vn = _vertex_normals(v.to(dev), f.to(dev)).cpu().numpy()
     nrm_np, _ = _bake_position_map(vn, f_np, uv_np, H)
 
