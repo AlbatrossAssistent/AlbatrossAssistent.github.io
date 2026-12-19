@@ -144,6 +144,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         // carbs from a photo (Carbs): on or off, and the Claude key for when the PC can't answer (empty removes it)
         @JavascriptInterface fun carbsOn(on: Boolean) { Carbs.setOn(c, on) }
+        @JavascriptInterface fun carbsGemini(key: String) { val err = Carbs.setGemini(c, key); say(err ?: if (key.isBlank()) "Gemini key removed" else "Gemini key saved on this phone") }
         @JavascriptInterface fun carbsKey(key: String) { val err = Carbs.setKey(c, key); say(err ?: if (key.isBlank()) "Key removed" else "Key saved on this phone") }
         @JavascriptInterface fun camapsBlackout(on: Boolean) { CamapsScreen.blackout(c, on) }
         @JavascriptInterface fun camapsTrips(on: Boolean) { CamapsScreen.trips(c, on) }

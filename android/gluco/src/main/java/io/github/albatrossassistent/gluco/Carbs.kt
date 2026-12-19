@@ -18,7 +18,7 @@ import java.time.Duration
 /**
  * Carbs from a photo (CarbsActivity): an AI looks at the meal and lists each food, its weight and its carbohydrates.
  * Your PC first (through Gluco's link to it: POST <link>/carbs starts, GET <link>/carbs/<id> asks; host/carbs.js), then,
- * when the PC can't answer, Claude with the patient's own API key (kept on this phone only). Only an estimate: the
+ * when the PC can't answer, Gemini and then Claude, with the patient's own API keys (kept on this phone only). Only an estimate: the
  * patient checks and corrects it before Gluco types the grams into CamAPS (CamapsScreen.fill).
  */
 object Carbs {
@@ -35,8 +35,15 @@ object Carbs {
         if (t.isNotEmpty() && !Regex("^sk-ant-[A-Za-z0-9_-]{20,}$").matches(t)) return "That doesn't look like an Anthropic API key (sk-ant-…)"
         prefs(c).edit().putString("key", t).apply(); return null
     }
+    private fun gemini(c: Context) = prefs(c).getString("gemini", "") ?: ""
+    /** saves or (empty) removes the Gemini key; null when it's fine, else what is wrong */
+    fun setGemini(c: Context, k: String): String? {
+        val t = k.trim()
+        if (t.isNotEmpty() && !Regex("^AIza[A-Za-z0-9_-]{30,}$").matches(t)) return "That doesn't look like a Gemini API key (AIza…)"
+        prefs(c).edit().putString("gemini", t).apply(); return null
+    }
     private fun hook(c: Context) = (Glucose.prefs(c).getString("hook", "") ?: "").takeIf { it.startsWith("https://") }
-    fun state(c: Context): JSONObject = JSONObject().put("on", on(c)).put("cloud", key(c).isNotEmpty()).put("pc", hook(c) != null)
+    fun state(c: Context): JSONObject = JSONObject().put("on", on(c)).put("cloud", key(c).isNotEmpty()).put("gemini", gemini(c).isNotEmpty()).put("pc", hook(c) != null)
 
     // the same instructions as the PC's (host/carbs.js), so both answer alike
     private const val PROMPT = """You estimate the carbohydrates in a meal for a person with type 1 diabetes, from one photo.
@@ -53,11 +60,15 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
         hook(c)?.let { h ->
             try { say("Asking your PC…"); return pc(h, jpegB64, note) } catch (e: Exception) { errors += "PC: " + (e.message ?: e.javaClass.simpleName) }
         }
+        if (gemini(c).isNotEmpty()) {
+            try { say(if (errors.isEmpty()) "Asking Gemini…" else "Your PC didn't answer. Asking Gemini…"); return gemini(gemini(c), jpegB64, note) }
+            catch (e: Exception) { errors += "Gemini: " + (e.message ?: e.javaClass.simpleName) }
+        }
         if (key(c).isNotEmpty()) {
-            try { say(if (errors.isEmpty()) "Asking Claude…" else "Your PC didn't answer. Asking Claude…"); return cloud(key(c), jpegB64, note) }
+            try { say(if (errors.isEmpty()) "Asking Claude…" else if (errors.size == 1 && errors[0].startsWith("PC")) "Your PC didn't answer. Asking Claude…" else "Asking Claude…"); return cloud(key(c), jpegB64, note) }
             catch (e: Exception) { errors += "Claude: " + (e.message ?: e.javaClass.simpleName) }
         }
-        if (errors.isEmpty()) throw Exception("No AI to ask: connect your PC or add a Claude key on Gluco's page (Connections → Carbs from a photo)")
+        if (errors.isEmpty()) throw Exception("No AI to ask: connect your PC or add a Gemini or Claude key on Gluco's page (Connections → Carbs from a photo)")
         throw Exception(errors.joinToString("\n"))
     }
 
@@ -111,6 +122,39 @@ Answer only with JSON of this shape: {"items":[{"food":"…","grams":0,"carbs":0
             val json = out.substring(out.indexOf('{').coerceAtLeast(0), (out.lastIndexOf('}') + 1).coerceAtLeast(0))
             return parse(JSONObject(json), "Claude")
         } finally { client.close() }
+    }
+
+    // Gemini (Google AI Studio key, generativelanguage.googleapis.com): the key goes in a header, never in the address. The newest
+    // Flash model by its alias first, a fixed one if the alias isn't there.
+    private fun gemini(key: String, b64: String, note: String): Result {
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
+                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
+                .put(JSONObject().put("text", PROMPT + if (note.isNotBlank()) "\nThe person says about this meal: $note" else "")))))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2))
+            .toString()
+        var last: Exception? = null
+        for (model in listOf("gemini-flash-latest", "gemini-2.5-flash")) {
+            val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
+            conn.connectTimeout = 10_000; conn.readTimeout = 120_000
+            conn.requestMethod = "POST"; conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", key)
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val j = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            if (code == 404) { last = Exception("model $model not found"); continue }
+            if (code !in 200..299) throw Exception(j.optJSONObject("error")?.optString("message")?.take(200)?.ifEmpty { null } ?: "HTTP $code")
+            val cand = j.optJSONArray("candidates")?.optJSONObject(0)
+                ?: throw Exception(if (j.optJSONObject("promptFeedback")?.has("blockReason") == true) "Gemini declined to look at this photo" else "no answer")
+            val parts = cand.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            val out = (0 until parts.length()).joinToString("") { parts.optJSONObject(it)?.optString("text") ?: "" }
+            if (out.isBlank()) throw Exception(if (cand.optString("finishReason") == "SAFETY") "Gemini declined to look at this photo" else "empty answer")
+            val json = out.substring(out.indexOf('{').coerceAtLeast(0), (out.lastIndexOf('}') + 1).coerceAtLeast(0))
+            return parse(JSONObject(json), "Gemini")
+        }
+        throw last ?: Exception("no model")
     }
 
     /** what any model answered, made safe to show: whole numbers within sense, no empty names; the total is added up here */
