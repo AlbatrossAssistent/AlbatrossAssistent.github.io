@@ -39,7 +39,7 @@ object Carbs {
     /** saves or (empty) removes the Gemini key; null when it's fine, else what is wrong */
     fun setGemini(c: Context, k: String): String? {
         val t = k.trim()
-        if (t.isNotEmpty() && !Regex("^AIza[A-Za-z0-9_-]{30,}$").matches(t)) return "That doesn't look like a Gemini API key (AIza…)"
+        if (t.isNotEmpty() && !Regex("^[A-Za-z0-9._~+/=-]{20,300}$").matches(t)) return "That doesn't look like an API key (letters and numbers, no spaces)"
         prefs(c).edit().putString("gemini", t).apply(); return null
     }
     private fun hook(c: Context) = (Glucose.prefs(c).getString("hook", "") ?: "").takeIf { it.startsWith("https://") }
