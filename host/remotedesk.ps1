@@ -147,14 +147,17 @@ public class AlbDesk {
   static bool Ext(ushort vk) { return (vk >= 0x21 && vk <= 0x2E) || vk == 0x5B || vk == 0x5C || vk == 0x6F || vk == 0x90; }
   // a key by its position (scan code): the PC's keyboard layout decides the character, as on a keyboard plugged into it
   public static void Scan(ushort sc, bool down) { Send(new INPUT[] { K(0, sc, 8u | (down ? 0u : 2u)) }); }
-  public static void Key(ushort vk, bool down) { Send(new INPUT[] { K(vk, 0, (Ext(vk) ? 1u : 0u) | (down ? 0u : 2u)) }); }
+  // the scan code goes with every key: games (DirectInput, raw input) read only that, and a key sent without it does nothing there
+  static ushort Sc(ushort vk) { return (ushort)MapVirtualKeyEx(vk, 0, GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero))); }
+  public static void Key(ushort vk, bool down) { Send(new INPUT[] { K(vk, Sc(vk), (Ext(vk) ? 1u : 0u) | (down ? 0u : 2u)) }); }
   public static void Combo(ushort[] vks) {
     if (vks.Length == 0) return;
     var events = new INPUT[vks.Length * 2];
     for (int i = 0; i < vks.Length; i++) {
       ushort vk = vks[i]; uint flags = Ext(vk) ? 1u : 0u;
-      events[i] = K(vk, 0, flags);
-      events[events.Length - 1 - i] = K(vk, 0, flags | 2u);
+      ushort sc = Sc(vk);
+      events[i] = K(vk, sc, flags);
+      events[events.Length - 1 - i] = K(vk, sc, flags | 2u);
     }
     Send(events);
   }

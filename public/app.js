@@ -8369,8 +8369,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.2";
+const APP_VERSION = "2026-12-19.3";
 const WHATS_NEW = [
+  ["2026-12-19.3", ["Remote desktop: keys now reach games, which only read a key's scan code", "3D: the picture is no longer painted over the model, so its colours match all round"]],
   ["2026-12-19.2", ["Storage: clean-ups, models you don't use, moving big folders to another drive, backup and restore, a warning when a drive gets full"]],
   ["2026-12-19.1", ["VS Code tool: VS Code on your PC, fitted to this screen's shape with readable text, its shortcuts in the bar"]],
   ["2026-12-18.14", ["New in Settings: Storage shows where Moonbase keeps everything, on this device, on your PC and online, with sizes. Click a path to copy it, or Open to see the folder on the PC. Keep it safe asks the browser never to clear Moonbase's storage when the disk is full."]],

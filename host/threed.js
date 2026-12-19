@@ -39,7 +39,8 @@ const QUALITY = {
   high: { upsample: 2048, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64, texSteps: 24 },
 };
 // Pixal3D only: the picture itself painted onto the side the camera sees (host/comfy_nodes/albatross_nodes), sharper than
-// the voxel colours. comfy.js asks for it (project: true) once the running ComfyUI has the node.
+// the voxel colours. Off: the painted-on picture didn't match the rest of the model's colours. comfy.js only asks for it
+// (project: true) when a request says project: true and the running ComfyUI has the node.
 const PROJECT_NODE = "AlbatrossProjectPicture";
 
 // how strictly the shape follows the picture: the guidance (CFG) of the structure and shape stages, 7.5 as in TRELLIS.2.
