@@ -142,6 +142,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
+        // carbs from a photo (Carbs): on or off, and the Claude key for when the PC can't answer (empty removes it)
+        @JavascriptInterface fun carbsOn(on: Boolean) { Carbs.setOn(c, on) }
+        @JavascriptInterface fun carbsKey(key: String) { val err = Carbs.setKey(c, key); say(err ?: if (key.isBlank()) "Key removed" else "Key saved on this phone") }
         @JavascriptInterface fun camapsBlackout(on: Boolean) { CamapsScreen.blackout(c, on) }
         @JavascriptInterface fun camapsTrips(on: Boolean) { CamapsScreen.trips(c, on) }
         @JavascriptInterface fun camapsKeep(on: Boolean) { CamapsScreen.keepCamaps(c, on) }

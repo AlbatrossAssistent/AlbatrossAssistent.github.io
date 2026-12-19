@@ -48,6 +48,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- carbs from a photo: opened by the button on CamAPS's meal screen (CamapsScreen); the camera app writes the photo
+             into Gluco's cache through the file provider below -->
+        <activity android:name="io.github.albatrossassistent.gluco.CarbsActivity" android:exported="false" android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/carb_photos" />
+        </provider>
         <!-- opens a permission page; Albatross' settings use it too -->
         <activity android:name="io.github.albatrossassistent.gluco.AskActivity" android:exported="true"
             android:permission="io.github.albatrossassistent.permission.GLUCO" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />

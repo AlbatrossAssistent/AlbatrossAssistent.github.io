@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the meal photo for "Carbs from photo" (CarbsActivity): the camera app writes it here, Gluco shrinks it and deletes it -->
+<paths>
+    <cache-path name="carbs" path="carbs/" />
+</paths>

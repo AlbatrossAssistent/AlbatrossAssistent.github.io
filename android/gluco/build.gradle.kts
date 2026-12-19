@@ -55,4 +55,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // reading the labels of CamAPS's landscape graph on the phone (Google Play services' text recognition, no upload)
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    // carbs from a photo: Claude, when the PC can't answer (Carbs.kt)
+    implementation("com.anthropic:anthropic-java:3.19.0")
 }

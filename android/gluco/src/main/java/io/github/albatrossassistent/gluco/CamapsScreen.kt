@@ -61,6 +61,8 @@ class CamapsScreen : AccessibilityService() {
                 camapsShown = visible
                 if (visible) outSince = 0L
                 blackout()
+                if (!visible) carbScreen = false
+                try { if (visible) fillPending(); carbButton() } catch (_: RuntimeException) {}
                 // none of this may ever stop the loop
                 try { CamapsEntries.tick(this@CamapsScreen, System.currentTimeMillis()); signalTick(visible) } catch (_: RuntimeException) {}
                 // while numbers are being typed the screen is read twice a second
@@ -353,6 +355,64 @@ class CamapsScreen : AccessibilityService() {
         try { wm.addView(v, lp); black = v } catch (_: RuntimeException) {}
     }
 
+    // ---- carbs from a photo (CarbsActivity) ----
+    // While CamAPS's meal screen is open, a small button sits bottom left. It opens the camera and the AI's estimate; once the
+    // patient has checked it and pressed "Enter … g in CamAPS", the grams are typed into CamAPS's carb field here. Nothing in
+    // CamAPS is pressed: the patient goes on in CamAPS (the calculator, the bolus) as always.
+    @Volatile private var carbScreen = false
+    private var carbView: View? = null
+    private fun carbButton() {
+        val want = carbScreen && camapsShown && black == null && screenReadable() && !Glucose.alarming(this) && Carbs.on(this)
+        val wm = getSystemService(WindowManager::class.java)
+        if (!want) { carbView?.let { try { wm.removeView(it) } catch (_: RuntimeException) {} }; carbView = null; return }
+        if (carbView != null) return
+        val d = resources.displayMetrics.density
+        val v = android.widget.TextView(this).apply {
+            text = "📷  Carbs from photo"; textSize = 15f; setTextColor(Color.WHITE)
+            setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 24 * d; setColor(0xE62E7D4F.toInt()) }
+            elevation = 6 * d
+            contentDescription = "Carbs from photo"
+            setOnClickListener { startActivity(android.content.Intent(this@CamapsScreen, CarbsActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.START; x = (16 * d).toInt(); y = (96 * d).toInt()
+        }
+        try { wm.addView(v, lp); carbView = v } catch (_: RuntimeException) {}
+    }
+    // the grams the patient confirmed, typed in when CamAPS's meal screen is back in front (for up to half a minute)
+    private fun fillPending() {
+        val (grams, until) = pendingFill ?: return
+        if (SystemClock.elapsedRealtime() > until) { pendingFill = null; tell("CamAPS's meal screen didn't come back: type ${grams} g yourself"); return }
+        val root = rootInActiveWindow ?: return
+        try {
+            if (root.packageName?.toString() !in packages) return
+            val edits = mutableListOf<Pair<AccessibilityNodeInfo, Rect>>(); var label: Rect? = null; var seen = 0
+            fun walk(n: AccessibilityNodeInfo, depth: Int) {
+                if (++seen > 500 || depth > 30 || !n.isVisibleToUser) return
+                val r = Rect().also(n::getBoundsInScreen)
+                if (n.isEditable && !n.isPassword) edits += n to r
+                if (n.text?.toString()?.trim() == CARB_LABEL) label = r
+                for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+            }
+            walk(root, 0)
+            if (label == null && edits.isEmpty()) return            // not the meal screen (yet): wait
+            pendingFill = null
+            // the field right above the "Gramm Kohlenhydrate" caption; with no caption, the screen's only field
+            val target = label?.let { l -> edits.filter { (_, r) -> r.centerX() in l.left..l.right && r.bottom <= l.bottom }.minByOrNull { (_, r) -> l.top - r.bottom } }
+                ?: edits.singleOrNull()?.takeIf { label == null }
+            if (target == null) { tell("Couldn't find CamAPS's carb field: type ${grams} g yourself"); return }
+            val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, grams.toString()) }
+            val ok = target.first.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) &&
+                target.first.refresh() && target.first.text?.toString()?.trim() == grams.toString()
+            log(if (ok) "Typed ${grams} g into CamAPS's carb field" else "Couldn't type ${grams} g into CamAPS's carb field")
+            tell(if (ok) "${grams} g entered. Check it, then go on in CamAPS." else "CamAPS didn't take it: type ${grams} g yourself")
+        } finally { root.recycle() }
+    }
+    private fun tell(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()
+
     private fun find(node: AccessibilityNodeInfo, names: Set<String>, depth: Int = 0): AccessibilityNodeInfo? {
         if (depth > 30) return null
         if (node.isVisibleToUser && (node.text?.toString()?.trim() in names || node.contentDescription?.toString()?.trim() in names)) return node
@@ -552,6 +612,8 @@ class CamapsScreen : AccessibilityService() {
             return if (node.childCount == 0) text.firstOrNull() else null
         }
         try { collect(root, 0) } finally { root.recycle() }
+        // CamAPS's meal screen (the grams of carbs): the "Carbs from photo" button shows while it is open
+        carbScreen = labels.any { it.text == CARB_LABEL || it.text == "Mahlzeit eingeben" }
         val found = ScreenFields.read(rows) + CamapsForms.read(labels) + CamapsInfo.read(labels)
         val texts = CamapsInfo.texts(labels)
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -618,6 +680,7 @@ class CamapsScreen : AccessibilityService() {
         handler.removeCallbacks(rescan); handler.removeCallbacks(peerCheck); peerServer?.stop(); clearChart()
         if (unlockWatch) { try { unregisterReceiver(unlocked) } catch (_: RuntimeException) {}; unlockWatch = false }
         black?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; black = null
+        carbView?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; carbView = null
         super.onDestroy()
     }
 
@@ -651,6 +714,16 @@ class CamapsScreen : AccessibilityService() {
             return fields
         }
         @Volatile private var instance: CamapsScreen? = null
+        private const val CARB_LABEL = "Gramm Kohlenhydrate"
+        @Volatile private var pendingFill: Pair<Int, Long>? = null
+        /** CarbsActivity: the patient confirmed [grams]; typed into CamAPS's carb field once its meal screen is in front again */
+        fun fillCarbs(c: Context, grams: Int) {
+            if (instance == null) { android.widget.Toast.makeText(c, "Gluco's screen reader is off: type ${grams} g in CamAPS yourself", android.widget.Toast.LENGTH_LONG).show(); return }
+            pendingFill = grams to SystemClock.elapsedRealtime() + 30_000L
+            // CamAPS comes back as Gluco's screen closes: look right then, not only at the next round
+            val s = instance ?: return
+            for (ms in longArrayOf(700L, 1500L, 3000L)) s.handler.postDelayed({ try { s.fillPending() } catch (_: RuntimeException) {} }, ms)
+        }
         /** Quick setup: "started", "locked" (the screen is off or locked) or "off" (the screen reader isn't on) */
         fun setup(): String { val s = instance ?: return "off"; var r = "off"; val l = java.util.concurrent.CountDownLatch(1)
             s.handler.post { r = try { s.setupStart() } catch (_: RuntimeException) { "off" }; l.countDown() }; l.await(2, java.util.concurrent.TimeUnit.SECONDS); return r }

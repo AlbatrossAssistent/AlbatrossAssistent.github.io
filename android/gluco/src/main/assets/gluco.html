@@ -1437,6 +1437,13 @@ function paint() {
     ${lv.hook ? row("Connect another PC", "", '<button class="btn" id="pcscan">Scan</button>') : ""}
   </section>
 
+  <section data-settings="Connections"><h2>Carbs from a photo</h2>
+    ${sw("carbsOn", S.carbs?.on !== false, "Button on CamAPS's meal screen", "Bottom left while you enter a meal: take a photo, an AI lists each food with its estimated weight and carbs, you correct it, then Gluco types the grams into CamAPS. It never presses anything in CamAPS: you still check and give the bolus there.")}
+    ${row("Your PC", S.carbs?.pc ? "Asked first: a model on your PC that can see looks at the photo." : "Not connected (see Your PC above).", "", S.carbs?.pc ? "ok" : "")}
+    ${S.carbs?.cloud ? row("Claude", "Asked when your PC doesn't answer. The key is kept on this phone only; the photo goes to Anthropic then.", '<button class="btn" id="carbsKeyOff">Remove key</button>', "ok")
+      : row("Claude (optional)", "For when your PC is off: paste an Anthropic API key (console.anthropic.com → API keys). Kept on this phone only.", '<input id="carbsKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="width:10em"> <button class="btn solid" id="carbsKeySave">Save</button>')}
+  </section>
+
   <section data-settings="Connections"><h2>App</h2>
     ${up.state === "downloading" ? row("Updating…", up.progress >= 0 ? up.progress + "%" : "")
       : up.state === "installing" ? row("Waiting for you", esc(up.note) + " Closed it by accident?", '<button class="btn solid" id="update">Try again</button>')
@@ -1597,6 +1604,9 @@ function wire() {
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());
+  if ($("#carbsOn")) $("#carbsOn").onchange = e => G.carbsOn(e.target.checked);
+  on("carbsKeySave", () => { G.carbsKey($("#carbsKey").value); setTimeout(paint, 250); });
+  on("carbsKeyOff", () => { G.carbsKey(""); setTimeout(paint, 250); });
   on("pcscan", () => G.scanPc()); on("pcoff", () => { G.disconnectPc(); setTimeout(paint, 250); });
   on("update", () => { G.update(); setTimeout(paint, 400); });
   on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
