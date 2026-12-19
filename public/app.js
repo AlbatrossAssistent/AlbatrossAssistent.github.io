@@ -8369,8 +8369,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.4";
+const APP_VERSION = "2026-12-19.5";
 const WHATS_NEW = [
+  ["2026-12-19.5", ["Gluco: carbs from a photo. Your PC looks at the meal photo and estimates the weight and carbs of each food for Gluco to fill in"]],
   ["2026-12-19.4", ["Remote desktop: Game mode, for games that turn the camera with the mouse. The pointer is locked and mouse movement goes to the PC, keys go as physical keys. Esc leaves"]],
   ["2026-12-19.3", ["Remote desktop: keys now reach games, which only read a key's scan code", "3D: the picture is no longer painted over the model, so its colours match all round"]],
   ["2026-12-19.2", ["Storage: clean-ups, models you don't use, moving big folders to another drive, backup and restore, a warning when a drive gets full"]],

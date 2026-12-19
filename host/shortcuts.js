@@ -399,6 +399,8 @@ function hook(rest, method, body) {
   if (!key || !same(key, db.key)) return [403, { error: "This link isn't valid (anymore)." }];
   if (kind === "alexa") return [200, alexa(body)];
   if (kind === "glucose") return method === "POST" ? glucoseIn(body) : [405, { error: "POST only" }];
+  // carbs from a photo (Gluco on CamAPS's meal screen; carbs.js): POST starts, GET …/carbs/<id> asks how it is going
+  if (kind === "carbs") return require("./carbs").hook(method, a, body);
   if (kind === "s") {
     const it = db.items.find((x) => x.id === a);
     if (!it) return [404, { error: "That shortcut is gone." }];
