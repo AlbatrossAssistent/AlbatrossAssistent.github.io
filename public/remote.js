@@ -11,6 +11,9 @@
 //   Mouse: click, double-click, right-click, drag, wheel. Touch: tap = click, two-finger tap or long press = right-click,
 //   drag with one finger = drag, two fingers = scroll. Keyboard: everything you press while the screen has the focus; on a phone
 //   the keyboard button opens the on-screen keyboard. Special keys and shortcuts are in the bar.
+// App mode (the VS Code tool, window.vscodeOpen): only that app's window, which the PC gives this screen's shape and a text size that
+// reads well here (host/remotedesk.js, "app"). Pictures only (live video shows whole screens), with VS Code's shortcuts in the bar;
+// leaving gives the window back on the PC.
 // Uses the main page's helpers: $, esc, toast, pcCall, pcStream, connected, remotePC.
 (() => {
 const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), lastMove: null, down: null, keysDown: new Map(), frames: 0, fpsT: 0,
@@ -23,7 +26,12 @@ let sessionPeer, lastPing;
 window.lastDesktopPing = () => lastPing && sessionPeer === desktopPeer() ? lastPing : null;
 bindTapFeedback(document.getElementById("remotePage"), "button[data-combo], button[data-rd]:not([aria-pressed])");
 const QUAL = { auto: null, sharp: { max: 1920, q: 70, fps: 8 }, normal: { max: 1280, q: 50, fps: 12 }, fast: { max: 960, q: 40, fps: 24 } };
-const settings = () => QUAL[R.quality] || (remotePC() ? QUAL.normal : QUAL.sharp);
+const APP_QUAL = { max: 2048, q: 72, fps: 10 };
+const settings = () => QUAL[R.quality] || (R.app ? APP_QUAL : remotePC() ? QUAL.normal : QUAL.sharp);
+// the bar in app mode: VS Code's own shortcuts (letters and F-keys only, so they work on every keyboard layout)
+const APP_KEYS = [["Files", "ctrl+p"], ["Commands", "ctrl+shift+p"], ["Save", "ctrl+s"], ["Find", "ctrl+f"], ["Search all", "ctrl+shift+f"], ["Explorer", "ctrl+shift+e"],
+  ["Sidebar", "ctrl+b"], ["Panel", "ctrl+j"], ["Git", "ctrl+shift+g"], ["Run", "f5"], ["Close tab", "ctrl+w"], ["Undo", "ctrl+z"], ["Redo", "ctrl+y"], ["Copy", "ctrl+c"],
+  ["Paste", "ctrl+v"], ["Select all", "ctrl+a"], ["Esc", "esc"], ["Tab", "tab"], ["Enter", "enter"], ["⌫", "backspace"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]];
 // live video: much more for the same data (only changes travel), so higher sizes and rates
 // auto: 60 frames a second (a new picture every 16 ms instead of 33, and decoders that hold a frame or two hold them half as long),
 // with up to 20 Mbit/s so a big change (a window opening) gets through at once; when the video goes over the internet rather than
@@ -194,7 +202,7 @@ function shell() {
     <div class="rd-drawer" id="rdDrawer" hidden>
     <div class="rd-bar">
       <button class="icon-btn" type="button" data-rd="back" title="Back" aria-label="Back">${I('<path d="M15 18l-6-6 6-6"/>')}</button>
-      <b class="rd-title">Remote desktop</b>
+      <b class="rd-title">${R.app ? "VS Code" : "Remote desktop"}</b>
       <button type="button" class="rd-stat" id="rdStat" aria-expanded="false" aria-controls="rdDetails">Connecting…</button>
       <span class="rd-sp"></span>
       <select id="rdScreen" class="rd-sel" title="Which screen" hidden></select>
@@ -205,7 +213,8 @@ function shell() {
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
     </div>
     <div id="rdDetails" hidden><span></span> <button type="button" id="rdRetry" hidden>Retry live video</button></div>
-    <div class="rd-keys"><button type="button" id="rdFindWindow" aria-expanded="false" aria-controls="rdWindows">Bring a window here</button></div>
+    <div class="rd-keys"${R.app ? " hidden" : ""}><button type="button" id="rdFindWindow" aria-expanded="false" aria-controls="rdWindows">Bring a window here</button></div>
+    ${R.app ? '<div class="rd-keys"><button type="button" id="rdZoomOut" title="Smaller text in VS Code">Text −</button><button type="button" id="rdZoomIn" title="Larger text in VS Code">Text +</button><button type="button" id="rdRefit" title="Fit the window to this screen again">Fit again</button></div>' : ""}
     <div class="rd-windows" id="rdWindows" hidden>
       <select class="rd-sel" id="rdWindow" aria-label="Open windows"></select>
       <button type="button" id="rdBring" disabled>Bring here</button>
@@ -213,8 +222,8 @@ function shell() {
     </div>
     <div class="rd-keys" id="rdKeys">
       <button type="button" id="rdAim" aria-pressed="false" title="Magnify a spot, then click a target">Precision click</button>
-      <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys">Physical keys: off</button>
-      ${[["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]]
+      <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys"${R.app ? " hidden" : ""}>Physical keys: off</button>
+      ${(R.app ? APP_KEYS : [["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]])
         .map(([l, c]) => `<button type="button" data-combo="${c}">${esc(l)}</button>`).join("")}
     </div>
     <div class="rd-share">
@@ -269,6 +278,12 @@ function shell() {
   $("#rdQual").value = R.quality;
   $("#rdQual").onchange = (e) => { R.quality = e.target.value; try { localStorage.setItem("burrow.rdQuality", JSON.stringify(R.quality)); } catch {} watch(); };
   $("#rdScreen").onchange = (e) => { R.screen = Number(e.target.value); watch(); };
+  if (R.app) {
+    for (const id of ["rdScreen"]) $("#" + id).hidden = true;
+    const zoom = (d) => async () => { try { const j = await pcCall("/pc/desk", { t: "app", action: "zoom", d }); toast("Text size " + (j.zoom > 0 ? "+" : "") + j.zoom); } catch (e) { toast(e.message); } $("#rdStage").focus({ preventScroll: true }); };
+    $("#rdZoomIn").onclick = zoom(1); $("#rdZoomOut").onclick = zoom(-1);
+    $("#rdRefit").onclick = () => { drawer(false); watch(); };
+  }
   wireInput();
 }
 
@@ -857,6 +872,7 @@ async function watch() {
   R.fpsT = Date.now(); R.frames = 0;
   $("#rdStat").textContent = "Connecting…";
   R.rtcWhy = "Connecting live video"; R.frame = null;
+  if (R.app) { appWatch(seq, ctrl); return; }
   let preview = window.RTCPeerConnection ? new AbortController() : null;
   if (preview) ctrl.signal.addEventListener("abort", () => preview?.abort(), { once: true });
   pictures(preview || ctrl, !!preview);
@@ -879,6 +895,18 @@ async function watch() {
   };
   R.retryLive = () => attempt(true);
   await attempt();
+}
+// app mode: the PC fits the app's window to this stage (and starts the app if needed), then its pictures come like a screen's
+async function appWatch(seq, ctrl) {
+  const st = $("#rdStage"), w = Math.round(st.clientWidth), h = Math.round(st.clientHeight);
+  msg("Opening VS Code on the PC…"); $("#rdStat").textContent = "Opening…";
+  try {
+    const j = await pcCall("/pc/desk", { t: "app", app: R.app, action: "open", w, h });
+    if (seq !== R.seq || ctrl.signal.aborted) return;
+    R.appSize = { w, h }; screensList(j.screens, j.screen);
+    if (!j.zoomed) toast("VS Code isn't in front on the PC, so its text size stayed. Tap into it and use Text + / Text −.");
+  } catch (e) { if (seq === R.seq) { msg(/404|too old|Unknown/i.test(e.message) ? "Update the host on the PC for the VS Code tool (PC → Host → Update host)." : e.message); $("#rdStat").textContent = "Not connected"; } return; }
+  R.rtcWhy = "VS Code is shown as pictures of its window"; pictures(ctrl, false);
 }
 async function pictures(ctrl, preview) {
   let fails = 0;
@@ -1184,6 +1212,8 @@ function syncVisibleHeight() {
 function stageResized() {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(() => {
+    const st = $("#rdStage");
+    if (R.open && R.app && R.appSize && st && (Math.abs(st.clientWidth - R.appSize.w) > 40 || Math.abs(st.clientHeight - R.appSize.h) > 40)) { watch(); return; }
     const size = stagePixels();
     if (R.open && R.fitWant && requestedFit && size && (size.w !== requestedFit.w || size.h !== requestedFit.h)) watch();
   }, 400);
@@ -1200,6 +1230,9 @@ window.remoteOpen = function () {
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
+  R.app = window.remoteApp || null; window.remoteApp = null; R.appSize = null;
+  if (R.app) { R.fitWant = false; R.coverWant = false; R.screens = []; R.screen = null; }
+  $("#goRemote")?.classList.toggle("on", !R.app); $("#goVSCode")?.classList.toggle("on", !!R.app);
   shell();
   if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
   syncVisibleHeight();
@@ -1223,6 +1256,14 @@ window.remoteClose = function () {
   monitorLock(); R.locked = false;
   R.closeWindows?.();
   stopWatching();
+  if (R.app) { pcCall("/pc/desk", { t: "app", action: "close" }).catch(() => {}); R.app = null; R.screens = []; R.screen = null; }
   if (document.fullscreenElement === page()) document.exitFullscreen().catch(() => {});
+};
+// the VS Code tool: the remote desktop page showing only VS Code's window, in this screen's shape
+window.remoteAppMode = () => R.app;
+window.vscodeOpen = function () {
+  if (R.open) window.remoteClose();
+  window.remoteApp = "vscode";
+  if (document.body.classList.contains("remote-view")) window.remoteOpen(); else setView("remote");
 };
 })();

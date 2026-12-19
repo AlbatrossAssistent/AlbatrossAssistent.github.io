@@ -6356,8 +6356,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goSpare", "goList", "goAigames", "goPlayground", "goBoard", "goVault"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|Spare|List|Board|Vault/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goVSCode", "goSpare", "goList", "goAigames", "goPlayground", "goBoard", "goVault"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|VSCode|Spare|List|Board|Vault/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6445,7 +6445,8 @@ function setView(v, opt) {
   $("#goMail").classList.toggle("on", v === "mail");
   $("#goHub").classList.toggle("on", v === "hub");
   $("#goMonitor").classList.toggle("on", v === "monitor");
-  $("#goRemote").classList.toggle("on", v === "remote");
+  $("#goRemote").classList.toggle("on", v === "remote" && !window.remoteApp && !(window.remoteAppMode && window.remoteAppMode()));
+  $("#goVSCode").classList.toggle("on", v === "remote" && !!(window.remoteApp || (window.remoteAppMode && window.remoteAppMode())));
   $("#goSpare").classList.toggle("on", v === "spare");
   $("#goShortcuts").classList.toggle("on", v === "shortcuts");
   $("#goLearning").classList.toggle("on", v === "learning");
@@ -6540,6 +6541,7 @@ function renderHome() {
     ]],
     ["This PC", [
       ["remote", I.remote, "Remote desktop", "screen, mouse, keyboard", "owner"],
+      ["vscode", $("#goVSCode svg").outerHTML, "VS Code", "code editor on your PC, fitted to this screen", "owner"],
       ["sidepanel", I.panel, "Side panel", "explain the screen, control the PC", "desk"],
       ["browser", I.browser, "Browser", "chrome, web", "owner"],
       ["pcfiles", ICON_FILES, "Files", "folders, downloads", "owner"],
@@ -6632,7 +6634,8 @@ function renderHome() {
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
-    else if (g === "remote") setView("remote");
+    else if (g === "remote") { if (window.remoteAppMode && window.remoteAppMode()) window.remoteClose(); setView("remote"); }
+    else if (g === "vscode") window.vscodeOpen();
     else if (g === "browser") setView("browser");
     else if (g === "codeplayer") { setView("chat"); window.codeSide && window.codeSide("html", "<!doctype html>\n<html>\n<body style=\"font-family:sans-serif;padding:24px\">\n  <h1>Hello!</h1>\n</body>\n</html>", true, { name: "index.html" }); }
     else if (g === "pcfiles") window.pcFilesOpen && window.pcFilesOpen("browse");
@@ -8284,7 +8287,8 @@ $("#goPlayground").onclick = () => { setView("playground"); $("#sidebar").classL
   $("#toolsLabel").onclick = () => { const on = !$("#sidebar").classList.contains("tools-folded"); fold(on); store.set("toolsFolded", on); requestAnimationFrame(more); }; }
 $("#goBoard").onclick = () => { setView("board"); $("#sidebar").classList.remove("open"); };
 $("#goVault").onclick = () => { setView("vault"); $("#sidebar").classList.remove("open"); };
-$("#goRemote").onclick = () => { setView("remote"); $("#sidebar").classList.remove("open"); };
+$("#goRemote").onclick = () => { if (window.remoteAppMode && window.remoteAppMode()) window.remoteClose(); setView("remote"); $("#sidebar").classList.remove("open"); };
+$("#goVSCode").onclick = () => { window.vscodeOpen(); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
 $("#loadedPill").onclick = () => { refreshLoaded(); openSettings("models"); };
@@ -8358,8 +8362,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-18.14";
+const APP_VERSION = "2026-12-19.1";
 const WHATS_NEW = [
+  ["2026-12-19.1", ["VS Code tool: VS Code on your PC, fitted to this screen's shape with readable text, its shortcuts in the bar"]],
   ["2026-12-18.14", ["New in Settings: Storage shows where Moonbase keeps everything, on this device, on your PC and online, with sizes. Click a path to copy it, or Open to see the folder on the PC. Keep it safe asks the browser never to clear Moonbase's storage when the disk is full."]],
   ["2026-12-18.13", ["Fixes found by a stricter self-check: the closed sidebar shows only its icons again; What's this? no longer keeps catching clicks after it ends; a model's reasoning can't flash into the answer while it streams; PDFs read on the Moonbase server's website again; a List step pasted as several lines no longer doubles; the phone gets the shopping list's aisles again; voice mode names the pages it read before the search results."]],
   ["2026-12-18.12", ["Security fixes from a full review: your PC no longer trusts two old website addresses that anyone could have claimed; the Moonbase server can't be stopped by one broken link, can't be made to show a page a fake PC sends, and counts wrong codes by the real sender; any website could stop the host on your PC with one broken link, now it can't; links leaving the Windows app open only if they're web or mail links. Wake-on-LAN (Settings → Connection) now shows what you entered and what was detected from your PC as two separate sets, each used on its own, with a button to copy the detected one over. Also: newer packages with known problems fixed, a German translation that got lost, the chat export is now called moonbase-chats, and leftovers removed."]],

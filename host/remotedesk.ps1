@@ -6,6 +6,9 @@
 #                                             max pixels wide, as JPEG quality q: { w, h, img }
 #   move / down / up / click / wheel { x, y, button, count, dy }      the mouse, at physical screen pixels
 #   key   { vk, down }   combo { vks }   text { text }                 the keyboard
+#   appFind { process, title }  appFit { key, w, h }  appRect { key }  appFront { key }  appBack
+#                                             one app's window (VS Code) fitted to the other device's shape, and back afterwards:
+#                                             { key } / { x, y, w, h, dpi, front } in physical pixels / { back: n }
 #   touch { pts: [{ id, x, y, s }] }          fingers (id 0..9, s: 0 down, 1 moved, 2 up) as Windows touch input; where Windows
 #                                             can't take that, the first finger is the mouse
 # Only the live session owns the fitted resolution, HDR setting and pointer.
@@ -324,6 +327,10 @@ function Restore-Display {
 Restore-Display
 [Console]::Out.WriteLine("@@ready")
 function Num($v, $d = 0) { if ($null -eq $v) { return $d }; return [int]$v }
+function AppJson($r) {
+  if (-not $r) { return '{}' }
+  $p = $r.Split(","); return '{"x":' + $p[0] + ',"y":' + $p[1] + ',"w":' + $p[2] + ',"h":' + $p[3] + ',"dpi":' + $p[4] + ',"front":' + ($p[5] -eq "1").ToString().ToLower() + '}'
+}
 while ($true) {
   $line = [Console]::In.ReadLine(); if ($null -eq $line) { break }
   $id = ""
@@ -355,9 +362,15 @@ while ($true) {
       "pointer" { [AlbDesk]::Pointer([bool]$a.hide) }
       "hdr" { $out = '{"changed":' + [AlbDesk]::Hdr([bool]$a.off) + '}' }
       "fit" { if ($a.back) { $out = '{"back":' + [AlbDesk]::FitBack() + '}' } else { $r = [AlbDesk]::Fit((Num $a.x), (Num $a.y), (Num $a.w), (Num $a.h)); if ($r) { $p = $r.Split(","); $out = '{"w":' + $p[0] + ',"h":' + $p[1] + '}' } else { $out = '{}' } } }
+      "appFind" { $out = ConvertTo-Json -Compress @{ key = [Albatross.Remote.DesktopWindows]::FindApp([string]$a.process, [string]$a.title) } }
+      "appFit" { $out = AppJson ([Albatross.Remote.DesktopWindows]::FitApp([string]$a.key, (Num $a.w), (Num $a.h))) }
+      "appRect" { $out = AppJson ([Albatross.Remote.DesktopWindows]::AppRect([string]$a.key)) }
+      "appFront" { [Albatross.Remote.DesktopWindows]::Front([string]$a.key) }
+      "appBack" { $out = '{"back":' + [Albatross.Remote.DesktopWindows]::GiveBack() + '}' }
       default { throw "Unknown remote desktop command" }
     }
     [Console]::Out.WriteLine("@@" + $id + " " + $out)
   } catch { [Console]::Out.WriteLine("@@" + $id + " " + (ConvertTo-Json -Compress @{ error = ($_.Exception.Message -replace "[\r\n]+", " ") })) }
 }
 Restore-Display
+[void][Albatross.Remote.DesktopWindows]::GiveBack()     # a window lent to another device goes back when this helper ends

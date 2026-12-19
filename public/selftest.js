@@ -215,6 +215,42 @@ window.albatrossSelfTest = async function (w) {
       w.pcStream = saved.stream; w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
     }
   });
+  await tryIt("VS Code tool: the PC fits VS Code's window to this screen, only that window is shown and used, VS Code's keys, and it goes back on leaving", async () => {
+    const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
+    try {
+      w.RTCPeerConnection = class { constructor() { throw Error("app mode must not start live video"); } };
+      ev("connected = true");
+      const calls = [], bodies = [], screens = [{ i: 0, name: "Main", x: 0, y: 0, w: 2560, h: 1440 }, { i: 90, name: "app:vscode", x: 942, y: 14, w: 676, h: 1411, app: "VS Code" }];
+      w.pcStream = async (_path, body, signal) => { bodies.push(body); return new w.Response(new w.ReadableStream({ start(c) {
+        c.enqueue(new w.TextEncoder().encode(JSON.stringify({ screens, screen: 90 }) + "\n"));
+        signal.addEventListener("abort", () => c.close(), { once: true });
+      } })); };
+      w.pcCall = async (path, body) => {
+        if (path !== "/pc/desk") throw Error("Unexpected request " + path);
+        calls.push(body);
+        if (body.t === "app" && body.action === "open") return { screen: 90, display: "app:vscode", screens, zoom: 2, zoomed: true };
+        return body.t === "app" ? { back: 1 } : { ok: true };
+      };
+      w.vscodeOpen(); await sleep(150);
+      const open = calls.find((c) => c.t === "app" && c.action === "open");
+      if (!open || open.app !== "vscode" || !(open.w > 100 && open.h > 100)) return "the PC wasn't asked to fit VS Code: " + JSON.stringify(calls);
+      if (d.querySelector("#remotePage .rd-title").textContent !== "VS Code") return "title " + d.querySelector("#remotePage .rd-title").textContent;
+      if (!bodies.length || bodies[0].display !== "app:vscode") return "the pictures aren't VS Code's window: " + JSON.stringify(bodies);
+      if (!d.querySelector("#goVSCode").classList.contains("on") || d.querySelector("#goRemote").classList.contains("on")) return "the sidebar doesn't show VS Code as open";
+      const cmd = d.querySelector('#rdKeys [data-combo="ctrl+shift+p"]');
+      if (!cmd || cmd.textContent !== "Commands" || d.querySelector('#rdKeys [data-combo="win+d"]')) return "VS Code's keys aren't in the bar";
+      cmd.click(); await sleep(30);
+      const combo = calls.find((c) => c.combo === "ctrl+shift+p" || (c.events || []).some((e) => e.combo === "ctrl+shift+p"));
+      if (!combo || combo.display !== "app:vscode") return "a shortcut didn't go to VS Code's window: " + JSON.stringify(combo);
+      d.querySelector("#goRemote").click(); await sleep(80);
+      if (!calls.some((c) => c.t === "app" && c.action === "close")) return "leaving didn't give the window back";
+      if (d.querySelector("#remotePage .rd-title").textContent !== "Remote desktop") return "Remote desktop still in VS Code mode";
+      return true;
+    } finally {
+      w.setView("home");
+      w.pcStream = saved.stream; w.pcCall = saved.call; w.RTCPeerConnection = saved.rtc; ev("connected = " + saved.connected);
+    }
+  });
   await tryIt("Remote Desktop brings a chosen window onto the screen being viewed", async () => {
     const saved = { rtc: w.RTCPeerConnection, stream: w.pcStream, call: w.pcCall, connected: ev("connected") };
     try {

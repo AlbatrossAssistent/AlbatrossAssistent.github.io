@@ -4,6 +4,9 @@
 //   POST /pc/deskstream { screen, fps, max, q }   newline-delimited JSON: { img, w, h, screen, screens } for each new picture
 //                                                  (an unchanged screen sends nothing), { ka: 1 } now and then, { error }
 //   POST /pc/desk { t, ... }                       t: screens | move | down | up | click | wheel | key | combo | text
+//   POST /pc/desk { t: "app", app: "vscode", action: "open", w, h }   one app on its own (the VS Code tool): its window takes the
+//        device's shape (w, h: the viewer's size) and its text a size that reads well there; it shows up as a screen named
+//        "app:vscode" for /pc/deskstream and the inputs. action "zoom" { d: 1 | -1 } changes the text size, "close" gives it back.
 //        x, y are where in the picture, from 0 to 1 (so the device never needs to know the PC's resolution)
 const pcDesk = require("./pcdesk");
 const crypto = require("node:crypto");
@@ -21,10 +24,95 @@ const inputListeners = new Set();
 let screens = null, screensAt = 0, pendingScreens = null;
 async function getScreens(fresh) {
   if (screens && !fresh && Date.now() - screensAt <= 1500) return screens;
-  if (!pendingScreens) pendingScreens = rd("screens").then(r => {
-    screens = r.screens || []; screensAt = Date.now(); return screens;
+  if (!pendingScreens) pendingScreens = rd("screens").then(async r => {
+    const list = r.screens || [];
+    if (lentApp) { const a = await appScreen().catch(() => null); if (a) list.push(a); }
+    screens = list; screensAt = Date.now(); return screens;
   }).finally(() => { pendingScreens = null; });
   return pendingScreens;
+}
+
+// ---------- one app on its own: the VS Code tool ----------
+const os = require("os"), { spawn } = require("child_process");
+const APPS = {
+  vscode: { name: "VS Code", process: "Code", title: "Visual Studio Code",
+    exe: () => [path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Programs", "Microsoft VS Code", "Code.exe"),
+      ...[process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean).map((d) => path.join(d, "Microsoft VS Code", "Code.exe"))].find((f) => fs.existsSync(f)) },
+};
+const APP_SCREEN = 90;
+let lentApp = null, appBackTimer = 0, appStreams = 0;      // lentApp: { app, key, rect: { x, y, w, h, dpi, front }, zoom }
+async function appScreen() {
+  if (!lentApp) return null;
+  let r = await rd("appRect", { key: lentApp.key });
+  if (!r.w) { await rd("appFront", { key: lentApp.key }).catch(() => {}); r = await rd("appRect", { key: lentApp.key }); }   // minimized on the PC
+  if (!r.w) return null;                                   // closed
+  lentApp.rect = r;
+  return { i: APP_SCREEN, name: "app:" + lentApp.app, x: r.x, y: r.y, w: r.w, h: r.h, app: APPS[lentApp.app].name };
+}
+// how many VS Code zoom steps (each 20% larger) make its 14 px text about 13 px on the other device: the window is f PC pixels per
+// pixel of the viewer, and Windows' scaling (dpi) already makes it larger on the PC
+function zoomFor(rect, cssW) {
+  const f = rect.w / Math.max(100, cssW), scale = (rect.dpi || 96) / 96;
+  return Math.max(-2, Math.min(6, Math.round(Math.log(13 * f / (14 * scale)) / Math.log(1.2))));
+}
+const ZOOM_IN = [0x11, 0x6B], ZOOM_OUT = [0x11, 0x6D], ZOOM_RESET = [0x11, 0x60];      // Ctrl+Numpad +, -, 0: the same on every keyboard layout
+async function zoomTo(n) {
+  if (!lentApp) return;
+  await rd("appFront", { key: lentApp.key });
+  const r = await rd("appRect", { key: lentApp.key });
+  if (!r.front) return false;                              // keys would go to another app
+  await rd("combo", { vks: ZOOM_RESET });
+  for (let i = 0; i < Math.abs(n); i++) await rd("combo", { vks: n > 0 ? ZOOM_IN : ZOOM_OUT });
+  lentApp.zoom = n; return true;
+}
+async function giveBack() {
+  clearTimeout(appBackTimer);
+  if (!lentApp) return 0;
+  const zoomed = lentApp.zoom; lentApp = null; screens = null;
+  if (zoomed) { await rd("combo", { vks: ZOOM_RESET }).catch(() => {}); }
+  return (await rd("appBack").catch(() => ({ back: 0 }))).back || 0;
+}
+async function appAction(j, note) {
+  const action = j.action;
+  if (action === "close") return [200, { back: await giveBack() }];
+  if (action === "zoom") {
+    if (!lentApp) return [409, { error: "Open VS Code first." }];
+    const ok = await zoomTo(Math.max(-4, Math.min(8, (lentApp.zoom || 0) + (Number(j.d) > 0 ? 1 : -1))));
+    return ok === false ? [409, { error: "VS Code isn't in front on the PC. Tap into it, then try again." }] : [200, { zoom: lentApp.zoom }];
+  }
+  if (action !== "open") return [400, { error: "Unknown action" }];
+  const def = APPS[j.app]; if (!def) return [400, { error: "Unknown app" }];
+  const w = Math.round(Number(j.w) || 0), h = Math.round(Number(j.h) || 0);
+  if (w < 200 || h < 200 || w > 10000 || h > 10000) return [400, { error: "Bad size" }];
+  clearTimeout(appBackTimer);
+  let key = lentApp && lentApp.app === j.app ? lentApp.key : (await rd("appFind", { process: def.process, title: def.title })).key;
+  if (!key) {
+    const exe = def.exe(); if (!exe) return [404, { error: def.name + " isn't installed on the PC. Get it from code.visualstudio.com." }];
+    // the host may run as Node inside the Windows app (ELECTRON_RUN_AS_NODE): VS Code, also Electron, must not inherit that
+    const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_PATH;
+    const c = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: false, env }); c.on("error", () => {}); c.unref();
+    if (note) note(def.name + " started for remote use");
+    for (let i = 0; i < 40 && !key; i++) { await new Promise((r) => setTimeout(r, 500)); key = (await rd("appFind", { process: def.process, title: def.title })).key; }
+    if (!key) return [504, { error: def.name + " didn't open a window in 20 seconds." }];
+    await new Promise((r) => setTimeout(r, 1500));          // its first layout
+  }
+  if (lentApp && lentApp.key !== key) await giveBack();
+  const r = await rd("appFit", { key, w, h });
+  if (r.error) return [500, { error: r.error }];
+  if (!r.w) return [409, { error: def.name + "'s window closed." }];
+  const first = !lentApp;
+  lentApp = { app: j.app, key, rect: r, zoom: lentApp ? lentApp.zoom : 0 };
+  screens = null;
+  if (first && note) note(def.name + "'s window is shown on another device");
+  const want = zoomFor(r, w), zoomed = want === lentApp.zoom ? true : await zoomTo(want);
+  const list = await getScreens(true);
+  const scr = list.find((x) => x.i === APP_SCREEN);
+  return [200, { screen: APP_SCREEN, display: "app:" + j.app, rect: scr, zoom: lentApp.zoom, zoomed: zoomed !== false, screens: list }];
+}
+// a viewer that went away without closing (a phone put away): the window goes back after two minutes
+function appStreamEnded() {
+  if (--appStreams > 0 || !lentApp) return;
+  clearTimeout(appBackTimer); appBackTimer = setTimeout(() => { if (!appStreams) giveBack().catch(() => {}); }, 120000);
 }
 function pick(list, index, name) {
   if (name) return list.find(s => s.name === name);
@@ -64,6 +152,7 @@ function vkOf(k) {
 async function handle(method, body, note) {
   let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
   if (j?.t === "screens") return [200, { screens: await getScreens(true) }];
+  if (j?.t === "app") return method === "POST" ? appAction(j, note) : [405, { error: "POST" }];
   if (j?.t === "windows") return [200, await rd("windows")];
   if (j?.t === "bringWindow") {
     if (method !== "POST" || typeof j.key !== "string" || !/^\d{1,10}-\d{1,20}$/.test(j.key) || typeof j.display !== "string" || !j.display)
@@ -121,6 +210,8 @@ let watchers = 0;
 async function stream(j, write, signal, busy, note) {
   const fps = Math.max(1, Math.min(24, Number(j.fps) || 8)), gap = 1000 / fps;
   const max = Math.max(480, Math.min(2560, Math.round(Number(j.max) || 1280))), q = Math.max(25, Math.min(90, Math.round(Number(j.q) || 55)));
+  const appView = typeof j.display === "string" && j.display.startsWith("app:");     // one app (VS Code): never a whole screen instead
+  if (appView) { appStreams++; clearTimeout(appBackTimer); }
   watchers++;
   if (watchers === 1 && note) note("Remote desktop: someone with your code is viewing this PC's screen");
   let since = "", last = "", lastKa = Date.now(), fails = 0;
@@ -130,7 +221,7 @@ async function stream(j, write, signal, busy, note) {
   try {
     write(JSON.stringify({ rtcTrickle: true, turn: turnTicket() }) + "\n");
     let list = await getScreens(true);
-    let s = pick(list, j.screen, j.display) || pick(list, null);
+    let s = pick(list, j.screen, j.display) || (appView ? null : pick(list, null));
     const announce = () => write(JSON.stringify({ screens: list, screen: s?.i, inputBatch: true }) + "\n");
     announce();
     while (!(signal && signal.aborted)) {
@@ -140,12 +231,12 @@ async function stream(j, write, signal, busy, note) {
         try {
           const fresh = await getScreens();
           if (fresh !== list) {
-            const next = pick(fresh, s?.i, s?.name) || pick(fresh, null);
+            const next = pick(fresh, s?.i, s?.name) || (appView ? null : pick(fresh, null));
             const changed = JSON.stringify(fresh) !== JSON.stringify(list);
             list = fresh; s = next; screenId = s?.i;
             if (changed) { since = ""; last = ""; announce(); }
           }
-          if (!s) throw Error("No display is connected.");
+          if (!s) throw Error(appView ? "The window isn't open on the PC anymore. Go back and open it again." : "No display is connected.");
           const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q, since });
           fails = 0;
           // an unchanged screen sends nothing: a still desktop costs no data
@@ -169,7 +260,7 @@ async function stream(j, write, signal, busy, note) {
       wake = null;
       if (dirty) await new Promise(r => setTimeout(r, 16));
     }
-  } finally { inputListeners.delete(notify); watchers--; if (watchers === 0 && note) note("Remote desktop: nobody is viewing the screen anymore"); }
+  } finally { if (appView) appStreamEnded(); inputListeners.delete(notify); watchers--; if (watchers === 0 && note) note("Remote desktop: nobody is viewing the screen anymore"); }
 }
 // POST /pc/rtc { sdp, screen, maxW, fps }: remote desktop as live video (WebRTC). The offer goes to the Windows app (desktop/rtc.js,
 // which captures the screen in your session) through its server on 127.0.0.1, and its answer comes back with the list of screens.
@@ -222,4 +313,4 @@ async function directOffer(body) {
   if (!r.ok || !out.sdp) return [r.status === 404 ? 501 : 502, { error: out.error || (r.status === 404 ? "Update the Albatross app on the PC for direct connections." : "HTTP " + r.status) }];
   return [200, { sdp: out.sdp, turn: turnTicket() }];
 }
-module.exports = { handle, stream, rtc, cover, directOffer, vkOf, scanOf };
+module.exports = { handle, stream, rtc, cover, directOffer, vkOf, scanOf, giveBack, _test: { zoomFor } };

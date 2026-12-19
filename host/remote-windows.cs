@@ -193,5 +193,116 @@ namespace Albatross.Remote {
                     SetWindowPos(h,IntPtr.Zero,r.X,r.Y,r.Width,r.Height,0x214); // leave subsequent user moves alone
             }
         }
+
+        // ---------- one app on another device (VS Code on a phone): its window takes that device's shape, and goes back afterwards ----------
+        [DllImport("dwmapi.dll",EntryPoint="DwmGetWindowAttribute")] static extern int DwmBounds(IntPtr window,int attr,out Bounds value,int size);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        sealed class Lent { internal IntPtr handle; internal Rectangle before; internal bool maximized; }
+        static readonly Dictionary<string,Lent> lent=new Dictionary<string,Lent>();
+        static string ProcessName(IntPtr h) {
+            uint pid; GetWindowThreadProcessId(h,out pid);
+            try { using(var p=System.Diagnostics.Process.GetProcessById((int)pid)) return p.ProcessName; } catch { return ""; }
+        }
+        // the app's main window used last (EnumWindows starts at the top of the stack); "" when the app has no window open
+        public static string FindApp(string process,string titleEnd) {
+            foreach(var w in Windows())
+                if(String.Equals(ProcessName(w.handle),process,StringComparison.OrdinalIgnoreCase) && (titleEnd.Length==0 || w.title.EndsWith(titleEnd,StringComparison.OrdinalIgnoreCase))) return w.key;
+            return "";
+        }
+        static IntPtr HandleOf(string key) {
+            Lent l; if(lent.TryGetValue(key,out l)) return IsWindow(l.handle)&&Key(l.handle)==key?l.handle:IntPtr.Zero;
+            var app=Array.Find(Windows(),w=>w.key==key); return app==null?IntPtr.Zero:app.handle;
+        }
+        static void Unminimize(IntPtr h) {
+            if(!IsIconic(h) && !IsZoomed(h)) return;
+            ShowWindowAsync(h,9); // SW_RESTORE
+            for(int i=0;i<30 && (IsIconic(h)||IsZoomed(h));i++) Thread.Sleep(20);
+        }
+        // where the window is as seen on screen (without the invisible resize border): "x,y,w,h,dpi,front", or "" when it closed or is minimized
+        public static string AppRect(string key) {
+            var h=HandleOf(key); Bounds b;
+            if(h==IntPtr.Zero || IsIconic(h)) return "";
+            if(DwmBounds(h,9,out b,Marshal.SizeOf(typeof(Bounds)))!=0 && !GetWindowRect(h,out b)) return "";
+            var r=b.Rectangle; uint dpi=96; try { dpi=GetDpiForWindow(h); } catch(EntryPointNotFoundException) {}
+            return r.X+","+r.Y+","+r.Width+","+r.Height+","+dpi+","+(GetForegroundWindow()==h?1:0);
+        }
+        // the largest window of the other device's shape (w by h) that fits the work area of the monitor it is on, centred and in front.
+        // Where it was (and whether it was maximized) is kept for GiveBack.
+        public static string FitApp(string key,int w,int h) {
+            var hw=HandleOf(key);
+            if(hw==IntPtr.Zero) throw new InvalidOperationException("The window closed.");
+            if(IsHungAppWindow(hw)) throw new InvalidOperationException("The app is not responding.");
+            if(w<100 || h<100 || w>20000 || h>20000) throw new InvalidOperationException("Bad size.");
+            if(!lent.ContainsKey(key)) {
+                bool max=IsZoomed(hw);
+                Unminimize(hw);
+                Bounds b0; if(!GetWindowRect(hw,out b0)) throw new InvalidOperationException("The window closed.");
+                lent[key]=new Lent{handle=hw,before=b0.Rectangle,maximized=max};
+            } else Unminimize(hw);
+            var mon=MonitorFromWindow(hw,2);
+            var all=Displays(); var d=Array.Find(all,o=>o.monitor==mon) ?? Array.Find(all,o=>o.primary);
+            if(d==null) throw new InvalidOperationException("No screen found.");
+            var work=d.work;
+            double k=Math.Min(work.Width*0.98/w,work.Height*0.98/h);
+            int W=(int)Math.Round(w*k), H=(int)Math.Round(h*k);
+            // the window's rectangle includes invisible resize borders: add them, so the visible part has the shape
+            Bounds outer, vis; int dx=0,dy=0,dw=0,dh=0;
+            if(GetWindowRect(hw,out outer) && DwmBounds(hw,9,out vis,Marshal.SizeOf(typeof(Bounds)))==0) {
+                dx=vis.left-outer.left; dy=vis.top-outer.top;
+                dw=(outer.right-outer.left)-(vis.right-vis.left); dh=(outer.bottom-outer.top)-(vis.bottom-vis.top);
+            }
+            int x=work.Left+(work.Width-W)/2, y=work.Top+(work.Height-H)/2;
+            if(!SetWindowPos(hw,IntPtr.Zero,x-dx,y-dy,W+dw,H+dh,0x40)) throw new InvalidOperationException("Windows could not resize this window.");
+            ToFront(hw);
+            return AppRect(key);
+        }
+        public static void Front(string key) { var h=HandleOf(key); if(h!=IntPtr.Zero) { Unminimize(h); ToFront(h); } }
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from,uint to,bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr window);
+        [StructLayout(LayoutKind.Sequential)] struct Pt { public int x,y; }
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pt p);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window,uint flags);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window,uint msg,IntPtr w,IntPtr l);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out Pt p);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+        [DllImport("user32.dll")] static extern void mouse_event(uint flags,int x,int y,uint data,UIntPtr extra);
+        // Windows only lets the process that has the user's input bring a window forward, and the helper runs in the background,
+        // so SetForegroundWindow alone is refused (sharing the input of the window in front and key taps don't help on newer builds).
+        // So: lift it above the others (allowed without that right), and when it still isn't in front, click once on its own title bar
+        // or top border, as a person would (only where Windows says the spot is exactly that, never a button; the pointer goes back).
+        static void ToFront(IntPtr h) {
+            if(SetForegroundWindow(h) && GetForegroundWindow()==h) return;
+            SetWindowPos(h,new IntPtr(-1),0,0,0,0,0x13); SetWindowPos(h,new IntPtr(-2),0,0,0,0,0x13);
+            if(GetForegroundWindow()==h) return;
+            Bounds b; if(DwmBounds(h,9,out b,Marshal.SizeOf(typeof(Bounds)))!=0 && !GetWindowRect(h,out b)) return;
+            int w=b.right-b.left;
+            foreach(var f in new[]{0.5,0.7,0.3,0.85}) {
+                var p=new Pt{ x=b.left+(int)(w*f), y=b.top+1 };
+                if(GetAncestor(WindowFromPoint(p),2)!=h) continue;
+                long hit=SendMessage(h,0x84,IntPtr.Zero,new IntPtr(((p.y&0xffff)<<16)|(p.x&0xffff))).ToInt64();
+                if(hit!=2 && hit!=12) continue;                                  // HTCAPTION, HTTOP
+                Pt was; bool had=GetCursorPos(out was);
+                SetCursorPos(p.x,p.y); mouse_event(2,0,0,0,UIntPtr.Zero); mouse_event(4,0,0,0,UIntPtr.Zero);
+                for(int k=0;k<15 && GetForegroundWindow()!=h;k++) Thread.Sleep(20);
+                if(had) SetCursorPos(was.x,was.y);
+                return;
+            }
+        }
+        // every lent window back where it was (a window the user closed meanwhile is skipped)
+        public static int GiveBack() {
+            int n=0;
+            foreach(var l in lent.Values.ToArray()) {
+                if(!IsWindow(l.handle) || IsHungAppWindow(l.handle)) continue;
+                var r=l.before;
+                if(IsIconic(l.handle)) ShowWindowAsync(l.handle,9);
+                SetWindowPos(l.handle,IntPtr.Zero,r.X,r.Y,r.Width,r.Height,0x214); // no activation, same place in the stack
+                if(l.maximized) ShowWindowAsync(l.handle,3);
+                n++;
+            }
+            lent.Clear(); return n;
+        }
     }
 }
