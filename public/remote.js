@@ -86,7 +86,7 @@ function send(o) {
       const dc = R.dc;
       return R.handoff.then(() => { if (R.dc === dc) return send(o); });
     }
-    if (["move", "wheel", "touch", "down", "click", "key", "text"].includes(o.t)) R.inputAt = performance.now();
+    if (["move", "rel", "wheel", "touch", "down", "click", "key", "text"].includes(o.t)) R.inputAt = performance.now();
     try {
       if (motionChannel?.readyState === "open" && o.t === "move" && !dragging) {
         latestHover = { ...o, seq: ++hoverSeq, epoch: pointerEpoch };
@@ -223,6 +223,7 @@ function shell() {
     <div class="rd-keys" id="rdKeys">
       <button type="button" id="rdAim" aria-pressed="false" title="Magnify a spot, then click a target">Precision click</button>
       <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys"${R.app ? " hidden" : ""}>Physical keys: off</button>
+      <button type="button" id="rdGame" aria-pressed="false" title="For games that turn the camera with the mouse: the pointer is locked here and mouse movement goes to the PC. Esc leaves." hidden>Game mode</button>
       ${(R.app ? APP_KEYS : [["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]])
         .map(([l, c]) => `<button type="button" data-combo="${c}">${esc(l)}</button>`).join("")}
     </div>
@@ -490,7 +491,7 @@ function rtcStop(keepPictures = false) {
   cancelHover(); motionChannel = null; dragging = false; pointerEpoch = hoverSeq = 0;
   R.videoScale = 1; R.sentScale = 1; R.clearSamples = 0; R.scaleSample = null; R.rateCap = 0;
   const { pc, dc } = R; R.pc = null; R.dc = null; R.video = false; R.lastBytes = null; R.touch = false; R.tuned = false; R.pcStat = null; R.canCover = false; R.dcHello = null; coverBtn();
-  R.canPointer = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
+  R.canPointer = false; R.canGame = false; R.ptrSent = false; R.canFit = false; R.pcFps = 0; R.hiWin = null; R.hiBad = 0; R.hiOff = false;
   try { if (dc && dc.readyState === "open") dc.send(JSON.stringify({ t: "bye" })); } catch {}
   try { if (pc) pc.close(); } catch {}
   const v = $("#rdVid"); if (v) { v.srcObject = null; v.hidden = true; }
@@ -523,6 +524,8 @@ async function rtcStart(seq, early = true) {
           R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
           R.pcFps = Number(o.fps) || 0; R.adaptiveVideo = !!o.adaptiveVideo;
           R.canPointer = !!o.pointer;
+          if ("game" in o) R.canGame = !!o.game;
+          const gameBtn = $("#rdGame"); if (gameBtn) gameBtn.hidden = !R.canGame || !!R.app;
           R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
           if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
         }
@@ -1121,11 +1124,68 @@ function wireInput() {
   let raw = false, composing = false, deadKey = false, pendingCommit = "";
   ta.inputMode = "none";
   st.addEventListener("focus", () => ta.focus({ preventScroll: true }));
-  physical.onclick = () => {
-    releaseKeys(); raw = !raw;
+  const setRaw = (on) => {
+    releaseKeys(); raw = on;
     physical.setAttribute("aria-pressed", String(raw)); physical.textContent = "Physical keys: " + (raw ? "on" : "off");
     st.focus({ preventScroll: true });
   };
+  physical.onclick = () => setRaw(!raw);
+  // ---------- game mode ----------
+  // Games that turn the camera read how far the mouse moved, not where the pointer is. Here the pointer is locked (hidden, it
+  // never reaches an edge) and every movement goes to the PC as a movement; buttons and the wheel act wherever the PC's pointer
+  // is; keys go as physical keys, as games expect. The browser's Esc leaves (held Esc in full screen, where Esc can reach the game).
+  const game = $("#rdGame"), BITS = [[1, "left"], [2, "right"], [4, "middle"]];
+  let gameRaw = false, relX = 0, relY = 0, relFrame = 0, gameButtons = 0;
+  const gaming = () => document.pointerLockElement === st;
+  const relFlush = () => {
+    relFrame = 0;
+    const dx = Math.trunc(relX), dy = Math.trunc(relY); relX -= dx; relY -= dy;
+    if (gaming() && (dx || dy)) send({ t: "rel", dx, dy });
+  };
+  const gameButtonsTo = (bits) => {
+    for (const [bit, button] of BITS) if ((bits & bit) !== (gameButtons & bit)) { relFlush(); send({ t: bits & bit ? "down" : "up", button, rel: true }); }
+    gameButtons = bits;
+  };
+  game.onclick = async () => {
+    if (!R.video || !live() || !R.canGame) { toast("Game mode needs live video and an up-to-date Moonbase app on the PC"); return; }
+    if (!st.requestPointerLock) { toast("Game mode needs a mouse: this browser can't lock the pointer"); return; }
+    try { await st.requestPointerLock({ unadjustedMovement: true }); }
+    catch { try { await st.requestPointerLock(); } catch { toast("The browser didn't lock the pointer. Click Game mode again"); } }
+  };
+  document.removeEventListener("pointerlockchange", R.onGameLock);
+  R.onGameLock = () => {
+    const on = gaming();
+    game.setAttribute("aria-pressed", String(on));
+    game.textContent = on ? "Game mode: on · Esc leaves" : "Game mode";
+    if (on) {
+      gameButtons = 0; relX = relY = 0;
+      gameRaw = !raw; if (gameRaw) setRaw(true); else st.focus({ preventScroll: true });
+      try { if (document.fullscreenElement) navigator.keyboard?.lock?.(); } catch {}
+    } else {
+      gameButtonsTo(0); releaseKeys();
+      if (gameRaw && raw) setRaw(false); gameRaw = false;
+      try { navigator.keyboard?.unlock?.(); } catch {}
+    }
+  };
+  document.addEventListener("pointerlockchange", R.onGameLock);
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel"]) {
+    st.addEventListener(type, (e) => {
+      if (!gaming()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (type === "wheel") {
+        const k = e.deltaMode === 1 ? 40 : 1.2, dy = -Math.round(e.deltaY * k), dx = Math.round(e.deltaX * k);
+        relFlush();
+        if (dy) send({ t: "wheel", dy, rel: true });
+        if (dx) send({ t: "wheel", dy: dx, horizontal: true, rel: true });
+        return;
+      }
+      if (type === "pointermove") {
+        relX += e.movementX || 0; relY += e.movementY || 0;
+        if (!relFrame) relFrame = requestAnimationFrame(relFlush);
+      }
+      gameButtonsTo(type === "pointercancel" ? 0 : e.buttons & 7);
+    }, { capture: true, passive: false });
+  }
   const flushText = (data = "") => {
     if (composing) return;
     const value = ta.value || data || pendingCommit;

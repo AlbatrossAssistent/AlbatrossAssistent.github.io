@@ -143,6 +143,11 @@ public class AlbDesk {
       Send(new INPUT[] { M(Down(b), 0), M(Down(b) * 2, 0) });
     }
   }
+  // game mode: the mouse moved by an amount, as a real mouse does, not to a place (games that turn the camera read only that);
+  // buttons and the wheel wherever the pointer is
+  public static void Rel(int dx, int dy) { var i = M(1, 0); i.u.mi.dx = dx; i.u.mi.dy = dy; Send(new INPUT[] { i }); }
+  public static void PressHere(string b, bool down) { Send(new INPUT[] { M(down ? Down(b) : Down(b) * 2, 0) }); }
+  public static void WheelHere(int dy, bool horizontal) { Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
   public static void Wheel(int x, int y, int dy, bool horizontal) { SetPhysicalCursorPos(x, y); Send(new INPUT[] { M(horizontal ? 0x1000u : 0x0800u, (uint)dy) }); }
   static bool Ext(ushort vk) { return (vk >= 0x21 && vk <= 0x2E) || vk == 0x5B || vk == 0x5C || vk == 0x6F || vk == 0x90; }
   // a key by its position (scan code): the PC's keyboard layout decides the character, as on a keyboard plugged into it
@@ -357,6 +362,9 @@ while ($true) {
       "up" { [AlbDesk]::Press((Num $a.x), (Num $a.y), [string]$a.button, $false) }
       "click" { [AlbDesk]::Click((Num $a.x), (Num $a.y), [string]$a.button, (Num $a.count 1)) }
       "wheel" { [AlbDesk]::Wheel((Num $a.x), (Num $a.y), (Num $a.dy), [bool]$a.horizontal) }
+      "rel" { [AlbDesk]::Rel((Num $a.dx), (Num $a.dy)) }
+      "press" { [AlbDesk]::PressHere([string]$a.button, [bool]$a.down) }
+      "wheelHere" { [AlbDesk]::WheelHere((Num $a.dy), [bool]$a.horizontal) }
       "touch" { $p = @($a.pts); $out = '{"via":"' + [AlbDesk]::Touch([int[]]@($p.id), [int[]]@($p.x), [int[]]@($p.y), [int[]]@($p.s)) + '"}' }
       "key" { [AlbDesk]::Key([uint16](Num $a.vk), [bool]$a.down) }
       "scan" { [AlbDesk]::Scan([uint16](Num $a.sc), [bool]$a.down) }

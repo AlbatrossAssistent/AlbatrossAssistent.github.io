@@ -184,7 +184,7 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   // ---------- mouse and keyboard from the data channel ----------
   // this app's own remotedesk.ps1: one line per input, answered in order; a mouse move waits only while two are unanswered (then
   // only the newest one goes)
-  let ps = null, psBuf = "", pending = 0, moveHeld = null, touchHeld = null, psIdle = 0, seqNo = 0;
+  let ps = null, psBuf = "", pending = 0, moveHeld = null, relHeld = null, touchHeld = null, psIdle = 0, seqNo = 0;
   let vkOf = null, scanOf = null; try { ({ vkOf, scanOf } = require(path.join(scriptDir, "remotedesk.js"))); } catch {}
   function psStart() {
     if (ps && ps.exitCode === null && !ps.killed) return ps;
@@ -208,6 +208,7 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
         }
         pending = Math.max(0, pending - 1);
         if (moveHeld && pending < 2) { const m = moveHeld; moveHeld = null; psWrite("move", m); }
+        if (relHeld && pending < 2) relFlush();
         if (touchHeld && pending < 2) { const t = touchHeld; touchHeld = null; psWrite("touch", { pts: t }); }
       }
     });
@@ -240,6 +241,9 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   function psEnd() { const p = ps; if (!p) return; try { p.stdin.end(); } catch {} setTimeout(() => { try { if (p.exitCode === null) p.kill(); } catch {} }, 4000); }
   // a place in the picture (0..1) -> the screen's pixel
   const px = (o) => { const r = cur.rect, fx = Math.max(0, Math.min(1, Number(o.x) || 0)), fy = Math.max(0, Math.min(1, Number(o.y) || 0)); return { x: Math.round(r.x + fx * (r.w - 1)), y: Math.round(r.y + fy * (r.h - 1)) }; };
+  // game mode's movements: while two are unanswered they add up, none is lost (a camera turn is the sum of them)
+  function relFlush() { const r = relHeld; relHeld = null; if (r) psWrite("rel", r); }
+  const rel = (v) => Math.max(-4000, Math.min(4000, Math.round(Number(v) || 0)));
   function direct(o) {
     if (!cur.rect || !vkOf) return false;
     const button = ["left", "right", "middle"].includes(o.button) ? o.button : "left";
@@ -247,6 +251,14 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
     // buffered position before applying them, so the pointer cannot jump back.
     if (["down", "up", "click", "wheel", "touch"].includes(o.t)) moveHeld = null;
     if (o.t === "move") { const p = px(o); if (pending >= 2 && ps) { moveHeld = p; return true; } return psWrite("move", p); }
+    if (o.t === "rel") {
+      const dx = rel(o.dx), dy = rel(o.dy); if (!dx && !dy) return true;
+      relHeld = { dx: (relHeld?.dx || 0) + dx, dy: (relHeld?.dy || 0) + dy };
+      if (pending >= 2 && ps) return true;
+      relFlush(); return true;
+    }
+    if (o.rel && (o.t === "down" || o.t === "up")) { relFlush(); return psWrite("press", { button, down: o.t === "down" }); }
+    if (o.rel && o.t === "wheel") { relFlush(); return psWrite("wheelHere", { dy: Math.max(-2400, Math.min(2400, Math.round(Number(o.dy) || 0))), horizontal: !!o.horizontal }); }
     if (o.t === "down" || o.t === "up") return psWrite(o.t, { ...px(o), button });
     if (o.t === "click") return psWrite("click", { ...px(o), button, count: Math.max(1, Math.min(3, Number(o.count) || 1)) });
     if (o.t === "wheel") return psWrite("wheel", { ...px(o), dy: Math.max(-2400, Math.min(2400, Math.round(Number(o.dy) || 0))), horizontal: !!o.horizontal });

@@ -210,7 +210,7 @@ async function run(cmd, arg) {
     await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15000, env: { ...process.env, ALB_TEXT: text } }, () => ok()));
     return { ok: true };
   }
-  if (cmd === "ping") return { ok: true, pid: process.pid, v: 9 };
+  if (cmd === "ping") return { ok: true, pid: process.pid, v: 10 };
   throw new Error("Unknown command");
 }
 

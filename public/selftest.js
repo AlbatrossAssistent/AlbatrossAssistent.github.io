@@ -508,6 +508,33 @@ window.albatrossSelfTest = async function (w) {
       ]);
     } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
   });
+  await tryIt("remote game mode: a locked pointer sends movements, buttons and wheel where the PC's pointer is, with physical keys", async () => {
+    const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
+    let locked = false;
+    try {
+      ev("connected = false");
+      w.pcCall = async (path, msg) => { if (path === "/pc/desk") sent.push(...(msg.events || [msg])); return {}; };
+      w.setView("remote");
+      const stage = d.querySelector("#rdStage"), game = d.querySelector("#rdGame"), physical = d.querySelector("#rdPhysical");
+      if (!game || !game.hidden) throw new Error("Game mode shown before the PC said it can do it");
+      Object.defineProperty(d, "pointerLockElement", { configurable: true, get: () => (locked ? stage : null) });
+      const lock = (on) => { locked = on; d.dispatchEvent(new w.Event("pointerlockchange")); };
+      const ptr = (type, o) => stage.dispatchEvent(new w.PointerEvent(type, { pointerType: "mouse", bubbles: true, cancelable: true, clientX: 50, clientY: 50, ...o }));
+      lock(true);
+      if (physical.getAttribute("aria-pressed") !== "true" || game.getAttribute("aria-pressed") !== "true") throw new Error("Game mode didn't switch physical keys on");
+      ptr("pointermove", { movementX: 5, movementY: -3 }); ptr("pointermove", { movementX: 7, movementY: 1 });
+      await new Promise((r) => w.requestAnimationFrame(() => setTimeout(r, 0)));
+      ptr("pointerdown", { button: 0, buttons: 1 }); ptr("pointermove", { button: 2, buttons: 3 });
+      ptr("pointerup", { button: 0, buttons: 2 });
+      stage.dispatchEvent(new w.WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }));
+      lock(false);
+      await sleep(0);
+      const off = physical.getAttribute("aria-pressed") === "false" && game.getAttribute("aria-pressed") === "false";
+      const got = sent.filter((m) => m.t !== "key").map((m) => m.t === "rel" ? `rel ${m.dx},${m.dy}` : `${m.t} ${m.button || m.dy}${m.rel ? "" : " ABS"}`);
+      const want = ["rel 12,-2", "down left", "down right", "up left", "wheel -120", "up right"];
+      return off && JSON.stringify(got) === JSON.stringify(want) ? true : "sent " + JSON.stringify(got) + (off ? "" : ", modes stayed on");
+    } finally { delete d.pointerLockElement; w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
+  });
   await tryIt("the sign-in screen covers the app until an account is signed in, and goes away with one", async () => {
     const g = d.getElementById("gate"); if (!g) return "no sign-in screen";
     const wasHidden = g.hidden;                       // the tests open the app with burrow.testNoSignIn
