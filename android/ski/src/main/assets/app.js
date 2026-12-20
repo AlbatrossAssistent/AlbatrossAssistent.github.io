@@ -29,7 +29,7 @@ const IC = {
 const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Piste " + n : n);
 
 // ---------- the map's data: on the phone (World.kt), or piece by piece over the internet ----------
-const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, rest: 157, lifts: 9 };
+const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, rest: 157, lifts: 11 };
 const cache = new Map(); let cacheOf = "";
 /** pieces of lifts and pistes (tools/ski-data.js) by their names; null = they can't be had now */
 async function pieces(names) {

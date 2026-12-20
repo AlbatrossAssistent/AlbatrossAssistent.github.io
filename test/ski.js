@@ -124,3 +124,10 @@ test("the ground's tiles: fine ones at the slopes, coarse ones for all of the Al
   const { plan } = require("../tools/ski-ground.js"); assert.equal(typeof plan, "function");
   const G = require(A + "ground.js"); assert.equal(G.name(2, 939, 147), "2_939_147"); for (const z of [0, 1]) { close(G.LV[z].a / G.LV[z + 1].a, 4, 1e-9); close(G.LV[z].b / G.LV[z + 1].b, 4, 1e-9); }
 });
+test("restaurants: the answer's lines are read, outlines and points", () => {
+  const { element } = require("../tools/ski-places.js"), u = "<https://www.openstreetmap.org/";
+  assert.deepEqual(element(u + 'node/12>\t"Alm \\"Sonne\\""@de\t"cafe"\tPOINT(11.5 47.25)'), { type: "node", id: 12, lon: 11.5, lat: 47.25, tags: { name: 'Alm "Sonne"', amenity: "cafe" } });
+  const w = element(u + 'relation/7>\t"Hut"\t"alpine_hut"\t"MULTIPOLYGON(((1 2,1 3,2 3,1 2)),((5 6,5 7,6 7,6 6,5 6)))"^^<http://www.opengis.net/ont/geosparql#wktLiteral>');
+  assert.equal(w.geometry.length, 5); assert.deepEqual(w.geometry[1], { lat: 7, lon: 5 }); assert.equal(w.tags.tourism, "alpine_hut");
+  assert.equal(element(u + 'node/5>\t""\t"pylon"\tPOINT(-106.1 39.6)').tags, undefined); assert.equal(element("?r\t?n"), null);
+});
