@@ -5,12 +5,13 @@
 // from the PC, blurred at first and sharper with every step, a light passing over each new one. Under it: where it is
 // (prompt, model, drawing, finishing), the step, a timer.
 //
-// 3D model: the picture it starts from (drawn first for text to 3D) is cut out, then lifts into turning voxels shaped like the
-// object, finer at every shape stage; as soon as the PC has the real shape (threed.js sends a light copy, ~30k faces) it turns
-// there as clay, and while it is baked and painted a glow sweeps over it. A timeline of the stages, with the time left.
+// 3D model: only what the PC really has so far, never a guess: the picture it starts from (drawn first for text to 3D), the
+// subject as the PC cut it out, the rough structure's own voxels, then the shape itself (light copies, ~30k faces: the first pass,
+// later the clean one) turning as clay; while it is baked and painted a glow sweeps over it. A timeline of the stages, with the time left.
 //
 // genCards.picture(width, height, prompt) and genCards.threeD({ fromText }) return { card, update(label, note, pct), preview(b64, mime),
-// draw(fraction), stop() }; the 3D one also: picture(b64, mime), stage(key), steps(done, total), clay(glbBase64).
+// draw(fraction), stop() }; the 3D one also: picture(b64, mime), stage(key), steps(done, total), cutout(pngBase64),
+// voxels({ n, cells }), clay(glbBase64).
 (() => {
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const hashHue = (s) => { let h = 2166136261; for (const c of String(s || "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 360); };
@@ -138,91 +139,61 @@ const STAGES3D = [["picture", 22], ["start", 15], ["cut", 4], ["rough", 6], ["sh
 const GROUP = { picture: "picture", start: "cut", cut: "cut", rough: "shape", shape: "shape", detail: "shape", mesh: "mesh", unwrap: "mesh", normal: "bake", shadow: "bake", paint: "paint", colour: "paint", save: "paint" };
 const WORDS = { picture: "Drawing the picture", start: "Starting the 3D engine", cut: "Cutting out the subject", rough: "Finding the rough shape", shape: "Shaping", detail: "Adding detail", mesh: "Making a clean mesh", unwrap: "Unfolding the surface", normal: "Baking the normal map", shadow: "Baking the shadows", paint: "Painting the materials", colour: "Baking the colours", save: "Saving the model" };
 
-// a cut-out of the picture: the background is what looks like its border (the subject sits in the middle, on a plain ground)
-function cutOut(img, n = 192) {
-  const c = document.createElement("canvas"); c.width = c.height = n;
-  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
-  const d = x.getImageData(0, 0, n, n).data, px = (i, j) => { const k = (j * n + i) * 4; return [d[k], d[k + 1], d[k + 2]]; };
-  const border = []; for (let i = 0; i < n; i += 3) border.push(px(i, 0), px(i, n - 1), px(0, i), px(n - 1, i));
-  const bg = [0, 1, 2].map((c) => border.map((p) => p[c]).sort((a, b) => a - b)[border.length >> 1]);
-  const spread = Math.max(18, border.reduce((s, p) => s + Math.hypot(p[0] - bg[0], p[1] - bg[1], p[2] - bg[2]), 0) / border.length * 2.2);
-  const mask = new Float32Array(n * n), col = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = px(i, j), dist = Math.hypot(p[0] - bg[0], p[1] - bg[1], p[2] - bg[2]); mask[j * n + i] = Math.min(1, Math.max(0, (dist - spread) / spread)); col.push(p); }
-  // only the biggest piece: soft shadows on the ground and specks stay out
-  const seen = new Int32Array(n * n).fill(-1); let best = -1, bestSize = 0;
-  for (let s0 = 0; s0 < n * n; s0++) {
-    if (seen[s0] >= 0 || mask[s0] < .5) continue;
-    const stack = [s0]; seen[s0] = s0; let size = 0;
-    while (stack.length) { const k = stack.pop(); size++; const i = k % n, j = (k / n) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue; const q = b * n + a; if (seen[q] < 0 && mask[q] >= .5) { seen[q] = s0; stack.push(q); } } }
-    if (size > bestSize) { bestSize = size; best = s0; }
+const bytes = (b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+// The rough structure as the PC sends it: n cells across, x,y,z per filled outer cell (y up, z towards the camera). The cells the
+// camera sees take their colour from the cut-out, laid over the structure's own front; the others the cut-out's average, so nothing
+// is painted where the picture says nothing.
+function realVoxels({ n, cells }, cut) {
+  const at = typeof cells === "string" ? bytes(cells) : cells, out = [], front = new Map(), full = new Set();
+  const lo = [n, n, n], hi = [0, 0, 0];
+  for (let i = 0; i + 2 < at.length; i += 3) {
+    const [x, y, z] = [at[i], at[i + 1], at[i + 2]];
+    out.push({ i: x, j: y, k: z }); full.add((x * n + y) * n + z);
+    [x, y, z].forEach((v, c) => { if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; });
+    const f = y * n + x; if (!(front.get(f) >= z)) front.set(f, z);
   }
-  if (best >= 0) for (let k = 0; k < n * n; k++) if (seen[k] !== best) mask[k] = Math.min(mask[k], .2);
-  // if almost everything (or nothing) counts as the subject, guess a soft disc in the middle
-  const share = mask.reduce((s, v) => s + v, 0) / (n * n);
-  if (share < .03 || share > .85) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) mask[j * n + i] = Math.hypot(i / n - .5, j / n - .52) < .32 ? 1 : 0;
-  return { n, mask, col };
-}
-// voxels from the cut-out: the silhouette, given depth (thicker in the middle of each row), coarse to fine
-function voxels(cut, grid) {
-  const { n, mask, col } = cut, step = n / grid, out = [], rows = [];
-  for (let gy = 0; gy < grid; gy++) {
-    const row = []; for (let gx = 0; gx < grid; gx++) { const i = Math.floor((gx + .5) * step), j = Math.floor((gy + .5) * step); row.push(mask[j * n + i] > .5 ? col[j * n + i] : null); }
-    const xs = row.map((c, i) => (c ? i : -1)).filter((i) => i >= 0);
-    rows.push(xs.length ? { gy, row, xs } : null);
+  if (!out.length) return null;
+  const size = hi.map((h, c) => h - lo[c] + 1), k = 1 / Math.hypot(...size), clay = cut ? cut.mean : [200, 196, 188];
+  const has = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n && full.has((x * n + y) * n + z);
+  for (const p of out) {
+    p.x = (p.i - lo[0] + .5 - size[0] / 2) * k; p.y = -(p.j - lo[1] + .5 - size[1] / 2) * k; p.z = (p.k - lo[2] + .5 - size[2] / 2) * k;
+    // which way the surface looks here: away from the filled neighbours
+    let a = 0, b = 0, c = 0;
+    for (let dx = -1; dx < 2; dx++) for (let dy = -1; dy < 2; dy++) for (let dz = -1; dz < 2; dz++) if (has(p.i + dx, p.j + dy, p.k + dz)) { a -= dx; b -= dy; c -= dz; }
+    const l = Math.hypot(a, b, c) || 1; p.nx = a / l; p.ny = -b / l; p.nz = c / l;
+    p.c = (cut && front.get(p.j * n + p.i) - p.k < 2 && cut.at((p.i - lo[0] + .5) / size[0], 1 - (p.j - lo[1] + .5) / size[1])) || clay;
   }
-  // a shadow on the ground: rows near the bottom much wider than the object above them
-  const full = rows.filter(Boolean), widths = full.map((r) => r.xs.length).sort((a, b) => a - b), med = widths[widths.length >> 1] || 1;
-  const top = full.length ? full[0].gy : 0, bottom = full.length ? full[full.length - 1].gy : 0;
-  const solid = grid <= 14;
-  for (const r of full) {
-    if (r.gy > top + (bottom - top) * .7 && r.xs.length > med * 1.5) continue;
-    const { gy, row, xs } = r, mid = (xs[0] + xs[xs.length - 1]) / 2, half = (xs[xs.length - 1] - xs[0]) / 2 + .5;
-    row.forEach((c, gx) => {
-      if (!c) return;
-      const depth = Math.max(0, Math.round(Math.sqrt(Math.max(0, half * half - (gx - mid) ** 2)) * .7));
-      const edge = !row[gx - 1] || !row[gx + 1];
-      for (let z = -depth; z <= depth; z++) if (solid || edge || z === -depth || z === depth) out.push({ x: (gx + .5) / grid - .5, y: (gy + .5) / grid - .5, z: z / grid, c });
-    });
-  }
-  // centred, and as big as the frame allows
-  if (out.length) {
-    const xs = out.map((p) => p.x), ys = out.map((p) => p.y), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const k = .72 / Math.max(.2, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-    for (const p of out) { p.x = (p.x - cx) * k; p.y = (p.y - cy) * k; p.z *= k; }
-    out.scale = k;
-  }
+  out.cell = k;
   return out;
+}
+// the cut-out's colours: at(u, v) inside the subject's own frame, 0..1 from its top left; null where it is see-through
+function cutColours(img, N = 128) {
+  const c = document.createElement("canvas"); c.width = c.height = N;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, N, N);
+  const d = x.getImageData(0, 0, N, N).data; let x0 = N, y0 = N, x1 = -1, y1 = -1, sum = [0, 0, 0], cnt = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (j * N + i) * 4; if (d[q + 3] < 128) continue; x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); for (let e = 0; e < 3; e++) sum[e] += d[q + e]; cnt++; }
+  if (!cnt) return null;
+  return { mean: sum.map((s) => s / cnt), at(u, v) { const q = (Math.min(N - 1, Math.floor(y0 + v * (y1 - y0 + 1))) * N + Math.min(N - 1, Math.floor(x0 + u * (x1 - x0 + 1)))) * 4; return d[q + 3] < 128 ? null : [d[q], d[q + 1], d[q + 2]]; } };
 }
 function voxelView(cv) {
   const ctx = cv.getContext("2d"); if (!ctx) return null;
-  let pts = [], target = [], grid = 12, dead = false, t0 = performance.now(), lift = 0;
+  let pts = null, dead = false; const t0 = performance.now(), still = reduce();
   const frame = (now) => {
     if (dead || !cv.isConnected) return;
     const d = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(), W = Math.round(r.width * d), H = Math.round(r.height * d);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     ctx.clearRect(0, 0, W, H);
-    const t = (now - t0) / 1000, yaw = Math.sin(t * .55) * .9, ca = Math.cos(yaw), sa = Math.sin(yaw), tilt = .18, ct = Math.cos(tilt), st = Math.sin(tilt);
-    lift = Math.min(1, lift + .02);
-    // points ease from where they were to where they belong at this grid size
-    if (target !== pts) { for (let i = 0; i < target.length; i++) { const p = target[i]; p.dx = p.dx == null ? 0 : p.dx * .9; } }
-    const S = Math.min(W, H) * .78, cell = S / grid * .86 * (target.scale || 1);
-    const proj = target.map((p) => {
-      const z = p.z * lift, x = p.x * ca + z * sa, zz = -p.x * sa + z * ca, y = p.y * ct - zz * st, z2 = p.y * st + zz * ct, persp = 1 / (1.7 + z2) * 1.7;
-      return { sx: W / 2 + x * S * persp, sy: H / 2 + y * S * persp, z: z2, p, s: cell * persp };
-    }).sort((a, b) => b.z - a.z);
-    for (const q of proj) {
-      const shade = .55 + .45 * (1 - (q.z + .5)), [r0, g0, b0] = q.p.c;
-      ctx.fillStyle = `rgb(${r0 * shade | 0},${g0 * shade | 0},${b0 * shade | 0})`;
-      ctx.fillRect(q.sx - q.s / 2, q.sy - q.s / 2, q.s, q.s);
-      if (q.s > 5) { ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fillRect(q.sx - q.s / 2, q.sy - q.s / 2, q.s, Math.max(1, q.s * .18)); }
+    const t = still ? 1 : (now - t0) / 1000, yaw = Math.sin(t * .55) * .9, ca = Math.cos(yaw), sa = Math.sin(yaw), ct = Math.cos(.2), st = Math.sin(.2), S = Math.min(W, H) * .86;
+    for (const p of pts || []) {
+      const x = p.x * ca + p.z * sa, z = -p.x * sa + p.z * ca, z2 = z * ct - p.y * st, per = 2.2 / (2.2 - z2);      // z2: towards the eye
+      p.sx = W / 2 + x * S * per; p.sy = H / 2 + (p.y * ct + z * st) * S * per; p.sz = z2; p.s = pts.cell * S * per * 1.12;
+      const nx = p.nx * ca + p.nz * sa, nz = -p.nx * sa + p.nz * ca; p.l = .5 + .5 * Math.max(0, nx * -.4 + p.ny * -.6 + nz * .7);
     }
-    requestAnimationFrame(frame);
+    (pts || []).sort((a, b) => a.sz - b.sz);
+    for (const p of pts || []) { ctx.fillStyle = `rgb(${p.c[0] * p.l | 0},${p.c[1] * p.l | 0},${p.c[2] * p.l | 0})`; ctx.fillRect(p.sx - p.s / 2, p.sy - p.s / 2, p.s, p.s); }
+    if (!still) requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
-  return {
-    set(cut, g) { grid = g; const v = voxels(cut, g); const MAX = 2600; target = v.length > MAX ? Object.assign(v.filter((_, i) => i % Math.ceil(v.length / MAX) === 0), { scale: v.scale }) : v; },
-    stop() { dead = true; },
-  };
+  return { set(v) { const first = !pts; pts = v; if (first || still) requestAnimationFrame(frame); }, stop() { dead = true; } };
 }
 
 function threeD({ fromText = false } = {}) {
@@ -240,7 +211,7 @@ function threeD({ fromText = false } = {}) {
   const cap = caption();
   card.append(stage, line, cap.el);
   const order = STAGES3D.filter(([k]) => fromText || k !== "picture"), total = order.reduce((s, [, w]) => s + w, 0);
-  let cur = fromText ? "picture" : "start", within = 0, closed = false, cut = null, voxv = null, viewer = null, paint = null, img = null, stageAt = Date.now(), done = new Map();
+  let cur = fromText ? "picture" : "start", within = 0, closed = false, colours = null, raw = null, voxv = null, viewer = null, paint = null, img = null, stageAt = Date.now(), done = new Map();
   const t0 = Date.now();
   const tick = setInterval(() => {
     if (closed) return;
@@ -267,7 +238,16 @@ function threeD({ fromText = false } = {}) {
   const show = (what) => { card.dataset.show = what; };
   if (fromText && !reduce()) paint = painter(paintCv, 210);
   show(fromText ? "paint" : "studio");
-  const startVoxels = () => { if (!voxv && cut && !reduce()) voxv = voxelView(vox); };
+  const drawVoxels = () => {
+    const v = raw && !viewer && realVoxels(raw, colours); if (!v) return false;
+    if (!voxv) voxv = voxelView(vox);
+    voxv?.set(v); return !!voxv;
+  };
+  // what there is to see now: the furthest the PC has come
+  const best = () => {
+    if (viewer) return cur === "save" ? "done" : GROUP[cur] === "paint" || GROUP[cur] === "bake" ? "clay paint" : "clay";
+    return voxv ? "voxels" : colours ? "cut" : img ? "picture" : fromText ? "paint" : "studio";
+  };
   const api = {
     card,
     update(label, note = "") { if (closed) return; cap.note = note; if (label) api._label = label; },
@@ -278,51 +258,53 @@ function threeD({ fromText = false } = {}) {
       im.onload = () => {
         if (closed) return;
         img = im; pic.style.backgroundImage = `url("${im.src}")`;
-        if (cur === "picture" || cur === "start" || cur === "cut") show("picture");
+        show(best());
         if (cur === "picture") { const f = within; pic.style.filter = `blur(${(10 * Math.pow(1 - f, 1.5)).toFixed(1)}px)`; }
         else pic.style.filter = "";
-        try { cut = cutOut(im); } catch { cut = null; }
-        if (cut && cur !== "picture") api.stage(cur, true);
       };
       im.src = "data:" + (mime || "image/png") + ";base64," + String(data).replace(/^data:[^,]+,/, "");
     },
-    stage(k, again) {
-      if (closed || !k || (k === cur && !again)) return;
-      if (k !== cur) { done.set(cur, (Date.now() - stageAt) / 1000); stageAt = Date.now(); within = 0; }
+    stage(k) {
+      if (closed || !k || k === cur) return;
+      done.set(cur, (Date.now() - stageAt) / 1000); stageAt = Date.now(); within = 0;
       cur = k; api._stageSet = true; paintSegs();
       label.textContent = WORDS[k] || "";
       if (paint && k !== "picture") { paint.stop(); paint = null; }
-      if (k === "picture") return show(img ? "picture" : "paint");
-      if (k === "start" || k === "cut") { if (img) { pic.style.filter = ""; show("cut"); drawCut(); } return; }
-      if (viewer) return show(k === "save" ? "done" : GROUP[k] === "paint" || GROUP[k] === "bake" ? "clay paint" : "clay");
-      if (cut) { startVoxels(); voxv?.set(cut, k === "rough" ? 12 : k === "shape" ? 22 : 36); show("voxels"); }
+      if (k !== "picture") pic.style.filter = "";
+      show(best());
     },
     steps(c, t) { if (closed || !t) return; within = Math.max(0, Math.min(1, c / t)); paintSegs(); if (cur === "picture") { paint?.setProgress(within); if (img) pic.style.filter = `blur(${(10 * Math.pow(1 - within, 1.5)).toFixed(1)}px)`; } },
-    async clay(b64) {
-      if (closed || !window.view3d || viewer) return;
-      try {
-        const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        viewer = view3d.mount(clayBox, u.buffer, { clay: true, transparent: true });
-        await viewer.ready;
+    cutout(b64) {
+      if (closed || !b64) return;
+      const im = new Image();
+      im.onload = () => {
         if (closed) return;
-        voxv?.stop(); voxv = null;
-        show(GROUP[cur] === "paint" || GROUP[cur] === "bake" ? "clay paint" : "clay");
+        try { colours = cutColours(im); } catch {}
+        if (!colours) return;
+        cutCv.width = im.naturalWidth; cutCv.height = im.naturalHeight; cutCv.getContext("2d").drawImage(im, 0, 0);
+        drawVoxels(); show(best());
+      };
+      im.src = "data:image/png;base64," + b64;
+    },
+    voxels(v) { if (closed || !v || !(v.n > 0) || !v.cells) return; raw = v; if (drawVoxels()) show(best()); },
+    // the shape itself: the first pass, then the clean one takes its place, seen from the same side
+    async clay(b64) {
+      if (closed || !window.view3d) return;
+      const box = el("div"); box.style.cssText = "position:absolute;inset:0"; let next = null;
+      try {
+        clayBox.appendChild(box);
+        next = view3d.mount(box, bytes(b64).buffer, { clay: true, transparent: true, from: viewer?.viewer });
+        await next.ready;
+        if (closed) return next.dispose();
+        const old = viewer; viewer = next; while (clayBox.firstChild !== box) clayBox.firstChild.remove();
+        old?.dispose(); voxv?.stop(); voxv = null;
+        show(best());
         clayBox.title = "The shape, still without its materials: drag to turn it";
-      } catch { viewer = null; }
+      } catch { next?.dispose(); box.remove(); }
     },
     draw() {},
     stop() { closed = true; clearInterval(tick); paint?.stop(); voxv?.stop(); viewer?.dispose(); },
   };
-  // the cut-out: the background fades away around the subject
-  function drawCut() {
-    if (!cut || !img) return;
-    const n = 256, x = cutCv.getContext("2d"); cutCv.width = cutCv.height = n;
-    x.drawImage(img, 0, 0, n, n);
-    const m = document.createElement("canvas"); m.width = m.height = cut.n; const mx = m.getContext("2d"), md = mx.createImageData(cut.n, cut.n);
-    for (let i = 0; i < cut.mask.length; i++) { md.data[i * 4 + 3] = cut.mask[i] * 255; }
-    mx.putImageData(md, 0, 0);
-    x.globalCompositeOperation = "destination-in"; x.imageSmoothingEnabled = true; x.drawImage(m, 0, 0, n, n); x.globalCompositeOperation = "source-over";
-  }
   paintSegs();
   return api;
 }

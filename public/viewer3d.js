@@ -326,6 +326,7 @@
       load, info, reset, draw,
       set(k, v) { st[k] = v; st.dirty = true; }, get: (k) => st[k],
       snapshot: () => { draw(); return canvas.toDataURL("image/png"); },
+      look(a) { if (a) { st.yaw = a.yaw; st.pitch = a.pitch; st.dirty = true; } return { yaw: st.yaw, pitch: st.pitch }; },
       dispose() { st.dead = true; const ext = gl.getExtension("WEBGL_lose_context"); if (ext) ext.loseContext(); },
     };
   }
@@ -420,7 +421,7 @@
     style();
     el.innerHTML = ""; const box = document.createElement("div"); box.className = "v3-mini" + (o.transparent ? " clear" : ""); const c = document.createElement("canvas"); box.appendChild(c); el.appendChild(box);
     const v = create(c, { auto: true, clay: !!o.clay });
-    const ready = v.load(buffer);
+    const ready = Promise.resolve(v.load(buffer)).then((i) => { if (o.from) v.look(o.from.look()); return i; });     // from: another viewer, to look from the same side
     return { ready, dispose: () => v.dispose(), viewer: v };
   }
 

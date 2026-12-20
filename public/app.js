@@ -5648,6 +5648,8 @@ async function generateImage(model, prompt, refs = []) {
         if (j.stage) { if (!drawing) { drawing = true; stopWatch(); } card.stage(j.stage); }
         if (j.total > 0 && Number.isFinite(j.completed)) card.steps(j.completed, j.total);
         if (j.preview) card.picture(j.preview, j.mime);
+        if (j.cutout) card.cutout(j.cutout);
+        if (j.voxels) card.voxels(j.voxels);
         if (j.preview3d) card.clay(j.preview3d);
         if (j.status && !j.stage) card.update("", j.status);
       } else {
@@ -8466,8 +8468,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.4";
+const APP_VERSION = "2026-12-20.5";
 const WHATS_NEW = [
+  ["2026-12-20.5", ["The preview while a 3D model is made is now real: the cut-out, the rough shape and the first surface come straight from the AI, and the first surface appears much sooner."]],
   ["2026-12-20.4", ["3D viewer: fur is bright and dense, no longer slightly see-through"]],
   ["2026-12-20.3", ["3D viewer: a Fur button grows short or long hair on a model, in the colours of its texture. Made for animals and plush. The downloaded file stays without it"]],
   ["2026-12-20.2", ["3D models: no more dark holes and smears. The hidden inner skin is removed before colours are painted, and small holes are closed", "3D models made with Pixal3D take the colours and fine detail of your picture on the side it shows", "3D viewer: the Colour view shows the true colours of the texture", "Models made before this update keep their old texture. Make them again to get the new one"]],

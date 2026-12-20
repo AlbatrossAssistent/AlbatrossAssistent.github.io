@@ -45,13 +45,15 @@ const PROJECT_NODE = "AlbatrossProjectPicture";
 // the hidden second skin that RemeshMesh leaves behind the surface taken away (also in albatross_nodes): it used up a third or
 // more of the texture and shone through as black spots
 const SKIN_NODE = "AlbatrossOuterSkin";
+// sends the real cut-out and the real rough structure to the progress card (also in albatross_nodes)
+const LIVE_NODE = "AlbatrossLivePreview";
 
 // how strictly the shape follows the picture: the guidance (CFG) of the structure and shape stages, 7.5 as in TRELLIS.2.
 // Lower lets the model fill in on its own (softer, smoother, may stray); higher holds on to the picture (sharper, can get noisy).
 const STRENGTH = { min: 2, max: 12, normal: 7.5 };
 const strengthOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(STRENGTH.max, Math.max(STRENGTH.min, n)) : STRENGTH.normal; };
 
-function workflow({ image, quality = "standard", seed, strength, model = NAME, project = false, skin = true }) {
+function workflow({ image, quality = "standard", seed, strength, model = NAME, project = false, skin = true, live = false }) {
   const pixal = model === PIXAL.NAME, F = pixal ? PIXAL.FILES : FILES;
   const Q = QUALITY[quality] || QUALITY.standard;
   const g = strengthOf(strength);
@@ -104,6 +106,19 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME, p
     60: { class_type: "DecimateMesh", inputs: { mesh: ["42", 0], target_face_count: 30000, placement_mode: "midpoint" } },
     61: { class_type: "SaveGLB", inputs: { mesh: ["60", 0], filename_prefix: "3d/moonbase-preview" } },
   };
+  // the shape of the first pass, about a minute before the clean one: the same surface at 512 cells
+  w[65] = { class_type: "VaeDecodeShapeTrellis", inputs: { samples: ["24", 0], vae: ["16", 0] } };
+  w[66] = { class_type: "DecimateMesh", inputs: { mesh: ["65", 0], target_face_count: 30000, placement_mode: "midpoint" } };
+  w[67] = { class_type: "SaveGLB", inputs: { mesh: ["66", 0], filename_prefix: "3d/moonbase-preview-first" } };
+  // the cut-out's mask, cropped exactly like the picture (node 4)
+  if (live || (pixal && project)) {
+    w[70] = { class_type: "MaskToImage", inputs: { mask: ["3", 0] } };
+    w[71] = { class_type: "ImageCropToMask", inputs: { ...w[4].inputs, images: ["70", 0] } };
+  }
+  if (live) {
+    w[63] = { class_type: LIVE_NODE, inputs: { image: ["4", 0], mask: ["71", 0] } };
+    w[64] = { class_type: LIVE_NODE, inputs: { voxel: ["22", 0], z_up: !pixal } };
+  }
   if (skin) {
     w[62] = { class_type: SKIN_NODE, inputs: { mesh: ["41", 0] } };
     w[42].inputs.mesh = ["62", 0];
@@ -115,9 +130,7 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME, p
     w[9] = { class_type: "MoGeGeometryToFOV", inputs: { moge_geometry: ["8", 0], axis: "horizontal", unit: "degrees" } };
     w[6] = { class_type: "Pixal3DConditioning", inputs: { clip_vision_model: ["5", 0], image: ["4", 0], camera_angle_x: ["9", 0] } };
     if (project) {
-      // the cut-out's mask, cropped exactly like the picture (node 4), then the picture painted on through Pixal3D's camera
-      w[70] = { class_type: "MaskToImage", inputs: { mask: ["3", 0] } };
-      w[71] = { class_type: "ImageCropToMask", inputs: { ...w[4].inputs, images: ["70", 0] } };
+      // the picture painted on through Pixal3D's camera
       w[50] = { class_type: PROJECT_NODE, inputs: { mesh: ["43", 0], base_color: ["44", 0], image: ["4", 0], fov: ["9", 0], strength: 1, match: 0.2, mask: ["71", 0], reference_mesh: ["27", 0] } };
       w[47].inputs.base_color = ["50", 0];
     }
@@ -128,7 +141,7 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME, p
 // [node]: [stage key (the page draws its timeline from these), words]
 const STAGE = { 3: ["cut", "Cutting out the subject"], 8: ["cut", "Measuring the camera"], 21: ["rough", "Finding the rough shape"], 24: ["shape", "Shaping"], 26: ["detail", "Adding detail"], 40: ["mesh", "Making a clean mesh"], 43: ["unwrap", "Unfolding the surface"], 45: ["normal", "Baking the normal map"], 46: ["shadow", "Baking the shadows"], 29: ["paint", "Painting the materials"], 44: ["colour", "Baking the colours"], 50: ["colour", "Painting the picture on"], 49: ["save", "Saving the model"] };
 const STAGES = Object.fromEntries(Object.entries(STAGE).map(([k, v]) => [k, v[1]]));
-const PREVIEW_NODE = "61";
+const PREVIEW_NODES = ["67", "61"];     // light GLBs: the first pass, then the clean shape
 
 // ---------- the 3D models on the PC ----------
 const dirOf = (space) => { const sp = require("./spaces"); return path.join(sp.baseOf(space), "3D Models"); };
@@ -160,4 +173,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, PROJECT_NODE, SKIN_NODE, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, PROJECT_NODE, SKIN_NODE, LIVE_NODE, STRENGTH, STAGE, STAGES, PREVIEW_NODES, workflow, keep, handle };

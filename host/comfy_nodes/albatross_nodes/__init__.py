@@ -9,6 +9,9 @@
 # The camera is Pixal3D's own: comfy.ldm.trellis2.model (build_proj_transform_matrix, _project_points_to_image,
 # _PROJ_GRID_ROTATION), mesh_scale 1, with the picture as ImageCropToMask made it (pad_factor 1.1).
 
+import base64
+import io
+import json
 import math
 import logging
 
@@ -291,5 +294,56 @@ class AlbatrossOuterSkin:
             return (mesh,)
 
 
-NODE_CLASS_MAPPINGS = {"AlbatrossProjectPicture": AlbatrossProjectPicture, "AlbatrossOuterSkin": AlbatrossOuterSkin}
-NODE_DISPLAY_NAME_MAPPINGS = {"AlbatrossProjectPicture": "Albatross: Project Picture onto Mesh", "AlbatrossOuterSkin": "Albatross: Outer Skin Only"}
+# AlbatrossLivePreview: what the 3D model really is so far, for the progress card in the chat (host/comfy.js passes it on).
+# With image + mask: the subject as it was cut out (a small PNG). With a voxel grid: the rough structure's outer cells, as
+# bytes x,y,z with y up and z towards the camera. It only looks: nothing it does changes the model, and it never fails a job.
+def cutout_png(image, mask, size=384):
+    from PIL import Image
+    rgb = image[0, ..., :3].float().cpu().movedim(-1, 0)[None]
+    a = mask[0].float().cpu()
+    a = (a[..., 0] if a.ndim == 3 else a)[None, None]
+    if a.shape[-2:] != rgb.shape[-2:]:
+        a = F.interpolate(a, size=rgb.shape[-2:], mode="bilinear")
+    px = F.interpolate(torch.cat([rgb, a], 1), size=(size, size), mode="area")[0].movedim(0, -1).clamp(0, 1)
+    out = io.BytesIO()
+    Image.fromarray((px * 255).round().byte().numpy(), "RGBA").save(out, "PNG")
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def outer_cells(data, z_up=False):
+    """The filled cells with an empty neighbour. data [N,N,N] -> (N, uint8 [K,3])."""
+    g = data > 0.5
+    if z_up:                                       # the same turn as ComfyUI's VaeDecodeShapeTrellis: (x, y, z) -> (x, z, -y)
+        g = g.permute(0, 2, 1).flip(2)
+    p = F.pad(g, (1, 1, 1, 1, 1, 1))
+    inside = p[2:, 1:-1, 1:-1] & p[:-2, 1:-1, 1:-1] & p[1:-1, 2:, 1:-1] & p[1:-1, :-2, 1:-1] & p[1:-1, 1:-1, 2:] & p[1:-1, 1:-1, :-2]
+    return g.shape[0], torch.nonzero(g & ~inside).to(torch.uint8).cpu().numpy()
+
+
+class AlbatrossLivePreview:
+    CATEGORY = "3d/mesh"
+    RETURN_TYPES = ()
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    DESCRIPTION = "Sends the cut-out or the rough structure to the progress card in Moonbase."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {}, "optional": {"image": ("IMAGE",), "mask": ("IMAGE",), "voxel": ("VOXEL",), "z_up": ("BOOLEAN", {"default": False})}}
+
+    def run(self, image=None, mask=None, voxel=None, z_up=False):
+        try:
+            j = {}
+            if image is not None and mask is not None:
+                j["cutout"] = cutout_png(image, mask)
+            if voxel is not None:
+                n, cells = outer_cells(voxel.data[0], z_up)
+                j["voxels"] = {"n": n, "cells": base64.b64encode(cells.tobytes()).decode()}
+            return {"ui": {"albatross": [json.dumps(j)]}}
+        except Exception as e:
+            logging.warning(f"[AlbatrossLivePreview] skipped: {e}")
+            return {"ui": {"albatross": []}}
+
+
+NODE_CLASS_MAPPINGS = {"AlbatrossLivePreview": AlbatrossLivePreview, "AlbatrossProjectPicture": AlbatrossProjectPicture, "AlbatrossOuterSkin": AlbatrossOuterSkin}
+NODE_DISPLAY_NAME_MAPPINGS = {"AlbatrossLivePreview": "Albatross: Live Preview", "AlbatrossProjectPicture": "Albatross: Project Picture onto Mesh", "AlbatrossOuterSkin": "Albatross: Outer Skin Only"}
