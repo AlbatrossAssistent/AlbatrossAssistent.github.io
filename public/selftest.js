@@ -562,6 +562,27 @@ window.albatrossSelfTest = async function (w) {
       return got === want ? true : "sent " + got;
     } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
   });
+  await tryIt("Play Sunline: a device outside Tailscale is told so instead of sent to a dead page, and one inside goes to the game", async () => {
+    const saved = [w.pcCall, w.open, w.fetch], wasConnected = ev("connected"); let inside = false, went = [], closed = 0;
+    const url = "https://pc.example.ts.net:8443";
+    const wait = async (ok) => { for (let i = 0; i < 60 && !ok(); i++) await sleep(20); return ok(); };
+    try {
+      ev("connected = true");
+      w.pcCall = async (path) => (path === "/pc/sunline" ? { url, code: "12345678" } : {});
+      w.fetch = (u, o) => (String(u).startsWith(url) ? (inside ? Promise.resolve({}) : Promise.reject(new TypeError("Load failed"))) : saved[2].call(w, u, o));
+      w.open = () => ({ document: d.implementation.createHTMLDocument(""), close() { closed++; }, closed: false, location: { replace: (x) => went.push(x) } });
+      w.playSunline();
+      const dlg = [...d.querySelectorAll("dialog[open]")].pop(), again = dlg.querySelector("button.primary");
+      if (!await wait(() => !again.hidden)) return "no way to try again";
+      if (went.length || closed !== 1 || !/Tailscale app/.test(dlg.textContent)) return "sent to a dead page";
+      inside = true; d.dispatchEvent(new w.Event("visibilitychange"));
+      if (!await wait(() => again.textContent === "Play")) return "did not notice Tailscale came on";
+      again.click();
+      const ok = await wait(() => went.length === 1);
+      dlg.close();
+      return ok && went[0] === url + "/#albatross" ? true : "went to " + went;
+    } finally { [w.pcCall, w.open, w.fetch] = saved; ev("connected = " + wasConnected); }
+  });
   await tryIt("the sign-in screen covers the app until an account is signed in, and goes away with one", async () => {
     const g = d.getElementById("gate"); if (!g) return "no sign-in screen";
     const wasHidden = g.hidden;                       // the tests open the app with burrow.testNoSignIn

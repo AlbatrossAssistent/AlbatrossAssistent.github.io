@@ -1429,9 +1429,9 @@ window.playSunline = async function () {
   dialog.style.cssText = "width:min(390px,92vw);padding:24px;line-height:1.5";
   dialog.innerHTML = '<h2 style="margin:0">Sunline 2</h2><p role="status">Connecting Tailscale and starting the game host on your PC…</p>' +
     '<details hidden><summary style="cursor:pointer">Show pairing code</summary><output style="font:600 24px monospace;letter-spacing:.14em"></output><p>Use within five minutes. Keep this code private.</p></details>' +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px"><button type="button" class="btn">Close</button><a class="btn primary" target="_blank" rel="noreferrer" hidden>Open game</a></div>';
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px"><button type="button" class="btn">Close</button><a class="btn" target="_blank" rel="noreferrer" hidden>Open game</a><button type="button" class="btn primary" hidden>Try again</button></div>';
   (document.fullscreenElement || document.body).appendChild(dialog);
-  const status = dialog.querySelector("p"), link = dialog.querySelector("a"), details = dialog.querySelector("details");
+  const status = dialog.querySelector("p"), link = dialog.querySelector("a"), details = dialog.querySelector("details"), again = dialog.querySelector("button.primary");
   let tab, origin, pin, timer, sent = false;
   const native = window.AlbatrossAndroid || window.albatrossDesktop;
   const forget = () => {
@@ -1451,41 +1451,66 @@ window.playSunline = async function () {
       dialog.close();
     }
   }
-  dialog.onclose = () => { forget(); dialog.remove(); };
+  // Only a device in the owner's Tailscale network finds the game's address. Elsewhere the browser shows a bare "can't find the
+  // server" page, so look first. The answer itself can't be read from here, only whether one came.
+  const reach = () => fetch(origin + "/", { mode: "no-cors", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) }).then(() => true, () => false);
+  // back from switching Tailscale on
+  let off = false;
+  const back = async () => {
+    if (document.hidden || !off || !await reach() || !off || !dialog.open) return;
+    off = false; again.textContent = "Play"; link.hidden = true;
+    status.textContent = "This device is connected to Tailscale now.";
+  };
+  document.addEventListener("visibilitychange", back);
+  dialog.onclose = () => { off = false; document.removeEventListener("visibilitychange", back); forget(); dialog.remove(); };
   dialog.querySelector("button").onclick = () => dialog.close();
   dialog.showModal();
-  // Reserve the browsing context during the tap so Safari permits it.
-  if (!native) {
-    try {
-      tab = window.open("about:blank", "_blank");
-      if (tab) {
-        tab.document.title = "Starting Sunline";
-        tab.document.body.style.cssText = "color:#f3f5ef;background:#101615;display:grid;place-items:center;height:90vh;font:18px system-ui";
-        tab.document.body.textContent = "Connecting to Sunline on your PC…";
-      }
-    } catch { tab = null; }
-  }
-  try {
-    const result = await pcCall("/pc/sunline", {});
-    if (!dialog.open || guestMode) { tab?.close(); return; }
-    if (!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net:8443$/.test(result.url) ||
-        !/^\d{8}$/.test(result.code)) throw new Error("The PC returned an invalid game address.");
-    origin = result.url;
-    pin = result.code;
-    link.href = origin;
-    link.hidden = details.hidden = false;
-    dialog.querySelector("output").textContent = pin;
-    status.textContent = "Your PC is ready. Connect this device to Tailscale. If the game asks for a code, use the one below.";
-    timer = setTimeout(forget, 290000);
-    if (native) location.assign(origin);
-    else if (tab && !tab.closed) {
-      window.addEventListener("message", receive);
-      tab.location.replace(origin + "/#albatross");
+  async function play() {
+    forget(); off = false; link.hidden = again.hidden = true; tab = null;
+    status.textContent = "Connecting Tailscale and starting the game host on your PC…";
+    // Reserve the browsing context during the tap so Safari permits it.
+    if (!native) {
+      try {
+        tab = window.open("about:blank", "_blank");
+        if (tab) {
+          tab.document.title = "Starting Sunline";
+          tab.document.body.style.cssText = "color:#f3f5ef;background:#101615;display:grid;place-items:center;height:90vh;font:18px system-ui";
+          tab.document.body.textContent = "Connecting to Sunline on your PC…";
+        }
+      } catch { tab = null; }
     }
-  } catch (e) {
-    tab?.close();
-    status.textContent = /unknown|404/i.test(e.message) ? "Update Albatross on the PC to launch Sunline." : e.message;
+    try {
+      const result = await pcCall("/pc/sunline", {});
+      if (!dialog.open || guestMode) { tab?.close(); return; }
+      if (!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net:8443$/.test(result.url) ||
+          !/^\d{8}$/.test(result.code)) throw new Error("The PC returned an invalid game address.");
+      origin = result.url;
+      pin = result.code;
+      link.href = origin;
+      const found = await reach();
+      if (!dialog.open || guestMode) { tab?.close(); return; }
+      link.hidden = details.hidden = false;
+      link.textContent = found ? "Open game" : "Open anyway";
+      dialog.querySelector("output").textContent = pin;
+      timer = setTimeout(forget, 290000);
+      if (!found) {
+        tab?.close(); off = true; again.hidden = false; again.textContent = "Try again";
+        status.innerHTML = 'The game is ready on your PC, but this device can’t reach it. Open the <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Tailscale app</a> here, sign in with the same account as on your PC, switch it on, then come back.';
+        return;
+      }
+      status.textContent = "Your PC is ready. If the game asks for a code, use the one below.";
+      if (native) location.assign(origin);
+      else if (tab && !tab.closed) {
+        window.addEventListener("message", receive);
+        tab.location.replace(origin + "/#albatross");
+      }
+    } catch (e) {
+      tab?.close(); again.hidden = false; again.textContent = "Try again";
+      status.textContent = /unknown|404/i.test(e.message) ? "Update Albatross on the PC to launch Sunline." : e.message;
+    }
   }
+  again.onclick = play;
+  play();
 };
 
 let sleepArmed = 0;
@@ -8441,8 +8466,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.12";
+const APP_VERSION = "2026-12-19.13";
 const WHATS_NEW = [
+  ["2026-12-19.13", ["Play Sunline checks first whether this device can reach your PC over Tailscale, and helps you connect instead of opening a page that cannot be found."]],
   ["2026-12-19.12", ["Game mode in Remote desktop works on iPhone, iPad and other touch screens: a stick to walk, swipe to look around, and buttons to jump, aim and fire."]],
   ["2026-12-19.11", ["Remote desktop plays the PC's sound on this device, in stereo. The speaker button under Options switches it off.","Remote desktop can show the Windows sign-in screen, so you can sign in or unlock the PC from here. Switch it on once at the PC: right-click Moonbase next to the clock, then Sign-in screen in Remote desktop."]],
   ["2026-12-19.10", ["Play Sunline from Home or Remote desktop. Your Windows PC starts the private game host and your device opens the game over Tailscale."]],
