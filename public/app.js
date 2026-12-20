@@ -8438,8 +8438,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.11";
+const APP_VERSION = "2026-12-20.12";
 const WHATS_NEW = [
+  ["2026-12-20.12", ["Remote desktop works again after updates (it only said \"stopped on the PC\")","The connect globe has more points and stays longer, and the scanner closes exactly around the rings it finds"]],
   ["2026-12-20.11", ["Connecting looks new: a globe of points glides into the rings, and the scanner fills the screen with a round window"]],
   ["2026-12-20.10", ["Connect codes are now rings: the code is in the rings themselves. Scan them in Moonbase (Settings → Connection → Scan) or in Gluco; a normal QR code is one tap away"]],
   ["2026-12-20.9", ["New in AI games, Party: teach Moonbase a few words and it reads them from your lips, or guesses what you write by watching your hand."]],

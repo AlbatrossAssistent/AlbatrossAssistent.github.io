@@ -129,6 +129,9 @@ let rd = null, rdReady = null, rdBuf = "", rdSeq = 0, rdIdle = 0;
 const rdWait = new Map();
 function rdStart() {
   if (rd && rd.exitCode === null && !rd.killed) return rdReady;
+  // after updates this helper's own folder may be gone (old versions are removed): without its script every start would end at once.
+  // Step aside, and the host starts the helper of the version that is there now (pcdesk.js).
+  if (!fs.existsSync(path.join(__dirname, "remotedesk.ps1"))) process.exit(0);
   rd = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "remotedesk.ps1")], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   rd.stdout.setEncoding("utf8");
   rdReady = new Promise((ok, no) => {
@@ -213,7 +216,7 @@ async function run(cmd, arg) {
     await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15000, env: { ...process.env, ALB_TEXT: text } }, () => ok()));
     return { ok: true };
   }
-  if (cmd === "ping") return { ok: true, pid: process.pid, v: 11 };
+  if (cmd === "ping") return { ok: true, pid: process.pid, v: 11, dir: __dirname };
   throw new Error("Unknown command");
 }
 
