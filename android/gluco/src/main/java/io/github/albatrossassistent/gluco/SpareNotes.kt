@@ -56,7 +56,8 @@ object SpareNotes {
 
     // CamAPS's own messages inside the app: a card with texts and a small × in its corner. The × only hides the message (and the
     // spare runs CamAPS as a companion, which cannot switch anything in the therapy).
-    private val CLOSE_WORDS = setOf("close", "dismiss", "schließen", "ausblenden", "entfernen", "verwerfen", "x", "×", "✕", "✖")
+    private val CLOSE_WORDS = setOf("close", "dismiss", "schließen", "ausblenden", "entfernen", "verwerfen", "x", "×", "✕", "✖",
+        "quittieren und ablehnen", "acknowledge and dismiss")   // the × of a warning ("Warnmeldung": sensor connection lost…)
     private fun isCloseButton(n: AccessibilityNodeInfo, maxSide: Int): Boolean {
         val r = android.graphics.Rect().also(n::getBoundsInScreen)
         if (r.isEmpty || r.width() > maxSide || r.height() > maxSide) return false
