@@ -5,7 +5,8 @@
 // A phone's own camera app can't read it: only this reader can (Moonbase -> Scan, Gluco -> Scan).
 //   ringEncode(text) -> { n, rows: [[0/1 …] per ring], text } or null when it's too long
 //   ringRead(rgba, width, height) -> { text, pts: the four corners around it } or null
-(function (root) {
+(function () {
+function ringLib(root) {
   const TAU = Math.PI * 2;
   // lengths in ring widths: the dot, the first data ring, then one ring per width
   const DOT = 1.9, FIRST = 3.4, CELL = 1.15, MIN = 6, MAX = 18;
@@ -228,4 +229,7 @@
   }
   Object.assign(root, { ringEncode, ringRead, RING: { DOT, FIRST, GAPS, edge, cells } });
   if (typeof module !== "undefined" && module.exports) module.exports = { ringEncode, ringRead, RING: root.RING, rsAdd, rsFix };
-})(typeof window !== "undefined" ? window : globalThis);
+}
+const root = typeof window !== "undefined" ? window : globalThis;
+ringLib(root); root.ringReadSource = `(${ringLib})(self)`;       // for the scanner's worker (ringscan.js)
+})();

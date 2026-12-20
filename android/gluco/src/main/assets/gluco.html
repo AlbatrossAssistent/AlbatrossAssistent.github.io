@@ -194,6 +194,8 @@
 <script src="qr.js"></script>
 <script src="ringread.js"></script>
 <script src="ringcode.js"></script>
+<script src="jsqr.js"></script>
+<script src="ringscan.js"></script>
 </head>
 <body>
 <header>
@@ -1251,35 +1253,14 @@ function moveCard() {
   return "";
 }
 
-// ---------- the scanner: reads the rings (ringread.js) and normal QR codes (jsqr.js), nothing leaves the phone ----------
-var stopScan = () => {};       // var: the app calls it too, when Gluco goes to the background
-async function scanCode(mine, found, fallback) {
-  stopScan();
+// ---------- the scanner (ringscan.js): the rings and normal QR codes, nothing leaves the phone ----------
+var stopScan = () => { if (window.openScanner && openScanner.close) openScanner.close(); };       // the app calls it when Gluco goes to the background
+async function scanCode(title, mine, found, fallback) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fallback();
-  let stream = null, done = false;
-  const box = document.createElement("div"); box.id = "scanBox";
-  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px";
-  box.innerHTML = '<video playsinline muted autoplay style="width:100%;max-height:72vh;border-radius:18px;object-fit:cover;background:#111"></video><p style="margin:0;text-align:center" aria-live="polite">Point the camera at the rings or the QR code</p><button class="btn" type="button" style="color:#fff">Cancel</button>';
-  const v = box.querySelector("video"), say = t => { const p = box.querySelector("p"); if (p.textContent !== t) p.textContent = t; };
-  stopScan = () => { done = true; if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); stopScan = () => {}; };
-  const stop = stopScan; box.querySelector("button").onclick = stop;
-  document.body.appendChild(box);
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false }); }
-  catch { if (!done) { stop(); fallback(); } return; }
-  if (done) return stream.getTracks().forEach(t => t.stop());
-  if (!window.jsQR) { const s = document.createElement("script"); s.src = "jsqr.js"; document.head.appendChild(s); }
-  v.srcObject = stream; try { await v.play(); } catch {}
-  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
-  for (let n = 0; !done; n++) {
-    if (v.videoWidth) {
-      c.width = v.videoWidth; c.height = v.videoHeight; g.drawImage(v, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height).data; let t = "";
-      try { const r = ringRead(d, c.width, c.height); if (r) t = r.text; else if (window.jsQR && n % 2) { const q = jsQR(d, c.width, c.height, { inversionAttempts: "dontInvert" }); if (q) t = q.data.trim(); } } catch {}
-      if (t && mine(t)) { stop(); if (navigator.vibrate) navigator.vibrate(30); return found(t); }
-      say(t ? "That's a different code" : "Point the camera at the rings or the QR code");
-    }
-    await new Promise(ok => setTimeout(ok, 110));
-  }
+  try {
+    const t = await openScanner({ title, hint: "Hold the rings inside the circle", wrong: "That's a different code", done: "Connecting…", starting: "Starting the camera…", cancel: "Cancel", light: "Light", accept: t => mine(t) ? t : null, qr: { source: window.jsqrSource } });
+    if (t) found(t);
+  } catch { fallback(); }
 }
 function paint() {
   const draft = document.querySelector("#ownDraft[data-edited]");
@@ -1526,7 +1507,7 @@ function wire() {
   if ($("#camapsCompanion")) $("#camapsCompanion").onchange = e => G.camapsCompanion(e.target.checked);
   if ($("#camapsSignal")) $("#camapsSignal").onchange = e => G.camapsSignal(e.target.checked);
   if ($("#adbWifi")) $("#adbWifi").onchange = e => G.adbWifi(e.target.checked);
-  if ($("#peerRings")) connectIn($("#peerRings"), "peer", S.camapsScreen.peer.qr); on("peerScan", () => scanCode(t => /^gluco-peer:/.test(t), t => G.peerScanned(t), () => G.peerScan())); on("peerForget", () => G.peerForget()); on("peerRenew", () => G.peerRenew());
+  if ($("#peerRings")) connectIn($("#peerRings"), "peer", S.camapsScreen.peer.qr); on("peerScan", () => scanCode("Scan the spare phone", t => /^gluco-peer:/.test(t), t => G.peerScanned(t), () => G.peerScan())); on("peerForget", () => G.peerForget()); on("peerRenew", () => G.peerRenew());
   on("peerGo", () => G.peerCode($("#peerDigits").value));
   if ($("#camapsBlackout")) $("#camapsBlackout").onchange = e => G.camapsBlackout(e.target.checked);
   if ($("#camapsTrips")) $("#camapsTrips").onchange = e => G.camapsTrips(e.target.checked);
@@ -1643,7 +1624,7 @@ function wire() {
   on("carbsKeyOff", () => { G.carbsKey(""); setTimeout(paint, 250); });
   on("carbsGemSave", () => { G.carbsGemini($("#carbsGem").value); setTimeout(paint, 250); });
   on("carbsGemOff", () => { G.carbsGemini(""); setTimeout(paint, 250); });
-  on("pcscan", () => scanCode(t => /^albatross-gluco:/.test(t), t => G.pcScanned(t), () => G.scanPc())); on("pcoff", () => { G.disconnectPc(); setTimeout(paint, 250); });
+  on("pcscan", () => scanCode("Scan your PC", t => /^albatross-gluco:/.test(t), t => G.pcScanned(t), () => G.scanPc())); on("pcoff", () => { G.disconnectPc(); setTimeout(paint, 250); });
   on("update", () => { G.update(); setTimeout(paint, 400); });
   on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
   on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("appInfo", () => G.appInfo());

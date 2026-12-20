@@ -2867,14 +2867,6 @@ body.aigames-view #typeBadge, body.aigames-view #model { display: none !importan
 .tk-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; } .tk-n { font-size: 12.5px; color: var(--muted); }
 .tk-thing { border-left: 4px solid var(--c); }
 /* Scan QR (the code field in Settings → Connection): a modal dialog, so it's above Settings */
-.qr-scan { border: 0; padding: 16px; background: transparent; max-width: none; width: min(460px, 100vw); }
-.qr-scan::backdrop { background: rgba(0,0,0,.75); }
-.qr-scan-card { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #fff; }
-.qr-view { position: relative; width: 100%; border-radius: 18px; overflow: hidden; background: #000; }
-.qr-zoom { position: relative; transition: transform .7s cubic-bezier(.2,.8,.2,1); }
-.qr-zoom video { display: block; width: 100%; }
-.qr-zoom canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.qr-scan p { margin: 0; font-size: 14px; color: #fff; }
 
 /* Shortcuts → This phone (the Android app's permissions) */
 .sc-perms { display: flex; flex-direction: column; gap: 6px; }

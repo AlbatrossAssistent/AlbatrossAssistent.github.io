@@ -35,7 +35,7 @@ test("damaged bytes are repaired, and a picture without rings is nothing", () =>
 });
 test("Gluco carries the same ring code as Moonbase", () => {
   const same = (f) => fs.readFileSync(path.join(__dirname, "..", "public", f), "utf8").replace(/\r\n/g, "\n") === fs.readFileSync(path.join(__dirname, "..", "android/gluco/src/main/assets", f), "utf8").replace(/\r\n/g, "\n");
-  for (const f of ["ringread.js", "ringcode.js", "qr.js"]) assert.ok(same(f), f + " differs: copy public/" + f + " to android/gluco/src/main/assets/");
+  for (const f of ["ringread.js", "ringcode.js", "ringscan.js", "qr.js"]) assert.ok(same(f), f + " differs: copy public/" + f + " to android/gluco/src/main/assets/");
 });
 test("a device counts as connected on its first request and after a quiet minute, not on every request", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "host", "host.js"), "utf8").replace(/\r\n/g, "\n");

@@ -6119,50 +6119,15 @@ function formatCode(v) {
 $$("#settings .tabs button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
 $$(".mode-card[data-conn]").forEach(c => (c.onclick = () => { if (hosting() && c.dataset.conn === "remote") return toast("This device is hosting, so it only uses itself. Switch off Host on this device to connect to another PC."); setConnCards(c.dataset.conn); }));
 $("#codeInput").addEventListener("input", e => { e.target.value = formatCode(e.target.value); });
-// Scan: the camera reads the rings (ringread.js) or the QR code another device shows (a link with #code=…), fills in the code and connects. The browser's own
-// barcode reader where there is one (Chrome, Edge, Android), else jsQR (iPhone, iPad, Firefox).
+// Scan: the camera reads the rings or the QR code another device shows (ringscan.js), fills in the code and connects.
 if ($("#codeScan")) $("#codeScan").onclick = async () => {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the camera here (it needs https)");
-  // a <dialog> opened as modal: it lies above everything, Settings included
-  const box = document.createElement("dialog"); box.className = "qr-scan";
-  box.innerHTML = '<div class="qr-scan-card"><div class="qr-view"><div class="qr-zoom"><video playsinline muted autoplay></video><canvas></canvas></div></div><p>Point the camera at the rings or the QR code</p><button class="btn small" type="button">Cancel</button></div>';
-  document.body.appendChild(box); box.showModal();
-  const v = box.querySelector("video"), cv = box.querySelector("canvas"), g = cv.getContext("2d"), view = box.querySelector(".qr-zoom"), say = (t) => (box.querySelector("p").textContent = t);
-  let stream = null, done = false;
-  const close = () => { done = true; if (stream) stream.getTracks().forEach((t) => t.stop()); box.close(); box.remove(); };
-  box.querySelector("button").onclick = close; box.addEventListener("cancel", close);
-  // the code's outline on the picture (corners in the video's own pixels)
-  const outline = (pts, color) => { cv.width = v.videoWidth; cv.height = v.videoHeight; g.clearRect(0, 0, cv.width, cv.height); if (!pts) return; g.strokeStyle = color; g.lineWidth = Math.max(4, cv.width / 120); g.lineJoin = "round"; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.stroke(); g.fillStyle = color + "33"; g.fill(); };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.openScanner) return toast("This browser can't use the camera here (it needs https)");
+  const accept = (t) => { const m = /(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t) ? [0, t] : null); return m ? m[1] : null; };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
-    v.srcObject = stream; await v.play();
-    let read, flat;
-    const rc = document.createElement("canvas"), rg = rc.getContext("2d", { willReadFrequently: true });
-    const rings = () => { if (!window.ringRead || !v.videoWidth) return null; rc.width = v.videoWidth; rc.height = v.videoHeight; rg.drawImage(v, 0, 0); return window.ringRead(rg.getImageData(0, 0, rc.width, rc.height).data, rc.width, rc.height); };
-    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); flat = async () => { const r = (await bd.detect(v))[0]; return r && { text: r.rawValue, pts: r.cornerPoints }; }; }
-    else {
-      if (!window.jsQR) loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js").catch(() => {});      // the rings need no download
-      const c = document.createElement("canvas"), cg = c.getContext("2d", { willReadFrequently: true });
-      flat = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width || !window.jsQR) return null; cg.drawImage(v, 0, 0); const r = jsQR(cg.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && { text: r.data, pts: [r.location.topLeftCorner, r.location.topRightCorner, r.location.bottomRightCorner, r.location.bottomLeftCorner] }; };
-    }
-    read = async () => rings() || flat();
-    while (!done) {
-      const r = await read().catch(() => null), t = r && r.text;
-      const m = t && (/(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t.trim()) ? [0, t.trim()] : null));
-      outline(r && r.pts, m ? "#30D158" : r ? "#FF9F0A" : null);
-      if (m) {
-        // found: zoom onto the code, then connect
-        const xs = r.pts.map((p) => p.x), ys = r.pts.map((p) => p.y), cx = (Math.min(...xs) + Math.max(...xs)) / 2 / v.videoWidth, cy = (Math.min(...ys) + Math.max(...ys)) / 2 / v.videoHeight;
-        const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / Math.max(v.videoWidth, v.videoHeight), k = Math.max(1.3, Math.min(3, 0.55 / Math.max(0.05, size)));
-        view.style.transformOrigin = `${cx * 100}% ${cy * 100}%`; view.classList.add("found"); view.style.transform = `scale(${k})`;
-        say("Found it: connecting…"); if (navigator.vibrate) navigator.vibrate(30);
-        await new Promise((ok) => setTimeout(ok, 800));
-        close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); $("#connectBtn").click(); return;
-      }
-      say(r ? "That isn't a Moonbase code" : "Point the camera at the rings or the QR code");
-      await new Promise((ok) => setTimeout(ok, 120));
-    }
-  } catch (e) { close(); toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
+    const code = await openScanner({ title: "Scan to connect", hint: "Hold the rings inside the circle", wrong: "That isn't a Moonbase code", done: "Connecting…", starting: "Starting the camera…", cancel: "Cancel", light: "Light", accept, qr: { url: "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" } });
+    if (!code) return;
+    $("#codeInput").value = formatCode(code); setConnCards("remote"); $("#connectBtn").click();
+  } catch (e) { toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
 };
 // E-mail when a new device connects (the PC sends it with the Mail page's account: notify.js)
 async function loadNotify() {
@@ -8473,8 +8438,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.10";
+const APP_VERSION = "2026-12-20.11";
 const WHATS_NEW = [
+  ["2026-12-20.11", ["Connecting looks new: a globe of points glides into the rings, and the scanner fills the screen with a round window"]],
   ["2026-12-20.10", ["Connect codes are now rings: the code is in the rings themselves. Scan them in Moonbase (Settings → Connection → Scan) or in Gluco; a normal QR code is one tap away"]],
   ["2026-12-20.9", ["New in AI games, Party: teach Moonbase a few words and it reads them from your lips, or guesses what you write by watching your hand."]],
   ["2026-12-20.8", ["The control center's QR codes are now made of moving white rings, and show a tick when your phone connects"]],
