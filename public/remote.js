@@ -185,6 +185,25 @@ body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
 .rd-signin button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .rd-files button span:last-child { color: var(--muted); flex: none; font-size: 11.5px; }
 .rd-stage.rd-dropping::after { content: "Drop to send to the PC"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 18px; background: rgba(0,0,0,.55); border: 2px dashed rgba(255,255,255,.6); border-radius: 12px; }
+/* game mode with fingers: controls over the picture */
+.rd-pad { position: absolute; inset: 0; z-index: 4; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.rd-pad[hidden] { display: none; }
+body.rd-gaming #rdTab { opacity: .35; }
+.rd-pad button { position: relative; min-width: 46px; min-height: 44px; padding: 0 9px; border: 1px solid rgba(255,255,255,.35); border-radius: 22px; background: rgba(20,20,24,.42); color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.6); touch-action: none; }
+.rd-pad button.held, .rd-pad button[aria-pressed="true"], .rd-pad button[aria-expanded="true"] { background: rgba(255,255,255,.82); color: #111; text-shadow: none; }
+.rd-pad button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rd-pad-top { position: absolute; top: calc(10px + var(--st)); display: flex; gap: 6px; }
+.rd-pad-top.l { left: calc(12px + var(--sl)); }
+.rd-pad-top.r { right: calc(12px + var(--sr)); }
+.rd-pad-more { position: absolute; top: calc(62px + var(--st)); right: calc(12px + var(--sr)); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: min(330px, 80%); }
+.rd-pad-more[hidden] { display: none; }
+.rd-pad-stick { position: absolute; left: calc(26px + var(--sl)); bottom: calc(26px + var(--sb)); width: 120px; height: 120px; box-sizing: border-box; border: 2px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(20,20,24,.25); pointer-events: none; }
+.rd-pad-stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(255,255,255,.6); }
+.rd-pad .rd-pad-run { position: absolute; left: calc(156px + var(--sl)); bottom: calc(22px + var(--sb)); }
+.rd-pad-acts { position: absolute; right: calc(16px + var(--sr)); bottom: calc(18px + var(--sb)); display: grid; grid-template-columns: repeat(3, 58px); gap: 8px; }
+.rd-pad-acts button { width: 58px; height: 58px; padding: 0; border-radius: 50%; }
+@media (max-width: 560px) { .rd-pad-top { top: calc(42px + var(--st)); } .rd-pad-more { top: calc(94px + var(--st)); } .rd-pad .rd-pad-run { left: calc(26px + var(--sl)); bottom: calc(156px + var(--sb)); } .rd-pad-acts { grid-template-columns: repeat(3, 54px); } .rd-pad-acts button { width: 54px; height: 54px; } }
+@media (max-height: 330px) { .rd-pad-stick { width: 100px; height: 100px; } .rd-pad-acts { grid-template-columns: repeat(3, 50px); } .rd-pad-acts button { width: 50px; height: 50px; } }
 `;
 function shell() {
   if (!document.getElementById("rdCss")) { const st = document.createElement("style"); st.id = "rdCss"; st.textContent = RD_CSS; document.head.appendChild(st); }
@@ -204,6 +223,14 @@ function shell() {
       <audio id="rdAud" autoplay></audio>
       <div class="rd-msg" id="rdMsg">Connecting to the PC's screen…</div>
       <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
+    </div>
+    <div class="rd-pad" id="rdPad" role="group" aria-label="Game controls" hidden>
+      <div class="rd-pad-stick" id="rdPadStick"><i></i></div>
+      <div class="rd-pad-top l"><button type="button" data-tap="leave" aria-label="Leave game mode">✕</button><button type="button" data-key="Escape">Esc</button><button type="button" data-key="Tab">Tab</button></div>
+      <div class="rd-pad-top r"><button type="button" data-tap="look" title="How far the camera turns for the same swipe"></button><button type="button" data-tap="more" aria-expanded="false" aria-controls="rdPadMore">Keys</button></div>
+      <div class="rd-pad-more" id="rdPadMore" hidden>${[..."QFGCXVBMI"].map((k) => `<button type="button" data-key="Key${k}">${k}</button>`).join("")}${[1, 2, 3, 4, 5].map((k) => `<button type="button" data-key="Digit${k}">${k}</button>`).join("")}<button type="button" data-key="AltLeft">Alt</button><button type="button" data-key="Enter">Enter</button></div>
+      <button type="button" class="rd-pad-run" data-hold="ShiftLeft" aria-pressed="false" title="Holds Shift until you tap again">Run</button>
+      <div class="rd-pad-acts"><button type="button" data-key="KeyR">R</button><button type="button" data-key="KeyE">E</button><button type="button" data-wheel="-120" aria-label="Next weapon (mouse wheel)">Wheel</button><button type="button" data-key="ControlLeft">Crouch</button><button type="button" data-key="Space">Jump</button><button type="button" data-mouse="right" title="Right mouse button">Aim</button><span></span><span></span><button type="button" data-mouse="left" title="Left mouse button">Fire</button></div>
     </div>
     <div class="rd-signin" id="rdSignin" hidden><span role="status">Windows sign-in</span><button type="button" id="rdSas" title="Some PCs ask for this before you can sign in">Ctrl+Alt+Del</button></div>
     <button type="button" class="rd-tab" id="rdTab" aria-expanded="false" aria-controls="rdDrawer">${I('<path d="M6 9l6 6 6-6"/>')}<span>Options</span></button>
@@ -232,7 +259,7 @@ function shell() {
     <div class="rd-keys" id="rdKeys">
       <button type="button" id="rdAim" aria-pressed="false" title="Magnify a spot, then click a target">Precision click</button>
       <button type="button" id="rdPhysical" aria-pressed="false" title="Send physical key positions for games and apps that need held letter keys"${R.app ? " hidden" : ""}>Physical keys: off</button>
-      <button type="button" id="rdGame" aria-pressed="false" title="For games that turn the camera with the mouse: the pointer is locked here and mouse movement goes to the PC. Esc leaves." hidden>Game mode</button>
+      <button type="button" id="rdGame" aria-pressed="false" title="For games that turn the camera with the mouse. With a mouse: the pointer is locked here and its movement goes to the PC, Esc leaves. With fingers: a stick, a camera and buttons over the picture." hidden>Game mode</button>
       ${(R.app ? APP_KEYS : [["Esc", "esc"], ["Tab", "tab"], ["Win", "win"], ["Enter", "enter"], ["⌫", "backspace"], ["Del", "delete"], ["Alt+Tab", "alt+tab"], ["Ctrl+C", "ctrl+c"], ["Ctrl+V", "ctrl+v"], ["Ctrl+Z", "ctrl+z"], ["Ctrl+A", "ctrl+a"], ["Win+D", "win+d"], ["Alt+F4", "alt+f4"], ["Task Mgr", "ctrl+shift+esc"], ["←", "left"], ["↑", "up"], ["↓", "down"], ["→", "right"]])
         .map(([l, c]) => `<button type="button" data-combo="${c}">${esc(l)}</button>`).join("")}
     </div>
@@ -514,6 +541,7 @@ function within(ms, why, promise) {
   })]).finally(() => clearTimeout(timer));
 }
 function rtcStop(keepPictures = false) {
+  R.padOff?.(true);                // while the PC can still be told to let go of the keys
   if (!keepPictures) { releaseKeys(); queuedInputs = null; R.inputBatch = false; }
   R.handoff = null; R.rateSample = null; R.route = null;
   R.adaptiveVideo = false; R.motion = false; R.inputAt = -Infinity; clearTimeout(R.statsTimer);
@@ -559,6 +587,7 @@ async function rtcStart(seq, early = true) {
           R.canPointer = !!o.pointer; R.canSound = !!o.sound && remotePC(); soundSync();
           if ("game" in o) R.canGame = !!o.game;
           const gameBtn = $("#rdGame"); if (gameBtn) gameBtn.hidden = !R.canGame || !!R.app;
+          if (R.padBack && R.canGame) R.padOn?.();                  // the video came back: so do the game controls
           R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
           if (R.canCover && R.coverWant) dc.send(JSON.stringify({ t: "cover", on: true }));
         }
@@ -1207,9 +1236,14 @@ function wireInput() {
     for (const [bit, button] of BITS) if ((bits & bit) !== (gameButtons & bit)) { relFlush(); send({ t: bits & bit ? "down" : "up", button, rel: true }); }
     gameButtons = bits;
   };
+  let pressedBy = "";
+  game.addEventListener("pointerdown", (e) => { pressedBy = e.pointerType; });
   game.onclick = async () => {
+    const byTouch = pressedBy === "touch"; pressedBy = "";
+    if (!pad.hidden) { R.padOff(); return; }
     if (!R.video || !live() || !R.canGame) { toast("Game mode needs live video and an up-to-date Moonbase app on the PC"); return; }
-    if (!st.requestPointerLock) { toast("Game mode needs a mouse: this browser can't lock the pointer"); return; }
+    // fingers, or a browser that can't lock the pointer (Safari on iPhone and iPad): controls on the screen
+    if (byTouch || !st.requestPointerLock) { R.padOn(); return; }
     try { await st.requestPointerLock({ unadjustedMovement: true }); }
     catch { try { await st.requestPointerLock(); } catch { toast("The browser didn't lock the pointer. Click Game mode again"); } }
   };
@@ -1229,6 +1263,113 @@ function wireInput() {
     }
   };
   document.addEventListener("pointerlockchange", R.onGameLock);
+  // Game mode with fingers: the left half is a stick (W A S D) that starts where the thumb lands, a swipe anywhere else turns the
+  // camera and a quick tap there clicks, and buttons hold their key or mouse button as long as the finger stays (swiping from one
+  // turns the camera too, to aim while firing). A mouse on an iPad turns the camera as well, as far as the edge of the screen.
+  const pad = $("#rdPad"), stick = $("#rdPadStick"), knob = stick.firstElementChild, LOOKS = [1, 2, 3, 4, 6];
+  const touches = new Map();                 // pointerId -> { kind: "stick" | "look" | "button", x, y, … }
+  const padHeld = new Map(), padMouse = new Set();      // keys held, and by how many fingers (or the stick); mouse buttons held
+  let look = 3, lookX = 0, lookY = 0, lookFrame = 0, steer = [], mouseAt = null, padRaw = false;
+  try { const v = JSON.parse(localStorage.getItem("burrow.rdLook")); if (LOOKS.includes(v)) look = v; } catch {}
+  const padKey = (code, down) => {
+    const n = (padHeld.get(code) || 0) + (down ? 1 : -1);
+    if (n < 0) return;
+    if (n) padHeld.set(code, n); else padHeld.delete(code);
+    if (down ? n === 1 : n === 0) send(keyMsg(SCAN_KEYS.test(code) ? "sc:" + code : code, down));
+  };
+  const lookFlush = () => {
+    cancelAnimationFrame(lookFrame); lookFrame = 0;
+    const dx = Math.trunc(lookX), dy = Math.trunc(lookY); lookX -= dx; lookY -= dy;
+    if ((dx || dy) && R.video && live()) send({ t: "rel", dx, dy });
+  };
+  const turn = (dx, dy) => { lookX += dx * look; lookY += dy * look; if (!lookFrame) lookFrame = requestAnimationFrame(lookFlush); };
+  const padButton = (button, down) => {
+    if (down === padMouse.has(button)) return;
+    if (down) padMouse.add(button); else padMouse.delete(button);
+    lookFlush(); send({ t: down ? "down" : "up", button, rel: true, x: 0.5, y: 0.5 });
+  };
+  const steerTo = (dx, dy) => {
+    const far = Math.hypot(dx, dy), k = far > 46 ? 46 / far : 1;
+    knob.style.transform = far ? `translate(${dx * k}px, ${dy * k}px)` : "";
+    // eight directions: a key counts when the stick leans at least 22.5° its way
+    const want = far < 14 ? [] : [dy < -far * 0.38 && "KeyW", dy > far * 0.38 && "KeyS", dx < -far * 0.38 && "KeyA", dx > far * 0.38 && "KeyD"].filter(Boolean);
+    for (const c of steer) if (!want.includes(c)) padKey(c, false);
+    for (const c of want) if (!steer.includes(c)) padKey(c, true);
+    steer = want;
+  };
+  const padEnd = (id, cancelled) => {
+    const f = touches.get(id); if (!f) return;
+    touches.delete(id);
+    if (f.kind === "stick") { steerTo(0, 0); stick.style.cssText = ""; }
+    else if (f.kind === "button") { f.el.classList.remove("held"); if (f.key) padKey(f.key, false); if (f.mouse) padButton(f.mouse, false); }
+    else if (f.kind === "mouse") padButton(f.mouse, false);
+    else if (!cancelled && !f.moved && performance.now() - f.t < 250 && !padMouse.has("left")) { padButton("left", true); setTimeout(() => { if (![...touches.values()].some((x) => x.mouse === "left")) padButton("left", false); }, 50); }
+  };
+  // everything let go: leaving, another app in front, the connection gone
+  R.padLift = () => {
+    for (const id of [...touches.keys()]) padEnd(id, true);
+    for (const b of [...padMouse]) padButton(b, false);
+    for (const c of [...padHeld.keys()]) { padHeld.set(c, 1); padKey(c, false); }
+    for (const b of pad.querySelectorAll("[data-hold]")) b.setAttribute("aria-pressed", "false");
+    cancelAnimationFrame(lookFrame); lookFrame = 0; lookX = lookY = 0; steer = []; mouseAt = null;
+  };
+  const padLook = () => { const b = pad.querySelector('[data-tap="look"]'); b.textContent = "Look " + look + "×"; b.setAttribute("aria-label", "Camera speed " + look + ", tap to change"); };
+  const padShown = (on) => {
+    pad.hidden = !on; document.body.classList.toggle("rd-gaming", on);
+    game.setAttribute("aria-pressed", String(on)); game.textContent = on ? "Game mode: on" : "Game mode";
+  };
+  R.padBack = false;
+  R.padOn = () => {
+    if (!pad.hidden) return;
+    const again = R.padBack; R.padBack = false;
+    cancelAim(); fingersLift(); drawer(false); padLook(); padShown(true);
+    padRaw = !raw; if (padRaw) setRaw(true);             // an iPad's keyboard plays along
+    if (!again) toast("Left: walk. Swipe elsewhere: look around. Tap there: click.");
+  };
+  R.padOff = (back = false) => {
+    if (pad.hidden) { if (!back) R.padBack = false; return; }
+    R.padLift(); padShown(false); R.padBack = back;
+    if (padRaw && raw) setRaw(false); padRaw = false;
+  };
+  pad.querySelector('[data-tap="leave"]').onclick = () => R.padOff();
+  pad.querySelector('[data-tap="look"]').onclick = () => { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; try { localStorage.setItem("burrow.rdLook", JSON.stringify(look)); } catch {} padLook(); };
+  pad.querySelector('[data-tap="more"]').onclick = (e) => { const m = $("#rdPadMore"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); };
+  // Safari would otherwise select text, magnify or zoom under a held finger
+  pad.addEventListener("touchstart", (e) => { if (!e.target.closest("[data-tap]")) e.preventDefault(); }, { passive: false });
+  for (const type of ["gesturestart", "contextmenu"]) pad.addEventListener(type, (e) => e.preventDefault());
+  pad.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("[data-tap]")) return;
+    e.preventDefault();
+    const b = e.target.closest("button"), box = pad.getBoundingClientRect(), x = e.clientX, y = e.clientY;
+    if (!b && e.pointerType === "mouse") { const m = ["left", "middle", "right"][e.button]; if (m) { touches.set(e.pointerId, { kind: "mouse", mouse: m, x, y }); padButton(m, true); } return; }
+    try { pad.setPointerCapture(e.pointerId); } catch {}
+    if (b) {
+      const { hold, key, mouse, wheel } = b.dataset;
+      if (hold) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); padKey(hold, on); return; }
+      if (wheel) { lookFlush(); send({ t: "wheel", dy: Number(wheel), rel: true, x: 0.5, y: 0.5 }); }
+      b.classList.add("held"); touches.set(e.pointerId, { kind: "button", el: b, key, mouse, x, y });
+      if (key) padKey(key, true); if (mouse) padButton(mouse, true);
+      return;
+    }
+    if (x - box.left < box.width * 0.45 && ![...touches.values()].some((f) => f.kind === "stick")) {
+      touches.set(e.pointerId, { kind: "stick", x, y });
+      const half = stick.offsetWidth / 2; stick.style.left = x - box.left - half + "px"; stick.style.top = y - box.top - half + "px"; stick.style.bottom = "auto";
+      return;
+    }
+    touches.set(e.pointerId, { kind: "look", x, y, x0: x, y0: y, t: performance.now(), moved: false });
+  });
+  pad.addEventListener("pointermove", (e) => {
+    const x = e.clientX, y = e.clientY;
+    if (e.pointerType === "mouse" && touches.get(e.pointerId)?.kind !== "stick") { if (mouseAt) turn(x - mouseAt.x, y - mouseAt.y); mouseAt = { x, y }; return; }
+    const f = touches.get(e.pointerId); if (!f) return;
+    if (f.kind === "stick") { steerTo(x - f.x, y - f.y); return; }
+    if (f.kind === "look" && !f.moved) { if (Math.hypot(x - f.x0, y - f.y0) < 6) return; f.moved = true; }
+    turn(x - f.x, y - f.y); f.x = x; f.y = y;
+  });
+  pad.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") mouseAt = null; });
+  pad.addEventListener("pointerup", (e) => padEnd(e.pointerId, false));
+  pad.addEventListener("pointercancel", (e) => padEnd(e.pointerId, true));
+  pad.addEventListener("wheel", (e) => { e.preventDefault(); const dy = -Math.round(e.deltaY * (e.deltaMode === 1 ? 40 : 1.2)); if (dy) { lookFlush(); send({ t: "wheel", dy, rel: true, x: 0.5, y: 0.5 }); } }, { passive: false });
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel"]) {
     st.addEventListener(type, (e) => {
       if (!gaming()) return;
@@ -1319,7 +1460,7 @@ R.keyLock = () => {
   return on;
 };
 function releaseKeys() { fingersLift(); for (const code of R.keysDown.values()) send(keyMsg(code, false)); R.keysDown.clear(); if (R.down) { send({ t: "up", button: R.down, ...(R.lastMove || { x: 0.5, y: 0.5 }) }); R.down = null; } }
-window.addEventListener("blur", releaseKeys);
+window.addEventListener("blur", () => { releaseKeys(); R.padLift?.(); });
 
 let fitObserver, fitTimer, requestedFit;
 function stagePixels() {
@@ -1382,7 +1523,7 @@ window.remoteClose = function () {
   window.visualViewport?.removeEventListener("resize", syncVisibleHeight);
   page().style.removeProperty("--rd-visible-height");
   window.removeEventListener("resize", stageResized);
-  R.open = false;
+  R.open = false; R.padOff?.();
   monitorLock(); R.locked = false; R.signin = false;
   R.closeWindows?.();
   stopWatching();
@@ -1391,6 +1532,7 @@ window.remoteClose = function () {
 };
 // the VS Code tool: the remote desktop page showing only VS Code's window, in this screen's shape
 window.remoteAppMode = () => R.app;
+window.remotePad = (on) => { if (on) R.padOn?.(); else R.padOff?.(); };      // the game controls (selftest.js opens them without a PC)
 window.vscodeOpen = function () {
   if (R.open) window.remoteClose();
   window.remoteApp = "vscode";

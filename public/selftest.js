@@ -535,6 +535,33 @@ window.albatrossSelfTest = async function (w) {
       return off && JSON.stringify(got) === JSON.stringify(want) ? true : "sent " + JSON.stringify(got) + (off ? "" : ", modes stayed on");
     } finally { delete d.pointerLockElement; w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
   });
+  await tryIt("remote game mode with fingers: the stick walks, a swipe turns the camera, buttons hold, and leaving lets everything go", async () => {
+    const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
+    try {
+      ev("connected = false");
+      w.pcCall = async (path, msg) => { if (path === "/pc/desk") sent.push(...(msg.events || [msg])); return {}; };
+      w.setView("remote");
+      const pad = d.querySelector("#rdPad");
+      if (!pad || !pad.hidden) throw new Error("the controls show before game mode is on");
+      w.remotePad(true);
+      if (pad.hidden || d.querySelector("#rdPhysical").getAttribute("aria-pressed") !== "true") throw new Error("the controls didn't open");
+      const box = pad.getBoundingClientRect(), at = (fx, fy, dx = 0, dy = 0) => ({ clientX: box.left + box.width * fx + dx, clientY: box.top + box.height * fy + dy });
+      const ptr = (el, type, id, o) => el.dispatchEvent(new w.PointerEvent(type, { pointerId: id, pointerType: "touch", bubbles: true, cancelable: true, button: 0, ...o }));
+      ptr(pad, "pointerdown", 11, at(0.2, 0.6)); ptr(pad, "pointermove", 11, at(0.2, 0.6, 0, -40)); ptr(pad, "pointermove", 11, at(0.2, 0.6, 30, -30));
+      const fire = pad.querySelector('[data-mouse="left"]');
+      ptr(fire, "pointerdown", 12, at(0.9, 0.9)); ptr(pad, "pointerup", 12, at(0.9, 0.9));
+      ptr(pad, "pointerdown", 13, at(0.7, 0.4)); ptr(pad, "pointerup", 13, at(0.7, 0.4)); await sleep(80);
+      ptr(pad, "pointerup", 11, at(0.2, 0.6, 30, -30));
+      ptr(pad.querySelector('[data-hold="ShiftLeft"]'), "pointerdown", 14, at(0.3, 0.9));
+      ptr(pad.querySelector('[data-key="Space"]'), "pointerdown", 15, at(0.8, 0.9));
+      pad.querySelector('[data-tap="leave"]').click();
+      await sleep(0);
+      const got = sent.map((m) => (m.t === "key" ? m.code + (m.scan ? "*" : "") : m.button) + (m.down === true || m.t === "down" ? "+" : "-")).join(" ");
+      const want = "KeyW*+ KeyD*+ left+ left- left+ left- KeyW*- KeyD*- ShiftLeft+ Space+ Space- ShiftLeft-";
+      if (!pad.hidden || d.body.classList.contains("rd-gaming") || d.querySelector("#rdPhysical").getAttribute("aria-pressed") !== "false") throw new Error("game mode stayed on");
+      return got === want ? true : "sent " + got;
+    } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
+  });
   await tryIt("the sign-in screen covers the app until an account is signed in, and goes away with one", async () => {
     const g = d.getElementById("gate"); if (!g) return "no sign-in screen";
     const wasHidden = g.hidden;                       // the tests open the app with burrow.testNoSignIn
