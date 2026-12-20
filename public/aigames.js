@@ -28,11 +28,11 @@ function render() {
   const tab = (id,name,on = id === A.tab) => `<button type="button" data-tab="${id}" class="${on ? "on" : ""}">${name}</button>`;
   p.innerHTML = `<div class="ag-wrap">
     <div class="ag-head"><h1>AI games</h1><span class="sc-sp"></span>
-      <div class="seg" role="tablist" style="flex-wrap:wrap">${tab("nightjar","Nightjar")}${tab("cards","Card games",inCards)}${tab("detect","Detect")}${tab("teach","Teach it")}${tab("range","Target range")}</div>
+      <div class="seg" role="tablist" style="flex-wrap:wrap">${tab("nightjar","Nightjar")}${tab("cards","Card games",inCards)}${tab("party","Party")}${tab("detect","Detect")}${tab("teach","Teach it")}${tab("range","Target range")}</div>
       <select class="hub-in ag-acc" id="agAcc" aria-label="How the AI looks"><option value="lite_mobilenet_v2">Fast AI</option><option value="mobilenet_v2">Precise AI</option></select></div>
     ${inCards?`<div class="seg" style="align-self:center;display:flex;flex-wrap:wrap;margin:0 auto 12px;width:fit-content">${tab("lies","Lies")}${tab("peter","Schwarzer Peter")}${tab("quartett","Quartett")}</div>`:""}
     <div id="agBody"></div></div>`;
-  $("#agAcc").hidden = A.tab === "nightjar" || inCards;
+  $("#agAcc").hidden = A.tab === "nightjar" || A.tab === "party" || inCards;
   $("#agAcc").value = A.acc;
   $("#agAcc").onchange = (e) => { A.acc = e.target.value; if (A.tab === "detect") detectRestart(); };
   p.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { const next = b.dataset.tab === "cards" ? (inCards ? A.tab : "lies") : b.dataset.tab; if (A.tab === next) return; stopAll(); A.tab = next; render(); }));
@@ -40,6 +40,7 @@ function render() {
   else if (A.tab === "peter") window.Peter.open($("#agBody"));
   else if (A.tab === "lies") window.Lies.open($("#agBody"));
   else if (A.tab === "quartett") window.Quartett.open($("#agBody"));
+  else if (A.tab === "party") window.Party.open($("#agBody"));
   else if (A.tab === "detect") detectPage(); else if (A.tab === "teach") teachPage(); else rangePage();
 }
 
@@ -526,7 +527,7 @@ async function loopGuess(token) {
   } while (K.token === token);
 }
 
-function stopAll() { window.Nightjar?.pause(); window.Lies?.pause(); window.Peter?.pause(); window.Quartett?.pause(); detectStop(null); teachStop(null); if (R) { R.on = false; cancelAnimationFrame(R.raf); } }
+function stopAll() { window.Nightjar?.pause(); window.Lies?.pause(); window.Peter?.pause(); window.Quartett?.pause(); window.Party?.pause(); detectStop(null); teachStop(null); if (R) { R.on = false; cancelAnimationFrame(R.raf); } }
 window.aigamesOpen = (tab) => { A.open = true; if (tab) A.tab = tab; render(); };
 window.aigamesClose = () => { if (!A.open) return; A.open = false; stopAll(); };
 window.aigamesTest = { person: (ctx, f) => person(ctx, f, 0), scene: (ctx, figs) => scene(ctx, figs, 0), LANES, SHIRTS, PANTS, SKIN, HAIR, model };

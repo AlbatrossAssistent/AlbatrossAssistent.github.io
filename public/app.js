@@ -6661,6 +6661,7 @@ function renderHome() {
     ["AI games", [
       ["nightjar", $("#goAigames svg").outerHTML, "Nightjar", "Impostor and Werewolf · social deduction with local AI"],
       ["cards", $("#goAigames svg").outerHTML, "Card games", "Lies, Schwarzer Peter and Quartett"],
+      ["party", $("#goAigames svg").outerHTML, "Party", "lie detector, lip reading and code cracking, just for fun"],
       ["detect", I.detect, "Detect", "find people and things in the camera, screen or a picture"],
       ["range", I.range, "Target range", "a game where the AI aims at targets"],
     ]],
@@ -6737,7 +6738,7 @@ function renderHome() {
     else if (g === "board") setView("board");
     else if (g === "vault") setView("vault");
     else if (g === "cards") setView("aigames", { tab: "lies" });
-    else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "detect" || g === "range") setView("aigames", { tab: g });
+    else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "party" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
     else if (g === "sunline") window.playSunline();
     else if (g === "remote") { if (window.remoteAppMode && window.remoteAppMode()) window.remoteClose(); setView("remote"); }
@@ -8468,8 +8469,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.6";
+const APP_VERSION = "2026-12-20.7";
 const WHATS_NEW = [
+  ["2026-12-20.7", ["New in AI games: Party. A joke lie detector, a lip-reading game for two teams, and Moonbase cracks a code you made up."]],
   ["2026-12-20.6", ["Remote desktop: a rainbow light runs around the PC's own monitor while someone is connected. The remote device doesn't see it."]],
   ["2026-12-20.5", ["The preview while a 3D model is made is now real: the cut-out, the rough shape and the first surface come straight from the AI, and the first surface appears much sooner."]],
   ["2026-12-20.4", ["3D viewer: fur is bright and dense, no longer slightly see-through"]],

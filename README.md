@@ -250,6 +250,8 @@ For networks that block direct WebRTC connections, the Windows host can use a TU
 
 ## AI games: what an AI can see
 
+**Party** (`public/party.js`): three small games just for fun. The *lie detector* moves its needle by movement, voice and luck (camera and microphone are optional, nothing is recorded or sent) and says itself that it can't detect lies. *Read my lips* is a guessing game for two teams. *Crack the code* finds a made-up code from your hints, like Mastermind.
+
 **AI games** on Home (`public/aigames.js`) runs an object detector in the browser (COCO-SSD with TensorFlow.js, loaded from jsDelivr the first time; "Fast AI" or "Precise AI"). Pictures never leave the device, and nothing here moves the real mouse.
 
 - **Detect:** finds people and about 80 kinds of things (cars, dogs, cups, phones…) in the camera, a shared screen or window, a picture or a video, and draws a labelled box around each. Only people or everything, and how sure it has to be.
