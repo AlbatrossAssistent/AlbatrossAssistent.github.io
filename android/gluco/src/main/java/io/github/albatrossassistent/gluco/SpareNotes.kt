@@ -56,8 +56,9 @@ object SpareNotes {
 
     // CamAPS's own messages inside the app: a card with texts and a small × in its corner. The × only hides the message (and the
     // spare runs CamAPS as a companion, which cannot switch anything in the therapy).
-    private val CLOSE_WORDS = setOf("close", "dismiss", "schließen", "ausblenden", "entfernen", "verwerfen", "x", "×", "✕", "✖",
-        "quittieren und ablehnen", "acknowledge and dismiss")   // the × of a warning ("Warnmeldung": sensor connection lost…)
+    // the × of a warning ("Warnmeldung": sensor connection lost…)
+    private val ACK_WARNING = setOf("quittieren und ablehnen", "acknowledge and dismiss")
+    private val CLOSE_WORDS = setOf("close", "dismiss", "schließen", "ausblenden", "entfernen", "verwerfen", "x", "×", "✕", "✖") + ACK_WARNING
     private fun isCloseButton(n: AccessibilityNodeInfo, maxSide: Int): Boolean {
         val r = android.graphics.Rect().also(n::getBoundsInScreen)
         if (r.isEmpty || r.width() > maxSide || r.height() > maxSide) return false
@@ -69,6 +70,17 @@ object SpareNotes {
         if (depth > 12 || out.size > 12 || !n.isVisibleToUser || n == skip) return
         n.text?.toString()?.trim()?.takeIf { it.length in 1..400 && it.lowercase() !in CLOSE_WORDS }?.let { if (it !in out) out.add(it) }
         for (i in 0 until n.childCount) n.getChild(i)?.let { texts(it, skip, out, depth + 1) }
+    }
+    /** The height the texts themselves take up (with the ×): a warning's frame covers the whole screen, its box doesn't. */
+    private fun textHeight(n: AccessibilityNodeInfo, x: AccessibilityNodeInfo): Int {
+        val box = android.graphics.Rect().also(x::getBoundsInScreen)
+        fun walk(k: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 12 || !k.isVisibleToUser) return
+            if (!k.text.isNullOrBlank()) box.union(android.graphics.Rect().also(k::getBoundsInScreen))
+            for (i in 0 until k.childCount) k.getChild(i)?.let { walk(it, depth + 1) }
+        }
+        walk(n, 0)
+        return box.height()
     }
     /** The message cards with a × CamAPS shows ([press]: the card's id, to press its × now). */
     fun cards(root: AccessibilityNodeInfo?, press: String? = null): List<JSONObject> {
@@ -90,7 +102,8 @@ object SpareNotes {
             while (card != null && up < 5) { words = mutableListOf(); texts(card, x, words); if (words.isNotEmpty()) break; card = card.parent; up++ }
             if (card == null || words.isEmpty()) continue
             val cr = android.graphics.Rect().also(card::getBoundsInScreen)
-            val small = cr.height() < screen.height() / 2
+            val warning = x.contentDescription?.toString()?.trim()?.lowercase() in ACK_WARNING
+            val small = (if (warning) textHeight(card, x) else cr.height()) < screen.height() / 2
             val all = words.joinToString(" ")
             val closable = small && !editable
             val id = "x" + hash(all)
