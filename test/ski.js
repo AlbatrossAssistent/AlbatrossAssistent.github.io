@@ -54,6 +54,27 @@ test("wild GPS readings don't make a top speed; broken lines are skipped", () =>
   const d = An.day(An.parse(L.join("\n")), area, height); assert.ok(d.stats.max < 18, "top " + d.stats.max);
   assert.deepEqual(An.day([], area, height).segs, []); assert.equal(An.now(An.day([], null, null)).type, "wait");
 });
+test("a break taken with the button counts, however short, and at a restaurant it is that visit", () => {
+  const s = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: [[0, 1500], [300, 900], [350, 0]] }, { rest: 240 }, { ski: [[350, 0], [100, -900], [0, -1500]] }]), run = s.truth[1], L = s.text.trim().split("\n"), t = (l) => +l.split(",")[0];
+  const cut = (a, b) => An.parse(L.filter((l) => t(l) <= a).concat("#p," + a.toFixed(1), "#r," + b.toFixed(1), L.filter((l) => t(l) >= b)).join("\n"));
+  assert.equal(kinds(An.day(An.parse(s.text), area, height)), "lift:Gipfelbahn run", "a short stop is part of the run");
+  const d = An.day(cut(run.t1 + 10, run.t1 + 230), area, height); assert.equal(kinds(d), "lift:Gipfelbahn run rest run"); close(d.segs[2].dur, 230, 30);
+  const m = sim(area, height, full), f = m.truth[3], M = m.text.trim().split("\n"), q = An.parse(M.filter((l) => t(l) <= f.t0 + 60).concat("#p," + (f.t0 + 60), "#r," + f.t1, M.filter((l) => t(l) >= f.t1)).join("\n"));
+  const e = An.day(q, area, height); assert.equal(kinds(e), "lift:Gipfelbahn run lift:Gipfelbahn food:Adlerhorst run"); close(e.segs[3].dur, 2700, 90);
+});
+test("the map from our own copy: lifts and pistes at once, restaurants afterwards", async () => {
+  const { pack, cells, rows } = require("../tools/ski-data.js"), P = Area.proj(46.9, 11), c = (l) => l.map(([x, y]) => { const [a, b] = P.ll(x, y); return [b, a]; });
+  const feat = (props, coordinates) => rows({ properties: Object.assign({ status: "operating" }, props), geometry: { type: "LineString", coordinates } })[0];
+  const lift1 = feat({ type: "lift", liftType: "gondola", name: "Auf", occupancy: 10, sources: [{ type: "openstreetmap", id: "way/5" }], skiAreas: [{ properties: { name: "Testberg" } }] }, c([[0, 1000], [0, -1000]]));
+  const run1 = feat({ type: "run", uses: ["downhill"], difficulty: "easy", ref: "7", sources: [{ type: "openstreetmap", id: "way/6" }] }, c([[0, 1000], [300, 0], [0, -1000]]));
+  assert.deepEqual(rows({ properties: { type: "lift", status: "abandoned", liftType: "gondola" }, geometry: {} }), []);
+  const piece = { l: [lift1[2](pack(lift1[1]))], r: [run1[2](pack(run1[1]))] }, names = Area.pieceNames(46.9, 11); for (const k of cells(lift1[1])) assert.ok(names.includes(k));
+  const flat = async () => { const d = new Uint8Array(256 * 256 * 4); for (let k = 0; k < d.length; k += 4) d[k] = 135; return d; };
+  const els = [Object.assign({ type: "node", id: 8, tags: { amenity: "restaurant", name: "Hütte" } }, { lat: 46.9, lon: 11 })], net = { tile: flat, pieces: async () => [piece, piece], osm: async () => ({ elements: els }) };
+  const { meta } = await Area.build(46.9, 11, "", net, () => {});
+  assert.equal(meta.name, "Testberg"); assert.equal(meta.lifts.length, 1); assert.equal(meta.lifts[0].seats, 10); assert.equal(meta.lifts[0].id, 5); close(meta.lifts[0].len, 2000, 3); assert.equal(meta.runs.length, 1); assert.equal(meta.runs[0].ref, "7"); assert.equal(meta.more, true);
+  await Area.more(meta, net); assert.deepEqual(meta.places.map((p) => p.name), ["Hütte"]); assert.equal(meta.more, false);
+});
 test("a stuck barometer and positions sent twice with speed 0 change nothing", () => {
   const s = sim(area, height, full), L = []; for (const l of s.text.trim().split("\n")) { const c = l.split(","); c[6] = "0.0"; L.push(c.join(",")); if (+c[4] > 1) { c[0] = (+c[0] + .4).toFixed(1); c[4] = "0.00"; L.push(c.join(",")); } }
   const d = An.day(An.parse(L.join("\n")), area, height); assert.equal(kinds(d), "lift:Gipfelbahn run lift:Gipfelbahn food:Adlerhorst run"); close(d.segs[0].rise, 900, 30); close(d.stats.drop, 1800, 150); close(d.stats.max, 16, 1.2);

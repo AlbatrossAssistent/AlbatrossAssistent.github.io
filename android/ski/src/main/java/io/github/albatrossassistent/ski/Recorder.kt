@@ -18,6 +18,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -33,6 +34,8 @@ import java.util.Locale
  * Writes down where the phone is, once a second, until the day is finished: also with the screen off (a foreground service with a
  * notification and a wake lock). It understands nothing of lifts and runs; the page works those out from the file (analyze.js).
  * One line per position: seconds, latitude, longitude, altitude, speed, accuracy, altitude by the barometer.
+ * A break (Breaks) switches GPS down to a look every half minute (look()) and writes #p,<seconds> and #r,<seconds> around it; it ends by the
+ * button, after the chosen time, or when somebody has gone 250 m. The day can finish by itself (done()), as chosen in the app.
  * A second start on the same date goes on in the same file, and so does the app after it was killed (Days.active).
  */
 class Recorder : Service(), LocationListener, SensorEventListener {
@@ -64,7 +67,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             // started again by Android in the background, where location isn't allowed: it goes on when the app is opened
             stopSelf(); return START_NOT_STICKY
         }
-        if (running) return START_STICKY
+        if (running) { if (i?.action == PAUSE) work.post { pause() } else if (i?.action == GO_ON) work.post { goOn() }; return START_STICKY }
         if (!allowed(this)) { Live.note = "Moonbase Ski needs the precise location to record."; Days.setActive(this, ""); finish(); return START_NOT_STICKY }
         running = true; Live.note = ""
         work.post { open(id) }
@@ -78,7 +81,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             // after a flat battery the last line may be cut off: begin on a new one
             if (Days.track(this, id).length() > 0) out?.write('\n'.code)
             wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MoonbaseSki:recorder").apply { setReferenceCounted(false); acquire() }
-            getSystemService(LocationManager::class.java).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, thread.looper)
+            listen(); work.postDelayed(tick, 20_000)
             val sm = getSystemService(SensorManager::class.java)
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 500_000, work) }
         } catch (e: Exception) {
@@ -87,18 +90,79 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun listen() {
+        val lm = getSystemService(LocationManager::class.java); lm.removeUpdates(this)
+        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, if (Breaks.on(this) && moving.isEmpty()) 30_000L else 1000L, 0f, this, thread.looper)
+    }
+
+    // ---------- breaks ----------
+    private var rest: Location? = null; private var calm: Location? = null; private var wentAt = 0L
+    /** the positions since somebody started to move during a break: when it turns out they are off, the run counts from here */
+    private val moving = ArrayList<Location>()
+    private fun mark(k: String, at: Long = System.currentTimeMillis()) { try { out?.write(String.format(Locale.US, "#%s,%.1f\n", k, at / 1000.0).toByteArray()) } catch (_: Exception) {} }
+    private fun pause() { rest = null; moving.clear(); if (!Breaks.on(this)) Breaks.begin(this, 0); mark("p"); listen(); shown = ""; saidAt = 0; say() }
+    /** during a break: a look every half minute, every second once somebody moves, and 250 m away the break is over */
+    private fun look(l: Location) {
+        if (l.accuracy >= 40) return
+        val r = rest; val c = calm
+        if (r == null || c == null) { rest = l; calm = l; return }
+        val goes = l.speed > 2.5f || (moving.isEmpty() && l.distanceTo(c) > 60 + c.accuracy)
+        if (goes) wentAt = l.time
+        if (goes || moving.isNotEmpty()) { moving.add(l); if (moving.size == 1) listen() else if (moving.size > 900) moving.removeAt(0) }
+        if (l.distanceTo(r) > 250 + r.accuracy) {
+            val all = ArrayList(moving).ifEmpty { arrayListOf(l) }
+            goOn(maxOf(all[0].time, Breaks.since(this))); all.forEach { write(it, "") }
+        } else if (moving.isNotEmpty() && l.time - wentAt > 120_000) { moving.clear(); calm = l; listen() }
+    }
+    private fun goOn(at: Long = System.currentTimeMillis()) { Breaks.end(this); mark("r", at); moving.clear(); rest = null; calm = null; here = null; listen(); shown = ""; saidAt = 0; say() }
+    private val tick = object : Runnable {
+        override fun run() {
+            val c = this@Recorder
+            if (Days.active(c).isEmpty()) return
+            if (Breaks.over(c)) goOn()
+            val p = Days.prefs(c); val at = p.getString("at", "") ?: ""
+            if (Finish.due(at, p.getLong("began", 0L), System.currentTimeMillis())) return done("Finished by itself at $at.")
+            if (p.getString("battery", "") == "1") {
+                val b = getSystemService(BatteryManager::class.java)
+                if (!b.isCharging && b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) in 1..10) return done("Finished by itself: the battery was down to 10 %.")
+            }
+            say(); work.postDelayed(this, 20_000)
+        }
+    }
+
+    // ---------- the day finishes by itself ----------
+    private var inside = false; private var outSince = 0L
+    private fun done(why: String) {
+        if (Breaks.on(this)) { Breaks.end(this); mark("r") }
+        Days.prefs(this).edit().putString("ended", why).commit(); Days.setActive(this, "")
+        getSystemService(NotificationManager::class.java).notify(NOTE + 1, note(why, false)); finish()
+    }
+    /** nobody moved for the chosen time, or the ski area was left ten minutes ago */
+    private fun over(l: Location): Boolean {
+        val p = Days.prefs(this); val h = here; val wait = ((p.getString("still", "") ?: "").toIntOrNull() ?: 240).let { if (Breaks.on(this)) maxOf(it, 240) else it }
+        if (h == null || l.distanceTo(h) > 150 + l.accuracy) here = l
+        else if (l.time - h.time > wait * 60_000L) { done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving."); return true }
+        if (p.getString("leave", "") == "1" && l.accuracy < 60) {
+            if (Days.inArea(this, l.latitude, l.longitude)) { inside = true; outSince = 0 }
+            else if (inside) { if (outSince == 0L) outSince = l.time else if (l.time - outSince > 600_000) { done("Finished by itself: you left the ski area."); return true } }
+        }
+        return false
+    }
+
     override fun onLocationChanged(l: Location) {
         Live.take(l)
-        val b = if (!baro.isNaN() && System.currentTimeMillis() - baroAt < 10_000) String.format(Locale.US, "%.1f", baro) else ""
+        if (over(l)) return
+        if (Breaks.on(this)) return look(l)
+        write(l, if (!baro.isNaN() && System.currentTimeMillis() - baroAt < 10_000) String.format(Locale.US, "%.1f", baro) else "")
+        say()
+    }
+    private fun write(l: Location, b: String) {
         val line = String.format(Locale.US, "%.1f,%.6f,%.6f,%s,%s,%s,%s\n", l.time / 1000.0, l.latitude, l.longitude,
             if (l.hasAltitude()) String.format(Locale.US, "%.1f", l.altitude) else "", if (l.hasSpeed()) String.format(Locale.US, "%.2f", l.speed) else "",
             if (l.hasAccuracy()) String.format(Locale.US, "%.1f", l.accuracy) else "", b)
         try { out?.write(line.toByteArray()) } catch (e: Exception) { Live.note = "Recording failed: " + (e.message ?: "no space left") }
         if (l.hasSpeed() && l.hasAccuracy() && l.accuracy < 20 && l.speed > 1 && l.speed < 60) top = maxOf(top, l.speed)
-        // forgotten: nobody moved for four hours, so the day is over
-        val h = here
-        if (h == null || l.distanceTo(h) > 150 + l.accuracy) here = l else if (l.time - h.time > 4 * 3600_000L) { Days.setActive(this, ""); finish(); return }
-        say()
     }
     private var here: Location? = null
     private var saidAt = 0L
@@ -106,7 +170,8 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         if (System.currentTimeMillis() - saidAt < 15_000) return
         saidAt = System.currentTimeMillis()
         val mph = Days.prefs(this).getString("mph", "") == "1"
-        val t = "Fastest so far " + Math.round(top * (if (mph) 2.23694 else 3.6)) + (if (mph) " mph" else " km/h")
+        val u = Breaks.until(this)
+        val t = if (Breaks.on(this)) (if (u > 1) "Break until " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(u)) else "Break, until you go on") else "Fastest so far " + Math.round(top * (if (mph) 2.23694 else 3.6)) + (if (mph) " mph" else " km/h")
         if (t != shown) { shown = t; getSystemService(NotificationManager::class.java).notify(NOTE, note(t)) }
     }
     override fun onProviderDisabled(p: String) { Live.on = false }
@@ -129,28 +194,59 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         super.onDestroy()
     }
 
-    private fun note(text: String): Notification {
+    private fun note(text: String, going: Boolean = true): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Recording", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while a day is being recorded" })
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 2, Intent(this, Recorder::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Recording your day").setContentText(text).setContentIntent(open)
-            .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_WORKOUT).addAction(Notification.Action.Builder(null, "Finish the day", stop).build()).build()
+        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (!going) "Your day on skis" else if (Breaks.on(this)) "Taking a break" else "Recording your day").setContentText(text).setContentIntent(open)
+            .setOngoing(going).setAutoCancel(!going).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_WORKOUT).apply {
+                if (going) {
+                    val brk = Breaks.on(this@Recorder)
+                    addAction(Notification.Action.Builder(null, if (brk) "Go on" else "Break", PendingIntent.getService(this@Recorder, if (brk) 4 else 3, Intent(this@Recorder, Recorder::class.java).setAction(if (brk) GO_ON else PAUSE), PendingIntent.FLAG_IMMUTABLE)).build())
+                    addAction(Notification.Action.Builder(null, "Finish the day", stop).build())
+                }
+            }.build()
     }
 
     companion object {
-        private const val CH = "recording"; private const val NOTE = 1; private const val STOP = "stop"
+        private const val CH = "recording"; private const val NOTE = 1; private const val STOP = "stop"; private const val PAUSE = "pause"; private const val GO_ON = "go"
         @Volatile var running = false
         fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         /** begins (or goes on with) today's recording; only from the open app */
         fun start(c: Context) {
-            if (Days.active(c).isEmpty()) Days.setActive(c, LocalDate.now().toString())
+            if (Days.active(c).isEmpty()) { Days.prefs(c).edit().putLong("began", System.currentTimeMillis()).remove("ended").commit(); Breaks.end(c); Days.setActive(c, LocalDate.now().toString()) }
             c.startForegroundService(Intent(c, Recorder::class.java))
         }
+        /** minutes = 0: until the button, or until somebody moves away */
+        fun pause(c: Context, minutes: Int) { if (!running || Breaks.on(c)) return; Breaks.begin(c, minutes); c.startService(Intent(c, Recorder::class.java).setAction(PAUSE)) }
+        fun goOn(c: Context) { if (running) c.startService(Intent(c, Recorder::class.java).setAction(GO_ON)) else Breaks.end(c) }
         fun stop(c: Context) {
+            Breaks.end(c)
             Days.setActive(c, "")
             c.stopService(Intent(c, Recorder::class.java))
         }
+    }
+}
+
+/** the break that is going on: since when, and until when (1 = until it is ended) */
+object Breaks {
+    fun until(c: Context) = Days.prefs(c).getLong("breakUntil", 0L)
+    fun since(c: Context) = Days.prefs(c).getLong("breakSince", 0L)
+    fun on(c: Context) = until(c) > 0
+    fun over(c: Context) = until(c).let { it > 1 && System.currentTimeMillis() >= it }
+    fun begin(c: Context, minutes: Int) { val n = System.currentTimeMillis(); Days.prefs(c).edit().putLong("breakSince", n).putLong("breakUntil", if (minutes > 0) n + minutes * 60_000L else 1L).commit() }
+    fun end(c: Context) { Days.prefs(c).edit().remove("breakSince").remove("breakUntil").commit() }
+}
+
+/** the hour at which a day finishes by itself */
+object Finish {
+    private val time = Regex("""([01]\d|2[0-3]):([0-5]\d)""")
+    /** at = "16:30"; a day begun after that hour isn't cut off at once */
+    fun due(at: String, began: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean {
+        val m = time.matchEntire(at) ?: return false
+        val t = java.time.Instant.ofEpochMilli(began).atZone(zone).toLocalDate().atTime(m.groupValues[1].toInt(), m.groupValues[2].toInt()).atZone(zone).toInstant().toEpochMilli()
+        return now >= t && began < t
     }
 }
 
@@ -170,5 +266,11 @@ object Days {
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }
     fun okDay(id: String) = day.matches(id)
     fun okArea(id: String) = area.matches(id)
+    private val boxes = HashMap<String, Pair<Long, DoubleArray>>()
+    /** inside one of the downloaded ski areas? */
+    fun inArea(c: Context, lat: Double, lon: Double): Boolean = areas(c).listFiles { f -> f.extension == "head" }?.any { f ->
+        val k = boxes[f.name]?.takeIf { it.first == f.lastModified() }?.second ?: runCatching { val j = org.json.JSONObject(f.readText()); val b = j.getJSONArray("box"); doubleArrayOf(j.getDouble("lat0"), j.getDouble("lon0"), b.getDouble(0), b.getDouble(1), b.getDouble(2), b.getDouble(3)) }.getOrNull()?.also { boxes[f.name] = f.lastModified() to it } ?: return@any false
+        val y = (lat - k[0]) * 111195.0; val x = (lon - k[1]) * 111195.0 * Math.cos(Math.toRadians(k[0])); x > k[2] && x < k[4] && y > k[3] && y < k[5]
+    } ?: false
     fun track(c: Context, id: String) = File(dir(c), "$id.trk")
 }

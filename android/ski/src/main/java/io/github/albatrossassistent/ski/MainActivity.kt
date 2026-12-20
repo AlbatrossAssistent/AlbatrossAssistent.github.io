@@ -133,10 +133,12 @@ class MainActivity : Activity() {
             val today = LocalDate.now().toString()
             return JSONObject().put("rec", rec).put("id", Days.active(c).ifEmpty { if (Days.track(c, today).exists()) today else "" })
                 .put("lat", Live.lat).put("lon", Live.lon).put("v", Live.speed.toDouble()).put("t", Live.time).put("gps", gpsOn()).put("note", Live.note)
-                .put("online", online()).put("version", Update.version(c)).put("update", Update.json()).toString()
+                .put("online", online()).put("ended", Days.prefs(c).getString("ended", "") ?: "").put("brk", if (rec && Breaks.on(c)) JSONObject().put("since", Breaks.since(c) / 1000.0).put("until", Breaks.until(c).let { if (it > 1) it / 1000.0 else 0.0 }) else JSONObject.NULL).put("version", Update.version(c)).put("update", Update.json()).toString()
         }
         @JavascriptInterface fun start() { ui.post { if (ready("start")) begin() } }
         @JavascriptInterface fun stop() { ui.post { Recorder.stop(c) } }
+        @JavascriptInterface fun pause(minutes: Int) { ui.post { Recorder.pause(c, minutes.coerceIn(0, 600)) } }
+        @JavascriptInterface fun goOn() { ui.post { Recorder.goOn(c) } }
         @JavascriptInterface fun locate() { ui.post { if (ready("locate")) this@MainActivity.locate() } }
         @JavascriptInterface fun pref(k: String): String = if (k in PREFS) Days.prefs(c).getString(k, "") ?: "" else ""
         @JavascriptInterface fun setPref(k: String, v: String) { if (k in PREFS) Days.prefs(c).edit().putString(k, v.take(200)).apply() }
@@ -159,12 +161,13 @@ class MainActivity : Activity() {
             }
             return a.toString()
         }
-        /** the head is written last: an area counts only when all of it is there */
+        /** the head is written last: an area counts only when all of it is there. hgt = "": the ground stays as it is */
         @JavascriptInterface fun saveArea(id: String, head: String, json: String, hgt: String): String {
             if (!Days.okArea(id)) return "bad id"
             return try {
-                val d = Days.areas(c); File(d, "$id.head").delete()
-                File(d, "$id.json").writeText(json); File(d, "$id.hgt").writeBytes(Base64.decode(hgt, Base64.DEFAULT)); File(d, "$id.head").writeText(head); "ok"
+                val d = Days.areas(c)
+                if (hgt.isEmpty()) { if (!File(d, "$id.hgt").exists()) return "gone" } else { File(d, "$id.head").delete(); File(d, "$id.hgt").writeBytes(Base64.decode(hgt, Base64.DEFAULT)) }
+                File(d, "$id.json.new").let { it.writeText(json); it.renameTo(File(d, "$id.json")) }; File(d, "$id.head").writeText(head); "ok"
             } catch (e: Exception) { e.message ?: "failed" }
         }
         @JavascriptInterface fun deleteArea(id: String) { if (Days.okArea(id)) for (x in listOf("head", "json", "hgt")) File(Days.areas(c), "$id.$x").delete() }
@@ -202,6 +205,7 @@ class MainActivity : Activity() {
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
+                p.size == 3 && p[1] == "piece" && (p[2] == "index" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
                 p.size == 2 && p[1] == "osm" -> Triple("https://overpass-api.de/api/interpreter?data=" + q("data"), "application/json", 90_000)
                 p.size == 2 && p[1] == "search" -> Triple("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=" + q("q"), "application/json", 20_000)
                 p.size == 5 && p[1] == "terrain" && TILE.matches(p.drop(2).joinToString("/")) -> Triple("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/" + p.drop(2).joinToString("/"), "image/png", 25_000)
@@ -209,17 +213,19 @@ class MainActivity : Activity() {
             }
             val h = URL(url).openConnection() as HttpURLConnection
             h.connectTimeout = 15_000; h.readTimeout = wait; h.setRequestProperty("User-Agent", "MoonbaseSki/${Update.version(c)} (Android; github.com/albatrossassistent)")
-            try {
-                val code = h.responseCode; if (code != 200) return fail(if (code in 400..598) code else 502)
-                return ok(type, ByteArrayInputStream(h.inputStream.use { it.readBytes() }))
-            } finally { h.disconnect() }
+            // read to the end and not disconnected: the next tile goes over the same connection, which is much quicker
+            val code = h.responseCode; if (code != 200) { h.disconnect(); return fail(if (code in 400..598) code else 502) }
+            return ok(type, ByteArrayInputStream(h.inputStream.use { s -> if (url.endsWith(".gz")) java.util.zip.GZIPInputStream(s).readBytes() else s.readBytes() }))
         }
     }
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
         private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "analyze.js", "map3d.js", "app.js")
-        private val PREFS = setOf("mph", "area")
+        private val PREFS = setOf("mph", "area", "at", "still", "leave", "battery")
+        /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
+        private const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
+        private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
         private val TILE = Regex("""\d{1,2}/\d{1,6}/\d{1,6}\.png""")
     }
 }

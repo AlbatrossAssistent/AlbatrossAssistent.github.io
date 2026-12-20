@@ -273,7 +273,7 @@ class Map3D {
 
   // ---------- names ----------
   buildLabels(meta) {
-    const rows = []; this.lb.textContent = "";
+    const rows = []; this.lb.textContent = ""; this.laid = 0;
     for (const o of this.lifts) if (o.L.name) rows.push({ t: o.L.name, c: "lf", p: o.mid, up: 12, w: 60 + Math.min(60, o.len / 40) });
     for (const p of meta.places) rows.push({ t: p.name, c: "fd", p: [p.x, p.y], up: 5, w: p.slope ? 50 : 8, near: p.slope ? 5200 : 2200 });
     rows.sort((a, b) => b.w - a.w); this.labels = rows;

@@ -1,0 +1,35 @@
+# The lifts and pistes for Moonbase Ski's maps: once a week OpenSkiMap's files are cut into small pieces (tools/ski-data.js) and put
+# on the branch "ski-data", which the app reads. The branch always has a single commit, so the repository doesn't grow.
+name: Ski map data
+on:
+  schedule:
+    - cron: "17 3 * * 2"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ski-data
+jobs:
+  data:
+    if: github.repository == 'AlbatrossAssistent/AlbatrossAssistent.github.io'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download and cut
+        run: |
+          mkdir in
+          for f in lifts runs; do curl -fsS --compressed --retry 4 -A "MoonbaseSki data (github.com/AlbatrossAssistent)" -o in/$f.geojson https://tiles.openskimap.org/geojson/$f.geojson; done
+          node tools/ski-data.js in out
+      - name: Put it on the branch ski-data
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q -b ski-data
+          git add .
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Lifts and pistes of $(date +%F)"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ski-data

@@ -9,8 +9,9 @@ const STAY = 180, MEAL = 300, LONG = 600;      // seconds: standing still, a res
 
 /** the recorder's lines: seconds, lat, lon, altitude, speed, accuracy, barometer altitude (empty = unknown) */
 function parse(text) {
-  const out = [];
+  const out = []; out.marks = [];
   for (const l of text.split("\n")) {
+    if (l[0] === "#") { const m = /^#([pr]),(\d+(?:\.\d+)?)$/.exec(l.trim()); if (m) out.marks.push([m[1], +m[2]]); continue; }       // a break: #p starts it, #r ends it
     const c = l.split(","); if (c.length < 7) continue;                       // a line cut off by a flat battery
     const n = (i) => (c[i].trim() === "" ? NaN : +c[i]), f = { t: n(0), lat: n(1), lon: n(2), alt: n(3), v: n(4), acc: n(5), baro: n(6) };
     if (!(f.t > 0) || !isFinite(f.lat) || !isFinite(f.lon)) continue;
@@ -62,6 +63,13 @@ function prepare(fixes, area, height) {
   }
   for (let i = 0; i < n; i++) { const m = median([i ? raw[i - 1] : NaN, raw[i], i < n - 1 ? raw[i + 1] : NaN]); D.v[i] = isFinite(m) ? m : 0; }
   return D;
+}
+
+/** the breaks somebody took with the button, as a set of the positions they came after */
+function pauses(D, marks) {
+  const own = new Set(); let from = 0;
+  for (const [k, at] of marks || []) { if (k === "p") from = from || at; else if (from) { for (let i = 0; i < D.n - 1; i++) if (D.t[i + 1] > from && D.t[i] <= at && D.t[i + 1] - D.t[i] > 20 && Math.min(D.t[i + 1], at) - Math.max(D.t[i], from) > .5 * (D.t[i + 1] - D.t[i])) own.add(i); from = 0; } }
+  return own;
 }
 
 // ---------- lifts ----------
@@ -147,10 +155,11 @@ function unknownLifts(D, a, b) {
 
 // ---------- standing still ----------
 function stays(D, a, b) {
-  const { t, x, y, acc } = D, still = [];
+  const { t, x, y, acc, own } = D, still = [];
   const put = (i, j) => { const l = still[still.length - 1]; if (l && i <= l[1]) l[1] = Math.max(l[1], j); else still.push([i, j]); };
   for (let i = a, j = a; i < b; i++) {
     const gap = t[i + 1] - t[i];
+    if (own.has(i)) { put(i, i + 1); continue; }
     if (gap > 150) { if (Math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) < 90) put(i, i + 1); continue; }      // no signal inside, out again next to it
     if (j < i) j = i; while (j < b && t[j] < t[i] + 45 && t[j + 1] - t[j] <= 150) j++;
     const l = still[still.length - 1];
@@ -160,11 +169,12 @@ function stays(D, a, b) {
   const mid = (p, q) => { const xs = [], ys = [], ac = [], e = Math.max(1, (q - p) / 400 | 0); for (let i = p; i <= q; i += e) { xs.push(x[i]); ys.push(y[i]); ac.push(acc[i]); } return [median(xs), median(ys), median(ac)]; };
   const out = [];
   for (const s of still) {
-    const c = mid(s[0], s[1]), l = out[out.length - 1];
+    const c = mid(s[0], own.has(s[1] - 1) && s[1] > s[0] ? s[1] - 1 : s[1]), l = out[out.length - 1];
     if (l && t[s[0]] - t[l.b] < 90 && Math.hypot(c[0] - l.c[0], c[1] - l.c[1]) < 60) { l.b = Math.max(l.b, s[1]); l.c = mid(l.a, l.b); }
     else out.push({ a: s[0], b: s[1], c });
   }
-  return out.filter((s) => t[s.b] - t[s.a] >= STAY);
+  for (const s of out) for (const i of own) if (i >= s.a && i < s.b) s.own = true;
+  return out.filter((s) => s.own || t[s.b] - t[s.a] >= STAY);
 }
 /** the restaurant at a position c = [x, y, accuracy]: {p, d} with d = metres from its walls */
 function placeAt(area, c) {
@@ -203,7 +213,7 @@ function pistes(D, area, a, b) {
 }
 
 function day(fixes, area, height) {
-  const D = prepare(fixes, area, height), { n, t, h, x, y } = D, segs = [];
+  const D = prepare(fixes, area, height); D.own = pauses(D, fixes.marks); const { n, t, h, x, y } = D, segs = [];
   const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0 } }, out = { segs, D, stats: st };
   if (n < 2) return out;
   const by = (p, q) => p.a - q.a;
@@ -221,9 +231,9 @@ function day(fixes, area, height) {
       if (next && t[next.a] - t[s.b] < 120 && dur < 1200) { const e = next.lift ? next.lift.line[next.down ? next.lift.line.length - 1 : 0] : [x[next.a], y[next.a]]; line = Math.hypot(e[0] - s.c[0], e[1] - s.c[1]) < 45; }
       const food = f && dur >= MEAL && !(line && f.d > 0) ? f.p : null;
       if (l && food && l.place === food && t[s.a] - t[l.b] < 420) { l.b = s.b; continue; }
-      here.push({ type: food ? "food" : "rest", a: s.a, b: s.b, place: food, line });
+      here.push({ type: food ? "food" : "rest", a: s.a, b: s.b, place: food, line: line && !s.own, own: s.own });
     }
-    S.push(...here.filter((s) => s.type === "food" || (!s.line && t[s.b] - t[s.a] >= LONG)));
+    S.push(...here.filter((s) => s.type === "food" || s.own || (!s.line && t[s.b] - t[s.a] >= LONG)));
   }
   const fixed = L.concat(S).sort(by);
   // the queue: from coming to a stop near the station until boarding

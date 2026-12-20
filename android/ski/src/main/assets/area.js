@@ -1,6 +1,7 @@
 "use strict";
 // A ski area, made from open data and kept on the phone: lifts, pistes and restaurants from OpenStreetMap (Overpass), the ground
-// from the open terrain tiles (Terrarium PNGs). build() downloads once; afterwards the map and the day's analysis work offline.
+// from the open terrain tiles (Terrarium PNGs). Lifts and pistes come ready-cut from our own weekly copy (tools/ski-data.js), which
+// takes seconds; OpenStreetMap's query server is only asked for them when that fails. build() downloads once; afterwards the map and the day's analysis work offline.
 // Metres everywhere: x = east, y = north of the area's middle; heights above sea level.
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else root.Area = make(); })(this, function () {
 const RAD = Math.PI / 180, R = 6371008.8;
@@ -50,10 +51,33 @@ function q1(lat, lon) {
   return `[out:json][timeout:60];(way["aerialway"~"^(${LIFTS})$"]${a};way["railway"="funicular"]${a};);out tags geom;`
     + `(way["landuse"="winter_sports"]["name"]${a};relation["landuse"="winter_sports"]["name"]${a};relation["site"="piste"]["name"]${a};node["place"~"^(town|village)$"]["name"]${a};);out tags center;`;
 }
+/** restaurants and lift pylons in a box: asked for after the map is there */
+function q3(b) {
+  const a = `(${b.map((v) => v.toFixed(4)).join(",")})`, both = (f) => `node${f}["name"]${a};way${f}["name"]${a};`;
+  return `[out:json][timeout:60];(` + both(`["amenity"~"^(${FOOD})$"]`) + both(`["tourism"="alpine_hut"]`) + `node["aerialway"="pylon"]${a};);out tags geom;`;
+}
 function q2(b) {
   const a = `(${b.map((v) => v.toFixed(4)).join(",")})`, both = (f) => `node${f}["name"]${a};way${f}["name"]${a};`;
   return `[out:json][timeout:60];(way["piste:type"="downhill"]${a};relation["piste:type"="downhill"]["name"]${a};`
     + both(`["amenity"~"^(${FOOD})$"]`) + both(`["tourism"="alpine_hut"]`) + `node["aerialway"="pylon"]${a};);out tags geom;`;
+}
+
+const CELL = .5;
+/** the names of the half-degree pieces around a point */
+function pieceNames(lat, lon) {
+  const dy = AROUND / (RAD * R), dx = dy / Math.cos(lat * RAD), out = [];
+  for (let i = Math.floor((lat - dy) / CELL); i <= Math.floor((lat + dy) / CELL); i++) for (let j = Math.floor((lon - dx) / CELL); j <= Math.floor((lon + dx) / CELL); j++) out.push(i + "_" + j);
+  return out;
+}
+/** our pieces (tools/ski-data.js) as the elements OpenStreetMap would have sent */
+function fromPieces(list) {
+  const lifts = new Map(), runs = new Map();
+  const line = (q) => { const g = []; let a = 0, b = 0; for (let i = 0; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; g.push({ lat: a / 1e5, lon: b / 1e5 }); } return g; };
+  for (const p of list) {
+    for (const [id, type, name, seats, area, l] of p.l || []) if (!lifts.has(id)) lifts.set(id, { type: "way", id, area, tags: Object.assign({ name, "aerialway:occupancy": String(seats || "") }, type === "funicular" ? { railway: type } : { aerialway: type }), geometry: line(l) });
+    for (const [id, name, ref, diff, shut, l] of p.r || []) { const k = id + "/" + shut + "/" + l[0] + "/" + l[1]; if (!runs.has(k)) runs.set(k, { type: "way", id: k, tags: { "piste:type": "downhill", name, "piste:ref": ref, "piste:difficulty": diff, area: shut ? "yes" : "no" }, geometry: line(l) }); }
+  }
+  return { lifts: [...lifts.values()], runs: [...runs.values()] };
 }
 
 const pts = (w, P) => (w.geometry || []).filter(Boolean).map((g) => P.xy(g.lat, g.lon));
@@ -85,7 +109,6 @@ function areaName(els, P, label) {
 function features(liftWays, els, P, box, height) {
   const inBox = (p) => p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3], r1 = (v) => Math.round(v * 10) / 10;
   const trim = (line) => line.map((p) => [r1(p[0]), r1(p[1])]);
-  const masts = els.filter((e) => e.type === "node" && e.tags && e.tags.aerialway === "pylon").map((e) => P.xy(e.lat, e.lon));
   const lifts = liftWays.map((w) => {
     let line = pts(w, P).filter(inBox);
     if (line.length < 2) return null;
@@ -93,8 +116,7 @@ function features(liftWays, els, P, box, height) {
     line = trim(line);
     const s = cum(line), len = s[s.length - 1], t = w.tags || {};
     if (len < 40) return null;
-    const pylons = masts.map((m) => near(line, s, m[0], m[1])).filter((n) => n[0] < 6 && n[1] > 8 && n[1] < len - 8).map((n) => Math.round(n[1])).sort((a, b) => a - b);
-    return { id: w.id, name: t.name || t.ref || "", type: t.railway === "funicular" ? "funicular" : t.aerialway, seats: parseInt(t["aerialway:occupancy"], 10) || 0, line, len: Math.round(len), pylons };
+    return { id: w.id, name: t.name || t.ref || "", type: t.railway === "funicular" ? "funicular" : t.aerialway, seats: parseInt(t["aerialway:occupancy"], 10) || 0, line, len: Math.round(len), pylons: [] };
   }).filter(Boolean);
   const rel = {};
   for (const r of els) if (r.type === "relation" && r.tags && r.tags["piste:type"]) for (const m of r.members || []) rel[m.ref] = r.tags;
@@ -109,6 +131,14 @@ function features(liftWays, els, P, box, height) {
   }
   for (const r of els) if (r.type === "relation" && r.tags && r.tags["piste:type"] && r.tags.type !== "multipolygon")
     for (const m of r.members || []) if (m.type === "way" && m.geometry) addRun(m.ref, r.tags, pts(m, P), false);
+  const meta = { lifts, runs, places: [], box }; extras(meta, els, P);
+  return { lifts, runs, places: meta.places };
+}
+/** puts the restaurants and surveyed pylons among OpenStreetMap's elements into an area */
+function extras(meta, els, P) {
+  const { lifts, runs, box } = meta, inBox = (p) => p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3], r1 = (v) => Math.round(v * 10) / 10;
+  const trim = (line) => line.map((p) => [r1(p[0]), r1(p[1])]), masts = els.filter((e) => e.type === "node" && e.tags && e.tags.aerialway === "pylon").map((e) => P.xy(e.lat, e.lon));
+  for (const l of lifts) { const s = cum(l.line); l.pylons = masts.map((m) => near(l.line, s, m[0], m[1])).filter((n) => n[0] < 6 && n[1] > 8 && n[1] < l.len - 8).map((n) => Math.round(n[1])).sort((a, b) => a - b); }
   const LB = lifts.map((l) => [l.line, cum(l.line), bounds(l.line, 160)]).concat(runs.map((r) => [r.line, cum(r.line), bounds(r.line, 160)]));
   const places = [], had = new Map();
   for (const e of els) {
@@ -123,7 +153,7 @@ function features(liftWays, els, P, box, height) {
     p.slope = LB.some(([l, s, b]) => p.x > b[0] && p.y > b[1] && p.x < b[2] && p.y < b[3] && near(l, s, p.x, p.y)[0] < 140);
     same.push(p); had.set(t.name, same); places.push(p);
   }
-  return { lifts, runs, places };
+  meta.places = places; return meta;
 }
 
 // ---------- the ground ----------
@@ -146,7 +176,7 @@ async function ground(P, box, tile, say) {
   const px = new Float32Array(W * H), list = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) list.push([x, y]);
   let done = 0; const all = list.length;
-  await Promise.all(Array.from({ length: 6 }, async () => {
+  await Promise.all(Array.from({ length: 10 }, async () => {
     while (list.length) {
       const [x, y] = list.pop(), d = await tile(z, x, y), ox = (x - x0) * 256, oy = (y - y0) * 256;
       for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const k = (j * 256 + i) * 4; px[(oy + j) * W + ox + i] = d[k] * 256 + d[k + 1] + d[k + 2] / 256 - 32768; }
@@ -173,11 +203,14 @@ async function ground(P, box, tile, say) {
 
 /**
  * Downloads and builds the ski area around a point. net = { osm(query) -> Promise<json>, tile(z, x, y) }, say(text, 0..1).
+ * net.pieces(names) -> Promise<pieces, or null when our copy can't be reached>. From our copy the restaurants are still missing
+ * (meta.more = true): more() gets them afterwards, while the map is already in use.
  * Returns { meta (plain JSON), grid }.
  */
 async function build(lat, lon, label, net, say) {
   say("Finding the lifts", .03);
-  const one = (await net.osm(q1(lat, lon))).elements || [], A = proj(lat, lon), ways = one.filter((e) => e.type === "way" && e.tags && (e.tags.aerialway || e.tags.railway));
+  const A = proj(lat, lon), got = net.pieces ? await net.pieces(pieceNames(lat, lon)) : null, own = got && fromPieces(got);
+  const one = own ? own.lifts : (await net.osm(q1(lat, lon))).elements || [], ways = one.filter((e) => e.type === "way" && e.tags && (e.tags.aerialway || e.tags.railway));
   const L = cluster(ways, A);
   if (!L.length) throw new Error("No ski lifts within 15 km of here");
   const b = bounds([].concat(...L.map((l) => l.line)));
@@ -191,16 +224,26 @@ async function build(lat, lon, label, net, say) {
   const [x0, x1] = fit(b[0], b[2]), [y0, y1] = fit(b[1], b[3]), [la, lo] = A.ll((x0 + x1) / 2, (y0 + y1) / 2);
   const P = proj(la, lo), box = [-(x1 - x0) / 2, -(y1 - y0) / 2, (x1 - x0) / 2, (y1 - y0) / 2].map(Math.round), sw = P.ll(box[0], box[1]), ne = P.ll(box[2], box[3]);
   say("Downloading the mountain", .2);
-  const osm = net.osm(q2([sw[0], sw[1], ne[0], ne[1]])); osm.catch(() => {});
+  const osm = own ? Promise.resolve({ elements: own.runs }) : net.osm(q2([sw[0], sw[1], ne[0], ne[1]])); osm.catch(() => {});
   const grid = await ground(P, box, net.tile, (f) => say("Downloading the mountain", .2 + f * .5));
-  say("Getting pistes and restaurants", .75);
+  if (!own) say("Getting pistes and restaurants", .75);
   const two = (await osm).elements || [];
   say("Building the lifts", .95);
   const f = features(L.map((l) => l.w), two, P, box, sampler(grid));
-  const meta = { v: 1, id: "a" + L.reduce((m, l) => Math.min(m, l.w.id), Infinity), name: areaName(one, A, label), lat0: la, lon0: lo, box, grid: { w: grid.w, h: grid.h, step: grid.step, lo: grid.lo, hi: grid.hi }, at: Date.now() };
+  const meta = { v: 1, id: "a" + L.reduce((m, l) => Math.min(m, l.w.id), Infinity), name: own ? ownName(L, label) : areaName(one, A, label), more: !!own, lat0: la, lon0: lo, box, grid: { w: grid.w, h: grid.h, step: grid.step, lo: grid.lo, hi: grid.hi }, at: Date.now() };
   return { meta: Object.assign(meta, f), grid };
+}
+/** the ski area most of these lifts belong to, the nearest ones first */
+function ownName(L, label) {
+  const n = new Map(); for (const l of L) if (l.w.area) n.set(l.w.area, (n.get(l.w.area) || 0) + 1 / (1 + l.d / 1500));
+  const best = [...n].sort((a, b) => b[1] - a[1])[0]; return (best && best[0]) || label || "Ski area";
+}
+/** the second part of an area from our copy: restaurants and pylons */
+async function more(meta, net) {
+  const P = proj(meta.lat0, meta.lon0), a = P.ll(meta.box[0], meta.box[1]), b = P.ll(meta.box[2], meta.box[3]);
+  extras(meta, (await net.osm(q3([a[0], a[1], b[0], b[1]]))).elements || [], P); meta.more = false; return meta;
 }
 /** is a position inside an area's box (m needs lat0, lon0, box) */
 function covers(m, lat, lon) { const p = proj(m.lat0, m.lon0).xy(lat, lon); return p[0] > m.box[0] && p[0] < m.box[2] && p[1] > m.box[1] && p[1] < m.box[3]; }
-return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, covers, areaName };
+return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, more, fromPieces, pieceNames, covers, areaName };
 });

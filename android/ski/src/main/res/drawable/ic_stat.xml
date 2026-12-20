@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Jarvis, Moonbase's orb with its eyes, in a ski helmet with goggles -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:pathData="M2,19L9,7l4.2,7L15,11.5 22,19zM18,4.5a2.2,2.2 0 1,0 0.01,0z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="56" android:viewportHeight="56">
+    <group android:translateX="1.1999999999999993" android:translateY="7" android:scaleX="1.9167" android:scaleY="1.9167">
+        <path android:fillColor="#80FFFFFF" android:fillType="evenOdd" android:pathData="M13.98,0.52a12,12 0,1 0,0 24a12,12 0,1 0,0 -24ZM9.91,10.47H10.85A1.88,1.88 0,0 1,12.73 12.35V15.12A1.88,1.88 0,0 1,10.85 17H9.91A1.88,1.88 0,0 1,8.02 15.12V12.35A1.88,1.88 0,0 1,9.91 10.47ZM17.15,10.47H18.09A1.88,1.88 0,0 1,19.98 12.35V15.12A1.88,1.88 0,0 1,18.09 17H17.15A1.88,1.88 0,0 1,15.27 15.12V12.35A1.88,1.88 0,0 1,17.15 10.47Z" />
+    </group>
+    <group android:translateX="-26" android:translateY="-26" android:scaleX="1" android:scaleY="1">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M28.2,60C26.5,41 38,28 54,28S81.5,41 79.8,60C79.6,63 75.6,63.2 75,60.2C74.2,56 72.5,52.6 69.5,51C60,47.6 48,47.6 38.5,51C35.5,52.6 33.8,56 33,60.2C32.4,63.2 28.4,63 28.2,60ZM43.7,35.7H64.3A4.5,4.5 0,0 1,64.3 44.8H43.7A4.5,4.5 0,0 1,43.7 35.7Z" />
+    </group>
 </vector>
