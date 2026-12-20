@@ -277,7 +277,8 @@
         if (p.type) gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); else gl.drawArrays(gl.TRIANGLES, 0, p.count);
       }
       if (st.fur > 0 && !st.mode) {
-        P3 = P3 || prog(VS3, FS3); gl.useProgram(P3); gl.disable(gl.BLEND); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.CULL_FACE);
+        P3 = P3 || prog(VS3, FS3); gl.useProgram(P3); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE);      // the hairs' alpha only adds up: no page showing through the fur gl.disable(gl.CULL_FACE);
         // fewer layers on phones and for very fine models
         const shells = Math.max(10, Math.min(matchMedia("(pointer: coarse)").matches ? 14 : 40, Math.floor(11e6 / st.tris)));
         gl.uniformMatrix4fv(u(P3, "uView"), false, view); gl.uniformMatrix4fv(u(P3, "uProj"), false, proj); gl.uniform3fv(u(P3, "uEye"), eye);
@@ -292,7 +293,7 @@
           gl.bindVertexArray(p.vao);
           if (p.type) gl.drawElementsInstanced(gl.TRIANGLES, p.count, p.type, 0, shells); else gl.drawArraysInstanced(gl.TRIANGLES, 0, p.count, shells);
         }
-        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.BLEND);
       }
       gl.bindVertexArray(null);
     }
