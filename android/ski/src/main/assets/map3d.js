@@ -6,8 +6,8 @@
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
-  light: { sky: 0xf4f5f7, lit: [0.985, 0.988, 0.995], dark: [0.60, 0.66, 0.75], line: [0.42, 0.50, 0.62], side: 0xdfe3e9, lift: 0x2b313b, cable: 0x2b313b, cabin: 0x2b313b, glass: 0x8fa3ba, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
-  dark: { sky: 0x000000, lit: [0.46, 0.50, 0.57], dark: [0.045, 0.055, 0.075], line: [0.60, 0.67, 0.78], side: 0x0d1014, lift: 0xe9edf3, cable: 0xb9c2cf, cabin: 0xf2f5f9, glass: 0x39424f, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0xf1f3f5, expert: 0xf1f3f5, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
+  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
+  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0xf1f3f5, expert: 0xf1f3f5, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
 };
 // how a lift of each kind looks: pylon height, distance between pylons, sag of the cable (share of the span), half the track
 // width, metres between carriers, speed for the animation, carrier (shape), its size
@@ -16,6 +16,8 @@ const LOOK = {
   cable_car: { up: 34, span: 900, sag: .04, half: 5, gap: 0, v: 10, car: "cabin", size: 2.1 }, chair_lift: { up: 10, span: 125, sag: .02, half: 2.7, gap: 42, v: 4.5, car: "chair", size: 1 },
   drag_lift: { up: 7, span: 95, sag: .01, half: 1.3, gap: 26, v: 3, car: "bar", size: 1 }, magic_carpet: { up: 0, v: 1 }, funicular: { up: 0, v: 9, car: "cabin", size: 2.1 },
 };
+/** the colour group of a lift: away from the colours of the pistes (green, blue, red, black, orange) */
+const GROUP = { cable_car: "air", funicular: "air", gondola: "cabin", mixed_lift: "cabin", chair_lift: "chair", magic_carpet: "belt" }, group = (t) => GROUP[t] || "drag";
 for (const k of ["t-bar", "j-bar", "platter", "rope_tow"]) LOOK[k] = LOOK.drag_lift;
 
 // ---------- shapes ----------
@@ -32,6 +34,7 @@ function pebble(w, h, d, e = .38) {
   g.computeVertexNormals(); return g;
 }
 function carriers(C) {                                                          // along x, hanging from y = 0
+  C = { cabin: 0xffffff, glass: C.glass };                                      // white: every carrier gets its lift's colour
   const cab = pebble(2.5, 2.4, 2.2).translate(0, -3.5, 0), body = new T.Color(C.cabin), win = new T.Color(C.glass);
   cab.userData = { col: (p, i) => { const k = p.getY(i) > -3.75 && p.getY(i) < -2.65 ? win : body; return [k.r, k.g, k.b]; } };
   return {
@@ -43,7 +46,7 @@ function carriers(C) {                                                          
 function stationShape(C) {                                                      // a barrel roof on a low hall, 1 unit = 1 m
   const roof = new T.CylinderGeometry(3.6, 3.6, 13, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2);
   roof.computeBoundingBox(); roof.translate(0, 3.2 - roof.boundingBox.min.y, 0);
-  return merge([[roof, C.lift], [box(11, 3.2, 6, 0, 1.6, 0), C.glass]]);
+  return merge([[roof, 0xffffff], [box(11, 3.2, 6, 0, 1.6, 0), C.glass]]);
 }
 
 // ---------- lines with a width in pixels that also grow when near ----------
@@ -77,6 +80,7 @@ function lineMesh(strips, o) {
 }
 const rgb = (hex) => { const c = new T.Color(); c.setHex(hex, T.LinearSRGBColorSpace); return [c.r, c.g, c.b]; };   // the line shader writes screen colours
 
+const css = (hex) => "#" + hex.toString(16).padStart(6, "0");
 class Map3D {
   constructor(canvas, labels, o = {}) {
     T.ColorManagement.enabled = false;
@@ -119,7 +123,9 @@ class Map3D {
     this.buildRuns(meta); this.buildLifts(meta); this.buildLabels(meta);
     this.home = { x: 0, y: 0, dist: span * .6 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect), az: 18, tilt: 56 }; this.at = Object.assign({}, this.home, { dist: this.home.dist * 1.25, az: -8 }); this.to = Object.assign({}, this.home); this.dirty = 2;
   }
-  /** snow: soft light from the north-west out of the full survey grid (finer than the mesh), with faint height lines */
+  /** where the forest ends, in metres: by the latitude, kept between this area's valley and its tops */
+  treeLine(lo, hi) { return Math.max(lo + (hi - lo) * .22, Math.min(lo + (hi - lo) * .6, 4700 - 60 * Math.abs(this.area.lat0))); }
+  /** the ground: forest in the valley, rock where it is steep, snow above, in soft light from the north-west, out of the full survey grid (finer than the mesh), with faint height lines */
   snow(g, meta) {
     const { w, h, q, step } = g, d = new Uint8Array(w * h * 4), R = Math.max(3, Math.round(260 / step)), blur = new Float32Array(w * h), tmp = new Float32Array(w * h);
     for (let j = 0; j < h; j++) { let s = 0; for (let i = -R; i < w; i++) { s += q[j * w + Math.min(w - 1, i + R)]; if (i - R - 1 >= -R) s -= q[j * w + Math.max(0, i - R - 1)]; if (i >= 0) tmp[j * w + i] = s / Math.min(2 * R + 1, i + R + 1 + 0); } }
@@ -131,15 +137,17 @@ class Map3D {
     const tex = this.nmap = new T.DataTexture(d, w, h, T.RGBAFormat); tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
     const C = this.C, v = (a) => new T.Vector3(...a);
     return new T.ShaderMaterial({
-      uniforms: { n: { value: tex }, lit: { value: v(C.lit) }, dark: { value: v(C.dark) }, ink: { value: v(C.line) }, lo: { value: meta.grid.lo }, hi: { value: meta.grid.hi }, dim: { value: 0 } },
+      uniforms: { n: { value: tex }, lit: { value: v(C.lit) }, dark: { value: v(C.dark) }, ink: { value: v(C.line) }, lo: { value: meta.grid.lo }, hi: { value: meta.grid.hi }, tree: { value: this.treeLine(meta.grid.lo, meta.grid.hi) }, w0: { value: v(C.wood[0]) }, w1: { value: v(C.wood[1]) }, r0: { value: v(C.rock[0]) }, r1: { value: v(C.rock[1]) } },
       vertexShader: "varying vec2 u; varying float h; void main() { u = uv; h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `uniform sampler2D n; uniform vec3 lit, dark, ink; uniform float lo, hi; varying vec2 u; varying float h;
+      fragmentShader: `uniform sampler2D n; uniform vec3 lit, dark, ink, w0, w1, r0, r1; uniform float lo, hi, tree; varying vec2 u; varying float h;
         float ring(float e) { float f = h / e, w = fwidth(f); return (1. - smoothstep(0., 1.3, abs(fract(f - .5) - .5) / max(w, 1e-6))) * (1. - smoothstep(.12, .45, w)); }
         void main() {
           vec4 t = texture2D(n, u); vec3 m = vec3(t.r * 2. - 1., t.g * 2. - 1., 0.); m.z = sqrt(max(0., 1. - dot(m.xy, m.xy)));
           float a = dot(m, normalize(vec3(-.62, -.55, .72))), b = dot(m, normalize(vec3(.7, -.1, .75)));
           float s = .96 * clamp(.02 + .74 * smoothstep(-.15, 1.1, a) + .16 * b + (t.b - .5) * .45 + (h - lo) / (hi - lo) * .1, 0., 1.);
-          vec3 c = mix(dark, lit, s); c = mix(c, ink, ring(100.) * .13 + ring(500.) * .14); gl_FragColor = vec4(c, 1.);
+          vec3 c = mix(dark, lit, s); float steep = 1. - m.z, e = h + (t.b - .5) * 520.;
+          c = mix(c, mix(w0, w1, s), .86 * (1. - smoothstep(tree - 260., tree + 110., e)) * (1. - smoothstep(.22, .42, steep)));
+          c = mix(c, mix(r0, r1, s), .85 * smoothstep(.17, .36, steep)); c = mix(c, ink, ring(100.) * .13 + ring(500.) * .14); gl_FragColor = vec4(c, 1.);
         }`,
     });
   }
@@ -162,12 +170,12 @@ class Map3D {
 
   // ---------- lifts, built by themselves ----------
   buildLifts(meta) {
-    const C = this.C, cable = rgb(C.cable), strips = [], rails = [], towers = [], halls = []; this.lifts = []; this.cars = [];
+    const C = this.C, strips = [], rails = [], towers = [], halls = []; this.lifts = []; this.cars = [];
     const shapes = carriers(C), mat = new T.MeshLambertMaterial({ vertexColors: true });
     for (const L of meta.lifts) {
       const k = LOOK[L.type] || LOOK.chair_lift, s = Area.cum(L.line), len = s[s.length - 1], pt = (d) => Area.along(L.line, s, d);
       const dir = (d) => { const a = pt(Math.max(0, d - 6)), b = pt(Math.min(len, d + 6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-      const o = { id: L.id, L, k, s, len, path: null };
+      const o = { id: L.id, L, k, s, len, path: null, hex: C.types[group(L.type)] }, cable = rgb(o.hex);
       if (!k.up) {                                                              // on the ground: carpets and funiculars
         const p = this.drape(L.line, 15, 3); rails.push({ p, col: () => cable });
         if (L.type === "funicular") { o.path = { d: p.map((_, i) => len * i / (p.length - 1)), g: p, up: p.map(() => 4) }; o.cars = 2; }
@@ -196,11 +204,11 @@ class Map3D {
         m.slice(1, -1).forEach((at, i) => { const p = pt(at), r = dir(at); towers.push({ i, x: p[0], y: g.get(at), z: -p[1], rot: Math.atan2(r[1], r[0]), up: top, half: k.half, span: len / m.length }); });
         o.cars = k.gap ? 0 : 2;
       }
-      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), z = k === LOOK.drag_lift ? .45 : L.type === "chair_lift" ? .8 : 1.1; halls.push({ x: p[0], y: this.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]), z0: z }); }
+      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), z = k === LOOK.drag_lift ? .45 : L.type === "chair_lift" ? .8 : 1.1; halls.push({ x: p[0], y: this.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]), z0: z, hex: o.hex }); }
       o.mid = pt(len * .5); o.phase = (L.id % 997) / 997 * 300; this.lifts.push(o);
     }
     if (rails.length) this.addLine(rails, { px: 1.6, world: 3, alpha: .9, bias: .0004, order: 3 });
-    if (strips.length) this.cables = this.addLine(strips, { px: 1, world: .12, alpha: this.light ? .8 : .75, bias: .0002, order: 3 });
+    if (strips.length) this.cables = this.addLine(strips, { px: 1.7, world: .16, alpha: .95, bias: .0002, order: 3 });
     const inst = (g, n) => { const m = new T.InstancedMesh(g, mat, Math.max(1, n)); m.frustumCulled = false; m.count = 0; this.world.add(m); return m; };
     this.towers = towers; this.halls = halls;
     this.mTower = inst(merge([[new T.CylinderGeometry(.42, .7, 1, 8).translate(0, .5, 0), C.lift]]), towers.length);
@@ -210,29 +218,29 @@ class Map3D {
   }
   /** lifts keep a readable size from far away: everything on the cable grows with the distance */
   placeLifts(s) {
-    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(); let n = 0;
+    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(); let n = 0;
     const put = (mesh, i, x, y, zz, rot, sx, sy, sz) => { mesh.setMatrixAt(i, m.compose(p.set(x, y, zz), q.setFromEuler(e.set(0, rot, 0)), z.set(sx, sy, sz))); };
     for (const t of this.towers) { if (t.i % Math.ceil(30 * s / t.span)) continue; put(this.mTower, n, t.x, t.y - 2, t.z, t.rot, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t.x, t.y + t.up * s, t.z, t.rot, s * .8, s * .8, t.half * 2.3 * s); n++; }
     this.mTower.count = this.mArm.count = n; n = 0;
-    for (const t of this.halls) { const k = t.z0 * Math.min(s, 6); put(this.mHall, n++, t.x, t.y - .6 * k, t.z, t.rot, k, k, k); } this.mHall.count = n;
+    for (const t of this.halls) { const k = t.z0 * Math.min(s, 6); this.mHall.setColorAt(n, tint.setHex(t.hex)); put(this.mHall, n++, t.x, t.y - .6 * k, t.z, t.rot, k, k, k); } this.mHall.count = n; if (this.mHall.instanceColor) this.mHall.instanceColor.needsUpdate = true;
     for (const a of [this.mTower, this.mArm, this.mHall]) a.instanceMatrix.needsUpdate = true;
   }
   placeCars(s) {
-    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), n = { cabin: 0, chair: 0, bar: 0 };
+    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(), n = { cabin: 0, chair: 0, bar: 0 };
     for (const o of this.lifts) {
       if (!o.path || !o.k.car) continue;
-      const { d, g, up } = o.path, kind = o.k.car, mesh = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
+      const { d, g, up } = o.path, kind = o.k.car, mesh = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
       const one = (at, w, back) => {
         let i = 1; { let a = 1, b = d.length - 1; while (a < b) { const c = (a + b) >> 1; if (d[c] < at) a = c + 1; else b = c; } i = a; }
         if (n[kind] >= 2600) return; const f = (at - d[i - 1]) / (d[i] - d[i - 1] || 1), a = g[i - 1], b = g[i], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, h = (up[i - 1] + (up[i] - up[i - 1]) * f) * s, off = o.k.half ? o.k.half * w * s : 0;
         const k = s * size; p.set(a[0] + dx * f - dz / l * off, a[1] + (b[1] - a[1]) * f + h, a[2] + dz * f + dx / l * off);
-        mesh.setMatrixAt(n[kind]++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
+        mesh.setColorAt(n[kind], c0); mesh.setMatrixAt(n[kind]++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
       };
       const go = this.clock * o.k.v;
       if (o.cars) { const c = (go / o.len + o.phase) % 2, u = c < 1 ? c : 2 - c, ease = u * u * (3 - 2 * u); one(ease * o.len, 1, false); one((1 - ease) * o.len, ground ? 1 : -1, true); }
       else { const gap = Math.max(o.k.gap, 24 * s) , c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
     }
-    for (const k in n) { this.mCars[k].count = n[k]; this.mCars[k].instanceMatrix.needsUpdate = true; }
+    for (const k in n) { this.mCars[k].count = n[k]; this.mCars[k].instanceMatrix.needsUpdate = true; if (this.mCars[k].instanceColor) this.mCars[k].instanceColor.needsUpdate = true; }
   }
 
   // ---------- the day's track and the position ----------
@@ -274,7 +282,7 @@ class Map3D {
   // ---------- names ----------
   buildLabels(meta) {
     const rows = []; this.lb.textContent = ""; this.laid = 0;
-    for (const o of this.lifts) if (o.L.name) rows.push({ t: o.L.name, c: "lf", p: o.mid, up: 12, w: 60 + Math.min(60, o.len / 40) });
+    for (const o of this.lifts) if (o.L.name) rows.push({ t: o.L.name, c: "lf", hex: o.hex, p: o.mid, up: 12, w: 60 + Math.min(60, o.len / 40) });
     for (const p of meta.places) rows.push({ t: p.name, c: "fd", p: [p.x, p.y], up: 5, w: p.slope ? 50 : 8, near: p.slope ? 5200 : 2200 });
     rows.sort((a, b) => b.w - a.w); this.labels = rows;
   }
@@ -286,7 +294,7 @@ class Map3D {
         const g = this.h(l.p[0], l.p[1]); v.set(l.p[0], g + l.up * this.s, -l.p[1]); const far = v.distanceTo(eye);
         if (this.hides(eye, v)) show = false; else { v.project(this.cam); const x = (v.x + 1) / 2 * this.W, y = (1 - v.y) / 2 * this.H; if (v.z > 1 || far > 45000 || x < 20 || y < 60 || x > this.W - 20 || y > this.H - 30) show = false; else { const w = Math.min(170, l.t.length * 6.4 + 26), r = [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((d) => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1])) show = false; else { done.push(r); n++; l.x = x; l.y = y; } } }
       }
-      if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; this.lb.append(e); l.el = e; }
+      if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; if (l.hex != null) e.style.setProperty("--c", css(l.hex)); this.lb.append(e); l.el = e; }
       if (l.el) { l.el.classList.toggle("on", show); l.on = show; }
     }
   }
@@ -296,6 +304,9 @@ class Map3D {
 
   // ---------- the camera ----------
   fly(o) { Object.assign(this.to, o); this.clamp(); this.slow = 1; this.dirty = 2; }
+  /** the view as text, to come back to it later */
+  view() { const t = this.to; return [t.x, t.y, t.dist, t.az % 360, t.tilt].map((v) => Math.round(v)).join(","); }
+  look(v) { const q = String(v).split(",").map(Number); if (q.length !== 5 || !q.every(Number.isFinite)) return; [this.to.x, this.to.y, this.to.dist, this.to.az, this.to.tilt] = q; this.clamp(); this.at = Object.assign({}, this.to); this.gy = null; this.dirty = 2; }
   clamp() {
     const t = this.to, b = this.area && this.area.box; if (!b) return;
     t.x = Math.max(b[0], Math.min(b[2], t.x)); t.y = Math.max(b[1], Math.min(b[3], t.y)); t.dist = Math.max(220, Math.min((this.home ? this.home.dist : 9000) * 1.7, t.dist)); t.tilt = Math.max(12, Math.min(88, t.tilt));
@@ -346,5 +357,6 @@ class Map3D {
     if (now - (this.laid || 0) > 220) { this.laid = now; this.layLabels(); } this.moveLabels();
   }
 }
+Map3D.colour = (type, light) => css((light ? THEME.light : THEME.dark).types[group(type)]);
 window.Map3D = Map3D;
 })();

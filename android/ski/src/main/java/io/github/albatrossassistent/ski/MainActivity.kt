@@ -78,12 +78,22 @@ class MainActivity : Activity() {
         if (!Recorder.running && Days.active(this).let { it.isNotEmpty() && it != LocalDate.now().toString() }) Days.setActive(this, "")
         // the recording was cut off (the phone restarted, Android ended the app): go on with it
         if (Days.active(this).isNotEmpty() && !Recorder.running) { if (Recorder.allowed(this)) runCatching { Recorder.start(this) } else Days.setActive(this, "") }
-        Update.check(applicationContext)
+        Update.check(applicationContext); Backup.catchUp(this)
     }
     override fun onPause() { web.onPause(); super.onPause() }
     override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     private fun back() { web.evaluateJavascript("window.back ? window.back() : false") { if (it != "true") moveTaskToBack(true) } }
     @Deprecated("Android 12 and older") override fun onBackPressed() = back()
+
+    /** the user chooses the backup file; the app only gets to read that one */
+    private fun pick() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/Moonbase Ski"))
+        @Suppress("DEPRECATION") runCatching { startActivityForResult(i, 7) }
+    }
+    @Deprecated("the plain Activity has nothing newer") override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == 7 && result == RESULT_OK) data?.data?.let { Backup.restore(this, it) } else @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+    }
 
     private fun ready(what: String): Boolean {
         if (Recorder.allowed(this)) return true
@@ -133,15 +143,15 @@ class MainActivity : Activity() {
             val today = LocalDate.now().toString()
             return JSONObject().put("rec", rec).put("id", Days.active(c).ifEmpty { if (Days.track(c, today).exists()) today else "" })
                 .put("lat", Live.lat).put("lon", Live.lon).put("v", Live.speed.toDouble()).put("t", Live.time).put("gps", gpsOn()).put("note", Live.note)
-                .put("online", online()).put("ended", Days.prefs(c).getString("ended", "") ?: "").put("brk", if (rec && Breaks.on(c)) JSONObject().put("since", Breaks.since(c) / 1000.0).put("until", Breaks.until(c).let { if (it > 1) it / 1000.0 else 0.0 }) else JSONObject.NULL).put("version", Update.version(c)).put("update", Update.json()).toString()
+                .put("online", online()).put("ended", Days.prefs(c).getString("ended", "") ?: "").put("brk", if (rec && Breaks.on(c)) JSONObject().put("since", Breaks.since(c) / 1000.0).put("until", Breaks.until(c).let { if (it > 1) it / 1000.0 else 0.0 }) else JSONObject.NULL).put("version", Update.version(c)).put("update", Update.json()).put("backup", Backup.json(c)).toString()
         }
         @JavascriptInterface fun start() { ui.post { if (ready("start")) begin() } }
         @JavascriptInterface fun stop() { ui.post { Recorder.stop(c) } }
         @JavascriptInterface fun pause(minutes: Int) { ui.post { Recorder.pause(c, minutes.coerceIn(0, 600)) } }
         @JavascriptInterface fun goOn() { ui.post { Recorder.goOn(c) } }
         @JavascriptInterface fun locate() { ui.post { if (ready("locate")) this@MainActivity.locate() } }
-        @JavascriptInterface fun pref(k: String): String = if (k in PREFS) Days.prefs(c).getString(k, "") ?: "" else ""
-        @JavascriptInterface fun setPref(k: String, v: String) { if (k in PREFS) Days.prefs(c).edit().putString(k, v.take(200)).apply() }
+        @JavascriptInterface fun pref(k: String): String = if (k in Days.PREFS) Days.prefs(c).getString(k, "") ?: "" else ""
+        @JavascriptInterface fun setPref(k: String, v: String) { if (k in Days.PREFS) { Days.prefs(c).edit().putString(k, v.take(200)).apply(); if (k != "view" && k != "area") Backup.soon(c) } }
 
         @JavascriptInterface fun days(): String {
             val a = JSONArray()
@@ -151,8 +161,8 @@ class MainActivity : Activity() {
             }
             return a.toString()
         }
-        @JavascriptInterface fun saveDay(id: String, json: String) { if (name(id)) File(Days.dir(c), "$id.sum").writeText(json) }
-        @JavascriptInterface fun deleteDay(id: String) { if (name(id) && id != Days.active(c)) { Days.track(c, id).delete(); File(Days.dir(c), "$id.sum").delete() } }
+        @JavascriptInterface fun saveDay(id: String, json: String) { if (name(id)) { File(Days.dir(c), "$id.sum").writeText(json); Backup.soon(c) } }
+        @JavascriptInterface fun deleteDay(id: String) { if (name(id) && id != Days.active(c)) { Days.track(c, id).delete(); File(Days.dir(c), "$id.sum").delete(); Backup.soon(c) } }
 
         @JavascriptInterface fun areas(): String {
             val a = JSONArray()
@@ -167,10 +177,13 @@ class MainActivity : Activity() {
             return try {
                 val d = Days.areas(c)
                 if (hgt.isEmpty()) { if (!File(d, "$id.hgt").exists()) return "gone" } else { File(d, "$id.head").delete(); File(d, "$id.hgt").writeBytes(Base64.decode(hgt, Base64.DEFAULT)) }
-                File(d, "$id.json.new").let { it.writeText(json); it.renameTo(File(d, "$id.json")) }; File(d, "$id.head").writeText(head); "ok"
+                File(d, "$id.json.new").let { it.writeText(json); it.renameTo(File(d, "$id.json")) }; File(d, "$id.head").writeText(head); Backup.soon(c); "ok"
             } catch (e: Exception) { e.message ?: "failed" }
         }
-        @JavascriptInterface fun deleteArea(id: String) { if (Days.okArea(id)) for (x in listOf("head", "json", "hgt")) File(Days.areas(c), "$id.$x").delete() }
+        @JavascriptInterface fun deleteArea(id: String) { if (Days.okArea(id)) { for (x in listOf("head", "json", "hgt")) File(Days.areas(c), "$id.$x").delete(); Backup.soon(c) } }
+
+        @JavascriptInterface fun backup() = Backup.soon(c, 0)
+        @JavascriptInterface fun restore() { ui.post { pick() } }
 
         @JavascriptInterface fun checkUpdate() = Update.check(c, true)
         @JavascriptInterface fun update() { ui.post { Update.install(this@MainActivity) } }
@@ -222,7 +235,6 @@ class MainActivity : Activity() {
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
         private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "analyze.js", "map3d.js", "app.js")
-        private val PREFS = setOf("mph", "area", "at", "still", "leave", "battery")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
         private const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
