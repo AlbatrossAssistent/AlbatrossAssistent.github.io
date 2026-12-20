@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+<title>Moonbase Ski</title>
+<link rel="stylesheet" href="ski.css">
+</head>
+<body>
+<main id="view"></main>
+<section id="map" hidden>
+  <div id="stage"><canvas id="gl"></canvas><div id="labels"></div></div>
+  <div id="mapTop"><button id="areaBtn" type="button"></button></div>
+  <div id="mapSide"><button id="meBtn" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg></button><button id="homeBtn" type="button" aria-label="Show everything"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 2-3 6 7z"/></svg></button></div>
+  <div id="mapCard"></div>
+</section>
+<div id="sheet" hidden></div>
+<nav>
+  <button type="button" data-v="ski"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l3.5-4"/></svg>Ski</button>
+  <button type="button" data-v="map"><svg viewBox="0 0 24 24"><path d="M2 19l7-12 4 7 2-3 7 8z"/></svg>Map</button>
+  <button type="button" data-v="log"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Logbook</button>
+</nav>
+<script src="three.min.js"></script>
+<script src="area.js"></script>
+<script src="analyze.js"></script>
+<script src="map3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

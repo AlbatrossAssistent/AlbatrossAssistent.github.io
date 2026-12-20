@@ -8466,8 +8466,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.13";
+const APP_VERSION = "2026-12-20.1";
 const WHATS_NEW = [
+  ["2026-12-20.1", ["Moonbase Ski: a new Android app that records your day on skis. Speed the whole time, every lift with its ride and waiting time, restaurants, and a 3D map that is downloaded once. Get it on Home under Moonbase, Get the apps"]],
   ["2026-12-19.13", ["Play Sunline checks first whether this device can reach your PC over Tailscale, and helps you connect instead of opening a page that cannot be found."]],
   ["2026-12-19.12", ["Game mode in Remote desktop works on iPhone, iPad and other touch screens: a stick to walk, swipe to look around, and buttons to jump, aim and fire."]],
   ["2026-12-19.11", ["Remote desktop plays the PC's sound on this device, in stereo. The speaker button under Options switches it off.","Remote desktop can show the Windows sign-in screen, so you can sign in or unlock the PC from here. Switch it on once at the PC: right-click Moonbase next to the clock, then Sign-in screen in Remote desktop."]],

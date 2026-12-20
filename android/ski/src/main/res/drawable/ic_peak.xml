@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- a peak under a moon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M28,74L46.5,44.5Q48.5,41.5 50.5,44.5L59,58L62.6,52.6Q64.5,50 66.4,52.6L80,74Q81.5,77 78,77H30Q26.5,77 28,74Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M70,30a7,7 0 1,0 0.01,0z" />
+</vector>

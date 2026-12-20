@@ -34,6 +34,8 @@ jobs:
         run: |
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/albatross.p12"; echo "ALB_KEYSTORE=$RUNNER_TEMP/albatross.p12" >> "$GITHUB_ENV"; echo "have=1" >> "$GITHUB_OUTPUT";
           else echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is built with the debug key and not published."; fi
+      - name: Test Moonbase Ski's page
+        run: node --test test/ski.js
       - name: Build the APK
         working-directory: android
         env:
@@ -47,6 +49,7 @@ jobs:
             android/app/build/outputs/apk/release/*.apk
             android/gluco/build/outputs/apk/release/*.apk
             android/server/build/outputs/apk/release/*.apk
+            android/ski/build/outputs/apk/release/*.apk
       - name: Publish (a new version, signed with the release key)
         if: steps.key.outputs.have == '1'
         env:
@@ -95,3 +98,18 @@ jobs:
           gh release create "server-v$v" moonbase-server.apk -R "$GITHUB_REPOSITORY" --title "Moonbase Server $v" --notes "Moonbase Server: a phone at home as your own Moonbase server. Install: open moonbase-server.apk on the phone." --latest=false
           gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
           gh release upload android-app moonbase-server.apk moonbase-server.json --clobber -R "$GITHUB_REPOSITORY"
+      # Moonbase Ski (android/ski): the ski tracker. Published as moonbase-ski.apk with moonbase-ski.json ({code, name}), which the
+      # app reads to update itself (Update.kt), when android/ski/version.properties has a new version.
+      - name: Publish Moonbase Ski (a new version, signed with the release key)
+        if: steps.key.outputs.have == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep '^name=' android/ski/version.properties | cut -d= -f2)
+          c=$(grep '^code=' android/ski/version.properties | cut -d= -f2)
+          if gh release view "ski-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Moonbase Ski $v is released already."; exit 0; fi
+          echo "{\"code\":$c,\"name\":\"$v\"}" > moonbase-ski.json
+          cp android/ski/build/outputs/apk/release/ski-release.apk moonbase-ski.apk
+          gh release create "ski-v$v" moonbase-ski.apk -R "$GITHUB_REPOSITORY" --title "Moonbase Ski $v" --notes "Moonbase Ski: your days on skis with speed, lifts, runs and restaurants, on a 3D map. Install: open moonbase-ski.apk on the phone." --latest=false
+          gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
+          gh release upload android-app moonbase-ski.apk moonbase-ski.json --clobber -R "$GITHUB_REPOSITORY"

@@ -207,6 +207,17 @@ For networks that block direct WebRTC connections, the Windows host can use a TU
 - **Updates itself** (`Updater.kt`): when the app opens (at most every 6 hours) it reads `version.json` from the `android-app` release; when that version code is higher, it asks, downloads `albatross.apk` and hands it to Android's package installer, which asks once more. The first time, Android asks to allow Moonbase to install apps. **Shortcuts → This phone** shows the version, a **Look for updates** button and a switch for the automatic check. Version 1.0.1 and older can't update themselves: install the newest APK once by hand. `important=true` in `android/version.properties` marks a release as an important safety update (no "Skip this version").
 - **Building:** `.github/workflows/android.yml` builds the APK on GitHub (no Android tools needed on the PC) whenever `android/` changes. A new version in `android/version.properties` is signed with the release key (secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEY_PASS`) and published as release `android-v<version>`, and as `albatross.apk` (with `version.json`) of the `android-app` release, whose address never changes. The key must stay the same, or updates can't install over the app. It isn't in the Play Store: open the APK on the phone and allow installing from the browser.
 
+### Moonbase Ski
+
+`android/ski` is an app of its own that records a day on skis. Download: `moonbase-ski.apk` in the `android-app` release; it updates itself.
+
+- `Recorder.kt` writes one position a second (GPS speed, barometer height) to `days/<date>.trk`, also with the screen off. It ends by itself after four hours without moving.
+- `assets/area.js` downloads a ski area once: lifts, pistes and restaurants from OpenStreetMap (Overpass), the ground from the open Terrarium tiles. It looks 15 km around a point and takes the lifts that are linked with each other.
+- `assets/analyze.js` turns the positions into rides, queues, runs, restaurant visits and breaks. It can run again at any time, so a map downloaded later still names the lifts of earlier days.
+- `assets/map3d.js` draws the mountain and builds every lift from its type, seats, length and the ground below.
+- Recordings stay on the phone. The place of the map you ask for goes to Overpass, Nominatim (search by name) and the terrain tiles.
+- Tests: `node --test test/ski.js`, with made-up days from `test/ski-sim.js`. A new version: raise `android/ski/version.properties` and push.
+
 ## Shortcuts: things your PC does by itself
 
 **Shortcuts** (Home → This PC → Shortcuts, or the Tools menu) are a few steps your PC runs by itself. They run in the host on the PC (it runs from boot), so no browser has to be open. Kept in `host/shortcuts.json` (or the app's data folder).

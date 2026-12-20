@@ -1,0 +1,341 @@
+"use strict";
+// Moonbase Ski's screens. The app (MainActivity.kt) gives window.Ski: recording, files and the download proxy under net/. The
+// recorder only writes positions; what they mean comes from analyze.js, the mountain from area.js, the picture from map3d.js.
+(() => {
+const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const api = window.Ski, ask = (f, ...a) => { try { return JSON.parse(api[f](...a) || "null"); } catch { return null; } };
+const light = new URLSearchParams(location.search).get("theme") === "light"; document.documentElement.classList.toggle("light", light);
+const U = { view: "ski", st: ask("state") || {}, areas: ask("areas") || [], mph: api.pref("mph") === "1", live: null, day: null, dl: null, sel: null, sure: false, found: null };
+const VER = 2;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
+
+// ---------- words and numbers ----------
+const kmh = (v) => Math.round(v * (U.mph ? 2.23694 : 3.6)), su = () => (U.mph ? "mph" : "km/h");
+const far = (m) => (U.mph ? [(m / 1609.34).toFixed(1), "mi"] : [(m / 1000).toFixed(m < 99500 ? 1 : 0), "km"]), high = (m) => (U.mph ? [Math.round(m * 3.28084).toLocaleString("en"), "ft"] : [Math.round(m).toLocaleString("en"), "m"]);
+const txt = (a) => a[0] + " " + a[1], nu = (a) => `${a[0]}<i>${a[1]}</i>`;
+const mins = (s) => { s = Math.round(s); if (s < 60) return s + " s"; const m = Math.round(s / 60); return m < 60 ? m + " min" : `${m / 60 | 0} h ${m % 60} min`; };
+const short = (s) => { s = Math.round(s); return s < 3600 ? `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}` : `${s / 3600 | 0}:${String((s % 3600) / 60 | 0).padStart(2, "0")} h`; };
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+const date = (id) => new Date(id + "T12:00:00").toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" });
+const KINDS = { gondola: "Gondola", cable_car: "Cable car", funicular: "Funicular", mixed_lift: "Chairs and cabins", chair_lift: "Chairlift", drag_lift: "Drag lift", "t-bar": "T-bar", "j-bar": "J-bar", platter: "Button lift", rope_tow: "Rope tow", magic_carpet: "Moving carpet" };
+const FOOD = { restaurant: "Restaurant", cafe: "Café", fast_food: "Snacks", bar: "Bar", pub: "Pub", biergarten: "Beer garden", hut: "Mountain hut" };
+const IC = {
+  run: '<svg viewBox="0 0 24 24"><path d="M6 4c8 2 10 5 4 8s-2 6 8 8"/></svg>', lift: '<svg viewBox="0 0 24 24"><path d="M3 8l18-5M12 5.5V10"/><rect x="6" y="10" width="12" height="10" rx="3.5"/><path d="M6 15h12"/></svg>',
+  food: '<svg viewBox="0 0 24 24"><path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 6-3 10h3"/></svg>', rest: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>', gear: '<svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>',
+};
+
+// pistes often only have a number
+const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Piste " + n : n);
+
+// ---------- ski areas on this phone ----------
+const loaded = new Map();
+async function area(id) {
+  if (loaded.has(id)) return loaded.get(id);
+  const p = (async () => {
+    const [m, h] = await Promise.all([fetch(`area/${id}.json`).then((r) => { if (!r.ok) throw new Error("The map is missing"); return r.json(); }), fetch(`area/${id}.hgt`).then((r) => r.arrayBuffer())]);
+    const grid = { w: m.grid.w, h: m.grid.h, step: m.grid.step, lo: m.grid.lo, hi: m.grid.hi, box: m.box, q: new Int16Array(h) };
+    if (grid.q.length !== grid.w * grid.h) throw new Error("The map is damaged: delete and download it again");
+    return { meta: m, grid, height: Area.sampler(grid) };
+  })();
+  loaded.set(id, p); p.catch(() => loaded.delete(id)); return p;
+}
+const covering = (lat, lon) => U.areas.filter((a) => Area.covers(a, lat, lon)).sort((a, b) => { const d = (m) => { const p = Area.proj(m.lat0, m.lon0).xy(lat, lon); return Math.hypot(p[0], p[1]); }; return d(a) - d(b); })[0] || null;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function osm(q) {
+  // OpenStreetMap's query servers are shared and often busy: try again before giving up
+  let why = "";
+  for (let i = 0; i < 5; i++) {
+    if (i) await sleep(3000 * i);
+    try {
+      const r = await fetch("net/osm?try=" + i + "&data=" + encodeURIComponent(q)), t = await r.text();
+      if (!r.ok) { why = r.status === 599 ? "No internet connection" : "The map server is busy"; continue; }
+      const j = JSON.parse(t); if (j.remark && /error|timed out/i.test(j.remark)) { why = "The map server is busy"; continue; }
+      return j;
+    } catch { why = "The map server is busy"; }
+  }
+  throw new Error(why + ". Try again in a few minutes.");
+}
+async function tile(z, x, y) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(`net/terrain/${z}/${x}/${y}.png`); if (!r.ok) throw 0;
+      const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), c = new OffscreenCanvas(256, 256).getContext("2d", { willReadFrequently: true });
+      c.drawImage(b, 0, 0); b.close(); return c.getImageData(0, 0, 256, 256).data;
+    } catch { if (i > 2) throw new Error("The mountain couldn't be downloaded. Check the connection."); await sleep(1200 * (i + 1)); }
+  }
+}
+const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+async function download(lat, lon, label) {
+  if (U.dl && !U.dl.err) return;
+  U.dl = { text: "Finding the lifts", f: .02, label }; paintCard(); paint();
+  try {
+    const { meta, grid } = await Area.build(lat, lon, label, { osm, tile }, (text, f) => { U.dl = { text, f, label }; paintCard(); dlBar(); });
+    const head = { id: meta.id, name: meta.name, lat0: meta.lat0, lon0: meta.lon0, box: meta.box, at: meta.at, lifts: meta.lifts.length, runs: meta.runs.length, places: meta.places.length };
+    if (api.saveArea(meta.id, JSON.stringify(head), JSON.stringify(meta), b64(grid.q.buffer)) !== "ok") throw new Error("The map couldn't be saved. Is there space left on the phone?");
+    loaded.delete(meta.id); U.areas = ask("areas") || []; U.dl = null; U.live = null; U.sel = null; api.setPref("area", meta.id); shown = "";
+    if (U.view === "map") showArea(meta.id);
+  } catch (e) { U.dl = { err: e.message || "The download failed", lat, lon, label, busy: !/No ski lifts/.test(e.message) }; }
+  paintCard(); paint();
+}
+const dlBar = () => { const b = $("#view .bar i"); if (b && U.dl) { b.style.width = U.dl.f * 100 + "%"; $("#dlText").textContent = U.dl.text; } };
+const dlHtml = () => (U.dl.err ? `<h3>No map yet</h3><p>${esc(U.dl.err)}</p><button class="go soft" data-a="again" style="margin-top:14px">Try again</button>` : `<h3>${esc(U.dl.label || "This ski area")}</h3><p id="dlText">${esc(U.dl.text)}</p><div class="bar"><i style="width:${U.dl.f * 100}%"></i></div>`);
+
+// ---------- recorded days ----------
+/** reads a day's file (only the new part of it while recording) and works it out with the map it belongs to */
+async function readDay(id, old) {
+  const from = old && old.id === id ? old.size : 0, r = await fetch(`day/${id}?from=${from}`); if (!r.ok) throw new Error("This day can't be read");
+  const raw = new Uint8Array(await r.arrayBuffer()); let end = raw.lastIndexOf(10) + 1;                                  // only whole lines
+  const fixes = An(new TextDecoder().decode(raw.subarray(0, end))), all = from ? old.fixes.concat(fixes.filter((f) => !old.fixes.length || f.t > old.fixes[old.fixes.length - 1].t)) : fixes;
+  if (from && !end) return old;
+  const mid = all[all.length >> 1], last = all[all.length - 1], a = all.length ? covering(last.lat, last.lon) || covering(mid.lat, mid.lon) : null, m = a ? await area(a.id).catch(() => null) : null;
+  return Object.assign({ id, size: from + end, fixes: all, area: a && m ? a.id : "", areaName: a && m ? a.name : "" }, { d: Analyze.day(all, m && m.meta, m && m.height) });
+}
+const An = (t) => Analyze.parse(t);
+function sum(x) { const s = x.d.stats; return { ver: VER, size: x.size, area: x.area, name: x.areaName, max: s.max, drop: s.drop, far: s.far, runs: s.runs, lifts: s.lifts, start: s.start, end: s.end, top: s.top, food: s.time.food, lift: s.time.lift, run: s.time.run }; }
+let busyLive = false, liveAt = 0, liveGap = 4000;
+async function live(force) {
+  if (!U.st.id || busyLive || document.hidden || (!force && Date.now() - liveAt < liveGap)) return; busyLive = true; liveAt = Date.now();
+  try { U.live = await readDay(U.st.id, U.live && (!U.live.area || U.areas.some((a) => a.id === U.live.area)) ? U.live : null); } catch {} busyLive = false; liveGap = Math.max(4000, (Date.now() - liveAt) * 15); paint(); if (U.view === "map" && !U.day) track();
+}
+
+// ---------- pieces ----------
+function segRow(s, i) {
+  const t = `<div class="n">${short(s.dur)}<small>${clock(s.t0)}</small></div>`, w = (a) => a.filter(Boolean).join(" · ");
+  if (s.type === "run") return `<button class="row" data-seg="${i}"><span class="k run">${IC.run}</span><div><b>Run ${s.no}</b><small>${s.names.length ? `<i class="d ${esc(s.diff)}"></i>${esc(s.names.map(piste).join(", "))}<br>` : ""}${w([txt(far(s.far)), txt(high(s.drop)) + " down", "top " + kmh(s.max) + " " + su()])}</small></div>${t}</button>`;
+  if (s.type === "lift") return `<button class="row" data-seg="${i}"><span class="k lift">${IC.lift}</span><div><b>${esc(s.name || KINDS[s.kind] || "Lift")}</b><small>${w([s.name && KINDS[s.kind], txt(high(Math.abs(s.rise))) + (s.down ? " down" : " up"), s.queue >= 45 && "waited " + mins(s.queue)])}</small></div>${t}</button>`;
+  if (s.type === "food") return `<button class="row" data-seg="${i}"><span class="k food">${IC.food}</span><div><b>${esc(s.name)}</b><small>${w([FOOD[s.kind] || "Restaurant", clock(s.t0) + " to " + clock(s.t1)])}</small></div>${t}</button>`;
+  return `<button class="row" data-seg="${i}"><span class="k rest">${IC.rest}</span><div><b>Break</b><small>${clock(s.t0)} to ${clock(s.t1)}</small></div>${t}</button>`;
+}
+/** the speed over the whole day: the fastest moment of every slice; a strip below says what was going on */
+function chart(x, id) {
+  const { D, segs } = x.d, N = 260, W = 520, H = 112, t0 = D.t[0], t1 = D.t[D.n - 1]; if (!(t1 - t0 > 60)) return "";
+  const b = new Float32Array(N); for (let i = 0; i < D.n; i++) { const k = Math.min(N - 1, (D.t[i] - t0) / (t1 - t0) * N | 0); if (D.v[i] > b[k]) b[k] = D.v[i]; }
+  const unit = U.mph ? 2.23694 : 3.6, top = Math.max(20, Math.ceil(Math.max(...b) * unit / 20) * 20), px = (t) => (t - t0) / (t1 - t0) * W, py = (v) => H - v * unit / top * H;
+  let p = ""; b.forEach((v, i) => { p += (i ? "L" : "M") + (i / (N - 1) * W).toFixed(1) + "," + py(v).toFixed(1); });
+  const col = { run: "var(--blue)", lift: "var(--grey)", food: "var(--amber)", rest: "var(--faint)" };
+  x.bins = b; x.t0 = t0; x.t1 = t1;
+  return `<div class="chart" id="${id}"><svg viewBox="0 0 ${W} 150" preserveAspectRatio="none" role="img" aria-label="Speed over the day, top ${kmh(x.d.stats.max)} ${su()}">
+    ${[0, .5, 1].map((f) => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" style="stroke:var(--line);stroke-width:1" vector-effect="non-scaling-stroke"/>`).join("")}
+    <path d="${p}L${W},${H}L0,${H}Z" style="fill:var(--blue);opacity:.12;stroke:none"/><path d="${p}" style="stroke:var(--blue);stroke-width:2" vector-effect="non-scaling-stroke"/>
+    ${segs.map((s) => `<rect x="${px(s.t0).toFixed(1)}" y="${H + 8}" width="${Math.max(1, px(s.t1) - px(s.t0) - 1).toFixed(1)}" height="6" rx="1.5" style="fill:${col[s.type]};stroke:none"/>`).join("")}</svg>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:-14px"><span>${clock(t0)}</span><span>${clock(t1)}</span></div><div style="position:absolute;right:0;top:-17px;font-size:11px;color:var(--muted)">${top} ${su()}</div></div>`;
+}
+function touchChart(el, x) {
+  const svg = el.querySelector("svg"); let tip = null, ln = null;
+  const show = (e) => {
+    const r = svg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = x.t0 + f * (x.t1 - x.t0), v = x.bins[Math.min(x.bins.length - 1, f * x.bins.length | 0)], s = x.d.segs.find((q) => t >= q.t0 && t <= q.t1);
+    if (!tip) { tip = document.createElement("div"); tip.className = "tip"; ln = document.createElement("div"); ln.style.cssText = "position:absolute;top:0;height:112px;width:1px;background:var(--muted);pointer-events:none"; el.append(ln, tip); }
+    tip.textContent = `${clock(t)} · ${kmh(v)} ${su()}${s ? " · " + (s.type === "run" ? "Run " + s.no : s.type === "lift" ? s.name || "Lift" : s.type === "food" ? s.name : "Break") : ""}`; const w = tip.offsetWidth / 2; tip.style.left = Math.max(w, Math.min(r.width - w, f * r.width)) + "px"; ln.style.left = f * r.width + "px";
+  };
+  const hide = () => { if (tip) { tip.remove(); ln.remove(); tip = ln = null; } };
+  el.onpointerdown = show; el.onpointermove = (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); }; el.onpointerleave = el.onpointercancel = hide;
+}
+function split(st) {
+  const T = st.time, total = st.end - st.start, rows = [["Skiing", T.run, "--blue"], ["On lifts", T.lift, "--grey"], ["Restaurants", T.food, "--amber"], ["Other", Math.max(0, total - T.run - T.lift - T.food), "--faint"]];
+  return `<div class="split">${rows.filter((r) => r[1] > 0).map((r) => `<i style="flex:${r[1].toFixed(0)};background:var(${r[2]})"></i>`).join("")}</div><div class="leg">${rows.map((r) => `<div><i style="background:var(${r[2]})"></i>${r[0]}<b>${r[1] < 1 ? "0 min" : mins(r[1])}</b></div>`).join("")}</div>`;
+}
+const nums = (s) => `<div class="nums"><div><b>${kmh(s.max)}<i>${su()}</i></b>Top speed</div><div><b>${nu(high(s.drop))}</b>Vertical</div><div><b>${nu(far(s.far))}</b>Distance</div><div><b>${s.runs}</b>Runs</div><div><b>${s.lifts}</b>Lifts</div><div><b>${s.top ? nu(high(s.top)) : "0"}</b>Highest point</div></div>`;
+
+// ---------- Ski: recording ----------
+function doing() {
+  const s = U.st; if (!s.rec) return ""; if (!s.gps) return "Location is off. Turn it on in Android's quick settings.";
+  if (!s.t || Date.now() / 1000 - s.t > 20) return "Waiting for GPS";
+  const n = U.live ? Analyze.now(U.live.d) : { type: "still" }, b = (t) => `<em>${esc(t)}</em>`;
+  if (n.type === "lift") return `On ${b(n.seg.name || "a lift")} · ${short(n.dur)}`; if (n.type === "food") return `At ${b(n.seg.name)} · ${mins(n.dur)}`;
+  if (n.type === "run" && s.v > 1) return `${b("Run " + n.seg.no)}${n.seg.names.length ? " · " + esc(piste(n.seg.names[n.seg.names.length - 1])) : ""}`; if (n.type === "rest") return `Break · ${mins(n.dur)}`; return s.v > 1.5 ? "Moving" : "Standing still";
+}
+function skiHtml() {
+  const s = U.st, x = U.live && U.live.id === s.id ? U.live : null, up = s.update || {};
+  const today = x && x.d.D.n > 1 ? x : null;
+  let h = `<header><b>Moonbase Ski</b><span class="st"><span class="dot ${s.rec ? "on" : ""}"></span>${s.rec ? "Recording" : "Not recording"}</span><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
+  if (s.rec) h += `<div class="speed"><b id="v">${kmh(s.v || 0)}</b><span>${su()}</span></div><div class="doing" id="doing">${doing()}</div>`;
+  else h += `<div class="speed" style="padding-bottom:0"><b style="font-size:44px;letter-spacing:-.04em;line-height:1.05">${today ? "Today so far" : "Ready for the mountain"}</b></div>`;
+  if (s.rec || today) h += nums(today ? today.d.stats : { max: 0, drop: 0, far: 0, runs: 0, lifts: 0, top: 0 });
+  if (s.rec) h += U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep recording</button><button class="go red" data-a="stop">Finish</button></div>` : `<button class="go soft" data-a="sure">Finish the day</button>`;
+  else h += `<button class="go" data-a="start">${today ? "Continue recording" : "Start recording"}</button>`;
+  if (s.note) h += `<div class="note bad">${esc(s.note)}</div>`;
+  if (!s.rec && !today) h += `<div class="note">Start it once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>`;
+  if (U.dl) h += `<h2>Map</h2><div id="dlBox">${dlHtml().replace("<h3>", "<b>").replace("</h3>", "</b>")}</div>`;
+  else if (s.lat && !covering(s.lat, s.lon) && s.rec) h += `<h2>Map</h2><div class="note">There is no map for this place yet, so lifts and restaurants have no names. Recording works without one.</div><button class="go soft" data-a="here" style="margin-top:14px">Download the ski area here</button>`;
+  if (up.latest) h += `<h2>Update</h2><div class="row"><div>Version ${esc(up.latest)}<small>${esc(up.note || "A new version is ready")}</small></div><button class="sm on" data-a="update">${up.state === "downloading" ? up.progress + " %" : "Update"}</button></div>`;
+  if (today) h += chart(today, "ch") + (today.d.segs.length ? `<h2>Today</h2>` + today.d.segs.map((q, i) => segRow(q, i)).reverse().join("") : "");
+  return h;
+}
+
+// ---------- Logbook ----------
+let summing = false;
+async function sums() {
+  if (summing) return; summing = true;
+  for (const d of ask("days") || []) {
+    const s = d.sum, ok = s && s.ver === VER && s.size === d.size && (!s.area || U.areas.some((a) => a.id === s.area)) && (s.area || s.seen === U.areas.length);
+    if (ok || !d.size || (U.st.rec && d.id === U.st.id)) continue;
+    try { const x = await readDay(d.id); api.saveDay(d.id, JSON.stringify(Object.assign(sum(x), { size: d.size, seen: U.areas.length }))); if (U.view === "log" && !U.day) paint(); } catch {}
+  }
+  summing = false;
+}
+const season = (id) => { const [y, m] = id.split("-").map(Number), a = m >= 9 ? y : y - 1; return `${a}/${String(a + 1).slice(2)}`; };
+function logHtml() {
+  const days = (ask("days") || []).filter((d) => d.size).sort((a, b) => (a.id < b.id ? 1 : -1)), by = new Map();
+  for (const d of days) { const k = season(d.id); by.set(k, (by.get(k) || []).concat(d)); }
+  let h = `<header><b>Logbook</b><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
+  if (!days.length) return h + `<div class="note" style="margin-top:28px">Your days on the mountain will be here, each with its runs, lifts, restaurants and a 3D replay.</div>`;
+  for (const [k, list] of by) {
+    const S = list.map((d) => d.sum).filter(Boolean), add = (f) => S.reduce((a, s) => a + (s[f] || 0), 0);
+    h += `<h2>Season ${k}</h2><div class="nums" style="margin-top:12px"><div><b>${list.length}</b>${list.length === 1 ? "Day" : "Days"}</div><div><b>${nu(high(add("drop")))}</b>Vertical</div><div><b>${nu(far(add("far")))}</b>Distance</div><div><b>${add("runs")}</b>Runs</div><div><b>${add("lifts")}</b>Lifts</div><div><b>${kmh(Math.max(0, ...S.map((s) => s.max)))}<i>${su()}</i></b>Top speed</div></div><div style="margin-top:20px">`;
+    h += list.map((d) => { const s = d.sum; return `<button class="row" data-day="${esc(d.id)}"><div><b>${esc(date(d.id))}</b><small>${s ? esc([s.name, s.runs + (s.runs === 1 ? " run" : " runs"), txt(high(s.drop))].filter(Boolean).join(" · ")) : "Working it out"}</small></div><div class="n">${s ? `${kmh(s.max)} ${su()}<small>top speed</small>` : ""}</div></button>`; }).join("") + "</div>";
+  }
+  return h;
+}
+async function openDay(id) {
+  U.day = { id, wait: true }; U.sure = false; paint(); $("#view").scrollTop = 0;
+  try { const x = await readDay(id); if (U.day && U.day.id === id) U.day = x; } catch (e) { if (U.day) U.day = { id, err: e.message }; } paint();
+}
+function dayHtml() {
+  const x = U.day, h = `<header><button class="ic" data-a="back" aria-label="Back">${IC.back}</button><b>${esc(date(x.id))}</b></header>`;
+  if (x.wait) return h + `<div class="note" style="margin-top:28px">Working it out</div>`; if (x.err) return h + `<div class="note bad">${esc(x.err)}</div>`;
+  const s = x.d.stats, lift = new Map(); for (const q of x.d.segs) if (q.type === "lift") { const k = q.name || "Unnamed lift", o = lift.get(k) || { n: 0, t: 0, w: 0 }; o.n++; o.t += q.dur; o.w += q.queue; lift.set(k, o); }
+  return h + `<div class="note">${esc([x.areaName, clock(s.start) + " to " + clock(s.end)].filter(Boolean).join(" · "))}</div>${nums(s)}`
+    + (x.area ? `<button class="go" data-a="replay">See it in 3D</button>` : `<div class="note">There is no map for this day yet. With one, its lifts and restaurants get their names.</div><button class="go soft" data-a="daymap" style="margin-top:14px">${U.dl && !U.dl.err ? "Downloading the map" : "Download its ski area"}</button>${U.dl && U.dl.err ? `<div class="note bad">${esc(U.dl.err)}</div>` : ""}`)
+    + chart(x, "ch") + `<h2>Where the time went</h2>` + split(s)
+    + (lift.size ? `<h2>Lifts</h2>` + [...lift].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `<div class="row"><div><b>${esc(k)}</b><small>${o.n === 1 ? "1 ride" : o.n + " rides"}${o.w >= 45 ? " · waited " + mins(o.w) : ""}</small></div><div class="n">${mins(o.t)}</div></div>`).join("") : "")
+    + `<h2>The day</h2>` + (x.d.segs.map(segRow).join("") || `<div class="note">No runs or lifts were found in this recording.</div>`)
+    + (U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep it</button><button class="go red" data-a="delday">Delete for good</button></div>` : `<button class="go soft" data-a="sure">Delete this day</button>`);
+}
+
+// ---------- Map ----------
+let map = null, shown = "", play = null;
+function need3d() {
+  if (map) return map;
+  try { map = new Map3D($("#gl"), $("#labels"), { light, onTap: (t) => { if (U.day) return; U.sel = t; paintCard(); } }); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
+  return map;
+}
+async function showArea(id) {
+  const m = need3d(); if (!m) return;
+  if (shown !== id) { U.opening = true; paintCard(); try { const a = await area(id); m.setArea(a.meta, a.grid); shown = id; } catch (e) { U.dl = { err: e.message }; } U.opening = false; }
+  track(); paintCard();
+}
+let drawn = null;
+function track() {
+  if (!map || !shown) return; const x = U.day && U.day.d ? U.day : U.live && U.st.id === U.live.id ? U.live : null, d = x && x.area === shown ? x.d : null;
+  if (drawn !== (d || shown)) { map.setTrack(d); drawn = d || shown; if (U.day && d) map.frameTrack(); }
+  if (!U.day) me();
+}
+function me() {
+  const s = U.st, a = U.areas.find((q) => q.id === shown); if (!map || !a) return;
+  if (s.lat && Area.covers(a, s.lat, s.lon)) { const p = Area.proj(a.lat0, a.lon0).xy(s.lat, s.lon); map.setMe(p[0], p[1]); } else map.setMe(null);
+}
+function openMap() {
+  const want = U.day && U.day.area || (U.st.lat && (covering(U.st.lat, U.st.lon) || {}).id) || (U.areas.some((a) => a.id === api.pref("area")) ? api.pref("area") : "") || (U.areas[0] || {}).id;
+  const id = U.pick && U.areas.some((a) => a.id === U.pick) && !U.day ? U.pick : want;
+  if (id) showArea(id); else shown = ""; api.locate(); paintCard();
+}
+function paintCard() {
+  if (U.view !== "map") return; const a = U.areas.find((q) => q.id === shown), c = $("#mapCard"); $("#areaBtn").textContent = U.day ? "Back to the day" : a ? a.name : "Ski areas"; $("#stage").style.visibility = a ? "" : "hidden"; $("#mapSide").hidden = !a;
+  if (U.dl) { if (!$("#dlText") || U.dl.err || !c.contains($("#dlText"))) c.innerHTML = `<div>${dlHtml()}</div>`; else { $("#dlText").textContent = U.dl.text; c.querySelector(".bar i").style.width = U.dl.f * 100 + "%"; } return; }
+  if (U.day && U.day.d && a) return paintReplay();
+  if (!a && U.opening) { c.innerHTML = "<div><h3>Opening the map</h3></div>"; return; }
+  if (!a) { c.innerHTML = `<div><h3>Download your ski area</h3><p>The mountain in 3D with its lifts, pistes and restaurants. It stays on the phone and works without reception.</p><button class="go" data-a="here" style="margin-top:16px">Use where I am</button><button class="go soft" data-a="areas" style="margin-top:10px">Search by name</button></div>`; return; }
+  const t = U.sel; if (!t) { c.innerHTML = ""; return; }
+  const x = U.live && U.live.d, n = x ? x.segs.filter((s) => s.id === (t.lift || t.place).id) : [], sumT = n.reduce((q, s) => q + s.dur, 0), w = (l) => l.filter(Boolean).join(" · ");
+  c.innerHTML = `<div><div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), rise(t.lift)]) : FOOD[t.place.kind] || "Restaurant"}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div></div>`;
+}
+const rise = (l) => { const p = l.line, q = p[p.length - 1], r = Math.round(map.h(q[0], q[1]) - map.h(p[0][0], p[0][1])); return r > 5 ? txt(high(r)) + " up" : ""; };
+// the replay: the whole day in about a minute, pauses shortened
+function paintReplay() {
+  const c = $("#mapCard"), D = U.day.d.D; if (c.querySelector("#scrub")) return;
+  c.innerHTML = `<div><div class="hd"><div><h3 id="rpT"></h3><p id="rpS"></p></div></div><div class="play"><button class="ic" id="rpB" data-a="play" aria-label="Play">${IC.play}</button><input id="scrub" type="range" min="0" max="${D.n - 1}" value="${D.n - 1}" aria-label="Time of day"></div></div>`;
+  $("#scrub").oninput = (e) => { stopPlay(); seek(+e.target.value); }; const p = U.seek; U.seek = null; seek(p == null ? D.n - 1 : p); if (p != null) map.fly(Object.assign({ dist: 2600 }, at(p)));
+}
+const at = (i) => ({ x: U.day.d.D.x[i], y: U.day.d.D.y[i] });
+function seek(i) {
+  const { D, segs } = U.day.d, s = segs.find((q) => i >= q.a && i <= q.b), end = i >= D.n - 1; i = Math.min(D.n - 1, i | 0); U.pos = i;
+  $("#scrub").value = i; map.until(end ? null : i); map.setMe(end ? null : D.x[i], D.y[i]);
+  $("#rpT").textContent = end ? date(U.day.id) : s ? (s.type === "run" ? "Run " + s.no + (s.names.length ? " · " + piste(s.names[0]) : "") : s.type === "lift" ? s.name || "Lift" : s.type === "food" ? s.name : "Break") : "On the way";
+  $("#rpS").textContent = end ? `${U.day.d.stats.runs} ${U.day.d.stats.runs === 1 ? "run" : "runs"} · ${txt(high(U.day.d.stats.drop))} · top ${kmh(U.day.d.stats.max)} ${su()}` : `${clock(D.t[i])} · ${kmh(D.v[i])} ${su()} · ${txt(high(D.h[i]))}`;
+}
+function stopPlay() { if (play) { cancelAnimationFrame(play); play = null; const b = $("#rpB"); if (b) b.innerHTML = IC.play; } }
+function startPlay() {
+  const { D, segs } = U.day.d, kind = new Float32Array(D.n).fill(.15); for (const s of segs) kind.fill(s.type === "run" ? 1 : s.type === "lift" ? .35 : .02, s.a, s.b + 1);
+  let total = 0; for (let i = 1; i < D.n; i++) total += Math.min(30, D.t[i] - D.t[i - 1]) * kind[i]; const rate = total / Math.min(90, Math.max(12, total / 40));
+  let i = U.pos >= D.n - 1 ? 0 : U.pos, last = 0, left = 0, paintAt = 0; $("#rpB").innerHTML = IC.pause;
+  const f = (n) => { if (U.view !== "map" || !U.day) return stopPlay(); left += last ? Math.min(.1, (n - last) / 1000) * rate : 0; last = n; while (i < D.n - 1) { const c = Math.min(30, D.t[i + 1] - D.t[i]) * kind[i + 1]; if (left < c) break; left -= c; i++; }
+    if (i >= D.n - 1) { seek(i); stopPlay(); map.frameTrack(); return; } if (n - paintAt > 30) { paintAt = n; seek(i); map.fly(Object.assign({ dist: Math.min(map.to.dist, 3800) }, at(i))); } play = requestAnimationFrame(f); };
+  play = requestAnimationFrame(f);
+}
+
+// ---------- sheets ----------
+function sheet(h) { const s = $("#sheet"); s.hidden = !h; s.innerHTML = h ? `<div>${h}</div>` : ""; }
+function areasSheet() {
+  U.sheet = "areas";
+  sheet(`<header><b>Ski areas</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><form class="find"><input id="q" placeholder="Search a ski area or village" autocomplete="off" enterkeyhint="search"><button>Search</button></form><div id="hits">${hitsHtml()}</div>
+  <button class="go soft" data-a="here" style="margin-top:16px">Download where I am</button>${U.areas.length ? "<h2>On this phone</h2>" : ""}${U.areas.map((a) => `<div class="row"><div data-area="${esc(a.id)}"><b>${esc(a.name)}</b><small>${a.lifts} lifts · ${a.runs} pistes · ${a.places} restaurants<br>${(a.bytes / 1e6).toFixed(1)} MB · from ${new Date(a.at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}</small></div><button class="sm" data-renew="${esc(a.id)}">Renew</button><button class="sm bad" data-del="${esc(a.id)}">${U.delA === a.id ? "Sure?" : "Delete"}</button></div>`).join("")}
+  <div class="foot">Lifts, pistes and restaurants © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS, from open survey data. Downloading sends the place you look for to these services; recordings stay on this phone.</div>`);
+  $("#sheet form").onsubmit = async (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (!q) return; $("#q").blur(); U.found = "wait"; $("#hits").innerHTML = hitsHtml(); try { const r = await fetch("net/search?q=" + encodeURIComponent(q)); if (!r.ok) throw 0; U.found = (await r.json()).slice(0, 6); } catch { U.found = "err"; } const b = $("#hits"); if (b) b.innerHTML = hitsHtml(); };
+}
+const hitsHtml = () => { const f = U.found; return !f ? "" : f === "wait" ? '<div class="note">Searching</div>' : f === "err" ? '<div class="note bad">No answer. Check the connection.</div>' : !f.length ? '<div class="note">Nothing found. Try the village\'s name.</div>' : f.map((x, i) => `<button class="row" data-hit="${i}"><div><b>${esc(x.name || x.display_name)}</b><small>${esc(x.display_name)}</small></div></button>`).join(""); };
+function setSheet() {
+  U.sheet = "set"; const up = (U.st.update || {});
+  sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
+  <button class="row" data-a="areas"><div>Ski areas<small>${U.areas.length ? U.areas.length + " on this phone" : "None downloaded yet"}</small></div></button>
+  <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
+  <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS.</div>`);
+}
+
+// ---------- the app ----------
+function paint() {
+  if (U.view === "map") return; const v = $("#view"), y = v.scrollTop;
+  v.innerHTML = `<div>${U.view === "ski" ? skiHtml() : U.day ? dayHtml() : logHtml()}</div>`; v.scrollTop = y;
+  const c = $("#ch"), x = U.view === "ski" ? U.live : U.day; if (c && x && x.bins) touchChart(c, x);
+}
+function go(v) {
+  stopPlay(); U.view = v; U.sure = false; document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); $("#map").hidden = v !== "map"; $("#view").hidden = v === "map";
+  if (v === "map") { const m = need3d(); if (m) { m.size(); m.run(true); } openMap(); } else { if (map) map.run(false); paint(); if (v === "log" && !U.day) sums().then(() => U.view === "log" && !U.day && paint()); if (v === "ski") live(true); }
+}
+let wantHere = false;
+function here() { wantHere = Date.now(); U.dl = { text: "Finding where you are", f: .01, label: "" }; api.locate(); sheet(""); if (U.view === "map") { $("#mapCard").innerHTML = ""; paintCard(); } else paint(); }
+async function act(a) {
+  if (a === "start") { U.st.note = ""; api.start(); setTimeout(tick, 300); }
+  else if (a === "sure") { U.sure = true; paint(); } else if (a === "no") { U.sure = false; paint(); }
+  else if (a === "stop") { U.sure = false; api.stop(); setTimeout(() => { tick(); live(true); }, 400); }
+  else if (a === "set") setSheet(); else if (a === "close") { U.sheet = ""; U.delA = ""; sheet(""); } else if (a === "areas") { U.found = null; areasSheet(); }
+  else if (a === "metric" || a === "imperial") { U.mph = a === "imperial"; api.setPref("mph", U.mph ? "1" : "0"); setSheet(); paint(); }
+  else if (a === "here") here(); else if (a === "again") { const d = U.dl; U.dl = null; if (d.lat) download(d.lat, d.lon, d.label); else here(); }
+  else if (a === "back") { U.day = null; go("log"); } else if (a === "replay") go("map"); else if (a === "unsel") { U.sel = null; paintCard(); }
+  else if (a === "play") { if (play) stopPlay(); else startPlay(); }
+  else if (a === "daymap") { const f = U.day.fixes, m = f[f.length >> 1], id = U.day.id; if (!m) return; await download(m.lat, m.lon, ""); if (U.day && U.day.id === id) openDay(id); }
+  else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; go("log"); }
+  else if (a === "check") { api.checkUpdate(); setTimeout(() => { tick(); if (U.sheet === "set") setSheet(); }, 2500); } else if (a === "update") { api.update(); setTimeout(tick, 500); }
+}
+document.addEventListener("click", (e) => {
+  if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset;
+  if (d.v) { if (d.v !== "map" || !U.day) U.day = null; return go(d.v); }
+  if (b.id === "areaBtn") { if (U.day) return go("log"); U.found = null; return areasSheet(); }
+  if (b.id === "homeBtn") { if (U.day) map.frameTrack(); else if (map.home) map.fly(map.home); return; }
+  if (b.id === "meBtn") { api.locate(); if (map.me) map.fly({ x: map.me[0], y: map.me[1], dist: 2400 }); return; }
+  if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);
+  if (d.seg) { const x = U.view === "ski" ? U.live : U.day; if (!x || !x.area) return; U.day = x; U.seek = x.d.segs[d.seg].b === x.d.D.n - 1 ? x.d.segs[d.seg].a : x.d.segs[d.seg].b; $("#mapCard").innerHTML = ""; drawn = null; return go("map"); }
+  if (d.hit) { const h = U.found[d.hit]; sheet(""); U.sheet = ""; go("map"); $("#mapCard").innerHTML = ""; return void download(+h.lat, +h.lon, h.name || ""); }
+  if (d.renew) { const a = U.areas.find((q) => q.id === d.renew); sheet(""); U.sheet = ""; go("map"); return void download(a.lat0, a.lon0, a.name); }
+  if (d.del) { if (U.delA !== d.del) { U.delA = d.del; return areasSheet(); } api.deleteArea(d.del); loaded.delete(d.del); U.delA = ""; U.areas = ask("areas") || []; if (shown === d.del) { shown = ""; U.pick = ""; } areasSheet(); if (U.view === "map") openMap(); return; }
+  if (d.area) { U.pick = d.area; api.setPref("area", d.area); U.sel = null; sheet(""); U.sheet = ""; go("map"); }
+});
+let auto = null;                                                                // where and when the map was last tried by itself
+function tick() {
+  if (document.hidden) return; const was = U.st, s = U.st = ask("state") || {};
+  if (was.rec !== s.rec || was.note !== s.note || was.id !== s.id || JSON.stringify(was.update) !== JSON.stringify(s.update)) { if (was.id !== s.id) U.live = null; paint(); }
+  if (U.view === "ski" && s.rec) { const v = $("#v"), d = $("#doing"); if (v) v.textContent = kmh(Date.now() / 1000 - s.t < 8 ? s.v || 0 : 0); if (d) d.innerHTML = doing(); }
+  if (wantHere && s.lat && s.t * 1000 > wantHere - 120000) { wantHere = 0; U.dl = null; download(s.lat, s.lon, ""); } else if (wantHere && (Date.now() - wantHere > 60000 || s.note)) { wantHere = 0; U.dl = { err: s.note || "Your position wasn't found. Go outside, or search by name." }; paintCard(); paint(); }
+  // a recording in a new place gets its map by itself; one started at home tries again nearer to the mountain, or after a while
+  if (s.rec && s.lat && (!U.dl || U.dl.err) && s.online && Date.now() / 1000 - s.t < 60 && !covering(s.lat, s.lon)) {
+    const far = auto && Math.hypot(...Area.proj(auto.lat, auto.lon).xy(s.lat, s.lon));
+    if (!auto || far > 4000 || (U.dl && U.dl.busy && Date.now() - auto.at > 300000)) { auto = { lat: s.lat, lon: s.lon, at: Date.now() }; U.dl = null; download(s.lat, s.lon, ""); }
+  }
+  if (s.rec) live(); if (U.view === "map" && !U.day) me();
+}
+/** Android's back button: true = the page used it */
+window.back = () => { if (!$("#sheet").hidden) { act("close"); return true; } if (U.view === "map" && U.day) { const t = U.live === U.day; if (t) U.day = null; go(t ? "ski" : "log"); return true; } if (U.day) { act("back"); return true; } if (U.view !== "ski") { go("ski"); return true; } return false; };
+document.addEventListener("visibilitychange", () => { if (map) map.run(!document.hidden && U.view === "map"); if (!document.hidden) { tick(); live(true); } });
+go("ski"); tick(); setInterval(tick, 1000);
+window.skiUI = { U, map: () => map, go };
+})();
