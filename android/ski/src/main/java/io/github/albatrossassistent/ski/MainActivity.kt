@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
-                p.size == 3 && p[1] == "piece" && (p[2] == "index" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
+                p.size == 3 && p[1] == "piece" && (p[2] == "index" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
                 p.size == 2 && p[1] == "osm" -> Triple("https://overpass-api.de/api/interpreter?data=" + q("data"), "application/json", 90_000)
                 p.size == 2 && p[1] == "search" -> Triple("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=" + q("q"), "application/json", 20_000)
                 p.size == 5 && p[1] == "terrain" && TILE.matches(p.drop(2).joinToString("/")) -> Triple("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/" + p.drop(2).joinToString("/"), "image/png", 25_000)

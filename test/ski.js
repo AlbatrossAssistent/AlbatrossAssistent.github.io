@@ -75,6 +75,16 @@ test("the map from our own copy: lifts and pistes at once, restaurants afterward
   assert.equal(meta.name, "Testberg"); assert.equal(meta.lifts.length, 1); assert.equal(meta.lifts[0].seats, 10); assert.equal(meta.lifts[0].id, 5); close(meta.lifts[0].len, 2000, 3); assert.equal(meta.runs.length, 1); assert.equal(meta.runs[0].ref, "7"); assert.equal(meta.more, true);
   await Area.more(meta, net); assert.deepEqual(meta.places.map((p) => p.name), ["Hütte"]); assert.equal(meta.more, false);
 });
+test("ski areas are found by name, also without accents, by village and in other words; wide regions take several maps", () => {
+  const { listed, list } = require("../tools/ski-data.js"), areas = new Map();
+  const lift = (id, lat, lon, names, place) => listed(areas, { geometry: { type: "LineString", coordinates: [[lon, lat], [lon + .004, lat], [lon + .008, lat]] }, properties: { type: "lift", liftType: "gondola", status: "operating", sources: [{ type: "openstreetmap", id: "way/" + id }], skiAreas: names.map((name) => ({ properties: { id: name, name } })), places: [{ localized: { en: { country: "France", region: "Savoy", locality: place } } }] } });
+  lift(1, 45.3, 6.58, ["Val Thorens", "Les Trois Vallées"], "Les Belleville"); lift(2, 45.4, 6.63, ["Courchevel", "Les Trois Vallées"], "Courchevel"); lift(3, 45.31, 6.58, ["Val Thorens", "Les Trois Vallées"], "Les Belleville"); lift(4, 45.9, 6.9, ["Großer Berg"], "Dorf"); lift(5, 45.3, 7.2, ["Les Trois Vallées"], "Far");
+  const l = JSON.parse(JSON.stringify(list(areas))), first = (q) => (Area.search(l, q)[0] || [])[0];
+  for (const q of ["Les Trois Vallées", "trois vallees", "3 Valleys", "les 3 vallées"]) assert.equal(first(q), "Les Trois Vallées", q);
+  assert.equal(first("grosser berg"), "Großer Berg"); assert.equal(first("dorf"), "Großer Berg"); assert.equal(first("courchevel"), "Courchevel"); assert.deepEqual(Area.search(l, "xyzzy"), []); assert.deepEqual(Area.search(l, " "), []);
+  const r = l.find((a) => a[0] === "Les Trois Vallées"); assert.equal(r[4], 4); assert.equal(Area.parts(r), 2);
+  const p = Area.nextPart(r, []); assert.ok(p[1] < 7, "where most lifts are"); assert.equal(Area.nextPart(r, [{ lat0: 45.35, lon0: 6.6, box: [-13000, -13000, 13000, 13000] }])[2], "Far");
+});
 test("a stuck barometer and positions sent twice with speed 0 change nothing", () => {
   const s = sim(area, height, full), L = []; for (const l of s.text.trim().split("\n")) { const c = l.split(","); c[6] = "0.0"; L.push(c.join(",")); if (+c[4] > 1) { c[0] = (+c[0] + .4).toFixed(1); c[4] = "0.00"; L.push(c.join(",")); } }
   const d = An.day(An.parse(L.join("\n")), area, height); assert.equal(kinds(d), "lift:Gipfelbahn run lift:Gipfelbahn food:Adlerhorst run"); close(d.segs[0].rise, 900, 30); close(d.stats.drop, 1800, 150); close(d.stats.max, 16, 1.2);

@@ -74,24 +74,27 @@ function fromPieces(list) {
   const lifts = new Map(), runs = new Map();
   const line = (q) => { const g = []; let a = 0, b = 0; for (let i = 0; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; g.push({ lat: a / 1e5, lon: b / 1e5 }); } return g; };
   for (const p of list) {
-    for (const [id, type, name, seats, area, l] of p.l || []) if (!lifts.has(id)) lifts.set(id, { type: "way", id, area, tags: Object.assign({ name, "aerialway:occupancy": String(seats || "") }, type === "funicular" ? { railway: type } : { aerialway: type }), geometry: line(l) });
+    for (const [id, type, name, seats, area, l, also] of p.l || []) if (!lifts.has(id)) lifts.set(id, { type: "way", id, area, also: also || [], tags: Object.assign({ name, "aerialway:occupancy": String(seats || "") }, type === "funicular" ? { railway: type } : { aerialway: type }), geometry: line(l) });
     for (const [id, name, ref, diff, shut, l] of p.r || []) { const k = id + "/" + shut + "/" + l[0] + "/" + l[1]; if (!runs.has(k)) runs.set(k, { type: "way", id: k, tags: { "piste:type": "downhill", name, "piste:ref": ref, "piste:difficulty": diff, area: shut ? "yes" : "no" }, geometry: line(l) }); }
   }
   return { lifts: [...lifts.values()], runs: [...runs.values()] };
 }
 
 const pts = (w, P) => (w.geometry || []).filter(Boolean).map((g) => P.xy(g.lat, g.lon));
-/** the lifts that belong together with the one nearest to the middle: chains of lifts whose lines come within LINK metres */
-function cluster(ways, P) {
+/** the lifts that belong together with the one nearest to the middle: chains of lifts whose lines come within LINK metres, and
+ * everything near that belongs to the ski region asked for */
+function cluster(ways, P, region) {
   const L = ways.map((w) => ({ w, line: pts(w, P) })).filter((l) => l.line.length > 1);
   if (!L.length) return [];
   for (const l of L) { l.s = cum(l.line); l.d = near(l.line, l.s, 0, 0)[0]; }
-  const first = L.reduce((a, b) => (b.d < a.d ? b : a)), got = new Set([first]), todo = [first];
+  const first = L.reduce((a, b) => (b.d < a.d ? b : a)), fits = (b) => b.line.every((p) => Math.abs(p[0]) < AROUND && Math.abs(p[1]) < AROUND), got = new Set([first]);
+  if (region) for (const l of L) if ((l.w.area === region || (l.w.also || []).includes(region)) && fits(l)) got.add(l);
+  const todo = [...got];
   while (todo.length) {
     const a = todo.pop();
     for (const b of L) if (!got.has(b)) {
       const close = a.line.some((p) => near(b.line, b.s, p[0], p[1])[0] < LINK) || b.line.some((p) => near(a.line, a.s, p[0], p[1])[0] < LINK);
-      if (close && b.line.every((p) => Math.abs(p[0]) < AROUND && Math.abs(p[1]) < AROUND)) { got.add(b); todo.push(b); }
+      if (close && fits(b)) { got.add(b); todo.push(b); }
     }
   }
   return [...got];
@@ -207,11 +210,11 @@ async function ground(P, box, tile, say) {
  * (meta.more = true): more() gets them afterwards, while the map is already in use.
  * Returns { meta (plain JSON), grid }.
  */
-async function build(lat, lon, label, net, say) {
+async function build(lat, lon, label, net, say, region) {
   say("Finding the lifts", .03);
   const A = proj(lat, lon), got = net.pieces ? await net.pieces(pieceNames(lat, lon)) : null, own = got && fromPieces(got);
   const one = own ? own.lifts : (await net.osm(q1(lat, lon))).elements || [], ways = one.filter((e) => e.type === "way" && e.tags && (e.tags.aerialway || e.tags.railway));
-  const L = cluster(ways, A);
+  const L = cluster(ways, A, region);
   if (!L.length) throw new Error("No ski lifts within 15 km of here");
   const b = bounds([].concat(...L.map((l) => l.line)));
   // big linked areas: at most 26 x 26 km, as near to the asked place as fits
@@ -230,7 +233,7 @@ async function build(lat, lon, label, net, say) {
   const two = (await osm).elements || [];
   say("Building the lifts", .95);
   const f = features(L.map((l) => l.w), two, P, box, sampler(grid));
-  const meta = { v: 1, id: "a" + L.reduce((m, l) => Math.min(m, l.w.id), Infinity), name: own ? ownName(L, label) : areaName(one, A, label), more: !!own, lat0: la, lon0: lo, box, grid: { w: grid.w, h: grid.h, step: grid.step, lo: grid.lo, hi: grid.hi }, at: Date.now() };
+  const meta = { v: 1, id: "a" + L.reduce((m, l) => Math.min(m, l.w.id), Infinity), name: region ? label : own ? ownName(L, label) : areaName(one, A, label), more: !!own, lat0: la, lon0: lo, box, grid: { w: grid.w, h: grid.h, step: grid.step, lo: grid.lo, hi: grid.hi }, at: Date.now() };
   return { meta: Object.assign(meta, f), grid };
 }
 /** the ski area most of these lifts belong to, the nearest ones first */
@@ -243,7 +246,33 @@ async function more(meta, net) {
   const P = proj(meta.lat0, meta.lon0), a = P.ll(meta.box[0], meta.box[1]), b = P.ll(meta.box[2], meta.box[3]);
   extras(meta, (await net.osm(q3([a[0], a[1], b[0], b[1]]))).elements || [], P); meta.more = false; return meta;
 }
+// ---------- searching a ski area by its name ----------
+const plain = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ß/g, "ss").replace(/ø/g, "o").replace(/æ/g, "ae").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const SAME = { trois: "3", three: "3", drei: "3", tre: "3", quatre: "4", four: "4", vier: "4" }, EMPTY = /^(the|les|le|la|ski|skigebiet|skiregion|region|resort|area|gebiet|domaine|skiing|of|in|de|du|der|die|das)$/;
+/** list: tools/ski-data.js's areas.json; the best matches first: by name, then by village, region or country, the big ones first */
+function search(list, text, max = 12) {
+  const all = plain(text).split(" ").filter(Boolean).map((w) => SAME[w] || w), words = all.some((w) => !EMPTY.test(w)) ? all.filter((w) => !EMPTY.test(w)) : all; if (!words.length) return [];
+  const has = (t, w, loose) => t.some((x) => (w.length < 3 ? x === w : x.startsWith(w) || (loose && w.length > 4 && x.startsWith(w.slice(0, Math.max(4, w.length - 2))))));
+  const run = (loose) => {
+    const out = [];
+    for (const a of list) {
+      const n = a.n_ || (a.n_ = plain(a[0]).split(" ").map((w) => SAME[w] || w)), o = a.o_ || (a.o_ = plain(a.slice(1, 4).join(" ")).split(" "));
+      const inName = words.filter((w) => has(n, w, loose)).length, whole = words.filter((w) => n.includes(w) || o.includes(w)).length; if (!words.every((w) => has(n, w, loose) || has(o, w, loose))) continue;
+      out.push([inName / words.length * 1.6 + whole / words.length + (inName === words.length && n.filter((w) => !EMPTY.test(w)).length === words.length ? 2 : 0) + Math.log10(1 + a[4]) * 1.2, a]);
+    }
+    return out.sort((p, q) => q[0] - p[0]).slice(0, max).map((p) => p[1]);
+  };
+  const r = run(false); return r.length > 3 ? r : r.concat(run(true).filter((a) => !r.includes(a))).slice(0, max);
+}
+/** the place to start the next map of a ski region from: where most of its lifts are that no map has yet; null = all there */
+function nextPart(a, have) {
+  const left = a[5].map((p) => [p[0] / 100, p[1] / 100, p[2]]).filter((p) => !have.some((m) => covers(m, p[0], p[1]))); if (!left.length) return null;
+  const n = (p) => { const P = proj(p[0], p[1]); let k = 0, s = 0; for (const q of left) { const d = Math.hypot(...P.xy(q[0], q[1])); if (d < HALF * .85) { k++; s += d; } } return k - s / k / 1e6; };
+  return left.map((p) => [n(p), p]).sort((x, y) => y[0] - x[0])[0][1];
+}
+/** about how many maps a ski region takes */
+function parts(a) { const have = []; for (let p; have.length < 30 && (p = nextPart(a, have));) have.push({ lat0: p[0], lon0: p[1], box: [-HALF, -HALF, HALF, HALF] }); return have.length; }
 /** is a position inside an area's box (m needs lat0, lon0, box) */
 function covers(m, lat, lon) { const p = proj(m.lat0, m.lon0).xy(lat, lon); return p[0] > m.box[0] && p[0] < m.box[2] && p[1] > m.box[1] && p[1] < m.box[3]; }
-return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, more, fromPieces, pieceNames, covers, areaName };
+return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, more, fromPieces, pieceNames, search, nextPart, parts, covers, areaName };
 });
