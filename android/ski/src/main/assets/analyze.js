@@ -228,7 +228,7 @@ function day(fixes, area, height) {
       const f = placeAt(area, s.c), dur = t[s.b] - t[s.a], next = L.find((l) => l.a >= s.b), l = here[here.length - 1];
       // standing at the bottom of the lift that is taken next is its queue, also with a restaurant next door
       let line = false;
-      if (next && t[next.a] - t[s.b] < 120 && dur < 1200) { const e = next.lift ? next.lift.line[next.down ? next.lift.line.length - 1 : 0] : [x[next.a], y[next.a]]; line = Math.hypot(e[0] - s.c[0], e[1] - s.c[1]) < 45; }
+      if (next && t[next.a] - t[s.b] < 120 && dur < 1200) { const p = [x[next.a], y[next.a]], q = next.lift && next.lift.line, o = (c) => Math.hypot(c[0] - p[0], c[1] - p[1]), e = q ? (o(q[0]) <= o(q[q.length - 1]) ? q[0] : q[q.length - 1]) : p; line = Math.hypot(e[0] - s.c[0], e[1] - s.c[1]) < 45; }
       const food = f && dur >= MEAL && !(line && f.d > 0) ? f.p : null;
       if (l && food && l.place === food && t[s.a] - t[l.b] < 420) { l.b = s.b; continue; }
       here.push({ type: food ? "food" : "rest", a: s.a, b: s.b, place: food, line: line && !s.own, own: s.own });

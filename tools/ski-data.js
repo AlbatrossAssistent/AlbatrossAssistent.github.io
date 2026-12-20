@@ -6,6 +6,8 @@
 // a line = whole numbers of 1/100000 degree: lat, lon, then the steps from point to point.
 // areas.json.gz lists every named ski area, for the search: [[name, country, region, villages, lifts, [[lat, lon, village]]]], the points in
 // 1/100 degree, one for every place with lifts.
+// world.bin holds all of these files in one, for the phone to keep (World.kt): 4 bytes length of the table, the table (gzip,
+// {at, files: {name: [from, length]}}), the files, SHA-256 of everything before it.
 const fs = require("fs"), path = require("path"), zlib = require("zlib"), rl = require("readline");
 const CELL = .5, KINDS = new Set("cable_car gondola mixed_lift chair_lift drag_lift t-bar j-bar platter rope_tow magic_carpet funicular".split(" "));
 const pack = (c) => { const out = []; let a = 0, b = 0; for (const p of c) { const y = Math.round(p[1] * 1e5), x = Math.round(p[0] * 1e5); if (out.length && y === a && x === b) continue; out.push(y - a, x - b); a = y; b = x; } return out; };
@@ -33,7 +35,13 @@ function rows(f) {
   if (p.type === "run" && (p.uses || []).includes("downhill")) return parts.map(([c, shut]) => ["r", c, (l) => [id, p.name || "", p.ref || "", p.difficulty || "", shut, l]]);
   return [];
 }
-module.exports = { listed, list, rows, pack, cells, CELL };
+/** files: [[name, gzipped bytes]] -> world.bin */
+function bundle(files, at) {
+  const t = {}; let n = 0; for (const [k, b] of files) { t[k] = [n, b.length]; n += b.length; }
+  const head = zlib.gzipSync(JSON.stringify({ at, files: t }), { level: 9 }), len = Buffer.alloc(4); len.writeUInt32BE(head.length);
+  const all = Buffer.concat([len, head, ...files.map((f) => f[1])]); return Buffer.concat([all, require("crypto").createHash("sha256").update(all).digest()]);
+}
+module.exports = { bundle, listed, list, rows, pack, cells, CELL };
 if (require.main === module) (async () => {
   const [, , from, to] = process.argv, all = new Map(), areas = new Map(); let n = 0;
   for (const f of ["lifts", "runs"]) for await (const line of rl.createInterface({ input: fs.createReadStream(path.join(from, f + ".geojson")) })) {
@@ -44,10 +52,12 @@ if (require.main === module) (async () => {
   // pieces with pistes but no lift (ski touring) are no use: an area starts at a lift
   for (const [k, v] of all) if (!v.l.length) { const [i, j] = k.split("_").map(Number); let by = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = all.get(i + a + "_" + (j + b)); if (q && q.l.length) by = true; } if (!by) all.delete(k); }
   if (n < 50000 || all.size < 500 || areas.size < 2000) throw new Error(`Only ${n} lifts and pistes in ${all.size} pieces: the source looks broken, nothing is published`);
-  fs.mkdirSync(to, { recursive: true }); let size = 0;
-  for (const [k, v] of all) { const b = zlib.gzipSync(JSON.stringify(v), { level: 9 }); size += b.length; fs.writeFileSync(path.join(to, k + ".json.gz"), b); }
-  fs.writeFileSync(path.join(to, "areas.json.gz"), zlib.gzipSync(JSON.stringify(list(areas)), { level: 9 }));
+  fs.mkdirSync(to, { recursive: true }); let size = 0; const files = [], at = new Date().toISOString().slice(0, 10);
+  for (const [k, v] of all) { const b = zlib.gzipSync(JSON.stringify(v), { level: 9 }); size += b.length; files.push([k, b]); fs.writeFileSync(path.join(to, k + ".json.gz"), b); }
+  const names = zlib.gzipSync(JSON.stringify(list(areas)), { level: 9 }), index = JSON.stringify({ at, cell: CELL, pieces: all.size, features: n });
+  fs.writeFileSync(path.join(to, "areas.json.gz"), names);
+  fs.writeFileSync(path.join(to, "world.bin"), bundle([...files, ["areas", names], ["index", zlib.gzipSync(index)]], at));
   fs.writeFileSync(path.join(to, "README.md"), "Lifts and downhill pistes for Moonbase Ski, cut into pieces by tools/ski-data.js.\n\n(c) OpenStreetMap contributors, through OpenSkiMap (openskimap.org). Open Database License (ODbL) 1.0.\n");
-  fs.writeFileSync(path.join(to, "index.json"), JSON.stringify({ at: new Date().toISOString().slice(0, 10), cell: CELL, pieces: all.size, features: n }));
-  console.log(`${n} lifts and pistes in ${all.size} pieces, ${areas.size} ski areas, ${(size / 1e6).toFixed(1)} MB, largest ${(Math.max(...fs.readdirSync(to).map((f) => fs.statSync(path.join(to, f)).size)) / 1e3).toFixed(0)} kB`);
+  fs.writeFileSync(path.join(to, "index.json"), index);
+  console.log(`${n} lifts and pistes in ${all.size} pieces, ${areas.size} ski areas, ${(size / 1e6).toFixed(1)} MB, largest ${(Math.max(...files.map((f) => f[1].length)) / 1e3).toFixed(0)} kB`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

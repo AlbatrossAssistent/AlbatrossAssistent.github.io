@@ -75,6 +75,18 @@ test("the map from our own copy: lifts and pistes at once, restaurants afterward
   assert.equal(meta.name, "Testberg"); assert.equal(meta.lifts.length, 1); assert.equal(meta.lifts[0].seats, 10); assert.equal(meta.lifts[0].id, 5); close(meta.lifts[0].len, 2000, 3); assert.equal(meta.runs.length, 1); assert.equal(meta.runs[0].ref, "7"); assert.equal(meta.more, true);
   await Area.more(meta, net); assert.deepEqual(meta.places.map((p) => p.name), ["Hütte"]); assert.equal(meta.more, false);
 });
+test("without a map the world's file names lifts and pistes, whichever way they were drawn", () => {
+  const { pack, bundle } = require("../tools/ski-data.js"), P = Area.proj(area.lat0, area.lon0), c = (l) => pack(l.map(([x, y]) => { const [a, b] = P.ll(x, y); return [b, a]; }));
+  for (const turn of [false, true]) {
+    const piece = { l: area.lifts.map((l) => [l.id, l.type, l.name, 4, "Testberg", c(turn ? l.line.slice().reverse() : l.line)]), r: area.runs.map((r) => [r.id, r.name, "", r.diff, 0, c(r.line)]) };
+    const m = Area.lite([piece, piece], 46.92, 11.01), s = sim(area, height, full), d = An.day(An.parse(s.text), m, null); assert.equal(m.name, "Testberg");
+    assert.equal(kinds(d), "lift:Gipfelbahn run lift:Gipfelbahn rest run"); assert.deepEqual(d.segs[1].names, ["Talabfahrt"]); close(d.segs[0].rise, 900, 30); close(d.segs[0].queue, 240, 40); assert.equal(d.segs[0].down, false);
+  }
+  assert.equal(Area.lite([], 46.9, 11), null);
+  const z = require("zlib"), w = bundle([["1_2", z.gzipSync("one")], ["areas", z.gzipSync("two")]], "2026-12-20"), n = w.readUInt32BE(0), t = JSON.parse(z.gunzipSync(w.subarray(4, 4 + n))), [f, l] = t.files.areas;
+  assert.equal(t.at, "2026-12-20"); assert.equal(String(z.gunzipSync(w.subarray(4 + n + f, 4 + n + f + l))), "two");
+  assert.deepEqual(w.subarray(-32), require("crypto").createHash("sha256").update(w.subarray(0, -32)).digest());
+});
 test("ski areas are found by name, also without accents, by village and in other words; wide regions take several maps", () => {
   const { listed, list } = require("../tools/ski-data.js"), areas = new Map();
   const lift = (id, lat, lon, names, place) => listed(areas, { geometry: { type: "LineString", coordinates: [[lon, lat], [lon + .004, lat], [lon + .008, lat]] }, properties: { type: "lift", liftType: "gondola", status: "operating", sources: [{ type: "openstreetmap", id: "way/" + id }], skiAreas: names.map((name) => ({ properties: { id: name, name } })), places: [{ localized: { en: { country: "France", region: "Savoy", locality: place } } }] } });

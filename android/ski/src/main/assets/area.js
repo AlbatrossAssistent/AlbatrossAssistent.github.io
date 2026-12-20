@@ -241,6 +241,12 @@ function ownName(L, label) {
   const n = new Map(); for (const l of L) if (l.w.area) n.set(l.w.area, (n.get(l.w.area) || 0) + 1 / (1 + l.d / 1500));
   const best = [...n].sort((a, b) => b[1] - a[1])[0]; return (best && best[0]) || label || "Ski area";
 }
+/** the lifts and pistes around a point from our pieces, without a ground: enough to name what was ridden where no map is. null = no lifts */
+function lite(list, lat, lon) {
+  const P = proj(lat, lon), box = [-AROUND, -AROUND, AROUND, AROUND], o = fromPieces(list), f = features(o.lifts, o.runs, P, box); if (!f.lifts.length) return null;
+  const L = o.lifts.map((w) => { const line = pts(w, P); return { w, d: line.length > 1 ? near(line, cum(line), 0, 0)[0] : Infinity }; });
+  return Object.assign({ name: ownName(L, ""), lat0: lat, lon0: lon, box }, f);
+}
 /** the second part of an area from our copy: restaurants and pylons */
 async function more(meta, net) {
   const P = proj(meta.lat0, meta.lon0), a = P.ll(meta.box[0], meta.box[1]), b = P.ll(meta.box[2], meta.box[3]);
@@ -274,5 +280,5 @@ function nextPart(a, have) {
 function parts(a) { const have = []; for (let p; have.length < 30 && (p = nextPart(a, have));) have.push({ lat0: p[0], lon0: p[1], box: [-HALF, -HALF, HALF, HALF] }); return have.length; }
 /** is a position inside an area's box (m needs lat0, lon0, box) */
 function covers(m, lat, lon) { const p = proj(m.lat0, m.lon0).xy(lat, lon); return p[0] > m.box[0] && p[0] < m.box[2] && p[1] > m.box[1] && p[1] < m.box[3]; }
-return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, more, fromPieces, pieceNames, search, nextPart, parts, covers, areaName };
+return { proj, cum, near, along, inside, bounds, cluster, features, ground, sampler, build, lite, more, fromPieces, pieceNames, search, nextPart, parts, covers, areaName };
 });

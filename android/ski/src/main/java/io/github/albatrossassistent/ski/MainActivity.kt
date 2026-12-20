@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         if (!Recorder.running && Days.active(this).let { it.isNotEmpty() && it != LocalDate.now().toString() }) Days.setActive(this, "")
         // the recording was cut off (the phone restarted, Android ended the app): go on with it
         if (Days.active(this).isNotEmpty() && !Recorder.running) { if (Recorder.allowed(this)) runCatching { Recorder.start(this) } else Days.setActive(this, "") }
-        Update.check(applicationContext); Backup.catchUp(this)
+        Update.check(applicationContext); Backup.catchUp(this); World.check(applicationContext)
     }
     override fun onPause() { web.onPause(); super.onPause() }
     override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
@@ -143,7 +143,7 @@ class MainActivity : Activity() {
             val today = LocalDate.now().toString()
             return JSONObject().put("rec", rec).put("id", Days.active(c).ifEmpty { if (Days.track(c, today).exists()) today else "" })
                 .put("lat", Live.lat).put("lon", Live.lon).put("v", Live.speed.toDouble()).put("t", Live.time).put("gps", gpsOn()).put("note", Live.note)
-                .put("online", online()).put("ended", Days.prefs(c).getString("ended", "") ?: "").put("brk", if (rec && Breaks.on(c)) JSONObject().put("since", Breaks.since(c) / 1000.0).put("until", Breaks.until(c).let { if (it > 1) it / 1000.0 else 0.0 }) else JSONObject.NULL).put("version", Update.version(c)).put("update", Update.json()).put("backup", Backup.json(c)).toString()
+                .put("online", online()).put("ended", Days.prefs(c).getString("ended", "") ?: "").put("brk", if (rec && Breaks.on(c)) JSONObject().put("since", Breaks.since(c) / 1000.0).put("until", Breaks.until(c).let { if (it > 1) it / 1000.0 else 0.0 }) else JSONObject.NULL).put("version", Update.version(c)).put("update", Update.json()).put("backup", Backup.json(c)).put("world", World.json(c)).toString()
         }
         @JavascriptInterface fun start() { ui.post { if (ready("start")) begin() } }
         @JavascriptInterface fun stop() { ui.post { Recorder.stop(c) } }
@@ -185,6 +185,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun backup() = Backup.soon(c, 0)
         @JavascriptInterface fun restore() { ui.post { pick() } }
 
+        @JavascriptInterface fun getWorld() = World.check(c, true)
         @JavascriptInterface fun checkUpdate() = Update.check(c, true)
         @JavascriptInterface fun update() { ui.post { Update.install(this@MainActivity) } }
         private fun online() = runCatching { val m = getSystemService(ConnectivityManager::class.java); m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }.getOrDefault(false)
@@ -216,6 +217,14 @@ class MainActivity : Activity() {
             return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
+            // lifts and pistes: from the phone's own copy of the world; "fresh" asks for the newest ones first
+            if (p.size == 3 && p[1] == "piece" && World.here(c)) {
+                val own = { World.get(c, p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404) }
+                return if (u.getQueryParameter("fresh") != "1") own() else runCatching { web(u, p) }.getOrNull()?.takeIf { it.statusCode == 200 } ?: own()
+            }
+            return web(u, p)
+        }
+        private fun web(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
                 p.size == 3 && p[1] == "piece" && (p[2] == "index" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
@@ -236,7 +245,7 @@ class MainActivity : Activity() {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
         private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "analyze.js", "map3d.js", "app.js")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
-        private const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
+        const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
         private val TILE = Regex("""\d{1,2}/\d{1,6}/\d{1,6}\.png""")
     }
