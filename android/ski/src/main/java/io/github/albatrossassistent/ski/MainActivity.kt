@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
@@ -38,7 +37,7 @@ import java.time.LocalDate
 
 /**
  * The window: the page in assets/, served under an address of its own (HOST, which never leaves the phone), so it can read the
- * recorded days (day/), the downloaded ski areas (area/) and, through net/, the three map services, and nothing else.
+ * recorded days (day/) and, through net/, the map (World.kt) and the search for a village, and nothing else.
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -171,21 +170,14 @@ class MainActivity : Activity() {
             }
             return a.toString()
         }
-        /** the head is written last: an area counts only when all of it is there. hgt = "": the ground stays as it is */
-        @JavascriptInterface fun saveArea(id: String, head: String, json: String, hgt: String): String {
-            if (!Days.okArea(id)) return "bad id"
-            return try {
-                val d = Days.areas(c)
-                if (hgt.isEmpty()) { if (!File(d, "$id.hgt").exists()) return "gone" } else { File(d, "$id.head").delete(); File(d, "$id.hgt").writeBytes(Base64.decode(hgt, Base64.DEFAULT)) }
-                File(d, "$id.json.new").let { it.writeText(json); it.renameTo(File(d, "$id.json")) }; File(d, "$id.head").writeText(head); Backup.soon(c); "ok"
-            } catch (e: Exception) { e.message ?: "failed" }
-        }
         @JavascriptInterface fun deleteArea(id: String) { if (Days.okArea(id)) { for (x in listOf("head", "json", "hgt")) File(Days.areas(c), "$id.$x").delete(); Backup.soon(c) } }
 
         @JavascriptInterface fun backup() = Backup.soon(c, 0)
         @JavascriptInterface fun restore() { ui.post { pick() } }
 
-        @JavascriptInterface fun getWorld() = World.check(c, true)
+        @JavascriptInterface fun getMap(what: String) = World.get(c, what)
+        @JavascriptInterface fun dropMap(what: String) = World.drop(c, what)
+        @JavascriptInterface fun checkMap() = World.check(c)
         @JavascriptInterface fun checkUpdate() = Update.check(c, true)
         @JavascriptInterface fun update() { ui.post { Update.install(this@MainActivity) } }
         private fun online() = runCatching { val m = getSystemService(ConnectivityManager::class.java); m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }.getOrDefault(false)
@@ -207,30 +199,21 @@ class MainActivity : Activity() {
                 val from = u.getQueryParameter("from")?.toLongOrNull() ?: 0L
                 return ok("application/octet-stream", FileInputStream(Days.track(c, p[1])).also { it.channel.position(maxOf(0L, from)) })
             }
-            if (p.size == 2 && p[0] == "area") {
-                val (id, ext) = p[1].split(".").let { if (it.size == 2) it[0] to it[1] else "" to "" }
-                if (!Days.okArea(id) || ext !in listOf("json", "hgt")) return fail(404)
-                return ok(if (ext == "json") "application/json" else "application/octet-stream", FileInputStream(File(Days.areas(c), "$id.$ext")))
-            }
             if (p.isNotEmpty() && p[0] == "net") return net(u, p)
             val f = p.singleOrNull()?.takeIf { it in FILES } ?: return fail(404)
             return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
-            // lifts and pistes: from the phone's own copy of the world; "fresh" asks for the newest ones first
-            if (p.size == 3 && p[1] == "piece" && World.here(c)) {
-                val own = { World.get(c, p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404) }
-                return if (u.getQueryParameter("fresh") != "1") own() else runCatching { web(u, p) }.getOrNull()?.takeIf { it.statusCode == 200 } ?: own()
-            }
+            // lifts and pistes: from the phone's own copy of the world
+            if (p.size == 3 && p[1] == "piece" && World.lifts.here(c)) return World.lifts.get(c, p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404)
+            if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (p[2] == "index") "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             return web(u, p)
         }
         private fun web(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
                 p.size == 3 && p[1] == "piece" && (p[2] == "index" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
-                p.size == 2 && p[1] == "osm" -> Triple("https://overpass-api.de/api/interpreter?data=" + q("data"), "application/json", 90_000)
                 p.size == 2 && p[1] == "search" -> Triple("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=" + q("q"), "application/json", 20_000)
-                p.size == 5 && p[1] == "terrain" && TILE.matches(p.drop(2).joinToString("/")) -> Triple("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/" + p.drop(2).joinToString("/"), "image/png", 25_000)
                 else -> return fail(404)
             }
             val h = URL(url).openConnection() as HttpURLConnection
@@ -243,10 +226,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "analyze.js", "map3d.js", "app.js")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
-        private val TILE = Regex("""\d{1,2}/\d{1,6}/\d{1,6}\.png""")
+        private val GROUND = Regex("""[012]_-?\d{1,5}_-?\d{1,5}""")
     }
 }

@@ -1,9 +1,10 @@
 // Cuts OpenSkiMap's daily files (all lifts and downhill pistes of the world, from OpenStreetMap, ODbL) into pieces of half a
 // degree for Moonbase Ski, so a phone loads one ski area in seconds and doesn't wait for OpenStreetMap's busy query servers.
-//   node tools/ski-data.js <folder with lifts.geojson and runs.geojson> <output folder>
-// Run every week by .github/workflows/ski-data.yml, which puts the result on the branch "ski-data". Read by fromPieces() in
+//   node tools/ski-data.js <folder with lifts.geojson and runs.geojson> <output folder> [places.json.gz of tools/ski-places.js]
+// Run every week by .github/workflows/ski-data.yml, which puts the result on the branch "ski-data". Read by open() in
 // android/ski/src/main/assets/area.js. A piece (gzip): {l: [[id, type, name, seats, area, line, [other areas]]], r: [[id, name, ref, difficulty, closed, line]]},
-// a line = whole numbers of 1/100000 degree: lat, lon, then the steps from point to point.
+// a line = whole numbers of 1/100000 degree: lat, lon, then the steps from point to point. With the places also p: [[id, name, kind,
+// outline or point]] (restaurants and huts) and y: {lift id: its surveyed pylons}.
 // areas.json.gz lists every named ski area, for the search: [[name, country, region, villages, lifts, [[lat, lon, village]]]], the points in
 // 1/100 degree, one for every place with lifts.
 // world.bin holds all of these files in one, for the phone to keep (World.kt): 4 bytes length of the table, the table (gzip,
@@ -35,15 +36,21 @@ function rows(f) {
   if (p.type === "run" && (p.uses || []).includes("downhill")) return parts.map(([c, shut]) => ["r", c, (l) => [id, p.name || "", p.ref || "", p.difficulty || "", shut, l]]);
   return [];
 }
+/** puts the restaurants and pylons (places.json) into the pieces: a Map(name -> {l, r}) */
+function add(all, places) {
+  const unpack = (q) => { const g = []; let a = 0, b = 0; for (let i = 0; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; g.push([b / 1e5, a / 1e5]); } return g; };
+  for (const f of places.p) for (const k of cells(unpack(f[3]))) { const o = all.get(k); if (o) (o.p = o.p || []).push(f); }
+  for (const o of all.values()) for (const l of o.l) if (places.y[l[0]]) (o.y = o.y || {})[l[0]] = places.y[l[0]];
+}
 /** files: [[name, gzipped bytes]] -> world.bin */
 function bundle(files, at) {
   const t = {}; let n = 0; for (const [k, b] of files) { t[k] = [n, b.length]; n += b.length; }
   const head = zlib.gzipSync(JSON.stringify({ at, files: t }), { level: 9 }), len = Buffer.alloc(4); len.writeUInt32BE(head.length);
   const all = Buffer.concat([len, head, ...files.map((f) => f[1])]); return Buffer.concat([all, require("crypto").createHash("sha256").update(all).digest()]);
 }
-module.exports = { bundle, listed, list, rows, pack, cells, CELL };
+module.exports = { add, bundle, listed, list, rows, pack, cells, CELL };
 if (require.main === module) (async () => {
-  const [, , from, to] = process.argv, all = new Map(), areas = new Map(); let n = 0;
+  const [, , from, to, places] = process.argv, all = new Map(), areas = new Map(); let n = 0;
   for (const f of ["lifts", "runs"]) for await (const line of rl.createInterface({ input: fs.createReadStream(path.join(from, f + ".geojson")) })) {
     if (!line.startsWith('{"geometry"') && !line.startsWith('{"type":"Feature"') && !line.startsWith('{"type": "Feature"')) continue;
     const one = JSON.parse(line.trim().replace(/,$/, "")); if (f === "lifts") listed(areas, one);
@@ -52,6 +59,7 @@ if (require.main === module) (async () => {
   // pieces with pistes but no lift (ski touring) are no use: an area starts at a lift
   for (const [k, v] of all) if (!v.l.length) { const [i, j] = k.split("_").map(Number); let by = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = all.get(i + a + "_" + (j + b)); if (q && q.l.length) by = true; } if (!by) all.delete(k); }
   if (n < 50000 || all.size < 500 || areas.size < 2000) throw new Error(`Only ${n} lifts and pistes in ${all.size} pieces: the source looks broken, nothing is published`);
+  if (places) add(all, JSON.parse(zlib.gunzipSync(fs.readFileSync(places))));
   fs.mkdirSync(to, { recursive: true }); let size = 0; const files = [], at = new Date().toISOString().slice(0, 10);
   for (const [k, v] of all) { const b = zlib.gzipSync(JSON.stringify(v), { level: 9 }); size += b.length; files.push([k, b]); fs.writeFileSync(path.join(to, k + ".json.gz"), b); }
   const names = zlib.gzipSync(JSON.stringify(list(areas)), { level: 9 }), index = JSON.stringify({ at, cell: CELL, pieces: all.size, features: n });

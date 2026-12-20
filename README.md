@@ -213,10 +213,11 @@ For networks that block direct WebRTC connections, the Windows host can use a TU
 `android/ski` is an app of its own that records a day on skis. Download: `moonbase-ski.apk` in the `android-app` release; it updates itself.
 
 - `Recorder.kt` writes one position a second (GPS speed, barometer height) to `days/<date>.trk`, also with the screen off. It ends by itself after four hours without moving.
-- `assets/area.js` downloads a ski area once: lifts, pistes and restaurants from OpenStreetMap (Overpass), the ground from the open Terrarium tiles. It looks 15 km around a point and takes the lifts that are linked with each other.
+- The map is one piece: all the Alps, and on demand every other ski area of the world. Lifts, pistes and restaurants come as `world.bin` from the branch `ski-data` (`tools/ski-data.js`, weekly by `ski-data.yml`, from OpenSkiMap), the ground as `alps-1.bin` and `rest-1.bin` from the release `ski-map` (`tools/ski-ground.js`, from the open Terrarium tiles, run by hand). `World.kt` fetches the lifts and the Alps by itself over Wi-Fi and goes on where a download stopped.
+- Restaurants and lift pylons are collected from OpenStreetMap by hand with `tools/ski-places.js`; its `places.json.gz` belongs into the release `ski-map`.
 - `assets/analyze.js` turns the positions into rides, queues, runs, restaurant visits and breaks. It can run again at any time, so a map downloaded later still names the lifts of earlier days.
-- `assets/map3d.js` draws the mountain and builds every lift from its type, seats, length and the ground below.
-- Recordings stay on the phone. The place of the map you ask for goes to Overpass, Nominatim (search by name) and the terrain tiles.
+- `assets/map3d.js` draws the map from ground in three sizes (`ground.js`) around wherever the camera is, and builds every near lift from its type, seats, length and the ground below.
+- Recordings stay on the phone, and so does the search, as long as it finds a ski area. Only a village it doesn't know is asked at Nominatim, and mountains that aren't downloaded are read from the release.
 - Tests: `node --test test/ski.js`, with made-up days from `test/ski-sim.js`. A new version: raise `android/ski/version.properties` and push.
 
 ## Shortcuts: things your PC does by itself

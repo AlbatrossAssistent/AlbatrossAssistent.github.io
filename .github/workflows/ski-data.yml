@@ -23,7 +23,9 @@ jobs:
         run: |
           mkdir in
           for f in lifts runs; do curl -fsS --compressed --retry 4 -A "MoonbaseSki data (github.com/AlbatrossAssistent)" -o in/$f.geojson https://tiles.openskimap.org/geojson/$f.geojson; done
-          node tools/ski-data.js in out
+          # restaurants and lift pylons, collected now and then with tools/ski-places.js
+          curl -fsSL --retry 4 -o places.json.gz https://github.com/$GITHUB_REPOSITORY/releases/download/ski-map/places.json.gz
+          node tools/ski-data.js in out places.json.gz
       - name: Put it on the branch ski-data
         env:
           TOKEN: ${{ github.token }}

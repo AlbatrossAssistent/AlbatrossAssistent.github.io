@@ -1,8 +1,11 @@
 "use strict";
-// The 3D map (three.js): the mountain as a plain sculpted block, pistes as thin lines, and every lift built by itself from its
-// type, seats, length and the ground below: stations, pylons where the cable needs them, sagging cables and moving cabins.
-// new Map3D(canvas, labelsBox, {light}) · setArea(meta, grid) · setTrack(day, i) · setMe(x, y) · fly({...}) · run(true|false)
-// World: x = east, y = up, z = south (three.js is y-up); Area's x/y metres go in as (x, height, -y).
+// The 3D map (three.js): one joined map of the mountains. The ground comes in tiles of three sizes (ground.js) that load around the camera
+// and give way to finer ones nearby; pistes are thin lines, and every lift is built by itself from its type, seats, length and the
+// ground below: stations, pylons, sagging cables and moving cabins. From further away lifts are lines, then only the ski areas' names.
+// new Map3D(canvas, labelsBox, {light, onTap, index(), tile(name), pieces(names), areas()}) · go({lat, lon, dist}) · setTrack(day) · setMe(lat, lon) · run(true|false)
+// World: x = east, y = up, z = south (three.js is y-up), in metres from an anchor (this.P) that moves along with the camera. Every tile
+// and every group of lifts is built in metres around its own middle and only put in its place by place(), so nothing is built again
+// when the anchor moves.
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
@@ -52,144 +55,290 @@ function stationShape(C) {                                                      
 // ---------- lines with a width in pixels that also grow when near ----------
 const LINE_V = `
 attribute vec3 other, off, offo, color; attribute vec2 side; attribute float at;
-uniform vec2 res; uniform float px, world, scale, bias, most; varying vec3 vC; varying float vAt, vS;
+uniform vec2 res; uniform float px, world, scale, bias, most, pull; varying vec3 vC; varying float vAt, vS, vD;
 void main() {
   vec4 a = projectionMatrix * modelViewMatrix * vec4(position + off * scale, 1.), b = projectionMatrix * modelViewMatrix * vec4(other + offo * scale, 1.);
   float n = .5; if (b.w < n) b = mix(a, b, (a.w - n) / max(a.w - b.w, 1e-5));
   vec2 d = (b.xy / b.w - a.xy / max(a.w, n)) * res * side.y; float l = length(d); d = l > 1e-4 ? d / l : vec2(1., 0.);
   float w = min(most, max(px, world * projectionMatrix[1][1] * res.y * .5 / max(a.w, n)));
   a.xy += (vec2(-d.y, d.x) * side.x - d * side.y * .35) * w / res * a.w;
-  a.z -= bias * a.w; gl_Position = a; vC = color; vAt = at; vS = side.x;
+  // as deep as a point a little nearer to the eye: far away the drawn ground is coarser than the one the line was laid on
+  vec3 e = (modelViewMatrix * vec4(position + off * scale, 1.)).xyz; vD = length(e); vec4 q = projectionMatrix * vec4(e * (1. - min(.5, (pull + vD * .006) / max(vD, 1.))), 1.);
+  if (a.w > n) a.z = q.z / q.w * a.w; a.z -= bias * a.w; gl_Position = a; vC = color; vAt = at; vS = side.x;
 }`;
 const LINE_F = `
-uniform float alpha, dash, until, fade; uniform vec3 paper; varying vec3 vC; varying float vAt, vS;
-void main() { if (vAt > until) discard; if (dash > 0. && fract(vAt / dash) > .55) discard; float e = abs(vS), w = fwidth(vS) * 1.4; gl_FragColor = vec4(mix(vC, paper, fade), alpha * (1. - smoothstep(1. - w, 1., e))); }`;
-/** strips: [{p: [[x,y,z]…], off?: [[x,y,z]…], at?: […], col: (i) => [r,g,b]}] */
+uniform float alpha, dash, until, fade; uniform vec3 paper, fogC; uniform vec2 fog; varying vec3 vC; varying float vAt, vS, vD;
+void main() { if (vAt > until) discard; if (dash > 0. && fract(vAt / dash) > .55) discard; float e = abs(vS), w = fwidth(vS) * 1.4; gl_FragColor = vec4(mix(mix(vC, paper, fade), fogC, smoothstep(fog.x, fog.y, vD)), alpha * (1. - smoothstep(1. - w, 1., e))); }`;
+/** what all materials share: the haze in the distance */
+const HAZE = { c: { value: new T.Vector3(1, 1, 1) }, r: { value: new T.Vector2(1e6, 2e6) } };
+/** strips: [{p: [[x,y,z]…], off?: [[x,y,z]…], at?: […], cell?: […], col: (i) => [r,g,b]}]; cell: which part of its tile each piece is in */
 function lineMesh(strips, o) {
-  const pos = [], oth = [], off = [], offo = [], side = [], col = [], at = [], idx = []; let n = 0; const O = [0, 0, 0];
+  let m = 0; for (const s of strips) m += s.p.length - 1; const V = (k) => new Float32Array(m * 4 * k), pos = V(3), oth = V(3), off = V(3), offo = V(3), side = V(2), col = V(3), at = V(1), cells = strips.length && strips[0].cell ? new Uint8Array(m) : null, O = [0, 0, 0]; let n = 0, q = 0;
   for (const s of strips) for (let i = 1; i < s.p.length; i++) {
     const a = s.p[i - 1], b = s.p[i], oa = s.off ? s.off[i - 1] : O, ob = s.off ? s.off[i] : O, ca = s.col(i - 1), cb = s.col(i), ta = s.at ? s.at[i - 1] : 0, tb = s.at ? s.at[i] : 0;
-    for (const [p, q, u, v, c, e, w] of [[a, b, oa, ob, ca, ta, 1], [b, a, ob, oa, cb, tb, -1]]) for (const k of [1, -1]) { pos.push(...p); oth.push(...q); off.push(...u); offo.push(...v); side.push(k, w); col.push(...c); at.push(e); }
-    idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); n += 4;
+    for (let e = 0; e < 4; e++) { const f = e < 2; pos.set(f ? a : b, n * 3); oth.set(f ? b : a, n * 3); off.set(f ? oa : ob, n * 3); offo.set(f ? ob : oa, n * 3); col.set(f ? ca : cb, n * 3); side[n * 2] = e % 2 ? -1 : 1; side[n * 2 + 1] = f ? 1 : -1; at[n++] = f ? ta : tb; }
+    if (cells) cells[q] = s.cell[i - 1]; q++;
   }
-  const g = new T.BufferGeometry(), f = (a, k) => new T.Float32BufferAttribute(a, k);
-  g.setAttribute("position", f(pos, 3)); g.setAttribute("other", f(oth, 3)); g.setAttribute("off", f(off, 3)); g.setAttribute("offo", f(offo, 3)); g.setAttribute("side", f(side, 2)); g.setAttribute("color", f(col, 3)); g.setAttribute("at", f(at, 1)); g.setIndex(idx);
-  const u = { res: { value: new T.Vector2(1, 1) }, px: { value: o.px }, world: { value: o.world || 0 }, scale: { value: 1 }, bias: { value: o.bias || 0 }, alpha: { value: o.alpha == null ? 1 : o.alpha }, dash: { value: o.dash || 0 }, until: { value: 1e12 }, most: { value: 9 }, fade: { value: 0 }, paper: { value: new T.Color(.5, .5, .5) } };
-  const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: LINE_V, fragmentShader: LINE_F, transparent: true, depthWrite: false, side: T.DoubleSide, depthTest: o.depth !== false }));
-  m.frustumCulled = false; m.renderOrder = o.order || 1; m.userData.line = o; return m;
+  const g = new T.BufferGeometry(), f = (k, a, w) => g.setAttribute(k, new T.BufferAttribute(a, w)); f("position", pos, 3); f("other", oth, 3); f("off", off, 3); f("offo", offo, 3); f("side", side, 2); f("color", col, 3); f("at", at, 1); g.setIndex(segIndex(m, cells, null));
+  const u = { res: { value: new T.Vector2(1, 1) }, px: { value: o.px }, world: { value: o.world || 0 }, scale: { value: 1 }, bias: { value: o.bias || 0 }, pull: { value: o.pull || 0 }, alpha: { value: o.alpha == null ? 1 : o.alpha }, dash: { value: o.dash || 0 }, until: { value: 1e12 }, most: { value: 9 }, fade: { value: 0 }, paper: { value: new T.Color(.5, .5, .5) }, fogC: HAZE.c, fog: HAZE.r };
+  const M = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: LINE_V, fragmentShader: LINE_F, transparent: true, depthWrite: false, side: T.DoubleSide, depthTest: o.depth !== false }));
+  M.frustumCulled = false; M.renderOrder = o.order || 1; M.userData = { line: o, m, cells }; return M;
 }
+/** the triangles of a line mesh of m pieces, without those in the hidden parts */
+function segIndex(m, cells, hide) { const idx = new Uint32Array(m * 6); let k = 0; for (let i = 0; i < m; i++) { if (hide && cells && hide.has(cells[i])) continue; const n = i * 4; idx[k++] = n; idx[k++] = n + 1; idx[k++] = n + 2; idx[k++] = n + 2; idx[k++] = n + 1; idx[k++] = n + 3; } return new T.BufferAttribute(k === idx.length ? idx : idx.slice(0, k), 1); }
 const rgb = (hex) => { const c = new T.Color(); c.setHex(hex, T.LinearSRGBColorSpace); return [c.r, c.g, c.b]; };   // the line shader writes screen colours
 
 const css = (hex) => "#" + hex.toString(16).padStart(6, "0");
+const KY = RAD * 6371008.8, KEY = (i, j) => (i + 5000) * 20000 + j + 10000;
+const MESH = [128, 128, 128], CELLS = [16, 4, 1], DROP = [900, 300, 90];         // of each level: steps a side, parts a side that can give way to finer tiles, depth of its skirt
+/** the triangles of a tile (with only every e-th point from very far away), part by part, each with a skirt so no gap shows where a finer tile meets a coarser one */
+const shapeOf = (() => {
+  const had = {}; return (n, c, e = 1) => had[n + "/" + c + "/" + e] || (had[n + "/" + c + "/" + e] = (() => {
+    const W = n + 1, s = n / c, from = [], parts = [];
+    for (let y = 0; y < c; y++) for (let x = 0; x < c; x++) {
+      const idx = []; for (let j = y * s; j < y * s + s; j += e) for (let i = x * s; i < x * s + s; i += e) { const k = j * W + i; idx.push(k, k + W * e, k + e, k + e, k + W * e, k + W * e + e); }
+      const ring = []; for (let i = 0; i < s; i++) ring.push((y * s) * W + x * s + i); for (let j = 0; j < s; j++) ring.push((y * s + j) * W + x * s + s); for (let i = s; i > 0; i--) ring.push((y * s + s) * W + x * s + i); for (let j = s; j > 0; j--) ring.push((y * s + j) * W + x * s);
+      const a = W * W + from.length; from.push(...ring); for (let i = 0; i < ring.length; i += e) { const t = (i + e) % ring.length; idx.push(ring[i], ring[t], a + i, ring[t], a + t, a + i); } parts.push(new Uint32Array(idx));
+    }
+    const join = (hide) => { let m = 0; parts.forEach((p, i) => { if (!hide || !hide.has(i)) m += p.length; }); const out = new Uint32Array(m); m = 0; parts.forEach((p, i) => { if (!hide || !hide.has(i)) { out.set(p, m); m += p.length; } }); return out; };
+    return { from: new Uint32Array(from), join, all: new T.BufferAttribute(join(null), 1) };
+  })());
+})();
+
 class Map3D {
   constructor(canvas, labels, o = {}) {
     T.ColorManagement.enabled = false;
-    this.cv = canvas; this.lb = labels; this.light = !!o.light; this.C = this.light ? THEME.light : THEME.dark; this.onTap = o.onTap;
+    this.cv = canvas; this.lb = labels; this.o = o; this.light = !!o.light; this.C = this.light ? THEME.light : THEME.dark; this.onTap = o.onTap;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    r.outputColorSpace = T.LinearSRGBColorSpace; r.setClearColor(this.C.sky); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    this.cam = new T.PerspectiveCamera(38, 1, 10, 60000); this.scene = new T.Scene(); this.lines = []; this.track = null;
+    r.outputColorSpace = T.LinearSRGBColorSpace; r.setClearColor(this.C.sky); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); HAZE.c.value.set(...rgb(this.C.sky));
+    this.cam = new T.PerspectiveCamera(38, 1, 10, 60000); this.scene = new T.Scene(); this.lines = new Set(); this.track = null;
     this.scene.add(new T.HemisphereLight(0xffffff, this.light ? 0xb9c2cf : 0x555c66, 2.1)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-.6, .8, -.3); this.scene.add(sun);
-    this.at = { x: 0, y: 0, dist: 9000, az: 20, tilt: 42 }; this.to = Object.assign({}, this.at); this.s = 1; this.dirty = 2; this.clock = 0; this.hot = 0;
-    this.puck = this.makePuck(); this.scene.add(this.puck); this.gestures();
+    this.P = Area.proj(46.6, 10.4); this.at = { x: 0, y: 0, dist: 620000, az: 0, tilt: 62 }; this.to = Object.assign({}, this.at); this.s = 1; this.dirty = 2; this.clock = 0; this.hot = 0;
+    this.index = null; this.tiles = [new Map(), new Map(), new Map()]; this.near = new Map(); this.far = new Map(); this.labels = []; this.names = []; this.lifts = []; this.jobs = new Map(); this.job = 0; this.failed = new Map(); this.open = 0;
+    this.makeCarriers(); this.puck = this.makePuck(); this.scene.add(this.puck); this.gestures(); this.start();
     new ResizeObserver(() => this.size()).observe(canvas.parentElement); this.size();
   }
   size() { const b = this.cv.parentElement.getBoundingClientRect(); if (!b.width || !b.height) return; this.W = b.width; this.H = b.height; this.r.setSize(b.width, b.height, false); this.cam.aspect = b.width / b.height; this.cam.updateProjectionMatrix(); this.dirty = 2; }
   run(on) { if (on === !!this.raf) return; if (!on) { cancelAnimationFrame(this.raf); this.raf = 0; return; } this.last = 0; const f = (t) => { this.raf = requestAnimationFrame(f); this.frame(t); }; this.raf = requestAnimationFrame(f); }
-
-  // ---------- the mountain ----------
-  setArea(meta, grid) {
-    if (this.world) { this.scene.remove(this.world); this.world.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); this.nmap && this.nmap.dispose(); }
-    this.lines = []; this.area = meta; this.grid = grid; this.world = new T.Group(); this.scene.add(this.world); this.setTrack(null);
-    const b = meta.box, span = Math.max(b[2] - b[0], b[3] - b[1]), cell = Math.max(grid.step, span / 360), nx = Math.round((b[2] - b[0]) / cell) + 1, ny = Math.round((b[3] - b[1]) / cell) + 1;
-    const H = Area.sampler(grid), hh = new Float32Array(nx * ny), cx = (b[2] - b[0]) / (nx - 1), cy = (b[3] - b[1]) / (ny - 1);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) hh[j * nx + i] = H(b[0] + i * cx, b[3] - j * cy);
-    // the height of the drawn surface itself, so that lines lie on it
-    this.h = (x, y) => {
-      const u = Math.max(0, Math.min(nx - 1.001, (x - b[0]) / cx)), v = Math.max(0, Math.min(ny - 1.001, (b[3] - y) / cy)), i = u | 0, j = v | 0, p = u - i, q = v - j, k = j * nx + i;
-      return p + q < 1 ? hh[k] + (hh[k + 1] - hh[k]) * p + (hh[k + nx] - hh[k]) * q : hh[k + nx + 1] + (hh[k + nx] - hh[k + nx + 1]) * (1 - p) + (hh[k + 1] - hh[k + nx + 1]) * (1 - q);
-    };
-    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = new Uint32Array((nx - 1) * (ny - 1) * 6); let n = 0;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; pos.set([b[0] + i * cx, hh[k], -(b[3] - j * cy)], k * 3); uv.set([i / (nx - 1), j / (ny - 1)], k * 2); }
-    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i; idx.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], n); n += 6; }
-    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(idx, 1));
-    this.world.add(new T.Mesh(g, this.snow(grid, meta)));
-    // the cut sides of the block
-    const floor = this.floor = grid.lo - Math.max(160, span * .025), sp = [], si = []; let m = 0;
-    const edge = (list) => { for (const k of list) { sp.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2], pos[k * 3], floor, pos[k * 3 + 2]); } for (let i = 0; i < list.length - 1; i++) { const a = m + i * 2; si.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } m += list.length * 2; };
-    const row = (j) => Array.from({ length: nx }, (_, i) => j * nx + i), colm = (i) => Array.from({ length: ny }, (_, j) => j * nx + i);
-    edge(row(0)); edge(row(ny - 1)); edge(colm(0)); edge(colm(nx - 1));
-    const sg = new T.BufferGeometry(); sg.setAttribute("position", new T.Float32BufferAttribute(sp, 3)); sg.setIndex(si);
-    this.world.add(new T.Mesh(sg, new T.MeshBasicMaterial({ color: this.C.side, side: T.DoubleSide })));
-    this.buildRuns(meta); this.buildLifts(meta); this.buildLabels(meta);
-    this.home = { x: 0, y: 0, dist: span * .6 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect), az: 18, tilt: 56 }; this.at = Object.assign({}, this.home, { dist: this.home.dist * 1.25, az: -8 }); this.to = Object.assign({}, this.home); this.dirty = 2;
+  /** which tiles there are; asked again until the phone has them or is online */
+  async start() {
+    if ((this.index && !this.part) || this.asking) return; this.asking = true;
+    try { const parts = await this.o.index(); this.index = [0, 1, 2].map((z) => { const s = new Set(); for (const p of parts) if (p) for (let k = 0; k < p[z].length; k += 2) s.add(KEY(p[z][k], p[z][k + 1])); return s; }); this.part = parts.some((p) => !p); this.picked = 0; this.failed.clear(); this.dirty = 2; if (this.onMove) this.onMove(); } catch {} this.asking = false;
   }
-  /** where the forest ends, in metres: by the latitude, kept between this area's valley and its tops */
-  treeLine(lo, hi) { return Math.max(lo + (hi - lo) * .22, Math.min(lo + (hi - lo) * .6, 4700 - 60 * Math.abs(this.area.lat0))); }
-  /** the ground: forest in the valley, rock where it is steep, snow above, in soft light from the north-west, out of the full survey grid (finer than the mesh), with faint height lines */
-  snow(g, meta) {
-    const { w, h, q, step } = g, d = new Uint8Array(w * h * 4), R = Math.max(3, Math.round(260 / step)), blur = new Float32Array(w * h), tmp = new Float32Array(w * h);
-    for (let j = 0; j < h; j++) { let s = 0; for (let i = -R; i < w; i++) { s += q[j * w + Math.min(w - 1, i + R)]; if (i - R - 1 >= -R) s -= q[j * w + Math.max(0, i - R - 1)]; if (i >= 0) tmp[j * w + i] = s / Math.min(2 * R + 1, i + R + 1 + 0); } }
-    for (let i = 0; i < w; i++) { let s = 0, c = 0; for (let j = 0; j < h + R; j++) { if (j < h) { s += tmp[j * w + i]; c++; } if (j - 2 * R - 1 >= 0) { s -= tmp[(j - 2 * R - 1) * w + i]; c--; } if (j - R >= 0) blur[(j - R) * w + i] = s / c; } }
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const k = j * w + i, a = (q[j * w + Math.min(w - 1, i + 1)] - q[j * w + Math.max(0, i - 1)]) / 8 / step, b = (q[Math.min(h - 1, j + 1) * w + i] - q[Math.max(0, j - 1) * w + i]) / 8 / step, l = Math.hypot(a, b, 1);
-      d[k * 4] = (-a / l * .5 + .5) * 255; d[k * 4 + 1] = (-b / l * .5 + .5) * 255; d[k * 4 + 2] = Math.max(0, Math.min(255, 128 + (q[k] - blur[k]) / 4 * 1.1)); d[k * 4 + 3] = 255;
+  /** there is more on the phone, or the internet is back */
+  renew() { this.part = true; this.failed.clear(); if (!this.names.length) this.named = false; this.start(); }
+  /** the ski areas as labels: each at the one of its places that is nearest to its middle */
+  async nameAreas() {
+    if (this.named) return; this.named = true;
+    try {
+      this.names = (await this.o.areas()).filter((a) => a[4] > 1).map((a) => {
+        const c = a[5].reduce((q, p) => [q[0] + p[0] / a[5].length, q[1] + p[1] / a[5].length], [0, 0]), off = (p, q) => Math.hypot(p[0] - q[0], (p[1] - q[1]) * .7), m = a[5].reduce((p, q) => (off(q, c) < off(p, c) ? q : p));
+        return { t: a[0].split(/[,(]/)[0].trim(), c: "ar", area: a, lat: m[0] / 100, lon: m[1] / 100, up: 60, w: 100 + a[4], wide: Math.max(...a[5].map((p) => off(p, m))) * 1112 };
+      });
+    } catch { setTimeout(() => { this.named = false; }, 4000); }
+  }
+
+  // ---------- places ----------
+  place(c) { const p = this.P.xy(c.lat, c.lon), k = Math.cos(this.P.lat0 * RAD) / Math.cos(c.lat * RAD); c.ox = p[0]; c.oz = -p[1]; c.sx = k; if (c.group) { c.group.position.set(p[0], 0, -p[1]); c.group.scale.set(k, 1, 1); c.group.updateMatrixWorld(true); } return c; }
+  /** the anchor follows the camera: positions stay exact near it, and numbers small */
+  anchor(lat, lon) {
+    const old = this.P; this.P = Area.proj(lat, lon); for (const v of [this.at, this.to]) { const q = old.ll(v.x, v.y); [v.x, v.y] = this.P.xy(q[0], q[1]); }
+    for (const z of this.tiles) for (const t of z.values()) if (t.group) this.place(t); for (const c of this.near.values()) this.place(c); for (const c of this.far.values()) this.place(c); if (this.track) this.place(this.track); this.built = 0; this.dirty = 2;
+  }
+  /** the height of the drawn ground (metres, of the finest tile that is here); undefined = none yet */
+  ground(lat, lon, most = 2) {
+    for (let z = most; z >= 0; z--) {
+      const L = Ground.LV[z], i = Math.floor(lat / L.a), j = Math.floor(lon / L.b), t = this.tiles[z].get(KEY(i, j)); if (!t || !t.hh) continue;
+      const n = MESH[z], W = n + 1, u = Math.min(n - 1e-4, (lon / L.b - j) * n), v = Math.min(n - 1e-4, (i + 1 - lat / L.a) * n), x = u | 0, y = v | 0, p = u - x, q = v - y, k = y * W + x, h = t.hh;
+      return p + q < 1 ? h[k] + (h[k + 1] - h[k]) * p + (h[k + W] - h[k]) * q : h[k + W + 1] + (h[k + W] - h[k + W + 1]) * (1 - p) + (h[k + 1] - h[k + W + 1]) * (1 - q);
     }
-    const tex = this.nmap = new T.DataTexture(d, w, h, T.RGBAFormat); tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
-    const C = this.C, v = (a) => new T.Vector3(...a);
+  }
+  /** there is ground in the middle of the map, but it can't be had now */
+  lost() { const c = this.P.ll(this.to.x, this.to.y), i = Math.floor(c[0] / Ground.LV[0].a), j = Math.floor(c[1] / Ground.LV[0].b); return this.has(0, i, j) && this.failed.has("0/" + KEY(i, j)) && this.ground(c[0], c[1]) == null; }
+  h(x, y) { const p = this.P.ll(x, y), g = this.ground(p[0], p[1]); return g == null ? 0 : g; }
+
+  // ---------- the ground ----------
+  worker(msg, buf) {
+    if (!this.wk) { this.wk = new Worker("ground.js"); this.wk.onmessage = (e) => { const j = this.jobs.get(e.data.id); this.jobs.delete(e.data.id); if (j) e.data.err ? j[1](new Error(e.data.err)) : j[0](e.data); }; this.wk.onerror = () => { for (const j of this.jobs.values()) j[1](new Error("worker")); this.jobs.clear(); }; }
+    return new Promise((ok, no) => { const id = ++this.job; this.jobs.set(id, [ok, no]); this.wk.postMessage(Object.assign({ id }, msg), [buf]); });
+  }
+  has(z, i, j) { return !!this.index && this.index[z].has(KEY(i, j)); }
+  /** a tile's heights and picture: a promise, the same one for everybody who asks */
+  load(z, i, j) {
+    const k = KEY(i, j), had = this.tiles[z].get(k); if (had) return had.p;
+    const L = Ground.LV[z], t = { z, i, j, k, lat: (i + .5) * L.a, lon: (j + .5) * L.b, used: performance.now(), hide: "" }; this.tiles[z].set(k, t);
+    t.p = (async () => {
+      this.open++;
+      try {
+        const raw = await this.o.tile(Ground.name(z, i, j)), d = await this.worker({ z, lat: t.lat, raw }, raw); if (this.tiles[z].get(k) !== t) throw new Error("gone");
+        const n = MESH[z], W = n + 1, f = Ground.N / n, hh = new Float32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) hh[y * W + x] = d.h[(y * f + 1) * Ground.M + x * f + 1];
+        t.d = d.d; t.hh = hh; this.picked = 0; this.dirty = 2; return t;
+      } catch (e) { if (this.tiles[z].get(k) === t) { this.tiles[z].delete(k); this.failed.set(z + "/" + k, performance.now()); } throw e; } finally { this.open--; }
+    })(); t.p.catch(() => {}); return t.p;
+  }
+  build(t) {
+    const L = Ground.LV[t.z], n = MESH[t.z], W = n + 1, S = shapeOf(n, CELLS[t.z]), m = W * W, all = m + S.from.length, pos = new Float32Array(all * 3), uv = new Float32Array(all * 2), w = L.b * KY * Math.cos(t.lat * RAD), h = L.a * KY;
+    for (let y = 0, k = 0; y < W; y++) for (let x = 0; x < W; x++, k++) { pos[k * 3] = (x / n - .5) * w; pos[k * 3 + 1] = t.hh[k]; pos[k * 3 + 2] = (y / n - .5) * h; uv[k * 2] = (x / n * Ground.N + .5) / (Ground.N + 1); uv[k * 2 + 1] = (y / n * Ground.N + .5) / (Ground.N + 1); }
+    S.from.forEach((k, i) => { const o = m + i; pos[o * 3] = pos[k * 3]; pos[o * 3 + 1] = pos[k * 3 + 1] - DROP[t.z]; pos[o * 3 + 2] = pos[k * 3 + 2]; uv[o * 2] = uv[k * 2]; uv[o * 2 + 1] = uv[k * 2 + 1]; });
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.setIndex(S.all);
+    const tex = new T.DataTexture(t.d, Ground.N + 1, Ground.N + 1, T.RGBAFormat); tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+    t.mesh = new T.Mesh(g, this.snow(tex, t)); t.tex = tex; t.group = new T.Group(); t.group.add(t.mesh); t.group.visible = false; this.scene.add(t.group); this.place(t);
+  }
+  /** the ground's colours: forest in the valleys, rock where it is steep, snow above, in soft light from the north-west, with faint height lines, and haze far away */
+  snow(tex, t) {
+    const C = this.C, v = (a) => ({ value: new T.Vector3(...a) }), L = Ground.LV[t.z];
     return new T.ShaderMaterial({
-      uniforms: { n: { value: tex }, lit: { value: v(C.lit) }, dark: { value: v(C.dark) }, ink: { value: v(C.line) }, lo: { value: meta.grid.lo }, hi: { value: meta.grid.hi }, tree: { value: this.treeLine(meta.grid.lo, meta.grid.hi) }, w0: { value: v(C.wood[0]) }, w1: { value: v(C.wood[1]) }, r0: { value: v(C.rock[0]) }, r1: { value: v(C.rock[1]) } },
-      vertexShader: "varying vec2 u; varying float h; void main() { u = uv; h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `uniform sampler2D n; uniform vec3 lit, dark, ink, w0, w1, r0, r1; uniform float lo, hi, tree; varying vec2 u; varying float h;
+      uniforms: { n: { value: tex }, lit: v(C.lit), dark: v(C.dark), ink: v(C.line), w0: v(C.wood[0]), w1: v(C.wood[1]), r0: v(C.rock[0]), r1: v(C.rock[1]), geo: { value: new T.Vector4((t.i + 1) * L.a, t.j * L.b, L.a, L.b) }, raise: { value: [2.6, 1.6, 1][t.z] }, fogC: HAZE.c, fog: HAZE.r },
+      vertexShader: `uniform vec4 geo; varying vec2 u; varying float h, vD, tree, gone;
+        void main() {
+          u = uv; h = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p;
+          // where the forest ends: lower towards the poles, higher in dry North America, lower in snowy Japan
+          float la = abs(geo.x - uv.y * geo.z), lo = geo.y + uv.x * geo.w;
+          tree = clamp(4700. - 60. * la + 900. * smoothstep(-121., -116., lo) * (1. - smoothstep(-104., -98., lo)) - 1050. * smoothstep(125., 133., lo) * (1. - smoothstep(148., 155., lo)), 350., 3600.);
+          // from far away the Alps stand alone, with a soft edge
+          float north = geo.x - uv.y * geo.z - 46., east = lo - 10.8, edge = max(abs(north) * 1.4 - 3.92, abs(east) - 6.);
+          gone = abs(north) < 9. && abs(east) < 13. ? smoothstep(4e5, 1.2e6, vD) * max(smoothstep(-.9, -.1, edge), .8 - .8 * smoothstep(250., 750., h)) : 0.;
+        }`,
+      fragmentShader: `uniform sampler2D n; uniform vec3 lit, dark, ink, w0, w1, r0, r1, fogC; uniform vec2 fog; uniform float raise; varying vec2 u; varying float h, vD, tree, gone;
         float ring(float e) { float f = h / e, w = fwidth(f); return (1. - smoothstep(0., 1.3, abs(fract(f - .5) - .5) / max(w, 1e-6))) * (1. - smoothstep(.12, .45, w)); }
         void main() {
-          vec4 t = texture2D(n, u); vec3 m = vec3(t.r * 2. - 1., t.g * 2. - 1., 0.); m.z = sqrt(max(0., 1. - dot(m.xy, m.xy)));
+          vec4 t = texture2D(n, u); vec3 m = vec3(t.r * 2. - 1., t.g * 2. - 1., 0.); m.z = sqrt(max(.02, 1. - dot(m.xy, m.xy)));
           float a = dot(m, normalize(vec3(-.62, -.55, .72))), b = dot(m, normalize(vec3(.7, -.1, .75)));
-          float s = .96 * clamp(.02 + .74 * smoothstep(-.15, 1.1, a) + .16 * b + (t.b - .5) * .45 + (h - lo) / (hi - lo) * .1, 0., 1.);
-          vec3 c = mix(dark, lit, s); float steep = 1. - m.z, e = h + (t.b - .5) * 520.;
-          c = mix(c, mix(w0, w1, s), .86 * (1. - smoothstep(tree - 260., tree + 110., e)) * (1. - smoothstep(.22, .42, steep)));
-          c = mix(c, mix(r0, r1, s), .85 * smoothstep(.17, .36, steep)); c = mix(c, ink, ring(100.) * .13 + ring(500.) * .14); gl_FragColor = vec4(c, 1.);
+          float s = .96 * clamp(.02 + .74 * smoothstep(-.15, 1.1, a) + .16 * b + (t.b - .5) * .45 + smoothstep(300., 3400., h) * .1, 0., 1.);
+          vec3 c = mix(dark, lit, s); float steep = (1. - m.z) * mix(1., raise, .5), e = h + (t.b - .5) * 520.;
+          float wood = (1. - smoothstep(tree - 260., tree + 110., e)) * (1. - smoothstep(.22, .42, steep)); vec3 green = mix(w0, w1, s); green = mix(green, w1 * 1.12, .45 * (1. - smoothstep(.0005, .012, 1. - m.z)));
+          c = mix(c, green, .86 * wood); c = mix(c, mix(r0, r1, s), .85 * smoothstep(.17, .36, steep)); c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD)));
+          gl_FragColor = vec4(mix(c, fogC, max(gone, smoothstep(fog.x, fog.y, vD))), 1.);
         }`,
     });
   }
-  on(x, y, up = 0) { return [x, this.h(x, y) + up, -y]; }
-  /** a line laid on the ground with a point at least every `every` metres */
-  drape(line, every = 18, up = 2) {
-    const s = Area.cum(line), L = s[s.length - 1], n = Math.max(1, Math.ceil(L / every)), out = [], b = this.area.box;
-    for (let i = 0; i <= n; i++) { const p = Area.along(line, s, L * i / n); if (p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]) out.push(this.on(p[0], p[1], up)); }
-    return out;
-  }
-  addLine(strips, o) { const m = lineMesh(strips.filter((s) => s.p.length > 1), o); this.world.add(m); this.lines.push(m); return m; }
-  buildRuns(meta) {
-    const hex = (d) => rgb(this.C.runs[d] != null ? this.C.runs[d] : this.C.runs[""]);
-    const make = (r) => { const c = hex(r.diff); return { p: this.drape(r.line), col: () => c }; };
-    const areas = meta.runs.filter((r) => r.area), rows = meta.runs.filter((r) => !r.area);
-    if (areas.length) this.addLine(areas.map(make), { px: 1, world: 1.5, alpha: .22, bias: .00025, order: 1 });
-    if (rows.length) this.runLines = this.addLine(rows.map(make), { px: 1.7, world: 6, bias: .0003, order: 2 });
-    if (this.runLines) this.runLines.material.uniforms.paper.value.setRGB(...this.C.lit.map((v, i) => v * .7 + this.C.dark[i] * .3));
+  drop(z, t) { this.tiles[z].delete(t.k); if (t.group) { this.scene.remove(t.group); t.mesh.geometry.index = null; t.mesh.geometry.dispose(); t.mesh.material.dispose(); t.tex.dispose(); } }
+
+  /** which tiles and lifts belong on the screen now: loads, shows, hides and forgets */
+  pick(now) {
+    if (!this.index || this.part) { if (now - (this.asked || 0) > (this.index ? 60000 : 4000)) { this.asked = now; this.start(); } if (!this.index) return; }
+    this.nameAreas(); const c = this.P.ll(this.to.x, this.to.y), d = this.to.dist, kx = KY * Math.cos(c[0] * RAD), eye = this.cam.position, look = this.cam.getWorldDirection(new T.Vector3()), fl = Math.floor;
+    const around = (z, r, f) => {
+      const L = Ground.LV[z], i0 = fl((c[0] - r / KY) / L.a), i1 = fl((c[0] + r / KY) / L.a), j0 = fl((c[1] - r / kx) / L.b), j1 = fl((c[1] + r / kx) / L.b), half = Math.hypot(L.a * KY, L.b * kx) / 2, out = [];
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (f(i, j)) {
+        const x = ((j + .5) * L.b - c[1]) * kx, y = ((i + .5) * L.a - c[0]) * KY, far = Math.hypot(Math.max(0, Math.abs(x) - L.b * kx / 2), Math.max(0, Math.abs(y) - L.a * KY / 2)); if (far > r) continue;
+        const p = this.P.xy((i + .5) * L.a, (j + .5) * L.b), ahead = (p[0] - eye.x) * look.x + (-p[1] - eye.z) * look.z; if (far > 0 && ahead < -half) continue;       // behind the camera
+        out.push([far + Math.hypot(x, y) * .01, i, j]);
+      }
+      return out.sort((a, b) => a[0] - b[0]);
+    };
+    const R = [Math.min(1200000, d * 1.5 + 70000), d < 150000 ? d * .8 + 22000 : 0, d < 17000 ? d * .75 + 4500 : 0], most = [120, 30, 26], want = R.map((r, z) => (r ? around(z, r, (i, j) => this.has(z, i, j)).slice(0, most[z]) : []));
+    // coarse ones first: there is always something to see
+    for (const z of [0, 1, 2]) for (const [, i, j] of want[z]) { const t = this.tiles[z].get(KEY(i, j)); if (t) t.used = now; else if (this.open < 8 && now - (this.failed.get(z + "/" + KEY(i, j)) || -1e9) > 6000) this.load(z, i, j).catch(() => {}); }
+    const shown = [new Set(), new Set(), new Set()]; let made = 0, later = false;
+    for (const z of [0, 1, 2]) for (const [, i, j] of want[z]) { const t = this.tiles[z].get(KEY(i, j)); if (!t || !t.hh) continue; if (!t.group) { if (made > 2) { later = true; continue; } made++; this.build(t); this.dirty = 2; } shown[z].add(t); }
+    if (later) this.picked = 0;
+    // a coarser tile leaves out the parts a finer one draws: m x m of its n x n parts, from row i0 (from the south) and column j0
+    const hide = new Map(), cut = (z, i, j, i0, j0, m) => { const t = this.tiles[z].get(KEY(i, j)), n = CELLS[z]; if (!t || !shown[z].has(t)) return; if (!hide.has(t)) hide.set(t, new Set()); const s = hide.get(t); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) s.add((n - 1 - i0 - y) * n + j0 + x); };
+    for (const t of shown[1]) cut(0, fl(t.i / 4), fl(t.j / 4), (t.i - fl(t.i / 4) * 4) * 4, (t.j - fl(t.j / 4) * 4) * 4, 4);
+    for (const t of shown[2]) { cut(1, fl(t.i / 4), fl(t.j / 4), t.i - fl(t.i / 4) * 4, t.j - fl(t.j / 4) * 4, 1); cut(0, fl(t.i / 16), fl(t.j / 16), t.i - fl(t.i / 16) * 16, t.j - fl(t.j / 16) * 16, 1); }
+    for (const z of [0, 1, 2]) for (const t of this.tiles[z].values()) if (t.group) {
+      const on = shown[z].has(t); if (t.group.visible !== on) { t.group.visible = on; this.dirty = 2; } if (!on) continue;
+      const s = hide.get(t), e = z ? 1 : d > 900000 ? 4 : d > 250000 ? 2 : 1, k = (s ? [...s].sort((a, b) => a - b).join() : "") + (e > 1 ? "/" + e : ""); if (k !== t.hide) { const S = shapeOf(MESH[z], CELLS[z], e); t.hide = k; t.mesh.geometry.setIndex(s ? new T.BufferAttribute(S.join(s), 1) : S.all); this.dirty = 2; }
+    }
+    for (const [z, max] of [[0, 130], [1, 60], [2, 70]]) if (this.tiles[z].size > max) for (const t of [...this.tiles[z].values()].filter((t) => t.hh && !shown[z].has(t) && now - t.used > 8000).sort((a, b) => a.used - b.used).slice(0, this.tiles[z].size - max)) this.drop(z, t);
+    this.pickLifts(now, d, around);
   }
 
-  // ---------- lifts, built by themselves ----------
-  buildLifts(meta) {
-    const C = this.C, strips = [], rails = [], towers = [], halls = []; this.lifts = []; this.cars = [];
-    const shapes = carriers(C), mat = new T.MeshLambertMaterial({ vertexColors: true });
-    for (const L of meta.lifts) {
+  // ---------- lifts and pistes ----------
+  /** nearby: everything built; further away: lines, by the squares of the medium tiles */
+  pickLifts(now, d, around) {
+    const N = d < 13500 ? around(2, d * .75 + 2500, (i, j) => this.has(2, i, j)).slice(0, 20) : [], F = d < 110000 ? around(1, d * .75 + 14000, (i, j) => this.slopes(i, j)).slice(0, 26) : [], on = new Set(), onF = new Set();
+    for (const [, i, j] of N) { const k = KEY(i, j), c = this.near.get(k); if (c) { c.used = now; on.add(c); } else if (!this.making) this.makeNear(k, i, j, now); }
+    for (const [, i, j] of F) { const k = KEY(i, j), c = this.far.get(k); if (c) { c.used = now; onF.add(c); } else if (!this.drawing) this.makeFar(k, i, j, now); }
+    let turned = false; for (const c of this.near.values()) if (c.group.visible !== on.has(c)) { c.group.visible = on.has(c); turned = true; }
+    for (const c of this.far.values()) {
+      if (c.group.visible !== onF.has(c)) { c.group.visible = onF.has(c); this.dirty = 2; } if (!onF.has(c)) continue;
+      const s = new Set(); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const q = this.near.get(KEY(c.i * 4 + y, c.j * 4 + x)); if (q && on.has(q)) s.add((3 - y) * 4 + x); }
+      const k = [...s].join(); if (k !== c.hide) { c.hide = k; for (const m of c.lines) m.geometry.setIndex(segIndex(m.userData.m, m.userData.cells, s)); this.dirty = 2; }
+    }
+    if (turned) { const all = (k) => [...on].flatMap((c) => c[k]); this.lifts = all("lifts"); this.towers = all("towers"); this.halls = all("halls"); this.relabel(all("labels")); this.built = 0; this.dirty = 2; }
+    for (const [m, most] of [[this.near, 34], [this.far, 44]]) if (m.size > most) for (const [k, c] of [...m].filter(([, c]) => !c.group.visible && now - c.used > 6000).sort((a, b) => a[1].used - b[1].used).slice(0, m.size - most)) { m.delete(k); this.forget(c); }
+  }
+  forget(c) { this.scene.remove(c.group); for (const l of c.lines) { l.geometry.dispose(); l.material.dispose(); this.lines.delete(l); } for (const l of c.labels || []) if (l.el) l.el.remove(); }
+  slopes(i, j) { if (this.has(1, i, j)) return true; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (this.has(2, i * 4 + y, j * 4 + x)) return true; return false; }
+  chunk(z, i, j) {
+    const L = Ground.LV[z], c = { i, j, lat: (i + .5) * L.a, lon: (j + .5) * L.b, group: new T.Group(), lines: [], lifts: [], towers: [], halls: [], labels: [], places: [], hide: "", used: performance.now() }; c.P = Area.proj(c.lat, c.lon); c.box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b];
+    c.h = (x, y) => { const p = c.P.ll(x, y), g = this.ground(p[0], p[1], z); return g == null ? 0 : g; }; c.group.visible = false; this.place(c); this.scene.add(c.group); return c;
+  }
+  line(c, strips, o) { const m = lineMesh(strips, o); c.group.add(m); c.lines.push(m); this.lines.add(m); return m; }
+  /**
+   * lays a line on the ground with a point at least every `every` metres: a list of strips. With cut only the stretches inside that box of
+   * degrees, and for every piece of a strip (strip.cell) which of the tile's 4 x 4 parts it is in
+   */
+  drape(c, line, every, up, cut) {
+    const s = Area.cum(line), L = s[s.length - 1], n = Math.max(1, Math.ceil(L / every)), out = []; let cur = null, was = null, q = 1;
+    for (let i = 0; i <= n; i++) {
+      const d = L * i / n; while (q < line.length - 1 && s[q] < d) q++; const l = s[q] - s[q - 1], f = l ? Math.max(0, Math.min(1, (d - s[q - 1]) / l)) : 0, x = line[q - 1][0] + (line[q][0] - line[q - 1][0]) * f, y = line[q - 1][1] + (line[q][1] - line[q - 1][1]) * f, p = [x, c.h(x, y) + up, -y];
+      const g = cut && c.P.ll(x, y);
+      if (!cut || (g[0] >= cut[0] && g[0] < cut[2] && g[1] >= cut[1] && g[1] < cut[3])) {
+        if (!cur) { out.push(cur = []); cur.cell = []; if (was) cur.push(was); }
+        if (cut && cur.length) cur.cell.push(Math.min(3, (cut[2] - g[0]) / (cut[2] - cut[0]) * 4 | 0) * 4 + Math.min(3, (g[1] - cut[1]) / (cut[3] - cut[1]) * 4 | 0)); cur.push(p);
+      } else cur = null;
+      was = p;
+    }
+    return out.filter((r) => r.length > 1);
+  }
+  runHex(d) { return rgb(this.C.runs[d] != null ? this.C.runs[d] : this.C.runs[""]); }
+  async makeNear(k, i, j, now) {
+    if (now - (this.failed.get("n" + k) || -1e9) < 6000) return; this.making = true; let c = null;
+    try {
+      const L = Ground.LV[2], box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b], got = Area.within(await this.o.pieces(Area.pieceNames(...box)), box);
+      // a lift belongs to the tile its middle is in
+      const mine = got.lifts.filter((l) => { const x = (l.b[0] + l.b[2]) / 2, y = (l.b[1] + l.b[3]) / 2; return x >= box[0] && x < box[2] && y >= box[1] && y < box[3]; });
+      // the ground under all of it has to be here first
+      const need = new Map([[k, [i, j]]]); for (const l of mine) for (let a = Math.floor(l.b[0] / L.a); a <= Math.floor(l.b[2] / L.a); a++) for (let b = Math.floor(l.b[1] / L.b); b <= Math.floor(l.b[3] / L.b); b++) if (this.has(2, a, b)) need.set(KEY(a, b), [a, b]);
+      await Promise.all([...need.values()].map(([a, b]) => this.load(2, a, b)));
+      c = this.chunk(2, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), strips = [[], []];
+      for (const r of got.runs) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 24, 2, box)) strips[r.area ? 0 : 1].push({ p, col: () => col }); }
+      if (strips[0].length) this.line(c, strips[0], { px: 1, world: 1.5, alpha: .22, bias: .00025, order: 1 });
+      if (strips[1].length) this.line(c, strips[1], { px: 1.7, world: 6, bias: .0003, order: 2, run: true });
+      this.buildLifts(c, mine.map((l) => Area.lift(l, pts(l.g), pts(l.y), c.h)).filter(Boolean)); this.labelsOf(c, got, pts);
+      this.near.set(k, c); this.fade(); this.picked = 0;
+    } catch (e) { if (c) this.forget(c); this.failed.set("n" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lifts", e); }
+    this.making = false;
+  }
+  async makeFar(k, i, j, now) {
+    if (now - (this.failed.get("f" + k) || -1e9) < 6000) return; this.drawing = true; let c = null;
+    try {
+      const L = Ground.LV[1], box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b], z = this.has(1, i, j) ? 1 : 0, got = Area.within(await this.o.pieces(Area.pieceNames(...box)), box);
+      await this.load(z, z ? i : Math.floor(i / 4), z ? j : Math.floor(j / 4));
+      c = this.chunk(1, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), runs = [], lifts = [];
+      for (const r of got.runs) if (!r.area) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 130, 5, box)) runs.push({ p, cell: p.cell, col: () => col }); }
+      for (const l of got.lifts) if (l.type !== "magic_carpet") { const col = rgb(this.C.types[group(l.type)]); for (const p of this.drape(c, pts(l.g), 220, 14, box)) lifts.push({ p, cell: p.cell, col: () => col }); }
+      if (runs.length) this.line(c, runs, { px: 1.5, world: 6, order: 2, run: true, pull: 60, far: true }); if (lifts.length) this.line(c, lifts, { px: 1.7, world: 2, order: 3, pull: 70, far: true });
+      this.far.set(k, c); this.fade(); this.picked = 0;
+    } catch (e) { if (c) this.forget(c); this.failed.set("f" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lines", e); }
+    this.drawing = false;
+  }
+  /** with a day's track on the map the pistes step back */
+  fade() { for (const m of this.lines) if (m.userData.line.run) { m.material.uniforms.fade.value = this.track ? .6 : 0; m.material.uniforms.paper.value.setRGB(...this.C.lit.map((v, i) => v * .7 + this.C.dark[i] * .3)); } }
+  /** lifts, built by themselves: stations, pylons, cables; c: the chunk they belong to */
+  buildLifts(c, list) {
+    const C = this.C, strips = [], rails = [], towers = [], halls = []; c.lifts = [];
+    for (const L of list) {
       const k = LOOK[L.type] || LOOK.chair_lift, s = Area.cum(L.line), len = s[s.length - 1], pt = (d) => Area.along(L.line, s, d);
       const dir = (d) => { const a = pt(Math.max(0, d - 6)), b = pt(Math.min(len, d + 6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
       const o = { id: L.id, L, k, s, len, path: null, hex: C.types[group(L.type)] }, cable = rgb(o.hex);
       if (!k.up) {                                                              // on the ground: carpets and funiculars
-        const p = this.drape(L.line, 15, 3); rails.push({ p, col: () => cable });
+        const p = this.drape(c, L.line, 15, 3)[0]; rails.push({ p, col: () => cable });
         if (L.type === "funicular") { o.path = { d: p.map((_, i) => len * i / (p.length - 1)), g: p, up: p.map(() => 4) }; o.cars = 2; }
       } else {
         // pylons: the surveyed ones where the map knows them, else spread evenly; more wherever the cable would touch the ground
         const top = k.up, sagOf = (l) => k.sag * l * (l / 1000 + .6);
         let m = [0].concat(L.pylons.length >= 2 || (L.pylons.length && L.type === "cable_car") ? L.pylons : Array.from({ length: Math.max(0, Math.round(len / k.span) - 1) }, (_, i, n = Math.round(len / k.span)) => len * (i + 1) / n)).concat(len);
         m = m.filter((d, i) => !i || d - m[i - 1] > 12 || i === m.length - 1);
-        const g = new Map(), high = (d) => { if (!g.has(d)) g.set(d, this.h(...pt(d))); return g.get(d) + (d === 0 || d === len ? Math.min(top, 5) : top); };
+        const g = new Map(), high = (d) => { if (!g.has(d)) g.set(d, c.h(...pt(d))); return g.get(d) + (d === 0 || d === len ? Math.min(top, 5) : top); };
         for (let round = 0; round < 7; round++) {
           const more = [];
           for (let i = 1; i < m.length; i++) {
             const a = m[i - 1], b = m[i], l = b - a, sag = sagOf(l); let worst = 0, wd = 0;
-            for (let e = 1; e < 12; e++) { const f = e / 12, d = a + l * f, c = this.h(...pt(d)) + Math.min(4.5, top * .5) - (high(a) + (high(b) - high(a)) * f - 4 * sag * f * (1 - f)); if (c > worst) { worst = c; wd = d; } }
+            for (let e = 1; e < 12; e++) { const f = e / 12, d = a + l * f, y = c.h(...pt(d)) + Math.min(4.5, top * .5) - (high(a) + (high(b) - high(a)) * f - 4 * sag * f * (1 - f)); if (y > worst) { worst = y; wd = d; } }
             if (worst > 0 && l > 50) more.push(Math.max(a + 25, Math.min(b - 25, wd)));
           }
           if (!more.length) break; m = m.concat(more).sort((a, b) => a - b);
@@ -204,113 +353,128 @@ class Map3D {
         m.slice(1, -1).forEach((at, i) => { const p = pt(at), r = dir(at); towers.push({ i, x: p[0], y: g.get(at), z: -p[1], rot: Math.atan2(r[1], r[0]), up: top, half: k.half, span: len / m.length }); });
         o.cars = k.gap ? 0 : 2;
       }
-      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), z = k === LOOK.drag_lift ? .45 : L.type === "chair_lift" ? .8 : 1.1; halls.push({ x: p[0], y: this.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]), z0: z, hex: o.hex }); }
-      o.mid = pt(len * .5); o.phase = (L.id % 997) / 997 * 300; this.lifts.push(o);
+      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), z = k === LOOK.drag_lift ? .45 : L.type === "chair_lift" ? .8 : 1.1; halls.push({ x: p[0], y: c.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]), z0: z, hex: o.hex }); }
+      o.mid = pt(len * .5); o.phase = (L.id % 997) / 997 * 300; o.c = c; c.lifts.push(o);
     }
-    if (rails.length) this.addLine(rails, { px: 1.6, world: 3, alpha: .9, bias: .0004, order: 3 });
-    if (strips.length) this.cables = this.addLine(strips, { px: 1.7, world: .16, alpha: .95, bias: .0002, order: 3 });
-    const inst = (g, n) => { const m = new T.InstancedMesh(g, mat, Math.max(1, n)); m.frustumCulled = false; m.count = 0; this.world.add(m); return m; };
-    this.towers = towers; this.halls = halls;
-    this.mTower = inst(merge([[new T.CylinderGeometry(.42, .7, 1, 8).translate(0, .5, 0), C.lift]]), towers.length);
-    this.mArm = inst(merge([[box(.5, .5, 1), C.lift]]), towers.length); this.mHall = inst(stationShape(C), halls.length);
-    this.mCars = {}; for (const c of ["cabin", "chair", "bar"]) this.mCars[c] = inst(shapes[c], 2600);
-    this.built = 0;
+    if (rails.length) this.line(c, rails, { px: 1.6, world: 3, alpha: .9, bias: .0004, order: 3 });
+    if (strips.length) this.line(c, strips, { px: 1.7, world: .16, alpha: .95, bias: .0002, order: 3, cable: true });
+    for (const t of towers) t.c = c; for (const t of halls) t.c = c; c.towers = towers; c.halls = halls;
+  }
+  /** one mesh each for all pylons, stations and cabins nearby */
+  makeCarriers() {
+    const C = this.C, shapes = carriers(C), mat = new T.MeshLambertMaterial({ vertexColors: true }), inst = (g, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; };
+    this.towers = []; this.halls = []; this.mTower = inst(merge([[new T.CylinderGeometry(.42, .7, 1, 8).translate(0, .5, 0), C.lift]]), 5000); this.mArm = inst(merge([[box(.5, .5, 1), C.lift]]), 5000); this.mHall = inst(stationShape(C), 1400);
+    this.mCars = {}; for (const c of ["cabin", "chair", "bar"]) this.mCars[c] = inst(shapes[c], 2600); this.built = 0;
+    for (const m of [this.mHall, ...Object.values(this.mCars)]) m.setColorAt(0, new T.Color(1, 1, 1));
   }
   /** lifts keep a readable size from far away: everything on the cable grows with the distance */
   placeLifts(s) {
     const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(); let n = 0;
-    const put = (mesh, i, x, y, zz, rot, sx, sy, sz) => { mesh.setMatrixAt(i, m.compose(p.set(x, y, zz), q.setFromEuler(e.set(0, rot, 0)), z.set(sx, sy, sz))); };
-    for (const t of this.towers) { if (t.i % Math.ceil(30 * s / t.span)) continue; put(this.mTower, n, t.x, t.y - 2, t.z, t.rot, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t.x, t.y + t.up * s, t.z, t.rot, s * .8, s * .8, t.half * 2.3 * s); n++; }
+    const put = (mesh, i, t, y, sx, sy, sz) => { mesh.setMatrixAt(i, m.compose(p.set(t.c.ox + t.x * t.c.sx, y, t.c.oz + t.z), q.setFromEuler(e.set(0, t.rot, 0)), z.set(sx, sy, sz))); };
+    for (const t of this.towers) { if (n >= 5000) break; if (t.i % Math.ceil(30 * s / t.span)) continue; put(this.mTower, n, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t, t.y + t.up * s, s * .8, s * .8, t.half * 2.3 * s); n++; }
     this.mTower.count = this.mArm.count = n; n = 0;
-    for (const t of this.halls) { const k = t.z0 * Math.min(s, 6); this.mHall.setColorAt(n, tint.setHex(t.hex)); put(this.mHall, n++, t.x, t.y - .6 * k, t.z, t.rot, k, k, k); } this.mHall.count = n; if (this.mHall.instanceColor) this.mHall.instanceColor.needsUpdate = true;
+    for (const t of this.halls) { if (n >= 1400) break; const k = t.z0 * Math.min(s, 6); this.mHall.setColorAt(n, tint.setHex(t.hex)); put(this.mHall, n++, t, t.y - .6 * k, k, k, k); } this.mHall.count = n; this.mHall.instanceColor.needsUpdate = true;
     for (const a of [this.mTower, this.mArm, this.mHall]) a.instanceMatrix.needsUpdate = true;
   }
   placeCars(s) {
-    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(), n = { cabin: 0, chair: 0, bar: 0 };
+    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(), n = { cabin: 0, chair: 0, bar: 0 }, reach = this.at.dist * 1.3 + 3000;
     for (const o of this.lifts) {
-      if (!o.path || !o.k.car) continue;
+      const C = o.c; if (!o.path || !o.k.car || Math.hypot(C.ox + o.mid[0] - this.at.x, C.oz - o.mid[1] + this.at.y) > reach) continue;
       const { d, g, up } = o.path, kind = o.k.car, mesh = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
       const one = (at, w, back) => {
-        let i = 1; { let a = 1, b = d.length - 1; while (a < b) { const c = (a + b) >> 1; if (d[c] < at) a = c + 1; else b = c; } i = a; }
-        if (n[kind] >= 2600) return; const f = (at - d[i - 1]) / (d[i] - d[i - 1] || 1), a = g[i - 1], b = g[i], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, h = (up[i - 1] + (up[i] - up[i - 1]) * f) * s, off = o.k.half ? o.k.half * w * s : 0;
-        const k = s * size; p.set(a[0] + dx * f - dz / l * off, a[1] + (b[1] - a[1]) * f + h, a[2] + dz * f + dx / l * off);
+        if (n[kind] >= 2600) return; let i = 1, b = d.length - 1; while (i < b) { const c = (i + b) >> 1; if (d[c] < at) i = c + 1; else b = c; }
+        const f = (at - d[i - 1]) / (d[i] - d[i - 1] || 1), A = g[i - 1], B = g[i], dx = B[0] - A[0], dz = B[2] - A[2], l = Math.hypot(dx, dz) || 1, h = (up[i - 1] + (up[i] - up[i - 1]) * f) * s, off = o.k.half ? o.k.half * w * s : 0;
+        const k = s * size; p.set(C.ox + (A[0] + dx * f - dz / l * off) * C.sx, A[1] + (B[1] - A[1]) * f + h, C.oz + A[2] + dz * f + dx / l * off);
         mesh.setColorAt(n[kind], c0); mesh.setMatrixAt(n[kind]++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
       };
       const go = this.clock * o.k.v;
       if (o.cars) { const c = (go / o.len + o.phase) % 2, u = c < 1 ? c : 2 - c, ease = u * u * (3 - 2 * u); one(ease * o.len, 1, false); one((1 - ease) * o.len, ground ? 1 : -1, true); }
-      else { const gap = Math.max(o.k.gap, 24 * s) , c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
+      else { const gap = Math.max(o.k.gap, 24 * s), c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
     }
-    for (const k in n) { this.mCars[k].count = n[k]; this.mCars[k].instanceMatrix.needsUpdate = true; if (this.mCars[k].instanceColor) this.mCars[k].instanceColor.needsUpdate = true; }
+    for (const k in n) { const c = this.mCars[k]; if (!n[k] && !c.count) continue; c.count = n[k]; c.instanceMatrix.needsUpdate = true; c.instanceColor.needsUpdate = true; }
   }
 
   // ---------- the day's track and the position ----------
-  /** day: Analyze.day()'s result (or null); only: show one part of the day [from, to] */
-  setTrack(day, only) {
-    for (const m of this.track || []) { this.world.remove(m); m.geometry.dispose(); m.material.dispose(); this.lines = this.lines.filter((l) => l !== m); } this.track = null;
-    if (this.runLines) this.runLines.material.uniforms.fade.value = day ? .6 : 0;
-    if (!day || !day.D.n || !this.world) { this.day = null; this.dirty = 2; return; }
-    this.day = day; const D = day.D, [c0, c1] = this.C.track.map(rgb), ride = rgb(this.C.ride), top = Math.max(8, day.stats.max), b = this.area.box, ski = [], up = [];
-    const kind = new Uint8Array(D.n); for (const s of day.segs) kind.fill(s.type === "lift" ? 1 : s.type === "run" ? 2 : 3, s.a, s.b + 1);
-    let cur = null, was = -1;
-    const start = only ? only[0] : 0, end = only ? only[1] : D.n - 1;
-    for (let i = start; i <= end; i++) {
+  /** day: Analyze.day()'s result (or null); its metres are around day.D.P */
+  async setTrack(day) {
+    const id = this.trackId = (this.trackId || 0) + 1, clear = () => { if (this.track) { this.forget(this.track); this.track = null; } };
+    if (!day || !day.D.n) { clear(); this.day = null; this.upto = null; this.fade(); this.dirty = 2; return; }
+    this.day = day; const D = day.D, [c0, c1] = this.C.track.map(rgb), ride = rgb(this.C.ride), top = Math.max(8, day.stats.max), ski = [], up = [], P = D.P, kind = new Uint8Array(D.n); for (const s of day.segs) kind.fill(s.type === "lift" ? 1 : s.type === "run" ? 2 : 3, s.a, s.b + 1);
+    if (!this.index) await this.start(); const L = Ground.LV[2], need = new Map(); for (let i = 0; i < D.n; i += 5) if (kind[i] === 1 || kind[i] === 2) { const p = P.ll(D.x[i], D.y[i]), a = Math.floor(p[0] / L.a), b = Math.floor(p[1] / L.b); if (this.has(2, a, b)) need.set(KEY(a, b), [a, b]); }
+    await Promise.all([...need.values()].slice(0, 60).map(([a, b]) => this.load(2, a, b).catch(() => {}))); if (id !== this.trackId) return; clear();
+    const t = { lat: P.lat0, lon: P.lon0, group: new T.Group(), lines: [] }, h = (i) => { const p = P.ll(D.x[i], D.y[i]), g = this.ground(p[0], p[1]); return (g == null ? D.h[i] : g) + 3; }; let cur = null, was = -1;
+    for (let i = 0; i < D.n; i++) {
       const k = kind[i]; if (k === 3) { cur = null; was = -1; continue; }
-      if (D.x[i] < b[0] || D.x[i] > b[2] || D.y[i] < b[1] || D.y[i] > b[3]) { cur = null; was = -1; continue; }
       if (k !== was || (i && D.t[i] - D.t[i - 1] > 60 && k !== 1)) { const prev = cur && cur.p[cur.p.length - 1], pv = cur && cur.at[cur.at.length - 1]; cur = { p: prev && k !== was ? [prev] : [], at: prev && k !== was ? [pv] : [], c: prev && k !== was ? [k === 2 ? c0 : ride] : [] }; const q = cur; cur.col = (j) => q.c[j]; (k === 2 ? ski : up).push(cur); was = k; }
-      else if (i < end && cur.p.length && Math.hypot(D.x[i] - cur.lx, D.y[i] - cur.ly) < 4) continue;
-      const f = Math.min(1, D.v[i] / top); cur.p.push(this.on(D.x[i], D.y[i], 3)); cur.lx = D.x[i]; cur.ly = D.y[i]; cur.at.push(i); cur.c.push(k === 2 ? c0.map((v, j) => v + (c1[j] - v) * f) : ride);
+      else if (i < D.n - 1 && cur.p.length && Math.hypot(D.x[i] - cur.lx, D.y[i] - cur.ly) < 4) continue;
+      const f = Math.min(1, D.v[i] / top); cur.p.push([D.x[i], h(i), -D.y[i]]); cur.lx = D.x[i]; cur.ly = D.y[i]; cur.at.push(i); cur.c.push(k === 2 ? c0.map((v, j) => v + (c1[j] - v) * f) : ride);
     }
-    this.track = [];
-    if (up.length) this.track.push(this.addLine(up, { px: 1.6, world: 2, bias: .0006, order: 5 }));
-    if (ski.length) this.track.push(this.addLine(ski, { px: 3.2, world: 5, alpha: 1, bias: .0007, order: 6 }));
-    this.dirty = 2;
+    this.scene.add(t.group); const good = (l) => l.filter((s) => s.p.length > 1); this.track = this.place(t);
+    if (good(up).length) this.line(t, good(up), { px: 1.6, world: 2, bias: .0006, order: 5, pull: 8 }); if (good(ski).length) this.line(t, good(ski), { px: 3.2, world: 5, bias: .0007, order: 6, pull: 10 });
+    this.until(this.upto); this.fade(); this.dirty = 2;
   }
   /** draws the track only up to the i-th position (the replay) */
-  until(i) { for (const m of this.track || []) m.material.uniforms.until.value = i == null ? 1e12 : i; this.dirty = 2; }
-  frameTrack() {
-    const D = this.day && this.day.D; if (!D) return; const b = this.area.box; let a = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < D.n; i++) { const x = D.x[i], y = D.y[i]; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue; a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)]; }
-    if (a[2] >= a[0]) this.fly({ x: (a[0] + a[2]) / 2, y: (a[1] + a[3]) / 2, dist: Math.max(1200, Math.max(a[2] - a[0], a[3] - a[1]) * .62 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect)), tilt: 50 });
+  until(i) { this.upto = i; for (const m of this.track ? this.track.lines : []) m.material.uniforms.until.value = i == null ? 1e12 : i; this.dirty = 2; }
+  frameTrack(now) {
+    const D = this.day && this.day.D; if (!D) return; const b = [Infinity, Infinity, -Infinity, -Infinity], add = (i) => { b[0] = Math.min(b[0], D.x[i]); b[1] = Math.min(b[1], D.y[i]); b[2] = Math.max(b[2], D.x[i]); b[3] = Math.max(b[3], D.y[i]); };
+    // the skiing itself, not the way home
+    for (const s of this.day.segs) if (s.type === "run" || s.type === "lift") for (let i = s.a; i <= s.b; i += 3) add(i); if (b[2] < b[0]) for (let i = 0; i < D.n; i++) add(i);
+    const p = D.P.ll((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); this.go({ lat: p[0], lon: p[1], dist: Math.max(1200, Math.max(b[2] - b[0], b[3] - b[1]) * .62 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect)), tilt: 50 }, now);
   }
   makePuck() {
     const g = new T.Group(), c = this.light ? 0xffffff : 0x000000;
     const disc = (r, hex, o, n) => { const m = new T.Mesh(new T.CircleGeometry(r, 40), new T.MeshBasicMaterial({ color: hex, transparent: true, opacity: o, depthTest: false, depthWrite: false })); m.renderOrder = n; g.add(m); return m; };
     g.halo = disc(22, 0x0a84ff, .18, 20); disc(10.5, c, 1, 21); disc(7.5, 0x0a84ff, 1, 22); g.visible = false; return g;
   }
-  setMe(x, y) { if (x == null || !this.area) { this.puck.visible = false; this.me = null; } else { this.me = [x, y]; this.puck.visible = true; } this.dirty = 2; }
+  setMe(lat, lon) { if (lat == null) { this.puck.visible = false; this.me = null; } else { this.me = [lat, lon]; this.puck.visible = true; } this.dirty = 2; }
 
   // ---------- names ----------
-  buildLabels(meta) {
-    const rows = []; this.lb.textContent = ""; this.laid = 0;
-    for (const o of this.lifts) if (o.L.name) rows.push({ t: o.L.name, c: "lf", hex: o.hex, p: o.mid, up: 12, w: 60 + Math.min(60, o.len / 40) });
-    for (const p of meta.places) rows.push({ t: p.name, c: "fd", p: [p.x, p.y], up: 5, w: p.slope ? 50 : 8, near: p.slope ? 5200 : 2200 });
-    rows.sort((a, b) => b.w - a.w); this.labels = rows;
+  labelsOf(c, got, pts) {
+    for (const o of c.lifts) { const r = o.L.line; o.L.rise = Math.round(c.h(...r[r.length - 1]) - c.h(...r[0])); if (o.L.name) c.labels.push({ t: o.L.name, c: "lf", hex: o.hex, ch: c, x0: o.mid[0], y0: o.mid[1], g: c.h(...o.mid), up: 12, w: 60 + Math.min(60, o.len / 40), near: 13500 }); }
+    const near = got.places.length ? [...got.lifts, ...got.runs].map((l) => { const p = pts(l.g); return [p, Area.cum(p), Area.bounds(p, 160)]; }) : [];
+    for (const f of got.places) {
+      const p = pts(f.g), m = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]), l = c.P.ll(...m); if (l[0] < c.box[0] || l[0] >= c.box[2] || l[1] < c.box[1] || l[1] >= c.box[3]) continue;
+      const q = { id: f.id, name: f.name, kind: f.kind, x0: m[0], y0: m[1], g: c.h(...m), slope: near.some(([g, s, b]) => m[0] > b[0] && m[1] > b[1] && m[0] < b[2] && m[1] < b[3] && Area.near(g, s, m[0], m[1])[0] < 140) };
+      c.places.push(q); c.labels.push({ t: q.name, c: "fd", ch: c, x0: q.x0, y0: q.y0, g: q.g, up: 5, w: q.slope ? 50 : 8, near: q.slope ? 5200 : 2200 });
+    }
   }
+  relabel(list) { const had = new Set(list); for (const l of this.labels) if (!had.has(l) && l.el) { l.el.remove(); l.el = null; l.on = false; } this.labels = list.sort((a, b) => b.w - a.w); this.laid = 0; }
+  /** where a label is in the world */
+  spot(l, v) { if (l.ch) return v.set(l.ch.ox + l.x0 * l.ch.sx, l.g + l.up * this.s, l.ch.oz - l.y0); const p = this.P.xy(l.lat, l.lon); return v.set(p[0], (this.ground(l.lat, l.lon) || 0) + l.up, -p[1]); }
   layLabels() {
-    const max = this.at.dist > 14000 ? 9 : this.at.dist > 7000 ? 14 : 22, done = [], v = new T.Vector3(), eye = this.cam.position; let n = 0;
-    for (const l of this.labels || []) {
-      let show = n < max && (!l.near || this.at.dist < l.near);
+    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), eye = this.cam.position, max = d > 14000 ? 13 : d > 7000 ? 14 : 22, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
+    // from far away the ski areas, the big ones first; a wide region's name only while it fits on the screen
+    const areas = d > 6500 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500) && !(d > 900000 && Math.abs(l.lat - 46) < 9 && Math.abs(l.lon - 11) < 13 && (l.lat < 43.9 || l.lat > 48 || l.lon < 5.3 || l.lon > 16))) : [], rows = d > 13500 ? areas : this.labels.concat(areas.slice(0, 5)), now = new Set(rows);
+    for (const l of this.up || []) if (!now.has(l) && l.el) { l.on = false; l.el.classList.remove("on"); }
+    for (const l of rows) {
+      let show = n < max && (!l.near || d < l.near);
       if (show) {
-        const g = this.h(l.p[0], l.p[1]); v.set(l.p[0], g + l.up * this.s, -l.p[1]); const far = v.distanceTo(eye);
-        if (this.hides(eye, v)) show = false; else { v.project(this.cam); const x = (v.x + 1) / 2 * this.W, y = (1 - v.y) / 2 * this.H; if (v.z > 1 || far > 45000 || x < 20 || y < 60 || x > this.W - 20 || y > this.H - 30) show = false; else { const w = Math.min(170, l.t.length * 6.4 + 26), r = [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((d) => r[0] < d[2] && r[2] > d[0] && r[1] < d[3] && r[3] > d[1])) show = false; else { done.push(r); n++; l.x = x; l.y = y; } } }
+        this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(this.cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
+        if (q.z > 1 || far > d * 3 + 30000 || y < 60 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (y < 190 && x + Math.min(170, l.t.length * 6.4 + 26) / 2 > this.W - 66) || (d < 60000 && this.hides(eye, v))) show = false;
+        else { const w = Math.min(170, l.t.length * 6.4 + 26), b = [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((e) => b[0] < e[2] && b[2] > e[0] && b[1] < e[3] && b[3] > e[1])) show = false; else { done.push(b); n++; } }
       }
       if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; if (l.hex != null) e.style.setProperty("--c", css(l.hex)); this.lb.append(e); l.el = e; }
       if (l.el) { l.el.classList.toggle("on", show); l.on = show; }
     }
+    this.up = rows.filter((l) => l.on);
   }
-  moveLabels() { const v = new T.Vector3(); for (const l of this.labels || []) if (l.on && l.el) { v.set(l.p[0], this.h(l.p[0], l.p[1]) + l.up * this.s, -l.p[1]).project(this.cam); l.el.style.transform = `translate(${((v.x + 1) / 2 * this.W).toFixed(1)}px,${((1 - v.y) / 2 * this.H).toFixed(1)}px) translate(-50%,-100%)`; } }
+  moveLabels() { const v = new T.Vector3(); for (const l of this.up || []) if (l.on && l.el) { this.spot(l, v).project(this.cam); l.sx = (v.x + 1) / 2 * this.W; l.sy = (1 - v.y) / 2 * this.H; l.el.style.transform = `translate(${l.sx.toFixed(1)}px,${l.sy.toFixed(1)}px) translate(-50%,-100%)`; } }
   /** is the mountain in the way between the eye and a point? */
-  hides(a, b) { for (let i = 1; i < 26; i++) { const f = i / 26 * .985, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, y = a.y + (b.y - a.y) * f, B = this.area.box; if (x < B[0] || x > B[2] || -z < B[1] || -z > B[3]) continue; if (this.h(x, -z) > y + 6) return true; } return false; }
+  hides(a, b) { for (let i = 4; i < 26; i++) { const f = i / 26 * .985, y = a.y + (b.y - a.y) * f; if (y < 4900 && this.h(a.x + (b.x - a.x) * f, -a.z - (b.z - a.z) * f) > y + 6 + this.at.dist * .004) return true; } return false; }
 
   // ---------- the camera ----------
-  fly(o) { Object.assign(this.to, o); this.clamp(); this.slow = 1; this.dirty = 2; }
-  /** the view as text, to come back to it later */
-  view() { const t = this.to; return [t.x, t.y, t.dist, t.az % 360, t.tilt].map((v) => Math.round(v)).join(","); }
-  look(v) { const q = String(v).split(",").map(Number); if (q.length !== 5 || !q.every(Number.isFinite)) return; [this.to.x, this.to.y, this.to.dist, this.to.az, this.to.tilt] = q; this.clamp(); this.at = Object.assign({}, this.to); this.gy = null; this.dirty = 2; }
-  clamp() {
-    const t = this.to, b = this.area && this.area.box; if (!b) return;
-    t.x = Math.max(b[0], Math.min(b[2], t.x)); t.y = Math.max(b[1], Math.min(b[3], t.y)); t.dist = Math.max(220, Math.min((this.home ? this.home.dist : 9000) * 1.7, t.dist)); t.tilt = Math.max(12, Math.min(88, t.tilt));
+  /** goes to a place: {lat, lon, dist, az, tilt}, each if wanted; now = without the flight */
+  go(o, now) {
+    const q = Object.assign({}, o); delete q.lat; delete q.lon;
+    if (o.lat != null) { const p = this.P.xy(o.lat, o.lon); if (Math.hypot(p[0] - this.at.x, p[1] - this.at.y) > Math.max(60000, this.at.dist * 4)) now = true; [q.x, q.y] = p; }      // too far to fly: be there
+    Object.assign(this.to, q); this.clamp(); if (now) { Object.assign(this.at, this.to); this.gy = null; const c = this.P.ll(this.at.x, this.at.y); this.anchor(c[0], c[1]); } this.slow = 1; this.dirty = 2; if (now) this.picked = 0;
   }
+  /** what the camera looks at */
+  where() { const t = this.to, p = this.P.ll(t.x, t.y); return { lat: p[0], lon: p[1], dist: t.dist, az: t.az, tilt: t.tilt }; }
+  /** the view as text, to come back to it later */
+  view() { const t = this.where(); return ["w", t.lat.toFixed(5), t.lon.toFixed(5), Math.round(t.dist), Math.round(t.az % 360), Math.round(t.tilt)].join(","); }
+  look(v) { const q = String(v).split(","), n = q.slice(1).map(Number); if (q[0] !== "w" || n.length !== 5 || !n.every(Number.isFinite) || Math.abs(n[0]) > 85) return false; this.go({ lat: n[0], lon: n[1], dist: n[2], az: n[3], tilt: n[4] }, true); return true; }
+  clamp() { const t = this.to; t.dist = Math.max(220, Math.min(2800000, t.dist)); t.tilt = Math.max(t.dist > 60000 ? Math.min(52, 12 + (t.dist - 60000) / 4000) : 12, Math.min(88, t.tilt)); }
   gestures() {
     const el = this.cv, P = new Map(); let moved = 0, two = null, at0 = 0;
     const pan = (dx, dy) => { const m = 2 * this.to.dist * Math.tan(this.cam.fov / 2 * RAD) / this.H, a = this.to.az * RAD, f = dy / Math.max(.35, Math.sin(this.to.tilt * RAD)), rx = -dx * m, ry = f * m; this.to.x += rx * Math.cos(a) + ry * Math.sin(a); this.to.y += -rx * Math.sin(a) + ry * Math.cos(a); this.clamp(); };
@@ -331,28 +495,32 @@ class Map3D {
     el.addEventListener("wheel", (e) => { e.preventDefault(); this.to.dist *= Math.exp(e.deltaY * .0012); this.clamp(); touch(); }, { passive: false });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
-  /** a tap: the lift or restaurant nearest to the finger */
+  /** a tap: a ski area's name, or the lift or restaurant nearest to the finger */
   tap(e) {
-    if (!this.area || !this.onTap) return; const r = this.cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, v = new T.Vector3(); let best = null, bd = 30;
-    const at = (x, y, up) => { v.set(x, this.h(x, y) + up, -y).project(this.cam); return v.z < 1 ? [(v.x + 1) / 2 * this.W, (1 - v.y) / 2 * this.H] : null; };
-    for (const p of this.area.places) { if (!p.slope && this.at.dist > 2200) continue; const q = at(p.x, p.y, 5); if (q) { const d = Math.hypot(q[0] - X, q[1] - Y - 10); if (d < bd) { bd = d; best = { place: p }; } } }
-    for (const o of this.lifts) { let a = null; for (let i = 0; i <= 12; i++) { const p = Area.along(o.L.line, o.s, o.len * i / 12), q = at(p[0], p[1], (o.k.up || 2) * this.s); if (a && q) { const dx = q[0] - a[0], dy = q[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / l)), d = Math.hypot(X - a[0] - t * dx, Y - a[1] - t * dy) + 4; if (d < bd) { bd = d; best = { lift: o.L }; } } a = q; } }
+    if (!this.onTap) return; const r = this.cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top, v = new T.Vector3(); let best = null, bd = 30;
+    for (const l of this.up || []) if (l.area && l.on && Math.abs(l.sx - X) < Math.min(170, l.t.length * 6.4 + 26) / 2 + 6 && Y > l.sy - 34 && Y < l.sy + 12) return this.onTap({ area: l.area });
+    const at = (c, x, h, y) => { v.set(c.ox + x * c.sx, h, c.oz - y).project(this.cam); return v.z < 1 ? [(v.x + 1) / 2 * this.W, (1 - v.y) / 2 * this.H] : null; };
+    if (this.at.dist < 13500) for (const c of this.near.values()) if (c.group.visible) {
+      for (const p of c.places) { if (!p.slope && this.at.dist > 2200) continue; const q = at(c, p.x0, p.g + 5, p.y0); if (q) { const d = Math.hypot(q[0] - X, q[1] - Y - 10); if (d < bd) { bd = d; best = { place: p }; } } }
+      for (const o of c.lifts) { let a = null; for (let i = 0; i <= 12; i++) { const p = Area.along(o.L.line, o.s, o.len * i / 12), q = at(c, p[0], c.h(p[0], p[1]) + (o.k.up || 2) * this.s, p[1]); if (a && q) { const dx = q[0] - a[0], dy = q[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / l)), d = Math.hypot(X - a[0] - t * dx, Y - a[1] - t * dy) + 4; if (d < bd) { bd = d; best = { lift: o.L }; } } a = q; } }
+    }
     this.onTap(best);
   }
   frame(now) {
-    if (!this.area || !this.W) return;
-    const idle = now - this.hot > 900 && !this.dirty; if (idle && now - this.last < 32) return;       // 30 pictures a second are enough for the cabins
+    if (!this.W) return; if (!this.picked || now - this.picked > 400) { this.picked = now; this.pick(now); }
+    const moving = (this.lifts.length && this.at.dist < 13500) || this.puck.visible, idle = now - this.hot > 900 && !this.dirty; if (idle && now - this.last < (moving ? 32 : 400)) return;       // 30 pictures a second are enough for the cabins
     const dt = Math.min(.1, (now - (this.last || now)) / 1000); this.last = now; this.clock += dt;
     const a = this.at, t = this.to, f = 1 - Math.exp(-dt * (this.slow ? 3.2 : 16)); let move = 0;
     for (const k of ["x", "y", "az", "tilt"]) { const d = t[k] - a[k]; a[k] += d * f; move += Math.abs(d) / (k === "x" || k === "y" ? a.dist / 1000 : 1); }
     a.dist *= Math.exp(Math.log(t.dist / a.dist) * f); move += Math.abs(Math.log(t.dist / a.dist)) * 100; this.dirty = move > .04 ? 2 : Math.max(0, this.dirty - 1);
-    const y0 = this.gy == null ? this.h(a.x, a.y) : this.gy + (this.h(a.x, a.y) - this.gy) * Math.min(1, dt * 6); this.gy = y0;
+    const off = Math.hypot(a.x, a.y); if (off > 300000 || (off > 25000 && a.dist < 80000)) { const p = this.P.ll(a.x, a.y); this.anchor(p[0], p[1]); }
+    const g0 = this.h(a.x, a.y), y0 = this.gy == null ? g0 : this.gy + (g0 - this.gy) * Math.min(1, dt * 6); this.gy = y0; if (Math.abs(g0 - y0) > a.dist * .0005) this.dirty = 2;
     const c = this.cam, ti = a.tilt * RAD, az = a.az * RAD, r = a.dist * Math.cos(ti), ex = a.x - Math.sin(az) * r, ey = a.y - Math.cos(az) * r;
-    c.position.set(ex, Math.max(y0 + a.dist * Math.sin(ti), this.h(ex, ey) + 40), -ey); c.lookAt(a.x, y0, -a.y); c.near = Math.max(4, a.dist / 60); c.far = a.dist * 4 + 45000; c.updateProjectionMatrix(); c.updateMatrixWorld();
-    const s = Math.max(1, Math.min(6, a.dist / 600)); if (Math.abs(s / this.built - 1) > .015 || !this.built) { this.built = s; this.s = s; this.placeLifts(s); if (this.cables) this.cables.material.uniforms.scale.value = s; }
+    c.position.set(ex, Math.max(y0 + a.dist * Math.sin(ti), this.h(ex, ey) + 40), -ey); c.lookAt(a.x, y0, -a.y); c.near = Math.max(4, a.dist / 40); c.far = a.dist * 3 + 130000; HAZE.r.value.set(a.dist * 1.3 + 25000, a.dist * 2.5 + 100000); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const s = Math.max(1, Math.min(6, a.dist / 600)); if (Math.abs(s / this.built - 1) > .015 || !this.built) { this.built = s; this.s = s; this.placeLifts(s); }
     this.placeCars(this.s);
-    const pr = this.r.getPixelRatio(); for (const m of this.lines) { const u = m.material.uniforms; u.res.value.set(this.W * pr, this.H * pr); u.px.value = m.userData.line.px * pr; u.most.value = Math.max(m.userData.line.px, 6) * pr; }
-    if (this.puck.visible) { const g = this.h(...this.me); this.puck.position.set(this.me[0], g + 4, -this.me[1]); this.puck.quaternion.copy(c.quaternion); const k = this.puck.position.distanceTo(c.position) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }
+    const pr = this.r.getPixelRatio(), thin = Math.max(.8, Math.min(1, 30000 / a.dist)); for (const m of this.lines) { if (!m.parent.visible) continue; const u = m.material.uniforms, o = m.userData.line; u.res.value.set(this.W * pr, this.H * pr); u.px.value = o.px * (o.far ? thin : 1) * pr; u.most.value = Math.max(o.px, 6) * pr; if (o.cable) u.scale.value = this.s; }
+    if (this.puck.visible) { const p = this.P.xy(...this.me), g = this.h(...p); this.puck.position.set(p[0], g + 4, -p[1]); this.puck.quaternion.copy(c.quaternion); const k = this.puck.position.distanceTo(c.position) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }
     this.r.render(this.scene, c);
     if (now - (this.laid || 0) > 220) { this.laid = now; this.layLabels(); } this.moveLabels();
   }

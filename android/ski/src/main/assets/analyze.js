@@ -1,7 +1,7 @@
 "use strict";
-// What a day on skis was made of, worked out from the recorded positions and the downloaded ski area: which lifts (and how long
+// What a day on skis was made of, worked out from the recorded positions and the lifts around them: which lifts (and how long
 // each ride and its queue took), which runs, which restaurants and for how long. A pure function of the two: it runs again
-// whenever either changes, so a map downloaded in the evening still names the day's lifts.
+// whenever either changes, so a map that arrives in the evening still names the day's lifts. height(x, y) is NaN where the ground isn't known.
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js")); else root.Analyze = make(root.Area); })(this, function (Area) {
 // speed along the line in m/s: [slowest believable ride, fastest, people also ride it down]
 const KIND = { gondola: [1.3, 9, 1], cable_car: [1.5, 14, 1], funicular: [1.5, 16, 1], mixed_lift: [1.3, 8, 1], chair_lift: [1, 7, 1], drag_lift: [.9, 6, 0], "t-bar": [.9, 6, 0], "j-bar": [.9, 6, 0], platter: [.9, 6, 0], rope_tow: [.5, 5, 0], magic_carpet: [.3, 2.5, 0] };
@@ -265,7 +265,7 @@ function day(fixes, area, height) {
       Object.assign(o, { no: ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
-      Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });
+      Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });
       st.lifts++; T.lift += o.dur; T.queue += o.queue;
     } else if (s.type === "food") { Object.assign(o, { name: s.place.name, kind: s.place.kind, id: s.place.id }); T.food += o.dur; }
     else T.rest += o.dur;

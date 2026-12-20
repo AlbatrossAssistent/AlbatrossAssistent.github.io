@@ -144,7 +144,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         if (h == null || l.distanceTo(h) > 150 + l.accuracy) here = l
         else if (l.time - h.time > wait * 60_000L) { done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving."); return true }
         if (p.getString("leave", "") == "1" && l.accuracy < 60) {
-            if (Days.inArea(this, l.latitude, l.longitude)) { inside = true; outSince = 0 }
+            if (World.slopes(this, l.latitude, l.longitude) ?: Days.inArea(this, l.latitude, l.longitude)) { inside = true; outSince = 0 }
             else if (inside) { if (outSince == 0L) outSince = l.time else if (l.time - outSince > 600_000) { done("Finished by itself: you left the ski area."); return true } }
         }
         return false
