@@ -35,7 +35,7 @@ function start() {
       if (!r.ok) throw new Error("Couldn't start the desktop helper: " + r.out.trim().slice(0, 160));
     }
     for (let k = 0; k < 40; k++) { await sleep(250); try { await ask("ping"); return; } catch {} }
-    throw new Error("The desktop helper didn't start (is someone signed in on the PC?)");
+    throw new Error("The desktop helper didn't start (is someone signed in on the PC? The Moonbase tray menu on the PC can switch on \"Sign-in screen in Remote desktop\")");
   })().finally(() => { starting = null; });
   return starting;
 }

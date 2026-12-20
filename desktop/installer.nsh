@@ -14,3 +14,11 @@
   nsExec::Exec `taskkill /F /IM Albatross.exe`
   Sleep 2000
 !macroend
+; Removing Moonbase (not an update) also removes the sign-in screen service, if it was switched on (signin.js): Windows asks for approval.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    ${if} ${FileExists} "$PROGRAMFILES64\Moonbase\SigninScreen\MoonbaseSignin.exe"
+      ExecShellWait "runas" "$PROGRAMFILES64\Moonbase\SigninScreen\MoonbaseSignin.exe" "--uninstall" SW_HIDE
+    ${endIf}
+  ${endIf}
+!macroend

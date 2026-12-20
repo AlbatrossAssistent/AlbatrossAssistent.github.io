@@ -12,6 +12,8 @@ copy("host", "host");
 if (process.platform === "win32") {
   require("node:child_process").execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
     path.join(__dirname, "build-whatsapp.ps1"), "-Destination", path.join(OUT, "host", "native")], {windowsHide:true,stdio:"inherit"});
+  require("node:child_process").execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    path.join(__dirname, "build-signin.ps1"), "-Destination", path.join(OUT, "host", "native")], {windowsHide:true,stdio:"inherit"});
 }
 copy("public", "public");
 copy("extension", "extension");

@@ -8441,8 +8441,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-19.10";
+const APP_VERSION = "2026-12-19.11";
 const WHATS_NEW = [
+  ["2026-12-19.11", ["Remote desktop plays the PC's sound on this device, in stereo. The speaker button under Options switches it off.","Remote desktop can show the Windows sign-in screen, so you can sign in or unlock the PC from here. Switch it on once at the PC: right-click Moonbase next to the clock, then Sign-in screen in Remote desktop."]],
   ["2026-12-19.10", ["Play Sunline from Home or Remote desktop. Your Windows PC starts the private game host and your device opens the game over Tailscale."]],
   ["2026-12-19.9", ["Remote desktop opens again after an update (a slow start no longer blocks it), and the Chrome extension and Moonbase Browser links come back after the host hands over"]],
   ["2026-12-19.8", ["Gluco carbs from a photo: the PC gets a sharper photo, works out the dish first, and always uses its best picture model"]],

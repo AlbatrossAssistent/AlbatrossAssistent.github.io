@@ -18,7 +18,7 @@
 (() => {
 const R = { open: false, ctrl: null, screen: null, screens: [], quality: "auto", frame: null, queue: Promise.resolve(), lastMove: null, down: null, keysDown: new Map(), frames: 0, fpsT: 0,
   pc: null, dc: null, video: false, seq: 0, touch: false, tuned: false, showSum: 0, showN: 0, pcStat: null, canCover: false, coverWant: false, dcHello: null,
-  canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
+  signin: false, signedInAt: -Infinity, canSound: false, soundWant: true, canPointer: false, ptrSent: false, canFit: false, fitWant: false, hz: 0, hzP: null, fpsWant: 60, pcFps: 0, hiWin: null, hiBad: 0, hiOff: false };
 const page = () => $("#remotePage");
 const desktopPeer = () => remotePC() ? hostBase() : "local";
 const viewedDisplay = () => R.screens.find(s => s.i === R.screen)?.name;
@@ -81,6 +81,7 @@ function confirmHover() {
 }
 function send(o) {
   if (R.locked) return Promise.resolve();
+  if (R.signin) o = { ...o, signin: true };      // for the Windows sign-in screen only: the PC drops it once someone is signed in
   if (R.video && live()) {
     if (R.handoff) {
       const dc = R.dc;
@@ -178,6 +179,10 @@ body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
 .rd-files button { display: flex; justify-content: space-between; gap: 10px; text-align: left; border: 0; background: none; padding: 5px 6px; }
 .rd-files button:hover { background: var(--soft); }
 .rd-files button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-signin { position: absolute; top: calc(14px + var(--st)); left: 14px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; font-size: 12.5px; color: #fff; background: rgba(0,0,0,.6); }
+.rd-signin[hidden] { display: none; }
+.rd-signin button { font: inherit; min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; color: #fff; background: rgba(255,255,255,.2); cursor: pointer; }
+.rd-signin button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .rd-files button span:last-child { color: var(--muted); flex: none; font-size: 11.5px; }
 .rd-stage.rd-dropping::after { content: "Drop to send to the PC"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 18px; background: rgba(0,0,0,.55); border: 2px dashed rgba(255,255,255,.6); border-radius: 12px; }
 `;
@@ -187,6 +192,7 @@ function shell() {
     <section id="rdLocked" hidden aria-labelledby="rdLockTitle"><article>
       <h2 id="rdLockTitle" tabindex="-1">Windows is locked</h2>
       <p>To unlock the desktop shown here, open Chrome Remote Desktop and sign in on your PC. Moonbase resumes when this Windows session is unlocked.</p>
+      <p>Or let Moonbase show the sign-in screen itself: on the PC, right-click Moonbase next to the clock and switch on “Sign-in screen in Remote desktop”.</p>
       <div class="row"><a class="btn primary" href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Open Chrome Remote Desktop</a>
       <button class="btn" type="button" id="rdLockBack">Back</button></div>
       <div id="rdNative" hidden><p>To work while the physical screen stays locked, connect to <code id="rdAddress"></code> in Microsoft Remote Desktop or Windows App. Use the same network or your VPN.</p>
@@ -195,9 +201,11 @@ function shell() {
     <div class="rd-stage" id="rdStage" tabindex="0" aria-label="The PC's screen: click here, then use mouse and keyboard">
       <img id="rdImg" alt="" draggable="false">
       <video id="rdVid" autoplay playsinline muted hidden></video>
+      <audio id="rdAud" autoplay></audio>
       <div class="rd-msg" id="rdMsg">Connecting to the PC's screen…</div>
       <textarea id="rdType" class="rd-type" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type on the PC"></textarea>
     </div>
+    <div class="rd-signin" id="rdSignin" hidden><span role="status">Windows sign-in</span><button type="button" id="rdSas" title="Some PCs ask for this before you can sign in">Ctrl+Alt+Del</button></div>
     <button type="button" class="rd-tab" id="rdTab" aria-expanded="false" aria-controls="rdDrawer">${I('<path d="M6 9l6 6 6-6"/>')}<span>Options</span></button>
     <div class="rd-drawer" id="rdDrawer" hidden>
     <div class="rd-bar">
@@ -209,6 +217,7 @@ function shell() {
       <select id="rdQual" class="rd-sel" title="Picture quality"><option value="auto">Auto</option><option value="sharp">Sharp</option><option value="normal">Normal</option><option value="fast">Fast</option></select>
       <button class="icon-btn rd-fit" type="button" data-rd="fit" aria-pressed="false" hidden>${I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9H6v2M16 9h2v2M8 15H6v-2M16 15h2v-2"/>')}</button>
       <button class="icon-btn rd-cover" type="button" data-rd="cover" aria-pressed="false" hidden>${I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M3 3l18 18"/>')}</button>
+      <button class="icon-btn rd-sound" type="button" data-rd="sound" hidden></button>
       <button class="icon-btn" type="button" data-rd="kbd" title="Keyboard (type on the PC)" aria-label="Keyboard">${I('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>')}</button>
       <button class="icon-btn" type="button" data-rd="full" title="Full screen" aria-label="Full screen">${I('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>')}</button>
     </div>
@@ -279,6 +288,11 @@ function shell() {
     R.fitWant = !R.fitWant; try { localStorage.setItem("burrow.rdFit", JSON.stringify(R.fitWant)); } catch {}
     fitBtn(); toast(R.fitWant ? "The PC's screen changes to fit this one (it goes back when you leave)" : "The PC's screen goes back to its own size"); watch();
   };
+  page().querySelector('[data-rd="sound"]').onclick = () => {
+    R.soundWant = !R.soundWant; try { localStorage.setItem("burrow.rdSound", JSON.stringify(R.soundWant)); } catch {}
+    soundSync(); toast(R.soundWant ? "The PC's sound plays here" : "The PC's sound is off here"); $("#rdStage").focus({ preventScroll: true });
+  };
+  $("#rdSas").onclick = () => { send({ t: "sas" }); $("#rdStage").focus({ preventScroll: true }); };
   page().querySelector('[data-rd="kbd"]').onclick = () => {
     const t = $("#rdType");
     t.inputMode = "text"; drawer(false); t.focus({ preventScroll: true });
@@ -475,15 +489,23 @@ function fastStart(sdp, maxKbps) {
   const lines = sdp.split(/\r\n/), out = [];
   const video = new Set();
   for (const l of lines) { const m = /^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\/90000/i.exec(l); if (m) video.add(m[1]); }
+  // the PC's sound in stereo and good enough for music (without this a browser asks for a mono voice)
+  const opus = /^a=rtpmap:(\d+) opus\/48000/im.exec(sdp)?.[1];
   const hasFmtp = new Set(lines.map((l) => (/^a=fmtp:(\d+) /.exec(l) || [])[1]).filter(Boolean));
   for (const l of lines) {
     const f = /^a=fmtp:(\d+) (.*)$/.exec(l);
+    if (f && f[1] === opus) { out.push(l + (/stereo=1/.test(l) ? "" : ";stereo=1") + ";maxaveragebitrate=160000"); continue; }
     if (f && video.has(f[1])) { out.push(l + ";" + add); continue; }
     out.push(l);
     const r = /^a=rtpmap:(\d+) /.exec(l);
     if (r && video.has(r[1]) && !hasFmtp.has(r[1])) out.push("a=fmtp:" + r[1] + " " + add);
   }
   return out.join("\r\n");
+}
+// This browser plays the sound in stereo only when its own description says so too, not just the one the PC gets.
+function stereoOffer(d) {
+  const opus = /^a=rtpmap:(\d+) opus\/48000/im.exec(d.sdp)?.[1];
+  return { type: d.type, sdp: opus ? d.sdp.split("\r\n").map((l) => l.startsWith("a=fmtp:" + opus + " ") && !/stereo=1/.test(l) ? l + ";stereo=1" : l).join("\r\n") : d.sdp };
 }
 function within(ms, why, promise) {
   let timer;
@@ -503,6 +525,7 @@ function rtcStop(keepPictures = false) {
   try { if (dc && dc.readyState === "open") dc.send(JSON.stringify({ t: "bye" })); } catch {}
   try { if (pc) pc.close(); } catch {}
   const v = $("#rdVid"); if (v) { v.srcObject = null; v.hidden = true; }
+  R.canSound = false; const au = $("#rdAud"); if (au) au.srcObject = null; soundSync();
   const i = $("#rdImg"); if (i) i.hidden = false;
 }
 async function rtcStart(seq, early = true) {
@@ -518,6 +541,8 @@ async function rtcStart(seq, early = true) {
     // H.264 first: the PC encodes it on the graphics card, and phones and laptops decode it in hardware (VP8 is decoded in software,
     // which on a phone can't keep up at this size: fewer frames and a growing delay)
     try { const c = RTCRtpReceiver.getCapabilities("video").codecs; tr.setCodecPreferences([...c.filter((x) => /h264/i.test(x.mimeType)), ...c.filter((x) => !/h264/i.test(x.mimeType))]); } catch {}
+    // and the PC's sound; not on the PC itself, where it would go round in a circle
+    if (remotePC()) pc.addTransceiver("audio", { direction: "recvonly" });
     const dc = pc.createDataChannel("input", { ordered: true });
     // the PC says what it can do: a new enough app takes fingers as touch input
     // and every 2 seconds how long a frame takes there (for the delay in the bar)
@@ -531,7 +556,7 @@ async function rtcStart(seq, early = true) {
           }
           R.touch = !!o.touch; R.canCover = !!o.cover; R.dcHello = dc; coverBtn();
           R.pcFps = Number(o.fps) || 0; R.adaptiveVideo = !!o.adaptiveVideo;
-          R.canPointer = !!o.pointer;
+          R.canPointer = !!o.pointer; R.canSound = !!o.sound && remotePC(); soundSync();
           if ("game" in o) R.canGame = !!o.game;
           const gameBtn = $("#rdGame"); if (gameBtn) gameBtn.hidden = !R.canGame || !!R.app;
           R.canFit = !!o.fit; fitBtn();              // it can hide its own mouse pointer while you use a mouse here (mouseHere)          // the most frames a second the PC captures (an older app doesn't say: 60 at most)
@@ -542,19 +567,20 @@ async function rtcStart(seq, early = true) {
       } catch {}
     };
     const track = new Promise((ok) => (pc.ontrack = (e) => {
+      if (e.track.kind === "audio") { const au = $("#rdAud"); if (pc === R.pc && au) { au.srcObject = new MediaStream([e.track]); soundSync(); } return; }
       // show each frame as soon as it's there: no waiting room for smoothness (it's a desktop, not a film)
       try { e.receiver.jitterBufferTarget = 0; } catch {}
       try { e.receiver.playoutDelayHint = 0; } catch {}
       ok(e.streams[0] || new MediaStream([e.track]));
     }));
-    await pc.setLocalDescription(await pc.createOffer());
+    await pc.setLocalDescription(stereoOffer(await pc.createOffer()));
     await gatherOffer(pc, early);
     if (R.hzP) await R.hzP;
     if (seq !== R.seq) throw new Error("replaced");
     if (!initialTurn && R.turn) {
       pc.setConfiguration({ iceServers: [...ICE, R.turn] });
       local.length = 0;
-      await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
+      await pc.setLocalDescription(stereoOffer(await pc.createOffer({ iceRestart: true })));
       await gatherOffer(pc, early);
       if (seq !== R.seq) throw new Error("replaced");
     }
@@ -601,6 +627,23 @@ async function rtcStart(seq, early = true) {
     if (seq === R.seq && e.message !== "replaced") R.rtcWhy = e.message || "Live video disconnected";
     return false;
   }
+}
+// the PC's sound here: on unless switched off. A browser may want a click before a page makes a sound: then the next one starts it.
+let soundWaits = false;
+function soundSync() {
+  const b = page() && page().querySelector('[data-rd="sound"]'), au = $("#rdAud"); if (!b || !au) return;
+  b.hidden = !R.canSound;      // the speaker icon itself shows on or off (a pressed button here would show a tick instead)
+  b.title = R.soundWant ? "The PC's sound plays here. Click to switch it off." : "Play the PC's sound here"; b.setAttribute("aria-label", b.title);
+  b.innerHTML = I('<path d="M11 5 6 9H3v6h3l5 4z"/>' + (R.soundWant ? '<path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>' : '<path d="m16 9 5 6M21 9l-5 6"/>'));
+  au.muted = !R.soundWant;
+  if (!R.canSound || !au.srcObject) return;
+  const ch = R.dc || R.dcHello; try { if (ch && ch.readyState === "open") ch.send(JSON.stringify({ t: "sound", on: R.soundWant })); } catch {}
+  if (R.soundWant) au.play().catch((e) => {
+    if (e.name !== "NotAllowedError" || soundWaits) return;
+    soundWaits = true; toast("Click the screen once to hear the PC");
+    const go = () => { soundWaits = false; for (const ev of ["pointerup", "keydown"]) window.removeEventListener(ev, go, true); soundSync(); };
+    for (const ev of ["pointerup", "keydown"]) window.addEventListener(ev, go, true);
+  });
 }
 function fitBtn() {
   const b = page() && page().querySelector('[data-rd="fit"]'); if (!b) return;
@@ -835,15 +878,22 @@ function monitorLock() {
         $("#rdNative").hidden = !validRdpAddress(state.rdp);
         $("#rdAddress").textContent = validRdpAddress(state.rdp) ? state.rdp : "";
       }
-      if (R.locked !== state.locked) {
-        R.locked = state.locked;
+      // a PC that can show its sign-in screen does (pictures and input through its sign-in service); one that can't says it is locked
+      const signin = state.locked && state.signin === true, locked = state.locked && !signin;
+      $("#rdSignin span").textContent = state.nobody ? "Windows sign-in" : "Windows is locked";
+      if (R.signin !== signin || R.locked !== locked) {
+        const was = R.signin;
+        R.signin = signin; $("#rdSignin").hidden = !signin;
+        if (was && !state.locked) R.signedInAt = performance.now();
+        R.locked = locked;
         $("#rdLocked").hidden = !R.locked;
         for (const id of ["#rdStage","#rdDrawer","#rdTab"]) $(id).inert = R.locked;
         if (R.locked) {
           stopWatching(); R.frame = null; $("#rdImg").removeAttribute("src");
           $("#rdLockTitle").focus({preventScroll:true});
         } else {
-          msg("Reconnecting to the desktop…"); syncViewer(); $("#rdStage").focus({preventScroll:true});
+          stopWatching(); R.frame = null; $("#rdImg").removeAttribute("src");
+          msg(signin ? "Getting the Windows sign-in screen…" : was ? "Signed in. Opening the desktop…" : "Reconnecting to the desktop…"); syncViewer(); $("#rdStage").focus({preventScroll:true});
         }
       }
     } catch { /* Older hosts can still stream the desktop. */ }
@@ -883,6 +933,7 @@ async function watch() {
   R.fpsT = Date.now(); R.frames = 0;
   $("#rdStat").textContent = "Connecting…";
   R.rtcWhy = "Connecting live video"; R.frame = null;
+  if (R.signin) { R.rtcWhy = "The Windows sign-in screen is shown as pictures"; pictures(ctrl, false); return; }
   if (R.app) { appWatch(seq, ctrl); return; }
   let preview = window.RTCPeerConnection ? new AbortController() : null;
   if (preview) ctrl.signal.addEventListener("abort", () => preview?.abort(), { once: true });
@@ -899,8 +950,9 @@ async function watch() {
     trying = false;
     $("#rdStat").title = R.rtcWhy; $("#rdDetails span").textContent = R.rtcWhy;
     $("#rdRetry").hidden = !window.RTCPeerConnection;
-    if (!retry && window.RTCPeerConnection && !/isn't open|unavailable in this viewer/i.test(R.rtcWhy)) {
-      const timer = setTimeout(() => attempt(true), 2500);
+    const starting = performance.now() - R.signedInAt < 120000;      // just signed in: the app on the PC is still opening, keep trying
+    if (window.RTCPeerConnection && (starting || (!retry && !/isn't open|unavailable in this viewer/i.test(R.rtcWhy)))) {
+      const timer = setTimeout(() => attempt(true), starting ? 5000 : 2500);
       ctrl.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     }
   };
@@ -924,7 +976,7 @@ async function pictures(ctrl, preview) {
   while (R.open && !ctrl.signal.aborted) {
     try {
       const q = preview ? { fps: 2, max: 800, q: 35 } : settings();
-      const res = await pcStream("/pc/deskstream", { screen: R.screen, display: viewedDisplay(), ...q }, ctrl.signal);
+      const res = await pcStream("/pc/deskstream", { screen: R.screen, display: viewedDisplay(), ...q, ...(R.signin ? { signin: true } : {}) }, ctrl.signal);
       if (!res.ok) throw new Error(res.status === 404 ? "This PC's Moonbase is too old for remote desktop: update it." : "HTTP " + res.status);
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = ""; fails = 0;
       for (;;) {
@@ -938,6 +990,7 @@ async function pictures(ctrl, preview) {
           let o; try { o = JSON.parse(line); } catch { continue; }
           if (o.rtcTrickle) { R.trickleKnown = true; R.turn = o.turn; R.gatherReady?.(); }
           if (o.screens) { R.inputBatch = o.inputBatch === true; screensList(o.screens, o.screen); }
+          if (o.signinOver) monitorLock();          // signed in: on to the desktop
           if (o.img) latest = o;
           if (o.error) { latest = null; msg(o.error); }
         }
@@ -1299,11 +1352,12 @@ window.remoteOpen = function () {
   sessionPeer = desktopPeer();
   lastPing = null;
   R.open = true;
-  R.locked = false;
+  R.locked = false; R.signin = false; R.signedInAt = -Infinity;
   R.trickleKnown = false; R.turn = null;
   try { R.quality = JSON.parse(localStorage.getItem("burrow.rdQuality")) || "auto"; } catch { R.quality = "auto"; }
   try { R.coverWant = JSON.parse(localStorage.getItem("burrow.rdCover")) === true; } catch { R.coverWant = false; }
   try { R.fitWant = JSON.parse(localStorage.getItem("burrow.rdFit")) === true; } catch { R.fitWant = false; }
+  try { R.soundWant = JSON.parse(localStorage.getItem("burrow.rdSound")) !== false; } catch { R.soundWant = true; }
   R.app = window.remoteApp || null; window.remoteApp = null; R.appSize = null;
   if (R.app) { R.fitWant = false; R.coverWant = false; R.screens = []; R.screen = null; }
   $("#goRemote")?.classList.toggle("on", !R.app); $("#goVSCode")?.classList.toggle("on", !!R.app);
@@ -1329,7 +1383,7 @@ window.remoteClose = function () {
   page().style.removeProperty("--rd-visible-height");
   window.removeEventListener("resize", stageResized);
   R.open = false;
-  monitorLock(); R.locked = false;
+  monitorLock(); R.locked = false; R.signin = false;
   R.closeWindows?.();
   stopWatching();
   if (R.app) { pcCall("/pc/desk", { t: "app", action: "close" }).catch(() => {}); R.app = null; R.screens = []; R.screen = null; }

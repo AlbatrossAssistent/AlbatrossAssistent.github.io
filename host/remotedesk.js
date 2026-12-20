@@ -7,6 +7,7 @@
 //   POST /pc/desk { t: "app", app: "vscode", action: "open", w, h }   one app on its own (the VS Code tool): its window takes the
 //        device's shape (w, h: the viewer's size) and its text a size that reads well there; it shows up as a screen named
 //        "app:vscode" for /pc/deskstream and the inputs. action "zoom" { d: 1 | -1 } changes the text size, "close" gives it back.
+//   signin: true in either: the Windows sign-in or lock screen instead of the desktop (signin.js, only where its service is on)
 //        x, y are where in the picture, from 0 to 1 (so the device never needs to know the PC's resolution)
 const pcDesk = require("./pcdesk");
 const crypto = require("node:crypto");
@@ -166,7 +167,7 @@ async function handle(method, body, note) {
   if (j?.t !== "batch") return applyInput(j || {});
   const events = j.events;
   if (!Array.isArray(events) || !events.length || events.length > 32 ||
-      !events.every(e => ["move", "down", "up", "click", "wheel", "key", "text", "combo"].includes(e?.t))) {
+      !events.every(e => ["move", "down", "up", "click", "wheel", "key", "text", "combo", "sas"].includes(e?.t))) {
     return [400, { error: "Invalid remote input batch" }];
   }
   let failure;
@@ -183,6 +184,7 @@ async function handle(method, body, note) {
 
 async function applyInput(j) {
   const t = j.t;
+  if (j.signin === true) return require("./signin").input(j, { vkOf, scanOf });      // the Windows sign-in or lock screen (signin.js)
   const list = await getScreens(), s = pick(list, j.screen, j.display);
   if (!s) return [500, { error: "No screen found on the PC." }];
   const fx = Math.max(0, Math.min(1, Number(j.x) || 0)), fy = Math.max(0, Math.min(1, Number(j.y) || 0));
@@ -208,6 +210,7 @@ async function applyInput(j) {
 
 let watchers = 0;
 async function stream(j, write, signal, busy, note) {
+  if (j.signin === true) return require("./signin").stream(j, write, signal, busy, note);
   const fps = Math.max(1, Math.min(24, Number(j.fps) || 8)), gap = 1000 / fps;
   const max = Math.max(480, Math.min(2560, Math.round(Number(j.max) || 1280))), q = Math.max(25, Math.min(90, Math.round(Number(j.q) || 55)));
   const appView = typeof j.display === "string" && j.display.startsWith("app:");     // one app (VS Code): never a whole screen instead

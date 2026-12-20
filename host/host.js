@@ -69,11 +69,13 @@ function gpuStats() {
 // ---------- is the PC locked? (Jarvis, the mouse and keyboard need an unlocked desktop) ----------
 // While the lock screen or the sign-in screen is showing, Windows runs LogonUI.exe; it is not running on an unlocked desktop.
 const { isSessionLocked, rdpAddress } = require("./windows-session");
+const signin = require("./signin");
 let lockCache = { t: 0, v: false }, lockQuery;
 async function isLocked() {
   if (process.platform !== "win32") return false;
   if (Date.now() - lockCache.t < 3000) return lockCache.v;
-  if (!lockQuery) lockQuery = isSessionLocked().then(v => {
+  // the sign-in screen service knows for sure (this host often runs in Windows' background session, which has no lock screen)
+  if (!lockQuery) lockQuery = signin.state().then(s => s ? signin.shown(s) : isSessionLocked()).then(v => {
     lockCache = { t: Date.now(), v }; return v;
   }).finally(() => { lockQuery = null; });
   return lockQuery;
@@ -141,6 +143,9 @@ const pcPower = {
     if (p === "/pc/modelpull" || p === "/pc/modeldelete") { const [st, out] = await require("./models").handle(method, p, body, OLLAMA, note); if (p === "/pc/modeldelete") pollOllama(); return [st, out]; }
     if (p === "/pc/relayban") { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return [200, method === "POST" ? setNoBan(j.noBan) : { noBan: !!state.noBan }]; }
     if (method === "GET" && p === "/pc/lock") {
+      // signin: Remote desktop can show the sign-in or lock screen itself (the Windows app's tray menu switches that on)
+      const s = await signin.state();
+      if (s) return [200, { locked: signin.shown(s), signin: signin.shown(s), nobody: s.mode === "signin", rdp: null }];
       const locked = await isLocked();
       return [200, { locked, rdp: locked ? await rdpAddress() : null }];
     }

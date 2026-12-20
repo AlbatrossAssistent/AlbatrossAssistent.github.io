@@ -229,6 +229,7 @@ function showUpdating(title, percent, detail) {
 function paintUpdate(title, percent, detail, speed) {
   splashJs(`setUpdate(${JSON.stringify({ title, percent, detail, speed, current: app.getVersion(), target: update?.version })})`);
 }
+let signin = null;      // Remote desktop at the Windows sign-in screen (signin.js)
 function makeTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip("Moonbase");
@@ -249,6 +250,7 @@ function makeTray() {
       { label: "Disconnect", click: () => { try { require(path.join(FILES,"host","whatsapp-windows")).revoke(); }
         catch { dialog.showErrorBox("WhatsApp for Windows","The link could not be removed."); } }}
     ]},
+    ...(process.platform === "win32" && signin ? [{ label: "Sign-in screen in Remote desktop", type: "checkbox", checked: signin.on(), click: (i) => { const want = i.checked; tray.setContextMenu(menu()); signin.set(want); } }] : []),
     { label: "Start with Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => { app.setLoginItemSettings({ openAtLogin: i.checked, args: ["--hidden"] }); tray.setContextMenu(menu()); } },
     { label: "Slowdown warnings", type: "checkbox", checked: !health || health.enabled(), click: (i) => { if (health) health.setEnabled(i.checked); } },
     { label: "Clear highlights", click: () => { if (screenHelp) screenHelp.clear(); } },
@@ -261,6 +263,8 @@ function makeTray() {
   tray.setContextMenu(menu());
   tray.on("click", () => show());
   makeTray.refresh = () => tray.setContextMenu(menu());
+  if (process.platform === "win32" && !signin) signin = require("./signin").create({ exe: path.join(FILES, "host", "native", "MoonbaseSignin.exe"), changed: () => makeTray.refresh(), log: (t) => console.log(t) });
+  makeTray.refresh();
 }
 
 // ---------- updates (GitHub releases of AlbatrossAssistent.github.io) ----------

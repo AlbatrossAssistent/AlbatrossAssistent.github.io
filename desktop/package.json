@@ -1,7 +1,7 @@
 {
   "name": "albatross-desktop",
   "productName": "Albatross",
-  "version": "1.0.254",
+  "version": "1.0.255",
   "description": "Moonbase as a Windows app: your own AI, with the host and Ollama started by itself",
   "main": "main.js",
   "private": true,
@@ -52,6 +52,7 @@
       "newtab.html",
       "settings.html",
       "rtc.js",
+      "signin.js",
       "rtc.html",
       "rtc-preload.js",
       "direct.js",

@@ -27,8 +27,13 @@ async function exchangeIce(update) {
 }
 async function start(o) {
   capFps = o.fps;
-  const openScreen = () => navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
-  const stream = await openScreen();
+  // the PC's sound (what its speakers play), when the other device asks for it: Windows gives it together with the screen. Without a
+  // sound device that fails, and the screen comes alone.
+  const wantSound = /^m=audio /m.test(o.sdp);
+  const openScreen = (sound) => navigator.mediaDevices.getUserMedia({ audio: sound ? { mandatory: { chromeMediaSource: "desktop" } } : false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: o.sourceId, maxWidth: o.maxW, maxHeight: o.maxH, maxFrameRate: o.fps, minFrameRate: Math.min(15, o.fps) } } });
+  let stream; try { stream = await openScreen(wantSound); } catch (e) { if (!wantSound) throw e; stream = await openScreen(); }
+  const sound = stream.getAudioTracks()[0];
+  if (sound) try { sound.contentHint = "music"; } catch {}
   const track = stream.getVideoTracks()[0];
   const capture = monitorCapture(track, async () => (await openScreen()).getVideoTracks()[0]);
   // a desktop: sharp text matters, but so does moving smoothly; frames are dropped before the picture gets blurry
@@ -50,12 +55,13 @@ async function start(o) {
     const ch = chan = e.channel;
     // tell the other device what this app can do: fingers as touch input, covering the PC's monitors, and how many frames a second
     // the screen gives (120 on a 120 Hz monitor if it asked for that); an older app says nothing, and touch imitates the mouse
-    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", hover: true, touch: true, cover: true, pointer: true, fit: true, game: true, adaptiveVideo: true, fps: o.fps, hz: o.hz })); } catch {} };
+    const hello = () => { try { ch.send(JSON.stringify({ t: "hello", hover: true, touch: true, cover: true, pointer: true, fit: true, game: true, adaptiveVideo: true, sound: !!sound, fps: o.fps, hz: o.hz })); } catch {} };
     if (ch.readyState === "open") hello(); else ch.addEventListener("open", hello);
     ch.onmessage = (m) => {
       const s = String(m.data);
       if (s.startsWith('{"t":"tune"')) { try { tune(JSON.parse(s)); } catch {} return; }
       let input; try { input = JSON.parse(s); } catch { return; }
+      if (input?.t === "sound") { if (sound) sound.enabled = input.on !== false; return; }
       if (input?.seq !== undefined && input.t === "move") return hover(input);
       if (["wheel", "touch", "down", "up", "click", "key", "text", "combo", "move"].includes(input?.t)) capture.activity();
       if (Number.isSafeInteger(input?.epoch)) epoch = input.epoch;
@@ -65,6 +71,7 @@ async function start(o) {
   };
   await pc.setRemoteDescription({ type: "offer", sdp: o.sdp });
   sender = pc.addTrack(track, stream);
+  if (sound) pc.addTrack(sound, new MediaStream([sound]));      // a stream of its own: in one stream the picture would wait for the sound
   await pc.setLocalDescription(await pc.createAnswer());
   try {
     const p = sender.getParameters();
