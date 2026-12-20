@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Moonbase remote desktop light</title>
+<!-- The moving rainbow light along the edge of the PC's monitor while someone uses it through remote desktop (desktop/ring.js).
+     Each edge is a strip with one long ribbon of colours sliding behind a soft mask, so only the graphics card moves it and the middle of
+     the screen is never drawn. The colours run clockwise and meet at the corners: one round of colours is width + height long. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { --round: calc(100vw + 100vh); opacity: 0; transition: opacity .5s; }
+  body.on { opacity: 1; }
+  i { position: absolute; left: 0; top: 0; height: 20px; overflow: hidden; transform-origin: 0 0; -webkit-mask-image: linear-gradient(#000 4px, #0007 6px, transparent); }
+  i b { position: absolute; top: 0; left: calc(0px - var(--round) - var(--from)); width: calc(var(--round) * 3); height: 100%; will-change: transform;
+    background: linear-gradient(90deg, #ff2d55, #ff9500, #ffe600, #34e07a, #00d5ff, #3d6bff, #b44dff, #ff2d55) 0 0 / var(--round) 100%; animation: run 9s steps(216) infinite; }
+  @keyframes run { to { transform: translateX(var(--round)); } }
+  .t, .b { width: 100vw; --from: 0px; } .r, .l { width: 100vh; --from: 100vw; }
+  .r { transform: translateX(100vw) rotate(90deg); } .b { transform: translate(100vw, 100vh) rotate(180deg); } .l { transform: translateY(100vh) rotate(-90deg); }
+  @media (prefers-reduced-motion: reduce) { i b { animation: none; } }
+</style>
+</head>
+<body><i class="t"><b></b></i><i class="r"><b></b></i><i class="b"><b></b></i><i class="l"><b></b></i></body>
+</html>

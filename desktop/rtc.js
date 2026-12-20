@@ -15,6 +15,7 @@
 // Fingers from a phone or tablet become Windows touch input there (as Chrome Remote Desktop does): Windows hides the mouse pointer
 // while you touch, so it isn't in the video.
 // "Hide the PC's monitor": the PC's monitors show a cover screen (cover.html) while the video still shows the desktop under it.
+// While a device is connected a rainbow light runs around the monitor it sees, only there, not in the video (ring.js).
 // During a session HDR is switched off (an HDR desktop blooms and looks washed out in the video), and the PC's own mouse pointer is
 // hidden while the other device uses a mouse or the cover is on (the other device shows its own pointer); both come back 5 seconds
 // after the session (a new session right after, for another quality or screen, doesn't flicker them).
@@ -31,6 +32,9 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   const ses = session.fromPartition("albatross-rtc");
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === "media"));
   ses.setPermissionCheckHandler((_wc, perm) => perm === "media");
+
+  // the light around the monitor: live video asks for it as long as it's connected, the pictures of the old way through /ring
+  const ring = require("./ring").create({ BrowserWindow, screen, assetsDir, log, live: () => (cur && cur.connected && cur.captureDisplay != null ? cur.displayId : null), covered: () => covers.length > 0 });
 
   function stop(why) {
     coverLater(); restoreLater();
@@ -68,7 +72,7 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
       || (sources.length === 1 && screen.getAllDisplays().length === 1 && sources[0]);
     if (!src) throw new Error("Live video couldn't identify the selected display");
     const id = crypto.randomBytes(16).toString("hex");
-    cur = { screen: o.screen, display: o.display, id, captureDisplay: String(d.id) };
+    cur = { screen: o.screen, display: o.display, id, captureDisplay: String(d.id), displayId: d.id };
     // the mouse and keyboard's PowerShell starts now, not at the first click (starting it takes a second or two); HDR goes off before
     // the capture starts, so the video starts with the right colours
     let hdrReady;
@@ -299,7 +303,7 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   });
   ipcMain.on("rtc-state", (e, s) => {
     if (!win || e.sender !== win.webContents || !cur) return;
-    if (s === "connected") { cur.connected = true; clearTimeout(cur.lostT); log("remote desktop video connected"); }
+    if (s === "connected") { cur.connected = true; clearTimeout(cur.lostT); ring.keep(cur.displayId, 5000); log("remote desktop video connected"); }
     // the other device went quiet (asleep, out of Wi-Fi): after 10 seconds the pointer comes back, before WebRTC gives up on it
     if (s === "disconnected") { clearTimeout(cur.lostT); cur.lostT = setTimeout(() => { if (cur && !covers.length) { cur.mouse = false; pointer(false); } }, 10000); }
     if (s === "closed" || s === "failed") stop(s);
@@ -361,6 +365,8 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
       try {
         // "Disable screen" on the Monitor page: the cover on its own, without remote desktop (it stays until switched off or the keys)
         if (req.url === "/cover") { if (o.on === true) { coverOn(); clearTimeout(coverOff); coverOff = 0; } else if (o.on === false) coverDrop(); return done(200, { on: covers.length > 0 }); }
+        // someone sees this monitor through the old way (host/remotedesk.js says so every few seconds)
+        if (req.url === "/ring") { if (o.rect) ring.keep(displayFor(o.rect).id, 12000); return done(200, { on: ring.on() }); }
         if (req.url === "/stop") { stop("stopped"); return done(200, { ok: true }); }
         done(404, { error: "unknown" });
       } catch (e) { stop("error"); done(500, { error: e.message || String(e) }); }
@@ -375,6 +381,6 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   };
   server.listen(0, "127.0.0.1", writeInfo);
   const keep = setInterval(writeInfo, 10000); keep.unref && keep.unref();
-  return { stop, active: () => !!cur, close() { ipcMain.removeHandler("rtc-capture-frame"); clearInterval(keep); stop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
+  return { stop, active: () => !!cur, close() { ipcMain.removeHandler("rtc-capture-frame"); clearInterval(keep); stop(); ring.drop(); coverDrop(); restoreNow(); psEnd(); try { server.close(); } catch {} try { const i = JSON.parse(fs.readFileSync(INFO, "utf8")); if (i.token === token) fs.unlinkSync(INFO); } catch {} } };
 }
 module.exports = { create };

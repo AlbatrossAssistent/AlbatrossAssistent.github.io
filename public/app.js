@@ -8468,8 +8468,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.5";
+const APP_VERSION = "2026-12-20.6";
 const WHATS_NEW = [
+  ["2026-12-20.6", ["Remote desktop: a rainbow light runs around the PC's own monitor while someone is connected. The remote device doesn't see it."]],
   ["2026-12-20.5", ["The preview while a 3D model is made is now real: the cut-out, the rough shape and the first surface come straight from the AI, and the first surface appears much sooner."]],
   ["2026-12-20.4", ["3D viewer: fur is bright and dense, no longer slightly see-through"]],
   ["2026-12-20.3", ["3D viewer: a Fur button grows short or long hair on a model, in the colours of its texture. Made for animals and plush. The downloaded file stays without it"]],

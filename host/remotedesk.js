@@ -209,6 +209,14 @@ async function applyInput(j) {
 }
 
 let watchers = 0;
+// The rainbow light around the monitor someone is looking at (desktop/ring.js), also without live video: the Windows app keeps it on
+// for 12 seconds each time. Never waited for, and nothing happens when the app isn't open.
+function ring(s) {
+  try {
+    const info = JSON.parse(fs.readFileSync(RTC_INFO, "utf8"));
+    fetch("http://127.0.0.1:" + info.port + "/ring", { method: "POST", headers: { "Content-Type": "application/json", "x-token": info.token }, body: JSON.stringify({ rect: { x: s.x, y: s.y, w: s.w, h: s.h } }), signal: AbortSignal.timeout(5000) }).catch(() => {});
+  } catch {}      // a light never costs the picture
+}
 async function stream(j, write, signal, busy, note) {
   if (j.signin === true) return require("./signin").stream(j, write, signal, busy, note);
   const fps = Math.max(1, Math.min(24, Number(j.fps) || 8)), gap = 1000 / fps;
@@ -217,7 +225,7 @@ async function stream(j, write, signal, busy, note) {
   if (appView) { appStreams++; clearTimeout(appBackTimer); }
   watchers++;
   if (watchers === 1 && note) note("Remote desktop: someone with your code is viewing this PC's screen");
-  let since = "", last = "", lastKa = Date.now(), fails = 0;
+  let since = "", last = "", lastKa = Date.now(), fails = 0, ringAt = 0;
   let screenId, dirty = false, wake = null;
   const notify = id => { if (screenId === id) { dirty = true; wake?.(); } };
   inputListeners.add(notify);
@@ -242,6 +250,7 @@ async function stream(j, write, signal, busy, note) {
           if (!s) throw Error(appView ? "The window isn't open on the PC anymore. Go back and open it again." : "No display is connected.");
           const r = await rd("shot", { x: s.x, y: s.y, w: s.w, h: s.h, max, q, since });
           fails = 0;
+          if (!appView && Date.now() - ringAt > 4000) { ringAt = Date.now(); ring(s); }
           // an unchanged screen sends nothing: a still desktop costs no data
           if (r.img && (r.id || r.img !== last)) {
             write(JSON.stringify({ img: r.img, w: r.w, h: r.h, screen: s.i }) + "\n");
