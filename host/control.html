@@ -46,8 +46,7 @@ header .spacer { flex: 1; }
 .card { border-radius: 26px; padding: 18px 20px; min-width: 0; }
 .qrbox { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 8px; margin: 14px auto 4px; }
 .qrbox[hidden] { display: none; }
-.qrbox .qr { width: min(400px, 100%); aspect-ratio: 1; position: relative; }
-.qrbox .qr svg, .qrbox .qr canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.qrbox .qr { width: min(400px, 100%); }
 .qrbox small { color: var(--muted, #888); font-size: 12px; text-align: center; }
 .card h2 { margin: 0 0 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .card h2 .spacer { flex: 1; }
@@ -170,11 +169,11 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
     <div class="link" style="margin-bottom:4px">🔒 End-to-end encrypted · Guests can chat and make pictures (with an owner visibility warning and AI recap), while PC and private items are off.</div>
     <div class="link" id="link"></div>
     <div class="state" id="heroState"></div>
-    <div class="qrbox" id="guestQr" hidden><div class="qr"></div><small aria-live="polite">Scan with a phone's camera to connect as a guest.</small></div>
+    <div class="qrbox" id="guestQr" hidden><div class="qr"></div><small aria-live="polite">On the other device: Moonbase → Settings → Connection → Scan. With just the phone's camera, use the normal QR code.</small></div>
     <div class="row">
       <button id="copyGuestCode">Copy guest code</button>
       <button id="copyGuestLink">Copy guest link</button>
-      <button id="qrGuest" type="button" aria-expanded="false">QR code</button>
+      <button id="qrGuest" type="button" aria-expanded="false">Show the rings</button>
       <button id="newGuestCode">Reset guest code</button>
     </div>
   </section>
@@ -199,12 +198,12 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
       <h2 id="access">Admin code <span class="spacer"></span><button class="small" id="showAdminCode" type="button">Show</button></h2>
       <div class="guest-code" id="code" style="user-select:none">••••-••••-••••-••••</div>
       <div class="small" id="adminLink" style="margin-bottom:6px;word-break:break-all" hidden></div>
-      <div class="qrbox" id="adminQr" hidden><div class="qr"></div><small aria-live="polite">Full access to this PC: only scan it on your own phone.</small></div>
+      <div class="qrbox" id="adminQr" hidden><div class="qr"></div><small aria-live="polite">Full access to this PC: only scan it on your own phone (Moonbase → Settings → Connection → Scan).</small></div>
       <div class="small" id="guestState" style="margin-bottom:10px">Full access to this PC, its files, Jarvis, Browser, Mail, Notes and settings. Hidden by default so only the guest code is visible on screen.</div>
       <div class="row" style="justify-content:flex-start;margin-top:8px">
         <button class="small" id="copyCode">Copy admin code</button>
         <button class="small" id="copyLink">Copy admin link</button>
-        <button class="small" id="qrAdmin" type="button" aria-expanded="false">QR code</button>
+        <button class="small" id="qrAdmin" type="button" aria-expanded="false">Show the rings</button>
         <button class="small" id="newAdminCode">Reset admin code</button>
       </div>
     </div>
@@ -241,6 +240,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 </div>
 
 <script src="/app/qr.js"></script>
+<script src="/app/ringread.js"></script>
 <script src="/app/ringcode.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -520,11 +520,11 @@ function paintQr() {
     if (!box || !btn) continue;
     if (!link) box.hidden = true;
     btn.disabled = !link || !window.qrSvg;
-    btn.textContent = box.hidden ? "QR code" : "Hide QR code"; btn.setAttribute("aria-expanded", String(!box.hidden));
+    btn.textContent = box.hidden ? "Show the rings" : "Hide the rings"; btn.setAttribute("aria-expanded", String(!box.hidden));
     if (box.hidden) { if (qrRings[k]) qrRings[k].hide(); qrDrawn[k] = ""; }
     else if (qrDrawn[k] !== link) {
       const el = box.querySelector(".qr");
-      if (window.ringCode) (qrRings[k] = qrRings[k] || window.ringCode(el)).show(link); else el.innerHTML = window.qrSvg(link);
+      if (window.connectCode) { if (!qrRings[k]) { qrRings[k] = window.connectCode(); el.replaceChildren(qrRings[k].el); } qrRings[k].show(link); } else el.innerHTML = window.qrSvg(link);
       qrDrawn[k] = link;
     }
   }

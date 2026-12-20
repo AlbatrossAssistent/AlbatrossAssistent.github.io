@@ -12,6 +12,9 @@
 
     <!-- the diabetes alarm (the shared engine in android/glucose) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- scanning the rings the PC or the spare phone shows; asked for when Scan is tapped (CarbsActivity asks too: with this declared, Android only opens the camera app once it is allowed) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- only usable once given from a PC with adb; lets Gluco switch Wireless debugging on (AdbWifi) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

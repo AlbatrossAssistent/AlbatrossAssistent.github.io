@@ -61,7 +61,7 @@ const CSS = `
 #extPage .row:not(.col) > div:first-child { flex-basis: min(42%, 170px); }
 #extPage .hero { padding-block: 24px 12px; }
 @media (prefers-reduced-motion: no-preference) { #extPage .btn { transition: background-color .15s, border-color .15s; } #extPage .btn:active { background-color: var(--soft); } }
-#extPage .qr { width: 220px; padding: 12px; border-radius: 16px; background: #fff; margin-top: 4px; } #extPage .qr svg { display: block; width: 100%; height: auto; }`;
+#extPage .qr { width: min(360px, 100%); margin-top: 4px; }`;
 
 const P = { kind: "", timers: [], gl: null, glAt: 0, devs: null, qr: false };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -121,7 +121,7 @@ function glucoHtml() {
   </section>`}
   <section><h2>Your phone</h2>
     <div class="row col"><div>Pair Moonbase Gluco<small>In Moonbase Gluco: Your PC → Connect, then scan this code. It holds this PC's secret link: only show it to your own phone.</small></div>
-      ${d.hook ? `<div><button class="btn" type="button" data-a="gqr">${P.qr ? "Hide the code" : "Show the code"}</button></div>${P.qr && window.qrSvg ? `<div class="qr">${window.qrSvg("albatross-gluco:" + d.hook, { dark: "#000", light: "#fff" })}</div>` : ""}` : "<small>Open Shortcuts once on this PC to make its links.</small>"}</div>
+      ${d.hook ? `<div><button class="btn" type="button" data-a="gqr">${P.qr ? "Hide the code" : "Show the code"}</button></div>${P.qr ? `<div class="qr" data-ring="${esc("albatross-gluco:" + d.hook)}"></div>` : ""}` : "<small>Open Shortcuts once on this PC to make its links.</small>"}</div>
     <div class="row"><div>A backup only<small>Not a medical device: keep CamAPS FX's own alerts on</small></div></div>
   </section>`;
 }
@@ -155,6 +155,7 @@ function paint() {
   const h = page(); if (!h || h.hidden) return;
   const scroll = h.scrollTop;
   h.innerHTML = `<div class="wrap">${P.kind === "gluco" ? glucoHtml() : albatrossHtml()}</div>`;
+  h.querySelectorAll("[data-ring]").forEach((e) => window.connectIn && window.connectIn(e, "gluco-page", e.dataset.ring));
   h.scrollTop = scroll;
 }
 

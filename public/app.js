@@ -6119,13 +6119,13 @@ function formatCode(v) {
 $$("#settings .tabs button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
 $$(".mode-card[data-conn]").forEach(c => (c.onclick = () => { if (hosting() && c.dataset.conn === "remote") return toast("This device is hosting, so it only uses itself. Switch off Host on this device to connect to another PC."); setConnCards(c.dataset.conn); }));
 $("#codeInput").addEventListener("input", e => { e.target.value = formatCode(e.target.value); });
-// Scan QR: the camera reads another device's QR code (a link with #code=…), fills in the code and connects. The browser's own
+// Scan: the camera reads the rings (ringread.js) or the QR code another device shows (a link with #code=…), fills in the code and connects. The browser's own
 // barcode reader where there is one (Chrome, Edge, Android), else jsQR (iPhone, iPad, Firefox).
 if ($("#codeScan")) $("#codeScan").onclick = async () => {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the camera here (it needs https)");
   // a <dialog> opened as modal: it lies above everything, Settings included
   const box = document.createElement("dialog"); box.className = "qr-scan";
-  box.innerHTML = '<div class="qr-scan-card"><div class="qr-view"><div class="qr-zoom"><video playsinline muted autoplay></video><canvas></canvas></div></div><p>Point the camera at the QR code</p><button class="btn small" type="button">Cancel</button></div>';
+  box.innerHTML = '<div class="qr-scan-card"><div class="qr-view"><div class="qr-zoom"><video playsinline muted autoplay></video><canvas></canvas></div></div><p>Point the camera at the rings or the QR code</p><button class="btn small" type="button">Cancel</button></div>';
   document.body.appendChild(box); box.showModal();
   const v = box.querySelector("video"), cv = box.querySelector("canvas"), g = cv.getContext("2d"), view = box.querySelector(".qr-zoom"), say = (t) => (box.querySelector("p").textContent = t);
   let stream = null, done = false;
@@ -6136,13 +6136,16 @@ if ($("#codeScan")) $("#codeScan").onclick = async () => {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
     v.srcObject = stream; await v.play();
-    let read;
-    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); read = async () => { const r = (await bd.detect(v))[0]; return r && { text: r.rawValue, pts: r.cornerPoints }; }; }
+    let read, flat;
+    const rc = document.createElement("canvas"), rg = rc.getContext("2d", { willReadFrequently: true });
+    const rings = () => { if (!window.ringRead || !v.videoWidth) return null; rc.width = v.videoWidth; rc.height = v.videoHeight; rg.drawImage(v, 0, 0); return window.ringRead(rg.getImageData(0, 0, rc.width, rc.height).data, rc.width, rc.height); };
+    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) { const bd = new BarcodeDetector({ formats: ["qr_code"] }); flat = async () => { const r = (await bd.detect(v))[0]; return r && { text: r.rawValue, pts: r.cornerPoints }; }; }
     else {
-      if (!window.jsQR) await loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js");
+      if (!window.jsQR) loadScript("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js").catch(() => {});      // the rings need no download
       const c = document.createElement("canvas"), cg = c.getContext("2d", { willReadFrequently: true });
-      read = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width) return null; cg.drawImage(v, 0, 0); const r = jsQR(cg.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && { text: r.data, pts: [r.location.topLeftCorner, r.location.topRightCorner, r.location.bottomRightCorner, r.location.bottomLeftCorner] }; };
+      flat = async () => { c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width || !window.jsQR) return null; cg.drawImage(v, 0, 0); const r = jsQR(cg.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r && { text: r.data, pts: [r.location.topLeftCorner, r.location.topRightCorner, r.location.bottomRightCorner, r.location.bottomLeftCorner] }; };
     }
+    read = async () => rings() || flat();
     while (!done) {
       const r = await read().catch(() => null), t = r && r.text;
       const m = t && (/(?:#|[?&])code=([A-Za-z0-9-]{16,19})/.exec(t) || (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(t.trim()) ? [0, t.trim()] : null));
@@ -6156,7 +6159,7 @@ if ($("#codeScan")) $("#codeScan").onclick = async () => {
         await new Promise((ok) => setTimeout(ok, 800));
         close(); $("#codeInput").value = formatCode(m[1]); setConnCards("remote"); $("#connectBtn").click(); return;
       }
-      say(r ? "That QR code isn't an Moonbase code" : "Point the camera at the QR code");
+      say(r ? "That isn't a Moonbase code" : "Point the camera at the rings or the QR code");
       await new Promise((ok) => setTimeout(ok, 120));
     }
   } catch (e) { close(); toast(e.name === "NotAllowedError" ? "The camera wasn't allowed" : "Couldn't scan: " + e.message); }
@@ -7106,10 +7109,10 @@ if ($("#pcGuestOn")) $("#pcGuestOn").onchange = async (e) => {
   } catch (err) { toast("Couldn't change guest mode: " + err.message); }
 };
 if ($("#pcCopyGuestCode")) $("#pcCopyGuestCode").onclick = () => ownerGuestState.code ? copy(ownerGuestState.code) : toast("Guest code not loaded yet");
-// "QR code": the link as a code a phone's camera can scan; opening it connects with the code in it (public/qr.js)
+// "Show the rings": the link as a ring code for another device's Moonbase (ringcode.js), with a normal QR code one tap away for a phone's camera
 function showQr(link, title, note) {
   if (!link) return toast("The code isn't loaded yet");
-  if (!window.qrSvg) return toast("QR codes need a newer version of this page: reload it");
+  if (!window.connectIn) return toast("The rings need a newer version of this page: reload it");
   let d = $("#qrDlg");
   if (!d) {
     d = document.createElement("dialog"); d.id = "qrDlg"; d.className = "qr-dlg";
@@ -7119,14 +7122,15 @@ function showQr(link, title, note) {
     document.body.appendChild(d);
   }
   d.querySelector("h3").textContent = title;
-  d.querySelector(".qr-img").innerHTML = window.qrSvg(link);
   d.querySelector(".qr-note").textContent = note;
   d.querySelector("[data-copy]").onclick = () => copy(link);
   d.showModal();
+  const rings = window.connectIn(d.querySelector(".qr-img"), "link", link); rings.show(link);
+  d.onclose = () => rings.hide();
 }
 const adminLinkNow = () => { const c = ownerGuestState.adminCode || S.conn.code; return c ? guestShareLink(c) : ""; };
-for (const id of ["pcQrGuest", "connQrGuest"]) if ($("#" + id)) $("#" + id).onclick = () => showQr(ownerGuestState.code ? guestShareLink(ownerGuestState.code) : "", "Guest code", "Scan it with a phone's camera to connect as a guest: chat and pictures, no PC or private items.");
-for (const id of ["pcQrAdmin", "connQrAdmin"]) if ($("#" + id)) $("#" + id).onclick = () => showQr(adminLinkNow(), "Admin code", "Full access to this PC. Only scan it on your own phone, and don't show it to anyone.");
+for (const id of ["pcQrGuest", "connQrGuest"]) if ($("#" + id)) $("#" + id).onclick = () => showQr(ownerGuestState.code ? guestShareLink(ownerGuestState.code) : "", "Guest code", "On the other device: Moonbase → Settings → Connection → Scan. It connects as a guest: chat and pictures, no PC or private items. With just the phone's camera, use the normal QR code.");
+for (const id of ["pcQrAdmin", "connQrAdmin"]) if ($("#" + id)) $("#" + id).onclick = () => showQr(adminLinkNow(), "Admin code", "Full access to this PC. Only scan it on your own phone (Moonbase → Settings → Connection → Scan), and don't show it to anyone.");
 if ($("#pcCopyGuestLink")) $("#pcCopyGuestLink").onclick = () => ownerGuestState.code ? copy(guestShareLink(ownerGuestState.code)) : toast("Guest code not loaded yet");
 if ($("#connCopyGuestCode")) $("#connCopyGuestCode").onclick = () => ownerGuestState.code ? copy(ownerGuestState.code) : toast("Guest code not loaded yet");
 if ($("#connCopyGuestLink")) $("#connCopyGuestLink").onclick = () => ownerGuestState.code ? copy(guestShareLink(ownerGuestState.code)) : toast("Guest code not loaded yet");
@@ -8469,8 +8473,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.9";
+const APP_VERSION = "2026-12-20.10";
 const WHATS_NEW = [
+  ["2026-12-20.10", ["Connect codes are now rings: the code is in the rings themselves. Scan them in Moonbase (Settings → Connection → Scan) or in Gluco; a normal QR code is one tap away"]],
   ["2026-12-20.9", ["New in AI games, Party: teach Moonbase a few words and it reads them from your lips, or guesses what you write by watching your hand."]],
   ["2026-12-20.8", ["The control center's QR codes are now made of moving white rings, and show a tick when your phone connects"]],
   ["2026-12-20.7", ["New in AI games: Party. A joke lie detector, a lip-reading game for two teams, and Moonbase cracks a code you made up."]],

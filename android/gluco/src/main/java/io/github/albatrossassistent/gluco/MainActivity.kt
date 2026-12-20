@@ -54,10 +54,29 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true      // stays on its own page
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = MapTiles.intercept(this@MainActivity, r)
         }
+        // the camera, for the page's scanner (rings and QR codes): Android asks first, then the page gets it
+        web.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onPermissionRequest(r: android.webkit.PermissionRequest) {
+                if (r.origin.scheme != "file" || !r.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) return r.deny()
+                if (cameraAllowed()) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                else { cameraAsk?.deny(); cameraAsk = r; requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 7) }
+            }
+            override fun onPermissionRequestCanceled(r: android.webkit.PermissionRequest) { if (cameraAsk === r) cameraAsk = null }
+        }
+        web.settings.mediaPlaybackRequiresUserGesture = false
         web.addJavascriptInterface(Bridge(), "Gluco")
         web.loadUrl("file:///android_asset/gluco.html?theme=" + if (light) "light" else "dark")
         updateNow(intent)
     }
+    private var cameraAsk: android.webkit.PermissionRequest? = null
+    private fun cameraAllowed() = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code != 7) return
+        val r = cameraAsk ?: return; cameraAsk = null
+        if (cameraAllowed()) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
+    }
+    override fun onStop() { super.onStop(); if (::web.isInitialized) web.evaluateJavascript("window.stopScan&&stopScan()", null) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); updateNow(i) }
     // "Update now" / a tap on the "update ready" notification: the download starts at once, then Android asks to confirm
     private fun updateNow(i: Intent?) {
@@ -92,13 +111,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun chartImage() = CamapsScreen.preview()
         @JavascriptInterface fun camapsCompanion(on: Boolean) { CamapsScreen.companion(c, on) }
         // phone to phone (CamapsPeer): the spare phone shows a QR code and 16 digits; the patient's phone scans the QR code or types the digits
+        // The page's own scanner reads both and calls peerScanned / pcScanned; without the camera permission it falls back to
+        // Google's scanner (peerScan / scanPc), which reads only the normal QR code.
+        @JavascriptInterface fun peerScanned(raw: String) { say("Connecting…"); Thread {
+            val r = CamapsPeer.scanned(c, raw)
+            runOnUiThread { say(if (r == null) "Connected to the spare phone" else if (r == "digits") "Scanned. Now type the 16 digits" else r); web.evaluateJavascript("paint()", null) }
+        }.start() }
+        @JavascriptInterface fun pcScanned(text: String) {
+            val raw = text.trim(); val hook = raw.removePrefix("albatross-gluco:")
+            if (raw.startsWith("albatross-gluco:") && Regex("^https://[^/]+/hook/[A-Za-z0-9-]+/[A-Za-z0-9_-]{20,}$").matches(hook)) {
+                Glucose.set(c, JSONObject().put("hook", hook)); GlucoseHost.pushNow(c); say("Connected to your PC")
+            } else say("That isn't the Gluco code from the PC")
+        }
         @JavascriptInterface fun peerScan() { runOnUiThread {
             try {
                 com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
-                    .addOnSuccessListener { b -> say("Connecting…"); Thread {
-                        val r = CamapsPeer.scanned(c, b.rawValue ?: "")
-                        runOnUiThread { say(if (r == null) "Connected to the spare phone" else if (r == "digits") "Scanned. Now type the 16 digits" else r); web.evaluateJavascript("paint()", null) }
-                    }.start() }
+                    .addOnSuccessListener { b -> peerScanned(b.rawValue ?: "") }
                     .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
             } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
         } }
@@ -165,12 +193,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun scanPc() { runOnUiThread {
             try {
                 com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
-                    .addOnSuccessListener { b ->
-                        val raw = (b.rawValue ?: "").trim(); val hook = raw.removePrefix("albatross-gluco:")
-                        if (raw.startsWith("albatross-gluco:") && Regex("^https://[^/]+/hook/[A-Za-z0-9-]+/[A-Za-z0-9_-]{20,}$").matches(hook)) {
-                            Glucose.set(c, JSONObject().put("hook", hook)); GlucoseHost.pushNow(c); say("Connected to your PC")
-                        } else say("That isn't the Albatross Gluco code from the PC")
-                    }
+                    .addOnSuccessListener { b -> pcScanned(b.rawValue ?: "") }
                     .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
             } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
         } }

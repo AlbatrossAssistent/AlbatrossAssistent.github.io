@@ -552,7 +552,7 @@ document.addEventListener("click", async (e) => {
     }
     if (a === "where") { try { localStorage.setItem("burrow.scWhere", b.checked ? "1" : "0"); } catch {} if (b.checked) { lastSent = null; whereStart(true); } else { whereStop(); whereText = ""; } return paintWhere(); }
     if (a === "gluco-test") { try { await call({ action: "gluco-test" }); toast("Watch the bottom-right corner of the PC: a test dot shows within a few seconds"); } catch { toast("Update Moonbase on your PC first"); } return; }
-    if (a === "gluco-qr") { const q = document.getElementById("glucoQr"); if (q && window.qrSvg) { q.hidden = !q.hidden; q.innerHTML = q.hidden ? "" : window.qrSvg("albatross-gluco:" + SC.data.hook, { dark: "#000", light: "#fff" }); } return; }
+    if (a === "gluco-qr") { const q = document.getElementById("glucoQr"); if (q && window.connectIn) { q.hidden = !q.hidden; if (q.hidden) q.replaceChildren(); else window.connectIn(q, "gluco", "albatross-gluco:" + SC.data.hook); } return; }
     if (a === "alexa-unlink") { SC.data = await call({ action: "alexa-unlink" }); toast("Unlinked: the next skill that asks is linked instead"); return render(); }
     if (a === "newkey") {
       if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again: old links stop"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Make new links"; }, 4000); return; }

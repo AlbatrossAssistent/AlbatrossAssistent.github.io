@@ -54,7 +54,18 @@ class CarbsActivity : Activity() {
         if (saved == null) takePhoto() else show("Take a photo of your meal", null)
     }
 
+    // Gluco declares the camera permission (for its own scanner), so Android opens the camera app only once it is allowed
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code != 2) return
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto()
+        else show("Allow the camera for Gluco to take a photo of your meal (Android settings → Apps → Gluco → Permissions)", null)
+    }
+
     private fun takePhoto() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 2); return
+        }
         val uri = FileProvider.getUriForFile(this, "$packageName.photos", photo)
         val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -1,83 +1,103 @@
 "use strict";
-// The connect code as rings (the control center): white dots circle in rings, then settle into a QR code on a white disc, and burst
-// outward when a device connects. A phone camera reads it like any other QR code. Needs qr.js (qrMatrix).
-//   const r = ringCode(box)   r.show(text)   r.connected()   r.hide()
+// The connect code as rings: white dots circle in tilted rings, lock into place and grow into the arcs of the ring code (ringread.js
+// holds the format and reads it back), which keeps turning slowly. When a device connects, the rings burst into a tick. Only the
+// scanners in Moonbase and Gluco read it, so a small button shows the same code as a normal QR code (qr.js) for a phone's camera app.
+//   const r = connectCode()   box.append(r.el)   r.show(text)   r.connected()   r.hide()
+//   connectIn(box, key, text)     the same, for pages that draw themselves again and again: the rings carry on where they were
 (function (root) {
-  const TAU = Math.PI * 2, SWIRL = 1600, SETTLE = 1500, BURST = 1500, AFTER = 3600;
-  const DISC = 0.74, INNER = [0.2, 0.29, 0.38, 0.47, 0.56, 0.65, 0.74], OUTER = [0.8, 0.87, 0.94];   // the canvas spans -1..1
-  const clamp = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
+  const TAU = Math.PI * 2, SWIRL = 1300, SETTLE = 1500, BURST = 1300, AFTER = 3400, REST = 120e3;
+  const clamp = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 
-  // the dots of one code: each has a place on a ring, and the dots of the code also a target (tx, ty)
+  // every ring as pieces { th: its middle, h: half a piece, l/r: does the neighbour join on } (also used by test/ring-code.js)
   function layout(text) {
-    const m = root.qrMatrix(text), n = m.length;
-    const cell = DISC / ((n / 2) * Math.SQRT2 + 2.2);      // the whole code and a quiet margin fit on the disc
-    const at = (i) => (i - (n - 1) / 2) * cell, dots = [];
-    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const add = (r, tx, ty) => dots.push({ r, tx, ty, a: rnd() * TAU, j: (rnd() - 0.5) * 0.018, w: (Math.round(r * 18) % 2 ? 1 : -1) * (0.32 + 0.22 / (r + 0.3)), s: 0.6 + rnd() * 0.7, d: rnd() * 0.35 });
-    const total = INNER.reduce((a, b) => a + b, 0), pick = () => { let v = rnd() * total; return INNER.find((r) => (v -= r) <= 0) || DISC; };
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      if ((x < 7 && y < 7) || (x > n - 8 && y < 7) || (x < 7 && y > n - 8)) continue;     // the corner markers are drawn as rings
-      if (m[y][x]) add(pick(), at(x), at(y));
-    }
-    for (let i = 0; i < 420; i++) add(pick());
-    OUTER.forEach((r, k) => { for (let i = 0; i < 120 + k * 15; i++) add(r); });
-    return { dots, cell, corners: [[3, 3], [n - 4, 3], [3, n - 4]].map(([x, y]) => [at(x), at(y)]) };
+    const code = root.ringEncode(text); if (!code) return null;
+    const { FIRST, GAPS, edge } = root.RING, n = code.n, rings = [];
+    const ring = (r, on, w, wide) => {
+      const k = on.length, h = Math.PI / k, list = [];
+      on.forEach((v, i) => { if (v) list.push({ th: (i + 0.5) * 2 * h, h, l: on[(i + k - 1) % k], r: on[(i + 1) % k], s: ((i * 7919 + k * 31) % 97) / 97 }); });
+      rings.push({ r, w, list, pad: wide / r });
+    };
+    code.rows.forEach((row, i) => ring(FIRST + i, row, 0.62, 0.36));
+    const gap = (th) => GAPS.some(([c, hw]) => Math.abs(Math.atan2(Math.sin(th - c), Math.cos(th - c))) < hw);
+    ring(FIRST + n, Array.from({ length: 180 }, (_, i) => (gap((i + 0.5) * TAU / 180) ? 0 : 1)), 0.62, 0);
+    ring(FIRST + n + 1, new Array(120).fill(1), 0.7, 0);
+    return { rings, R: edge(n), n };
   }
 
   // one picture: t = ms since the start, b = ms since a device connected (null = not yet), still = no movement
   function draw(g, px, L, t, b, still) {
-    const S = px / 2, sec = still ? 0 : t / 1000, k = still ? 1 : (t - SWIRL) / SETTLE, cell = L.cell;
-    const bk = b == null ? 0 : still ? 1 : clamp(b / BURST), blow = 1 - Math.pow(1 - bk, 3);
-    g.setTransform(S, 0, 0, S, S, S); g.clearRect(-1, -1, 2, 2);
-    const set = ease(k), tilt = Math.cos((1 - set) * 0.95), ca = Math.cos(0.5 + sec * 0.22), sa = Math.sin(0.5 + sec * 0.22);
-    // the disc opens from the centre; a dot is black on the disc and white off it
-    const disc = DISC * ease((k - 0.3) / 0.6) * (1 - ease(bk * 3));
-    if (disc > 0) { g.globalAlpha = 1; g.fillStyle = "#fff"; g.beginPath(); g.arc(0, 0, disc, 0, TAU); g.fill(); }
-    for (const p of L.dots) {
-      const a = p.a + p.w * sec, r = (p.r + p.j) * (1 + 0.025 * Math.sin(sec * 2 + p.r * 9) * (1 - set)), code = p.tx !== undefined;
-      let x = Math.cos(a) * r, y = Math.sin(a) * r, size = 0.0055 * p.s, al = 0.45 + 0.42 * p.s;
-      const u = x * ca + y * sa, v = (y * ca - x * sa) * tilt; x = u * ca - v * sa; y = u * sa + v * ca;
-      if (code) { const q = ease((k - p.d) / 0.65); x = mix(x, p.tx, q); y = mix(y, p.ty, q); size = mix(size, cell * 0.46, q); al = mix(al, 1, q); }
-      else if (p.r <= DISC) al *= 1 - ease(k / 0.45);
-      if (bk) { const f = 1 + blow * (0.9 + p.s * 0.6); x *= f; y *= f; size = mix(size, 0.0055, ease(bk * 3)); al *= 1 - ease((bk - 0.3) / 0.7); }
-      if (al < 0.01) continue;
-      g.globalAlpha = Math.min(1, al); g.fillStyle = code && x * x + y * y < disc * disc ? "#000" : "#fff";
-      g.beginPath(); g.arc(x, y, size, 0, TAU); g.fill();
+    const S = px / 2, u = S / (L.R + 2.6), k = still ? 1 : (t - SWIRL) / SETTLE, set = ease(k), grow = ease((k - 0.55) / 0.45);
+    const bk = b == null ? 0 : still ? 1 : clamp(b / BURST), blow = 1 - Math.pow(1 - bk, 3), shrink = 1 - ease(bk * 3), fade = 1 - ease((bk - 0.25) / 0.75);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px); g.translate(S, S);
+    g.globalAlpha = 1; g.fillStyle = "#000"; g.beginPath(); g.arc(0, 0, S, 0, TAU); g.fill(); g.clip();       // always on black, also in a light theme
+    g.strokeStyle = g.fillStyle = "#fff"; g.lineCap = "round";
+    const turn = still ? 0 : t * 0.00007, ax = 0.6 + (still ? 0 : t * 0.0003), tilt = Math.cos((1 - set) * 1.0), left = still ? 0 : Math.max(0, 1 - clamp(k)) ** 2;
+    g.rotate(ax); g.scale(1, tilt); g.rotate(-ax + turn);
+    if (fade > 0.01) {
+      L.rings.forEach((ring, i) => {
+        // each ring spins its own way until it locks
+        const spin = (i % 2 ? -1 : 1) * (2.2 + (i % 3) * 0.7) * left, r = ring.r * u * (1 + blow * 0.55) + (1 - set) * Math.sin(t * 0.002 + i) * 0.16 * u, w = ring.w * u * (0.62 + 0.38 * grow * shrink), G = grow * shrink, cap = 0.5 * w / r;
+        g.lineWidth = w;
+        for (const c of ring.list) {
+          const th = c.th + spin, full = c.h - ring.pad, a = c.l ? c.h + 0.004 : Math.max(0, full), z = c.r ? c.h + 0.004 : Math.max(0, full), R = r * (1 + blow * c.s * 0.5);
+          g.globalAlpha = (0.55 + 0.45 * Math.max(G, c.s)) * fade;
+          if (G < 0.02) { g.beginPath(); g.arc(Math.cos(th) * R, Math.sin(th) * R, w / 2, 0, TAU); g.fill(); }
+          else { g.beginPath(); g.arc(0, 0, R, th - a * G - cap * 0.001, th + z * G + cap * 0.001); g.stroke(); }
+        }
+      });
+      g.globalAlpha = fade; g.beginPath(); g.arc(0, 0, root.RING.DOT * u * (0.5 + 0.5 * set) * shrink, 0, TAU); g.fill();
     }
-    const ca2 = ease((k - 0.8) / 0.2) * (1 - ease(bk * 8));
-    if (ca2 > 0) {
-      g.globalAlpha = ca2; g.strokeStyle = g.fillStyle = "#000"; g.lineWidth = cell;
-      for (const [x, y] of L.corners) { g.beginPath(); g.arc(x, y, 3 * cell, 0, TAU); g.stroke(); g.beginPath(); g.arc(x, y, 1.55 * cell, 0, TAU); g.fill(); }
-    }
-    const tick = b == null ? 0 : still ? 1 : ease((b - 450) / 600);
+    g.setTransform(1, 0, 0, 1, S, S);
+    const tick = b == null ? 0 : still ? 1 : ease((b - 400) / 550);
     if (tick > 0) {
-      g.globalAlpha = tick; g.strokeStyle = "#fff"; g.lineWidth = 0.022; g.lineCap = g.lineJoin = "round";
-      g.beginPath(); g.arc(0, 0, 0.3, -Math.PI / 2, -Math.PI / 2 + TAU * tick); g.stroke();
-      g.beginPath(); g.moveTo(-0.12, 0.01); g.lineTo(-0.03, 0.1); g.lineTo(0.14, -0.09); g.stroke();
+      g.globalAlpha = tick; g.lineWidth = 0.026 * S; g.lineJoin = "round";
+      g.beginPath(); g.arc(0, 0, 0.32 * S, -Math.PI / 2, -Math.PI / 2 + TAU * tick); g.stroke();
+      g.beginPath(); g.moveTo(-0.13 * S, 0.01 * S); g.lineTo(-0.035 * S, 0.105 * S); g.lineTo(0.15 * S, -0.095 * S); g.stroke();
     }
-    g.globalAlpha = 1;
+    g.restore();
   }
 
-  function ringCode(box) {
-    const cv = document.createElement("canvas"), g = cv.getContext("2d");
-    const calm = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
-    let L = null, start = 0, hit = null, raf = 0;
-    cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "QR code"); box.replaceChildren(cv);
-    function frame() {
-      raf = 0;
-      if (!L) return;
-      const now = performance.now();
+  function connectCode() {
+    const make = (tag, css) => { const e = document.createElement(tag); e.style.cssText = css; return e; };
+    const el = make("div", "width:100%;text-align:center"), square = make("div", "position:relative;width:100%;aspect-ratio:1"), cv = make("canvas", "position:absolute;inset:0;width:100%;height:100%;display:block");
+    const flat = make("div", "position:absolute;inset:9%;background:#fff;border-radius:14px;overflow:hidden"), alt = make("button", "margin-top:8px;padding:8px 12px;min-height:36px;border:0;background:none;box-shadow:none;color:inherit;opacity:.75;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer");
+    const g = cv.getContext("2d"), calm = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+    cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Ring code"); alt.type = "button"; square.append(cv, flat); el.append(square, alt);
+    let L = null, text = "", normal = false, start = 0, hit = null, raf = 0, last = 0, drawn = "";
+    const paint = () => {
+      flat.hidden = !normal; flat.style.display = normal ? "" : "none"; cv.style.visibility = normal ? "hidden" : ""; alt.textContent = normal ? "Ring code" : "Normal QR code"; alt.style.display = L ? "" : "none";
+      if (normal && drawn !== text) { flat.innerHTML = root.qrSvg(text, { dark: "#000", light: "#fff" }); const s = flat.querySelector("svg"); if (s) s.style.cssText = "display:block;width:100%;height:100%;padding:0"; drawn = text; }
+    };
+    const wake = () => { if (!raf && L && !normal) raf = requestAnimationFrame(frame); };
+    function frame(now) {
+      raf = 0; now = performance.now();
+      if (!L || normal || !el.isConnected) return;
       if (hit != null && now - hit > AFTER) { hit = null; start = now; }       // back to the code, for the next device
-      const px = Math.round(cv.clientWidth * Math.min(root.devicePixelRatio || 1, 2.5));
-      if (px) { if (cv.width !== px) cv.width = cv.height = px; draw(g, px, L, Math.max(0, now - start), hit == null ? null : now - hit, calm.matches); }
+      const t = Math.max(0, now - start), slow = hit == null && t > SWIRL + SETTLE;
+      if (!slow || now - last > 45) {          // once it has settled, 20 pictures a second are plenty
+        last = now;
+        const at = cv.getBoundingClientRect(), px = Math.round(at.width * Math.min(root.devicePixelRatio || 1, 2.5));
+        if (px && at.bottom > 0 && at.top < root.innerHeight) { if (cv.width !== px) cv.width = cv.height = px; draw(g, px, L, t, hit == null ? null : now - hit, calm.matches); }
+        if (px && slow && (t > REST || calm.matches) && at.bottom > 0 && at.top < root.innerHeight) return;       // left open for long: it stands still
+      }
       raf = requestAnimationFrame(frame);
     }
+    alt.onclick = (e) => { e.stopPropagation(); normal = !normal; start = performance.now(); hit = null; paint(); wake(); };
     return {
-      show(text) { L = layout(text); start = performance.now(); hit = null; if (!raf) raf = requestAnimationFrame(frame); },
-      connected() { if (!L || hit != null) return; const now = performance.now(); start = Math.min(start, now - SWIRL - SETTLE); hit = now; },
-      hide() { L = null; if (raf) cancelAnimationFrame(raf); raf = 0; },
+      el, wake, get text() { return text; },
+      show(t) { text = t; L = root.ringEncode ? layout(t) : null; normal = !L; start = performance.now(); hit = null; paint(); wake(); },
+      connected() { if (!L || normal || hit != null) return; const now = performance.now(); start = Math.min(start, now - SWIRL - SETTLE); hit = now; wake(); },
+      hide() { L = null; text = ""; if (raf) cancelAnimationFrame(raf); raf = 0; },
     };
   }
-  root.ringCode = ringCode;
-  if (typeof module !== "undefined" && module.exports) module.exports = { ringCode, layout, draw };
+  const kept = new Map();
+  function connectIn(box, key, text) {
+    if (!box) return null;
+    let r = kept.get(key); if (!r) kept.set(key, (r = connectCode()));
+    if (r.el.parentNode !== box) box.replaceChildren(r.el);
+    if (r.text !== text) r.show(text); else r.wake();
+    return r;
+  }
+  Object.assign(root, { connectCode, connectIn });
+  if (typeof module !== "undefined" && module.exports) module.exports = { connectCode, connectIn, layout, draw };
 })(typeof window !== "undefined" ? window : globalThis);
