@@ -18,7 +18,7 @@ import torch.nn.functional as F
 
 import comfy.model_management
 from comfy.ldm.trellis2.model import build_proj_transform_matrix, _project_points_to_image, _PROJ_GRID_ROTATION
-from comfy_extras.nodes_mesh_postprocess import _bake_position_map, _normalize_uvs_to_unit, _seam_fill
+from comfy_extras.nodes_mesh_postprocess import _bake_position_map, _normalize_uvs_to_unit, _seam_fill, fill_holes_v2_fn
 
 
 def _vertex_normals(v, f):
@@ -85,7 +85,7 @@ def project_picture(mesh, base_color, image, fov, mask=None, reference_mesh=None
     xy, depth, inside = xy[0], depth[0], inside[0]
 
     # what the camera sees: a depth buffer from the texels and the dense mesh's vertices, gaps closed by a min filter
-    Z = 512
+    Z = 1024
     pts = [(xy, depth)]
     if ref is not None:
         rxy, rd, _ = _project_points_to_image((ref[0].to(dev) @ Rg.T)[None], T, fov_r, R)
@@ -95,18 +95,20 @@ def project_picture(mesh, base_color, image, fov, mask=None, reference_mesh=None
         ix = (pxy * (Z / R)).floor().long()
         ok = (ix[:, 0] >= 0) & (ix[:, 0] < Z) & (ix[:, 1] >= 0) & (ix[:, 1] < Z) & (pd > 0)
         zbuf.scatter_reduce_(0, (ix[ok, 1] * Z + ix[ok, 0]), pd[ok], reduce="amin")
-    zimg = zbuf.view(1, 1, Z, Z)
-    zimg = -F.max_pool2d(-zimg, 5, stride=1, padding=2)
-    zs = zimg.view(-1)
+    nearest = lambda r: -F.max_pool2d(-zbuf.view(1, 1, Z, Z), 2 * r + 1, stride=1, padding=r).view(-1)
     ix = (xy * (Z / R)).floor().long().clamp(0, Z - 1)
-    zt = zs[ix[:, 1] * Z + ix[:, 0]]
-    eps = 0.012
+    at = ix[:, 1] * Z + ix[:, 0]
+    zt = nearest(3)[at]
+    eps = 0.008
     vis = (1.0 - (depth - zt - eps) / eps).clamp(0, 1)
-    vis = torch.where(torch.isfinite(zt), vis, torch.zeros_like(vis))
+    # beside something nearer (a hand in front of the body) the picture and the model never match to the pixel, and the hand
+    # would be painted onto the body behind it: there the model keeps its own colours
+    beside = 1.0 - _smooth(depth - nearest(14)[at], 0.03, 0.05)
+    vis = torch.where(torch.isfinite(zt), vis * beside, torch.zeros_like(vis))
 
     # facing the camera
     view = F.normalize(cam[None] - wpos, dim=-1)
-    facing = _smooth((wnrm * view).sum(-1), 0.25, 0.75)
+    facing = _smooth((wnrm * view).sum(-1), 0.35, 0.8)
 
     # on the subject (the cut-out's mask, pulled in a few pixels so no background colour bleeds in)
     if mask is not None:
@@ -122,10 +124,23 @@ def project_picture(mesh, base_color, image, fov, mask=None, reference_mesh=None
     pic = _sample(img, xy, R)
     vox = base[cov]
 
-    # the picture's overall colour moved part of the way to the model's, so the two meet without a step
-    sel = w > 0.5
-    if match > 0 and int(sel.sum()) > 100:
-        pic = (pic + (vox[sel].mean(0) - pic[sel].mean(0)) * float(match)).clamp(0, 1)
+    # The picture gives the detail, the model the colour around it: wherever the two differ over a wider area (other light,
+    # another white), the picture is moved to the model's colour, all the way where it fades out and by `match` in the middle.
+    # So there is no step where the painted part ends.
+    if match > 0 and int((w > 0.1).sum()) > 100:
+        S, r = 192, 10
+        cell = (xy * (S / R)).floor().long().clamp(0, S - 1)
+        cell = cell[:, 1] * S + cell[:, 0]
+        diff = torch.zeros((S * S, 4), device=dev)
+        diff.index_add_(0, cell, torch.cat([(vox - pic) * w[:, None], w[:, None]], 1))
+        diff[:, :3] /= diff[:, 3:].clamp_min(1e-6)
+        diff[:, 3] = (diff[:, 3] > 0.05).float()
+        diff[:, :3] *= diff[:, 3:]
+        g = torch.exp(-0.5 * (torch.arange(-2 * r, 2 * r + 1, device=dev) / r) ** 2)
+        d = diff.T.view(4, 1, S, S)
+        d = F.conv2d(F.conv2d(d, g.view(1, 1, 1, -1), padding=(0, 2 * r)), g.view(1, 1, -1, 1), padding=(2 * r, 0))[:, 0]
+        d = (d[:3] / d[3:].clamp_min(1e-6))[None]
+        pic = (pic + _sample(d, xy * (S / R), S) * (1.0 - (1.0 - float(match)) * w)[:, None]).clamp(0, 1)
 
     out = base.clone()
     out[cov] = vox + w[:, None] * (pic - vox)
@@ -165,5 +180,116 @@ class AlbatrossProjectPicture:
             return project_picture(mesh, base_color, image, fov, mask=mask, reference_mesh=reference_mesh, strength=strength, match=match)
 
 
-NODE_CLASS_MAPPINGS = {"AlbatrossProjectPicture": AlbatrossProjectPicture}
-NODE_DISPLAY_NAME_MAPPINGS = {"AlbatrossProjectPicture": "Albatross: Project Picture onto Mesh"}
+# AlbatrossOuterSkin: RemeshMesh (udf) wraps the surface from both sides, so every model gets a second, inside-out skin
+# ~2 voxels behind the visible one. It took half of the texture and half of the triangles, and its dark shading showed
+# through pinholes as black spots. Both skins usually hang together through small holes, so ComfyUI's own
+# drop_inverted_components can't take it away. Here: a face goes when no direction from outside sees it and a seen face
+# lies right behind it, facing the other way. Deep folds (unseen, but with no such partner) stay.
+def _face_samples(tri, cell):
+    """Points covering each triangle no further apart than about a cell."""
+    edge = torch.stack([(tri[:, 1] - tri[:, 0]).norm(dim=-1), (tri[:, 2] - tri[:, 1]).norm(dim=-1), (tri[:, 0] - tri[:, 2]).norm(dim=-1)]).amax(0)
+    need = (edge / cell).ceil().clamp(1, 64)
+    lo = 0
+    for n in (1, 2, 4, 8, 16, 32, 64):
+        t = tri[(need > lo) & (need <= n)]
+        lo = n
+        if not t.shape[0]:
+            continue
+        bc = torch.tensor([[i / n, j / n, (n - i - j) / n] for i in range(n + 1) for j in range(n + 1 - i)], device=tri.device, dtype=tri.dtype)
+        for c in t.split(max(1, 4_000_000 // bc.shape[0])):
+            yield torch.einsum("sk,fkd->fsd", bc, c).reshape(-1, 3)
+
+
+def outer_faces(v, f, directions=200, res=1024, gap=0.008):
+    """Which faces belong to the outside [F] bool. v [N,3], f [F,3] (torch, any device)."""
+    from scipy.spatial import cKDTree
+    mid = (v.amax(0) + v.amin(0)) / 2
+    rad = float((v - mid).norm(dim=-1).amax().clamp_min(1e-6)) * 1.01
+    cell = 2 * rad / res
+    tri = v[f] - mid
+    cen = tri.mean(1)
+    n = F.normalize(torch.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0], dim=-1), dim=-1, eps=1e-20)
+    pts = torch.cat(list(_face_samples(tri, cell)))
+    seen = torch.zeros(f.shape[0], dtype=torch.int32, device=v.device)
+    for k in range(directions):
+        z = 1 - 2 * (k + 0.5) / directions
+        r, a = math.sqrt(max(0.0, 1 - z * z)), k * 2.399963229728653
+        d = torch.tensor([r * math.cos(a), r * math.sin(a), z], device=v.device, dtype=v.dtype)        # towards the eye
+        up = torch.tensor([0.0, 0.0, 1.0] if abs(z) < 0.9 else [1.0, 0.0, 0.0], device=v.device, dtype=v.dtype)
+        x = F.normalize(torch.linalg.cross(up, d), dim=0)
+        axes = torch.stack([x, torch.linalg.cross(d, x)], 1)
+        at = lambda q: (((q @ axes) / cell + res / 2).long().clamp(0, res - 1) * torch.tensor([res, 1], device=v.device)).sum(-1)
+        front = torch.full((res * res,), -float("inf"), device=v.device, dtype=v.dtype)
+        front.scatter_reduce_(0, at(pts), pts @ d, reduce="amax")
+        look = torch.nonzero((n @ d) > 0.7)[:, 0]
+        c = cen[look]
+        seen[look] += ((c @ d) > front[at(c)] - 1.5 * cell).int()
+    keep = seen >= 2
+    hidden = torch.nonzero(~keep)[:, 0]
+    if not hidden.numel() or not keep.any():
+        return torch.ones_like(keep)
+    # the seen skin right behind it (where its back points), facing the other way
+    tk, nk = tri[keep], n[keep]
+    bc = torch.tensor([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], device=v.device, dtype=v.dtype)
+    bc = bc / bc.sum(1, keepdim=True)
+    sp = torch.einsum("sk,fkd->fsd", bc, tk).reshape(-1, 3).cpu().numpy()
+    sn = nk.repeat_interleave(4, 0).cpu().numpy()
+    hc, hn = cen[hidden].cpu().numpy(), n[hidden].cpu().numpy()
+    dist, idx = cKDTree(sp).query(hc, k=12, distance_upper_bound=gap, workers=-1)
+    ok = np.isfinite(dist)
+    idx = np.where(ok, idx, 0)
+    to = sp[idx] - hc[:, None]
+    partner = (ok & ((sn[idx] * hn[:, None]).sum(-1) < -0.3) & ((to * hn[:, None]).sum(-1) < 0)).any(1)
+    keep[hidden[torch.from_numpy(~partner).to(hidden.device)]] = True
+    return keep
+
+
+def _drop_specks(f, n_v, least=0.002):
+    """Pieces smaller than this share of the biggest one go (scraps of the inner skin)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    g = f.cpu().numpy()
+    _, lab = connected_components(coo_matrix((np.ones(len(g) * 2, dtype=np.int8), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), shape=(n_v, n_v)), directed=False)
+    lab = lab[g[:, 0]]
+    size = np.bincount(lab)
+    return torch.from_numpy(size[lab] >= max(8, least * size.max())).to(f.device)
+
+
+class AlbatrossOuterSkin:
+    CATEGORY = "3d/mesh"
+    RETURN_TYPES = ("MESH",)
+    RETURN_NAMES = ("mesh",)
+    FUNCTION = "run"
+    DESCRIPTION = "Removes the hidden inside-out skin that remeshing leaves behind the visible surface (run before unwrapping)."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"mesh": ("MESH",)}}
+
+    def run(self, mesh):
+        try:
+            with torch.no_grad():
+                dev = comfy.model_management.get_torch_device()
+                v, f = mesh.vertices[0].float(), mesh.faces[0].long()
+                if mesh.vertices.shape[0] != 1 or mesh.vertex_colors is not None:
+                    return (mesh,)
+                keep = outer_faces(v.to(dev), f.to(dev)).to(f.device)
+                g = f[keep]
+                g = g[_drop_specks(g, v.shape[0])]
+                share = g.shape[0] / max(1, f.shape[0])
+                if share < 0.3:      # not what this is for: better the whole mesh than a broken one
+                    logging.warning(f"[AlbatrossOuterSkin] only {share:.0%} seen from outside: left as it is")
+                    return (mesh,)
+                used, g = torch.unique(g, return_inverse=True)
+                logging.info(f"[AlbatrossOuterSkin] {f.shape[0]} faces, {g.shape[0]} on the outside")
+                v = v[used]
+                # with the inner skin gone the pinholes in the surface are plain holes: closed (perimeter up to 5% of the size)
+                v, g, _ = fill_holes_v2_fn(v.to(dev), g.to(dev), max_perimeter=0.05 * float((v.amax(0) - v.amin(0)).norm()), max_verts=48)
+                return (type(mesh)(v[None].to(mesh.vertices), g[None].to(mesh.faces)),)
+        except Exception as e:       # a nicer texture isn't worth losing the model
+            logging.warning(f"[AlbatrossOuterSkin] skipped: {e}")
+            return (mesh,)
+
+
+NODE_CLASS_MAPPINGS = {"AlbatrossProjectPicture": AlbatrossProjectPicture, "AlbatrossOuterSkin": AlbatrossOuterSkin}
+NODE_DISPLAY_NAME_MAPPINGS = {"AlbatrossProjectPicture": "Albatross: Project Picture onto Mesh", "AlbatrossOuterSkin": "Albatross: Outer Skin Only"}

@@ -84,7 +84,7 @@
     float ao = 1.0; if (hasOcc == 1) ao = mix(1.0, texture(tOcc, vUv).r, uOcc);
     vec3 N = normalize(vNor); if (!gl_FrontFacing) N = -N;
     if (hasNor == 1) { vec3 t = texture(tNor, vUv).xyz * 2.0 - 1.0; t.xy *= uNormScale; N = perturb(N, vPos, vUv, normalize(t)); }
-    if (uMode == 1) { o = vec4(base.rgb, 1.0); return; }
+    if (uMode == 1) { o = vec4(pow(base.rgb, vec3(1.0 / 2.2)), 1.0); return; }
     if (uMode == 2) { o = vec4(N * 0.5 + 0.5, 1.0); return; }
     if (uMode == 3) { o = vec4(vec3(rough), 1.0); return; }
     if (uMode == 4) { o = vec4(vec3(metal), 1.0); return; }

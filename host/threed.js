@@ -39,16 +39,19 @@ const QUALITY = {
   high: { upsample: 2048, remesh: 768, faces: 700000, unwrap: 4096, texture: 4096, normal: 2048, ao: 1024, aoSamples: 64, texSteps: 24 },
 };
 // Pixal3D only: the picture itself painted onto the side the camera sees (host/comfy_nodes/albatross_nodes), sharper than
-// the voxel colours. Off: the painted-on picture didn't match the rest of the model's colours. comfy.js only asks for it
-// (project: true) when a request says project: true and the running ComfyUI has the node.
+// the voxel colours and true to its colours (those come out paler). match: how far the picture is pulled to the model's own
+// colours; 0.2 keeps the picture and still hides where the paint ends. On when the running ComfyUI has the node; project: false turns it off.
 const PROJECT_NODE = "AlbatrossProjectPicture";
+// the hidden second skin that RemeshMesh leaves behind the surface taken away (also in albatross_nodes): it used up a third or
+// more of the texture and shone through as black spots
+const SKIN_NODE = "AlbatrossOuterSkin";
 
 // how strictly the shape follows the picture: the guidance (CFG) of the structure and shape stages, 7.5 as in TRELLIS.2.
 // Lower lets the model fill in on its own (softer, smoother, may stray); higher holds on to the picture (sharper, can get noisy).
 const STRENGTH = { min: 2, max: 12, normal: 7.5 };
 const strengthOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(STRENGTH.max, Math.max(STRENGTH.min, n)) : STRENGTH.normal; };
 
-function workflow({ image, quality = "standard", seed, strength, model = NAME, project = false }) {
+function workflow({ image, quality = "standard", seed, strength, model = NAME, project = false, skin = true }) {
   const pixal = model === PIXAL.NAME, F = pixal ? PIXAL.FILES : FILES;
   const Q = QUALITY[quality] || QUALITY.standard;
   const g = strengthOf(strength);
@@ -101,6 +104,10 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME, p
     60: { class_type: "DecimateMesh", inputs: { mesh: ["42", 0], target_face_count: 30000, placement_mode: "midpoint" } },
     61: { class_type: "SaveGLB", inputs: { mesh: ["60", 0], filename_prefix: "3d/moonbase-preview" } },
   };
+  if (skin) {
+    w[62] = { class_type: SKIN_NODE, inputs: { mesh: ["41", 0] } };
+    w[42].inputs.mesh = ["62", 0];
+  }
   if (pixal) {
     // the camera's field of view from the picture (MoGe), then Pixal3D's pixel-aligned conditioning in place of TRELLIS.2's
     w[7] = { class_type: "LoadMoGeModel", inputs: { model_name: F.moge[1] } };
@@ -111,7 +118,7 @@ function workflow({ image, quality = "standard", seed, strength, model = NAME, p
       // the cut-out's mask, cropped exactly like the picture (node 4), then the picture painted on through Pixal3D's camera
       w[70] = { class_type: "MaskToImage", inputs: { mask: ["3", 0] } };
       w[71] = { class_type: "ImageCropToMask", inputs: { ...w[4].inputs, images: ["70", 0] } };
-      w[50] = { class_type: PROJECT_NODE, inputs: { mesh: ["43", 0], base_color: ["44", 0], image: ["4", 0], fov: ["9", 0], strength: 1, match: 0.5, mask: ["71", 0], reference_mesh: ["27", 0] } };
+      w[50] = { class_type: PROJECT_NODE, inputs: { mesh: ["43", 0], base_color: ["44", 0], image: ["4", 0], fov: ["9", 0], strength: 1, match: 0.2, mask: ["71", 0], reference_mesh: ["27", 0] } };
       w[47].inputs.base_color = ["50", 0];
     }
   }
@@ -153,4 +160,4 @@ function handle(method, p, body, space) {
   return [404, { error: "Unknown 3D request" }];
 }
 
-module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, PROJECT_NODE, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
+module.exports = { NAME, FILES, DETAILS, PIXAL, QUALITY, PROJECT_NODE, SKIN_NODE, STRENGTH, STAGE, STAGES, PREVIEW_NODE, workflow, keep, handle };
