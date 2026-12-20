@@ -107,6 +107,53 @@
     if (hasEmis == 1) col += texture(tEmis, vUv).rgb * uEmis; else col += uEmis;
     o = vec4(pow(aces(col * uExposure), vec3(1.0 / 2.2)), 1.0);
   }`;
+  // Fur: the surface drawn again many times, each time a little further out, and from every layer only the hairs are kept. A hair is
+  // a dot that gets smaller towards the tip, placed by the point on the surface it grows from (so no seams between texture parts).
+  // It takes the texture's colour there. Glossy spots that differ from the rest (eyes) stay bare.
+  const VS3 = `#version 300 es
+  layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv; layout(location=3) in vec4 aCol;
+  uniform mat4 uModel, uView, uProj; uniform mat3 uNormal; uniform float uLen, uShells, uSize;
+  out vec3 vPos; out vec3 vNor; out vec3 vRoot; out vec2 vUv; out vec4 vCol; out float vH;
+  void main() {
+    vec4 w = uModel * vec4(aPos, 1.0); vec3 N = normalize(uNormal * aNor), q = w.xyz / uSize;
+    vH = (float(gl_InstanceID) + 1.0) / uShells; vRoot = q;
+    // combed: downwards along the surface, with tufts that lean their own way
+    vec3 lean = vec3(sin(q.y * 23.0 + q.z * 17.0), -1.5 + 0.5 * sin(q.x * 19.0 + q.z * 13.0), sin(q.x * 21.0 - q.y * 15.0)); lean -= N * dot(lean, N);
+    w.xyz += (N + lean * 0.75 * vH) * uLen * uSize * vH;
+    vPos = w.xyz; vNor = normalize(N + lean * 0.18 * vH); vUv = aUv; vCol = aCol; gl_Position = uProj * uView * w;
+  }`;
+  const FS3 = `#version 300 es
+  precision highp float;
+  in vec3 vPos; in vec3 vNor; in vec3 vRoot; in vec2 vUv; in vec4 vCol; in float vH;
+  uniform vec4 uBase; uniform sampler2D tBase, tMR; uniform int hasBase, hasMR, hasCol; uniform float uRough;
+  uniform vec3 uEye, uL0, uL1, uL2, uC0, uC1, uC2, uSky, uGround; uniform float uExposure, uDensity;
+  out vec4 o;
+  vec3 hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+  vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+  void main() {
+    vec4 base = uBase; if (hasBase == 1) base *= texture(tBase, vUv); if (hasCol == 1) base *= vCol;
+    float bare = 0.0;
+    if (hasBase == 1) { vec3 mean = textureLod(tBase, vec2(0.5), 20.0).rgb * uBase.rgb; float rough = uRough; if (hasMR == 1) rough *= texture(tMR, vUv).g;
+      float off = distance(sqrt(base.rgb), sqrt(mean)); bare = max(smoothstep(0.55, 0.85, off), smoothstep(0.18, 0.5, off) * smoothstep(0.62, 0.4, rough));
+      float near = distance(sqrt(textureLod(tBase, vUv, 5.0).rgb * uBase.rgb), sqrt(mean)); bare = max(bare, smoothstep(0.10, 0.42, near) * 0.85); }   // short around them
+    vec3 g = vRoot * uDensity, c = floor(g), r = hash(c);
+    float tuft = 0.5 + 0.5 * sin(vRoot.x * 41.0 + 2.0 * sin(vRoot.y * 37.0)) * sin(vRoot.z * 43.0 + 2.0 * sin(vRoot.x * 29.0));
+    float tall = (0.5 + 0.3 * r.z + 0.2 * tuft) * (1.0 - bare);                                   // each hair its own length
+    float at = vH / max(tall, 1e-3); if (at > 1.0) discard;
+    float d = length(fract(g) - 0.5 - (r - 0.5) * 0.45), w = 0.52 * (1.0 - at * 0.8), e = max(fwidth(d), 0.04);
+    float a = 1.0 - smoothstep(w - e, w + e, d); if (a < 0.08) discard;
+    vec3 N = normalize(vNor), V = normalize(uEye - vPos), alb = base.rgb * (0.9 + 0.2 * r.x);
+    if (dot(N, V) < -0.25) discard;
+    float shade = mix(0.5, 1.22, sqrt(vH)) * (0.9 + 0.14 * tuft);                                                   // darker between the roots
+    vec3 col = vec3(0.0); vec3 Ls[3] = vec3[3](uL0, uL1, uL2); vec3 Cs[3] = vec3[3](uC0, uC1, uC2);
+    for (int i = 0; i < 3; i++) { vec3 L = normalize(Ls[i]); float NL = dot(N, L), wrap = max((NL + 0.35) / 1.35, 0.0);
+      float sheen = pow(max(1.0 - abs(dot(normalize(L + V), N)), 0.0), 3.0) * 0.05 * vH * wrap;
+      col += (alb * wrap * 0.318 + sheen) * Cs[i]; }
+    col += alb * mix(uGround, uSky, N.y * 0.5 + 0.5);
+    col += alb * pow(1.0 - max(dot(N, V), 0.0), 3.0) * uSky * 0.6 * vH;                  // light through the tips at the outline
+    o = vec4(pow(aces(col * shade * uExposure), vec3(1.0 / 2.2)), a);
+  }`;
+  const FUR = [0, 0.02, 0.032], FUR_NAMES = ["Fur: off", "Fur: short", "Fur: long"];
   // the soft shadow under the model, and the background
   const VS2 = `#version 300 es
   layout(location=0) in vec2 aP; uniform mat4 uView, uProj; uniform vec3 uC; uniform float uR; out vec2 vP;
@@ -129,9 +176,9 @@
     if (!gl) throw new Error("This device can't show 3D (no WebGL2)");
     const prog = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
     const P = prog(VS, FS), P2 = prog(VS2, FS2);
-    const U = {}; const u = (p, n) => (U[p === P ? n : "2" + n] ||= gl.getUniformLocation(p, n));
+    let P3 = null; const U = new Map(); const u = (p, n) => { let m = U.get(p); if (!m) U.set(p, m = {}); return n in m ? m[n] : (m[n] = gl.getUniformLocation(p, n)); };
     const quad = gl.createVertexArray(); gl.bindVertexArray(quad); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
-    const st = { prims: [], center: [0, 0, 0], radius: 1, minY: 0, yaw: 0.7, pitch: 0.35, dist: 3, target: [0, 0, 0], auto: opts.auto !== false, mode: 0, light: "studio", tris: 0, verts: 0, texMax: 0, dirty: true, dead: false };
+    const st = { prims: [], center: [0, 0, 0], radius: 1, minY: 0, yaw: 0.7, pitch: 0.35, dist: 3, target: [0, 0, 0], auto: opts.auto !== false, mode: 0, fur: 0, light: "studio", tris: 0, verts: 0, texMax: 0, dirty: true, dead: false };
     const white = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, white); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
 
     async function load(buf) {
@@ -217,7 +264,7 @@
       // the lights turn with the camera a little, so the model is always lit from the front
       const rot = (v) => { const c = Math.cos(st.yaw * 0.85), s = Math.sin(st.yaw * 0.85); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; };
       ["uL0", "uL1", "uL2"].forEach((n, i) => gl.uniform3fv(u(P, n), rot(Lt.L[i]))); ["uC0", "uC1", "uC2"].forEach((n, i) => gl.uniform3fv(u(P, n), Lt.C[i]));
-      gl.uniform3fv(u(P, "uSky"), Lt.sky); gl.uniform3fv(u(P, "uGround"), Lt.ground); gl.uniform1f(u(P, "uExposure"), Lt.exp); gl.uniform1i(u(P, "uMode"), st.mode);
+      gl.uniform3fv(u(P, "uSky"), Lt.sky); gl.uniform3fv(u(P, "uGround"), Lt.ground); gl.uniform1f(u(P, "uExposure"), Lt.exp * (st.fur && !st.mode ? 0.72 : 1)); gl.uniform1i(u(P, "uMode"), st.mode);
       const ordered = [...st.prims.filter((p) => !p.blend), ...st.prims.filter((p) => p.blend)];
       for (const p of ordered) {
         if (p.double) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
@@ -228,6 +275,24 @@
         [["tBase", "hasBase"], ["tMR", "hasMR"], ["tNor", "hasNor"], ["tOcc", "hasOcc"], ["tEmis", "hasEmis"]].forEach(([t, has], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, p[t] || white); gl.uniform1i(u(P, t), i); gl.uniform1i(u(P, has), p[t] ? 1 : 0); });
         gl.bindVertexArray(p.vao);
         if (p.type) gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); else gl.drawArrays(gl.TRIANGLES, 0, p.count);
+      }
+      if (st.fur > 0 && !st.mode) {
+        P3 = P3 || prog(VS3, FS3); gl.useProgram(P3); gl.disable(gl.BLEND); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.CULL_FACE);
+        // fewer layers on phones and for very fine models
+        const shells = Math.max(10, Math.min(matchMedia("(pointer: coarse)").matches ? 14 : 40, Math.floor(11e6 / st.tris)));
+        gl.uniformMatrix4fv(u(P3, "uView"), false, view); gl.uniformMatrix4fv(u(P3, "uProj"), false, proj); gl.uniform3fv(u(P3, "uEye"), eye);
+        ["uL0", "uL1", "uL2"].forEach((n, i) => gl.uniform3fv(u(P3, n), rot(Lt.L[i]))); ["uC0", "uC1", "uC2"].forEach((n, i) => gl.uniform3fv(u(P3, n), Lt.C[i]));
+        gl.uniform3fv(u(P3, "uSky"), Lt.sky); gl.uniform3fv(u(P3, "uGround"), Lt.ground); gl.uniform1f(u(P3, "uExposure"), Lt.exp);
+        gl.uniform1f(u(P3, "uLen"), st.fur); gl.uniform1f(u(P3, "uShells"), shells); gl.uniform1f(u(P3, "uSize"), st.radius); gl.uniform1f(u(P3, "uDensity"), 340);
+        for (const p of ordered) {
+          if (p.blend) continue;
+          gl.uniformMatrix4fv(u(P3, "uModel"), false, p.model); gl.uniformMatrix3fv(u(P3, "uNormal"), false, p.nmat);
+          gl.uniform4fv(u(P3, "uBase"), p.base); gl.uniform1f(u(P3, "uRough"), p.rough); gl.uniform1i(u(P3, "hasCol"), p.hasCol ? 1 : 0);
+          [["tBase", "hasBase"], ["tMR", "hasMR"]].forEach(([t, has], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, p[t] || white); gl.uniform1i(u(P3, t), i); gl.uniform1i(u(P3, has), p[t] ? 1 : 0); });
+          gl.bindVertexArray(p.vao);
+          if (p.type) gl.drawElementsInstanced(gl.TRIANGLES, p.count, p.type, 0, shells); else gl.drawArraysInstanced(gl.TRIANGLES, 0, p.count, shells);
+        }
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       }
       gl.bindVertexArray(null);
     }
@@ -337,6 +402,8 @@
       $(".ttl small").textContent = `${inf.triangles.toLocaleString()} triangles · ${inf.texture ? inf.texture + " px textures · " : ""}${inf.pbr ? "PBR materials · " : ""}${fmt(buf.byteLength)}`;
       const bar = $(".bar");
       MODES.forEach((m, i) => { const b = document.createElement("button"); b.textContent = m; if (!i) b.className = "on"; b.onclick = () => { v.set("mode", i); bar.querySelectorAll("button[data-m]").forEach((x) => x.classList.toggle("on", x === b)); }; b.dataset.m = i; bar.appendChild(b); });
+      const fur = document.createElement("button"); let furAt = 0; fur.textContent = FUR_NAMES[0]; fur.title = "Grows hair on the model, for animals and plush. Only here in the viewer: the downloaded file stays without";
+      fur.onclick = () => { furAt = (furAt + 1) % FUR.length; v.set("fur", FUR[furAt]); fur.textContent = FUR_NAMES[furAt]; fur.classList.toggle("on", furAt > 0); if (furAt) bar.querySelector("button[data-m='0']").click(); }; bar.appendChild(fur);
       const turn = document.createElement("button"); turn.textContent = "Turn"; turn.className = "on"; turn.title = "Turn slowly by itself";
       turn.onclick = () => { const on = !v.get("auto"); v.set("auto", on); turn.classList.toggle("on", on); }; bar.appendChild(turn);
       const rs = document.createElement("button"); rs.textContent = "Reset view"; rs.onclick = () => v.reset(); bar.appendChild(rs);

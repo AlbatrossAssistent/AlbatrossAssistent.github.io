@@ -8466,8 +8466,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.2";
+const APP_VERSION = "2026-12-20.3";
 const WHATS_NEW = [
+  ["2026-12-20.3", ["3D viewer: a Fur button grows short or long hair on a model, in the colours of its texture. Made for animals and plush. The downloaded file stays without it"]],
   ["2026-12-20.2", ["3D models: no more dark holes and smears. The hidden inner skin is removed before colours are painted, and small holes are closed", "3D models made with Pixal3D take the colours and fine detail of your picture on the side it shows", "3D viewer: the Colour view shows the true colours of the texture", "Models made before this update keep their old texture. Make them again to get the new one"]],
   ["2026-12-20.1", ["Moonbase Ski: a new Android app that records your day on skis. Speed the whole time, every lift with its ride and waiting time, restaurants, and a 3D map that is downloaded once. Get it on Home under Moonbase, Get the apps"]],
   ["2026-12-19.13", ["Play Sunline checks first whether this device can reach your PC over Tailscale, and helps you connect instead of opening a page that cannot be found."]],

@@ -1015,7 +1015,7 @@ window.albatrossSelfTest = async function (w) {
           clean: [{ task: "comfy-temp", title: "ComfyUI's temp files", what: "Previews. Deleted." }] },
       ];
       window.pcCall = async (path, body, method) => {
-        calls.push((method || "POST") + " " + path + (body ? " " + JSON.stringify(body).slice(0, 160) : ""));
+        calls.push((method || "POST") + " " + path + (body ? " " + (path === "/pc/storage/backup" ? Object.keys(body.device || {}).join(" ") : JSON.stringify(body).slice(0, 160)) : ""));
         if (path === "/pc/storage") return { places, disk: { drive: "C:/", free: 2 * GB, total: 900 * GB }, low: [{ drive: "C:/", free: 2 * GB, total: 900 * GB, full: true }], move: moving };
         if (path === "/pc/storage/clean") return body.dry ? { files: 3, bytes: 3 * 1024 ** 2 } : { files: 3, of: 3, bin: false };
         if (path === "/pc/loadtimes") return { used: { "big:70b": now - 40 * 86400e3, "daily:8b": now - 3600e3, since: now - 90 * 86400e3 } };

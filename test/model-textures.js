@@ -23,3 +23,7 @@ test("Pixal3D paints the picture on, close to its own colours", () => {
   assert.ok(id); assert.ok(w[id].inputs.match <= 0.25); assert.deepEqual(w[47].inputs.base_color, [id, 0]);
   assert.match(fs.readFileSync(path.join(__dirname, "../host/comfy.js"), "utf8"), /T3\.PIXAL\.NAME && body\.project !== false && await hasNode\(T3\.PROJECT_NODE\)/);
 });
+test("the viewer has a fur button, drawn only in the full view and with fewer layers on phones", () => {
+  const js = fs.readFileSync(path.join(__dirname, "../public/viewer3d.js"), "utf8");
+  assert.match(js, /FUR_NAMES = \["Fur: off", "Fur: short", "Fur: long"\]/); assert.match(js, /st\.fur > 0 && !st\.mode/); assert.match(js, /pointer: coarse\)"\)\.matches \? 14/);
+});
