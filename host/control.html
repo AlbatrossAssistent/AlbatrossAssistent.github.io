@@ -44,10 +44,10 @@ header .spacer { flex: 1; }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .card { border-radius: 26px; padding: 18px 20px; min-width: 0; }
-.qrbox { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 14px auto 4px; }
+.qrbox { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 8px; margin: 14px auto 4px; }
 .qrbox[hidden] { display: none; }
-.qrbox .qr { width: 220px; height: 220px; border-radius: 12px; overflow: hidden; background: #fff; }
-.qrbox .qr svg { width: 100%; height: 100%; display: block; }
+.qrbox .qr { width: min(400px, 100%); aspect-ratio: 1; position: relative; }
+.qrbox .qr svg, .qrbox .qr canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .qrbox small { color: var(--muted, #888); font-size: 12px; text-align: center; }
 .card h2 { margin: 0 0 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .card h2 .spacer { flex: 1; }
@@ -170,7 +170,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
     <div class="link" style="margin-bottom:4px">🔒 End-to-end encrypted · Guests can chat and make pictures (with an owner visibility warning and AI recap), while PC and private items are off.</div>
     <div class="link" id="link"></div>
     <div class="state" id="heroState"></div>
-    <div class="qrbox" id="guestQr" hidden><div class="qr"></div><small>Scan with a phone's camera to connect as a guest.</small></div>
+    <div class="qrbox" id="guestQr" hidden><div class="qr"></div><small aria-live="polite">Scan with a phone's camera to connect as a guest.</small></div>
     <div class="row">
       <button id="copyGuestCode">Copy guest code</button>
       <button id="copyGuestLink">Copy guest link</button>
@@ -199,7 +199,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
       <h2 id="access">Admin code <span class="spacer"></span><button class="small" id="showAdminCode" type="button">Show</button></h2>
       <div class="guest-code" id="code" style="user-select:none">••••-••••-••••-••••</div>
       <div class="small" id="adminLink" style="margin-bottom:6px;word-break:break-all" hidden></div>
-      <div class="qrbox" id="adminQr" hidden><div class="qr"></div><small>Full access to this PC: only scan it on your own phone.</small></div>
+      <div class="qrbox" id="adminQr" hidden><div class="qr"></div><small aria-live="polite">Full access to this PC: only scan it on your own phone.</small></div>
       <div class="small" id="guestState" style="margin-bottom:10px">Full access to this PC, its files, Jarvis, Browser, Mail, Notes and settings. Hidden by default so only the guest code is visible on screen.</div>
       <div class="row" style="justify-content:flex-start;margin-top:8px">
         <button class="small" id="copyCode">Copy admin code</button>
@@ -241,6 +241,7 @@ button.small { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 </div>
 
 <script src="/app/qr.js"></script>
+<script src="/app/ringcode.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 let S = null, seen = new Set(), first = true, showAdmin = false;
@@ -511,6 +512,7 @@ $("#copyGuestCode").onclick = (e) => S && S.guestCode && copy(S.guestCode, e.tar
 // QR codes of the links: a phone's camera opens the link, and the website connects with the code in it
 var qrLinks = { guest: () => S && S.guestCode ? (S.guestLink || (S.server + "/#code=" + S.guestCode)) : "", admin: () => S && S.code && showAdmin ? (S.link || (S.server + "/#code=" + S.code)) : "" };
 var qrDrawn = { guest: "", admin: "" };
+var qrRings = {}, qrSeen = null;        // the animated codes (public/ringcode.js), and the last device that connected
 function paintQr() {
   if (!qrLinks || !qrDrawn) return;     // a redraw before this part of the page has run
   for (const k of ["guest", "admin"]) {
@@ -519,8 +521,24 @@ function paintQr() {
     if (!link) box.hidden = true;
     btn.disabled = !link || !window.qrSvg;
     btn.textContent = box.hidden ? "QR code" : "Hide QR code"; btn.setAttribute("aria-expanded", String(!box.hidden));
-    if (!box.hidden && qrDrawn[k] !== link) { box.querySelector(".qr").innerHTML = window.qrSvg(link); qrDrawn[k] = link; }
+    if (box.hidden) { if (qrRings[k]) qrRings[k].hide(); qrDrawn[k] = ""; }
+    else if (qrDrawn[k] !== link) {
+      const el = box.querySelector(".qr");
+      if (window.ringCode) (qrRings[k] = qrRings[k] || window.ringCode(el)).show(link); else el.innerHTML = window.qrSvg(link);
+      qrDrawn[k] = link;
+    }
   }
+  // a device just got in with one of the codes: that code bursts into a tick, and its line says who
+  const c = S && S.lastConnect, at = c ? c.at : 0;
+  if (S && qrSeen !== null && at > qrSeen) {
+    const k = c.guest ? "guest" : "admin", box = $("#" + k + "Qr"), line = box.querySelector("small");
+    if (!box.hidden && qrRings[k]) {
+      qrRings[k].connected();
+      const was = line.dataset.was || (line.dataset.was = line.textContent);
+      line.textContent = "Connected: " + c.name; clearTimeout(line.timer); line.timer = setTimeout(() => (line.textContent = was), 5000);
+    }
+  }
+  if (S) qrSeen = at;
 }
 $("#qrGuest").onclick = () => { $("#guestQr").hidden = !$("#guestQr").hidden; paintQr(); };
 $("#qrAdmin").onclick = () => { $("#adminQr").hidden = !$("#adminQr").hidden; paintQr(); };

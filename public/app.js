@@ -8469,8 +8469,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.7";
+const APP_VERSION = "2026-12-20.8";
 const WHATS_NEW = [
+  ["2026-12-20.8", ["The control center's QR codes are now made of moving white rings, and show a tick when your phone connects"]],
   ["2026-12-20.7", ["New in AI games: Party. A joke lie detector, a lip-reading game for two teams, and Moonbase cracks a code you made up."]],
   ["2026-12-20.6", ["Remote desktop: a rainbow light runs around the PC's own monitor while someone is connected. The remote device doesn't see it."]],
   ["2026-12-20.5", ["The preview while a 3D model is made is now real: the cut-out, the rough shape and the first surface come straight from the AI, and the first surface appears much sooner."]],

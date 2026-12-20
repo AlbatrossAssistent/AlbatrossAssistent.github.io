@@ -83,6 +83,17 @@ async function isLocked() {
 // ---------- devices that talk to this PC with the code (kept on disk by drops.js, which also passes files between them) ----------
 const drops = require("./drops");
 function seeDevice(d) { const n = drops.see(d); if (n) { note(`A device connected: ${n.name}`); notify.newDevice(n); } }
+// A device that just got in with a code (its first request, or the first after a quiet minute): the control center's QR code shows a tick
+const arrivals = new Map();      // "guest:"/"admin:" + device id -> its last request
+function seeArrival(d, guest) {
+  if (!d || typeof d.id !== "string" || d.id.length > 100) return;
+  const k = (guest ? "guest:" : "admin:") + d.id, now = Date.now(), last = arrivals.get(k) || 0;
+  arrivals.delete(k); arrivals.set(k, now);
+  if (arrivals.size > 500) arrivals.delete(arrivals.keys().next().value);
+  if (now - last < 60e3) return;
+  stats.lastConnect = { at: now, guest: !!guest, name: String(d.name || "Device").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40) || "Device" };
+  changed();
+}
 const notify = require("./notify");      // an e-mail when a new device or guest connects (notify.js)
 // ---------- the PC's own power: what Wake-on-LAN needs to know, and shutting down ----------
 const pcPower = {
@@ -379,6 +390,7 @@ function openRequest(msg, isGuestSocket = false) {
   if (seen.has(r.id)) throw new Error("Repeated request rejected");
   seen.set(r.id, Date.now());
   if (!guest) seeDevice(r.dev); else notify.guest(r.dev);
+  seeArrival(r.dev, guest);
   return { rid: r.id, method: r.method, path: r.path, body: r.body, guest, key: usedKey };
 }
 
