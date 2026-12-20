@@ -1,10 +1,13 @@
 "use strict";
-// AI games → Party: three small games for a few people round one screen, just for fun.
+// AI games → Party: small games for a few people round one screen, just for fun.
 //   Lie detector: the camera and the microphone (both optional) move a needle by how much you fidget, how loud you get and how long you
 //     wait, and luck does the rest. No face can show a lie, so neither can this: the page says so, always. Nothing is recorded,
 //     nothing leaves the device.
 //   Read my lips: one player sees a secret word and says it without a sound, the others guess. Two teams, a minute each.
 //   Crack the code: think of a made-up code, Moonbase finds it from your hints (how many digits are right), like Mastermind.
+//   Moonbase reads lips / guesses your writing: you teach it a few words by mouthing each (or writing it with the paper out of sight), then
+//     it guesses which one you do (motion.js). It only knows the words you taught it, only words with letters (no codes), and forgets
+//     them when the page closes. The camera picture stays on the device.
 // Its words are here in both languages (the page is data-language, so language.js leaves it alone). Uses the main page's $, esc.
 (() => {
 // ---------- Crack the code: the thinking, without any page (test/party.js) ----------
@@ -179,11 +182,91 @@ function code() {
   });
 }
 
+// ---------- Moonbase reads lips, and guesses what you write ----------
+const START = {
+  lips: [["banana", "Banane"], ["football", "Fußball"], ["mama", "Mama"], ["you", "du"], ["cheese", "Käse"], ["hello", "hallo"]],
+  pen: [["moon", "Mond"], ["hello", "hallo"], ["ski", "Ski"], ["pizza", "Pizza"], ["dog", "Hund"], ["summer", "Sommer"]],
+};
+const ENDS = ["pointerup", "pointercancel", "keyup", "blur"], NEED = 3, K = { lips: null, pen: null };
+const mind = (kind) => K[kind] || (K[kind] = { words: START[kind].map((w) => T(...w)), ex: [], ok: 0, n: 0, mode: "teach" });
+const taught = (k, w) => k.ex.filter((e) => e.word === w).length;
+const nextWord = (k) => [...k.words].sort((a, b) => taught(k, a) - taught(k, b))[0];
+function learn(kind) {
+  const k = mind(kind), lip = kind === "lips", run = G.run; let see = null, busy = false, last = null;
+  q("#ptBody").innerHTML = `
+    <div class="pt-card">
+      <div class="pt-note">${lip ? T("Teach Moonbase a few words: hold the button while you say each one without a sound. Then say one, and it guesses which. It only knows the words you taught it, and it's often wrong.", "Bring Moonbase ein paar Wörter bei: Halt den Knopf gedrückt, während du jedes ohne Ton sagst. Dann sagst du eins, und es rät welches. Es kennt nur die Wörter, die du ihm beibringst, und liegt oft daneben.")
+        : T("Put the camera so it sees your hand but not the paper. Teach Moonbase a few words: hold the button with your other hand while you write each one. Then write one, and it guesses which.", "Stell die Kamera so, dass sie deine Hand sieht, aber nicht das Papier. Bring Moonbase ein paar Wörter bei: Halt den Knopf mit der anderen Hand gedrückt, während du jedes schreibst. Dann schreibst du eins, und es rät welches.")}</div>
+      <div class="pt-see pt-eye"><video id="ptVid" playsinline muted autoplay hidden class="${lip ? "" : "pt-back"}"></video></div>
+      <div class="pt-word pt-ask" id="ptAsk" aria-live="polite"></div>
+      <div class="pt-time"><i id="ptTime"></i></div>
+      <div class="pt-row" id="ptBtns"></div>
+      <div class="pt-chips" id="ptChips"></div>
+      <form class="pt-row" id="ptAdd"><input class="hub-in" id="ptNewW" maxlength="24" autocomplete="off" placeholder="${T("Add your own word", "Eigenes Wort dazu")}" aria-label="${T("Add your own word", "Eigenes Wort dazu")}"><button class="btn small">${T("Add", "Dazu")}</button></form>
+      <div class="pt-small" id="ptInfo">${T("The picture stays on this device, and the words are forgotten when you close the page. The first time, the AI is downloaded (about 20 MB).", "Das Bild bleibt auf diesem Gerät, und die Wörter sind vergessen, wenn du die Seite schließt. Beim ersten Mal wird die KI geladen (etwa 20 MB).")}</div>
+    </div>`;
+  const ask = q("#ptAsk"), btns = q("#ptBtns"), alive = () => run === G.run, full = () => k.words.length > 1 && k.words.every((w) => taught(k, w) >= NEED);
+  const say = (small, big = "") => { ask.innerHTML = (small ? `<small>${esc(small)}</small>` : "") + (big ? `<b>${esc(big)}</b>` : ""); };
+  const button = (text, f, main) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (main ? " primary" : ""); b.textContent = text; b.onclick = f && ((e) => { if (performance.now() - freed > 400) f(e); }); btns.appendChild(b); return b; };      // the tap that lets go must not press what appears under the finger
+  // held down (finger, mouse, Space or Enter) for as long as the movement takes: guessing where a word begins and ends by itself got far more wrong
+  let held = false, freed = -1e9; const holdButton = (text, f) => {
+    const b = button(text, null, true), go = () => { if (busy || held) return; held = true; const up = (e) => { if (e.type === "keyup" && e.key !== " " && e.key !== "Enter") return; held = false; freed = performance.now(); for (const n of ENDS) window.removeEventListener(n, up, true); }; for (const n of ENDS) window.addEventListener(n, up, true); b.classList.add("pt-held"); f(); };
+    b.classList.add("pt-hold"); b.onpointerdown = (e) => { if (e.button === 0) go(); }; b.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) go(); } }; b.oncontextmenu = (e) => e.preventDefault(); return b;
+  };
+  const chips = () => { q("#ptChips").innerHTML = k.words.map((w, i) => `<span>${esc(w)} <i>${Math.min(NEED, taught(k, w))}/${NEED}</i>${k.words.length > 2 ? `<button type="button" data-rm="${i}" aria-label="${T("Remove", "Entfernen")} ${esc(w)}">×</button>` : ""}</span>`).join(""); q("#ptChips").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { if (busy) return; const w = k.words.splice(+b.dataset.rm, 1)[0]; k.ex = k.ex.filter((e) => e.word !== w); home(); })); };
+  q("#ptAdd").onsubmit = (e) => {
+    e.preventDefault(); const i = q("#ptNewW"), w = i.value.trim().replace(/\s+/g, " "); if (busy || !w) return;
+    if (!/^[\p{L}][\p{L} '’-]*$/u.test(w)) { q("#ptInfo").textContent = T("Only words with letters, please: no numbers or codes.", "Bitte nur Wörter aus Buchstaben: keine Zahlen oder Codes."); return; }
+    if (k.words.length >= 10 || k.words.some((x) => x.toLowerCase() === w.toLowerCase())) return; k.words.push(w); i.value = ""; k.mode = "teach"; home();
+  };
+  // one movement, for as long as the button is held (a word at most 4 seconds, writing 10)
+  const record = async () => {
+    busy = true; const v = q("#ptVid"), max = lip ? 4000 : 10000, f = [], t0 = performance.now(); let n = 0, at = -1;
+    while (alive() && held && performance.now() - t0 < max) {
+      await new Promise((r) => requestAnimationFrame(r)); if (!alive()) return null;
+      if (v.currentTime !== at && v.readyState > 1) { at = v.currentTime; const now = performance.now(); let x = null; try { x = see(v, now); } catch {} n++; if (x) f.push([(now - t0) / 1000, x]); }
+      const b = q("#ptTime"); if (b) b.style.width = Math.max(0, 100 - (performance.now() - t0) / max * 100) + "%";
+    }
+    busy = false; if (!alive()) return null; q("#ptTime").style.width = "0";
+    const s = f.length > n * .6 ? Motion.shape(f, { pen: !lip }) : null;
+    if (performance.now() - t0 < 350) { q("#ptInfo").textContent = lip ? T("Keep the button held while you say the word.", "Halt den Knopf gedrückt, solange du das Wort sagst.") : T("Keep the button held while you write.", "Halt den Knopf gedrückt, solange du schreibst."); return null; }
+    if (!s) q("#ptInfo").textContent = lip ? T("I couldn't see your mouth well enough. More light, and a bit closer?", "Ich konnte deinen Mund nicht gut genug sehen. Mehr Licht und etwas näher?") : T("I couldn't see your hand well enough. The whole hand should be in the picture.", "Ich konnte deine Hand nicht gut genug sehen. Die ganze Hand sollte im Bild sein."); else q("#ptInfo").textContent = "";
+    return s;
+  };
+  const teach = async () => { const w = nextWord(k); say(lip ? T("Say it without a sound, then let go:", "Ohne Ton sagen, dann loslassen:") : T("Write it, then let go:", "Schreiben, dann loslassen:"), w); const s = await record(); if (!alive()) return; if (s) k.ex.push({ word: w, shape: s }); if (full()) k.mode = "guess"; home(); };
+  const guess = async () => {
+    say("", lip ? T("Say one of your words…", "Sag eins deiner Wörter…") : T("Write one of your words…", "Schreib eins deiner Wörter…")); last = await record(); if (!alive()) return; if (!last) return home();
+    const g = Motion.guess(k.ex, last), sure = g[0].sure; say(sure > .6 ? T("That was clearly…", "Das war ganz klar…") : sure > .35 ? T("I think it was…", "Ich glaube, das war…") : T("Hard to say… maybe", "Schwer zu sagen… vielleicht"), g[0].word); btns.innerHTML = "";
+    const settle = (word, right) => { k.n++; if (right) k.ok++; k.ex.push({ word, shape: last }); home(); };      // either way it learns from it
+    button(T("Right!", "Richtig!"), () => settle(g[0].word, true), true);
+    button(T(`No, ${g[1].word}`, `Nein, ${g[1].word}`), () => settle(g[1].word, false));
+    if (g.length > 2) button(T("Something else", "Etwas anderes"), () => { say(T("What was it?", "Was war es?")); btns.innerHTML = ""; for (const x of g.slice(2)) button(x.word, () => settle(x.word, false)); button(T("None of them", "Keins davon"), () => { k.n++; home(); }); });
+  };
+  function home() {
+    chips(); btns.innerHTML = "";
+    if (!see) { say("", lip ? T("Can Moonbase read your lips?", "Kann Moonbase deine Lippen lesen?") : T("Can Moonbase guess what you write?", "Errät Moonbase, was du schreibst?")); button(T("Start the camera", "Kamera starten"), start, true); return; }
+    if (k.mode === "guess" && full()) { say(k.n ? T(`Moonbase: ${k.ok} of ${k.n} right`, `Moonbase: ${k.ok} von ${k.n} richtig`) : T("It has learned your words.", "Es hat deine Wörter gelernt."), T("Let it guess!", "Lass es raten!")); holdButton(lip ? T("Hold and say it", "Halten und sagen") : T("Hold and write", "Halten und schreiben"), guess); button(T("Teach it more", "Mehr beibringen"), () => { k.mode = "more"; home(); }); return; }
+    const w = nextWord(k); say(T(`Teach it, try ${taught(k, w) + 1}:`, `Bring es ihm bei, Versuch ${taught(k, w) + 1}:`), w); holdButton(lip ? T("Hold and say it", "Halten und sagen") : T("Hold and write", "Halten und schreiben"), teach); if (full()) button(T("Let it guess", "Raten lassen"), () => { k.mode = "guess"; home(); });
+  }
+  async function start(e) {
+    e.currentTarget.disabled = true; say(T("Starting the camera and the AI…", "Kamera und KI starten…")); let s = null;
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: lip ? "user" : "environment", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false }); } catch {}
+    if (!alive()) { s?.getTracks().forEach((t) => t.stop()); return; }
+    if (!s) { home(); q("#ptInfo").textContent = T("This game needs a camera, and your permission to use it.", "Dieses Spiel braucht eine Kamera und deine Erlaubnis."); return; }
+    G.stream = s; const v = q("#ptVid"); v.srcObject = s; v.hidden = false; v.play().catch(() => {});
+    try { const eye = await Motion.eye(kind); for (let i = 0; i < 60 && alive() && v.readyState < 2; i++) await new Promise((r) => setTimeout(r, 50));
+      if (!alive()) return; try { eye(v, performance.now()); } catch {}      // the very first picture takes seconds: now, not during the first word
+      see = eye; } catch { if (!alive()) return; s.getTracks().forEach((t) => t.stop()); G.stream = null; v.hidden = true; home(); q("#ptInfo").textContent = T("Couldn't load the AI (no internet?).", "Die KI konnte nicht geladen werden (kein Internet?)."); return; }
+    home();
+  }
+  home();
+}
+
 function show() {
   release();
-  G.box.innerHTML = `<div class="pt" data-language><div class="seg pt-seg">${[["lie", T("Lie detector", "Lügendetektor")], ["lips", T("Read my lips", "Lippenlesen")], ["code", T("Crack the code", "Code knacken")]].map(([k, t]) => `<button type="button" data-g="${k}" class="${G.game === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="ptBody"></div></div>`;
+  G.box.innerHTML = `<div class="pt" data-language><div class="seg pt-seg">${[["lie", T("Lie detector", "Lügendetektor")], ["lips", T("Read my lips", "Lippenlesen")], ["code", T("Crack the code", "Code knacken")], ["ailips", T("Moonbase reads lips", "Moonbase liest Lippen")], ["aipen", T("Guess my writing", "Schrift erraten")]].map(([k, t]) => `<button type="button" data-g="${k}" class="${G.game === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="ptBody"></div></div>`;
   G.box.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { G.game = b.dataset.g; show(); }));
-  if (G.game === "lie") lie(); else if (G.game === "lips") lips(); else if (C.left.length) code(); else codeNew(C.n);
+  if (G.game === "lie") lie(); else if (G.game === "lips") lips(); else if (G.game === "ailips") learn("lips"); else if (G.game === "aipen") learn("pen"); else if (C.left.length) code(); else codeNew(C.n);
 }
 window.Party = { open(box) { G.box = box; show(); }, pause() { release(); G.box = null; } };
 window.addEventListener("albatrosslanguage", () => { if (G.box && G.box.isConnected) show(); });

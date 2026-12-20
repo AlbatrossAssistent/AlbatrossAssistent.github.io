@@ -15,3 +15,7 @@
 .pt-tries { display: flex; flex-direction: column; gap: 6px; } .pt-tries > div { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; } .pt-tries small { width: 14px; }
 .pt-hint { display: flex; flex-direction: column; gap: 6px; font-size: 14px; } .pt-hint div { display: flex; gap: 6px; justify-content: center; } .pt-hint .btn { min-width: 44px; min-height: 40px; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .pt-needle { transition: none; } }
+.pt-eye video { width: min(300px, 70vw); } .pt-see video.pt-back { transform: none; } .pt-ask { min-height: 84px; }
+.pt-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .pt-chips span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 99px; background: var(--soft); font-size: 13.5px; } .pt-chips i { font-style: normal; color: var(--muted); font-size: 12px; padding-right: 6px; }
+.pt-chips button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; } .pt-chips button:hover { background: var(--soft); color: var(--fg); }
+.pt-hold { min-width: 200px; min-height: 56px; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .pt-held { transform: scale(.96); opacity: .8; }

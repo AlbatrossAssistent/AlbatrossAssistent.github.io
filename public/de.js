@@ -256,6 +256,7 @@ window.AlbatrossGerman = {
   "Party": "Party",
   "lie detector, lip reading and code cracking, just for fun": "Lügendetektor, Lippenlesen und Code knacken, nur zum Spaß",
   "New in AI games: Party. A joke lie detector, a lip-reading game for two teams, and Moonbase cracks a code you made up.": "Neu in KI-Spiele: Party. Ein Spaß-Lügendetektor, ein Lippenlese-Spiel für zwei Teams, und Moonbase knackt einen Code, den du dir ausdenkst.",
+  "New in AI games, Party: teach Moonbase a few words and it reads them from your lips, or guesses what you write by watching your hand.": "Neu in KI-Spiele, Party: Bring Moonbase ein paar Wörter bei, und es liest sie dir von den Lippen ab oder errät an deiner Hand, was du schreibst.",
   "AI opponents": "KI-Gegner",
   "AI song": "AI-Song",
   "AI songs": "AI Songs",
