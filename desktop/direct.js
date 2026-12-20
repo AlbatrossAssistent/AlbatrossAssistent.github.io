@@ -17,7 +17,7 @@
 //                 { t: "f", id, s, error } it failed
 const http = require("http"), path = require("path");
 
-function create({ BrowserWindow, ipcMain, assetsDir, host = "http://127.0.0.1:4747", log = () => {} }) {
+function create({ BrowserWindow, ipcMain, assetsDir, host = "http://127.0.0.1:4747", desk = "http://127.0.0.1:4753", log = () => {} }) {
   let win = null, ready = null;
   const calls = new Map();       // id -> http request to the host
   let paused = false;            // the channel is backed up: the host's answers wait (remote desktop then skips frames)
@@ -35,7 +35,9 @@ function create({ BrowserWindow, ipcMain, assetsDir, host = "http://127.0.0.1:47
 
   ipcMain.on("direct-req", (e, id, body) => {
     if (!mine(e) || typeof id !== "string" || typeof body !== "string" || calls.has(id)) return;
-    const u = new URL(host + "/direct/e2e");
+    // "desk:" in front: for remote desktop's own program (host/deskhost.js), so it works while the host is away
+    const forDesk = body.startsWith("desk:"); if (forDesk) body = body.slice(5);
+    const u = new URL(forDesk ? desk + "/e2e" : host + "/direct/e2e");
     const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "Content-Type": "text/plain", "Content-Length": Buffer.byteLength(body) } }, (res) => {
       if (res.statusCode !== 200) {
         let t = ""; res.setEncoding("utf8"); res.on("data", (c) => { t += c; });
@@ -50,7 +52,7 @@ function create({ BrowserWindow, ipcMain, assetsDir, host = "http://127.0.0.1:47
       res.on("error", () => { calls.delete(id); toWin("f", id, 502, "The PC stopped answering"); });
       req.res = res;
     });
-    req.on("error", (err) => { calls.delete(id); toWin("f", id, 503, "The Albatross host isn't running on the PC (" + err.code + ")"); });
+    req.on("error", (err) => { calls.delete(id); toWin("f", id, forDesk ? 404 : 503, "The Albatross host isn't running on the PC (" + err.code + ")"); });
     calls.set(id, req);
     req.end(body);
   });

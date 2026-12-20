@@ -1505,7 +1505,7 @@ window.remoteOpen = function () {
   shell();
   $("#rdSunline").hidden = !!R.app || window.isGuestMode();
   $("#rdSunline").onclick = () => window.playSunline();
-  if (!connected) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
+  if (!connected && !window.deskThere?.()) { msg("Connect to your PC first (Home → Connect)."); R.open = false; return; }
   syncVisibleHeight();
   window.visualViewport?.addEventListener("resize", syncVisibleHeight);
   if (window.ResizeObserver) {

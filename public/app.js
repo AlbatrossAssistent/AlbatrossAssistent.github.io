@@ -245,7 +245,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { ch
 let jobsBadUntil = 0;
 const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
 async function pcStream(path, body, signal) {
-  return remotePC() ? e2eFetch(path, { method: "POST", body: JSON.stringify(body), base: hostBase(), signal })
+  return remotePC() ? deskFetch(path, { method: "POST", body: JSON.stringify(body), base: hostBase(), signal })
     : fetch("http://127.0.0.1:4747" + path, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, signal });
 }
 function chatApi(body, signal, chatId) { return jobApi("/api/chat", body, signal, chatId); }   // a function, so the self-test can stand in for it
@@ -558,17 +558,18 @@ async function api(path, opts = {}) {
 const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const te = new TextEncoder();
 function splitCode(code) { return { route: (code || "").slice(0, 9), secret: (code || "").slice(10).replace("-", "") }; }
-let e2eCache = null; // { code, key: Promise<CryptoKey> }
-function e2eKey() {
+const e2eKeys = new Map();      // "code|place" -> Promise<CryptoKey>
+// place: where on the server it is for; the PC's host, or remote desktop's own program (below), which has a key of its own
+function e2eKey(place = splitCode(S.conn.code).route) {
   if (!crypto.subtle) return Promise.reject(new Error("Encrypted connections need the page to be opened over https"));
-  if (e2eCache?.code !== S.conn.code) {
-    const { route, secret } = splitCode(S.conn.code);
-    const key = crypto.subtle.importKey("raw", te.encode(secret), "PBKDF2", false, ["deriveKey"])
-      .then(base => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: te.encode("burrow-e2e-v1|" + route), iterations: 600000 },
-        base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
-    e2eCache = { code: S.conn.code, key };
+  const k = S.conn.code + "|" + place;
+  if (!e2eKeys.has(k)) {
+    if (e2eKeys.size > 5) e2eKeys.clear();
+    e2eKeys.set(k, crypto.subtle.importKey("raw", te.encode(splitCode(S.conn.code).secret), "PBKDF2", false, ["deriveKey"])
+      .then(base => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: te.encode("burrow-e2e-v1|" + place), iterations: 600000 },
+        base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])));
   }
-  return e2eCache.key;
+  return e2eKeys.get(k);
 }
 function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
 async function seal(key, text, aad) {
@@ -582,12 +583,12 @@ async function unseal(key, b64, aad) {
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.subarray(0, 12), additionalData: te.encode(aad) }, key, b.subarray(12)));
 }
 async function e2eFetch(path, opts = {}) {
-  const key = await e2eKey();
+  const key = await e2eKey(opts.desk);
   const id = crypto.randomUUID();
   const envelope = await seal(key, JSON.stringify({ id, t: Date.now(), method: opts.method || "GET", path, body: opts.body, dev: store.get("testNoSignIn", false) ? null : deviceInfo() }), "req");
   let res = null;
   if (!opts.relay && directReady()) {
-    try { res = await directFetch(envelope, opts.signal, (opts.method || "GET") === "GET"); }
+    try { res = await directFetch(opts.desk ? "desk:" + envelope : envelope, opts.signal, (opts.method || "GET") === "GET"); }
     catch (e) { if (e.name === "AbortError" || !e.retry) throw e; }    // the channel failed before the PC got it: through the server instead
     if (!res) return e2eFetch(path, { ...opts, relay: true });          // sealed again (a new id), the PC won't take one twice
   }
@@ -601,6 +602,7 @@ async function e2eFetch(path, opts = {}) {
       return e2eFetch(path, { ...opts, relay: true, base: opts.base ? renderRoot() + opts.base.slice(homeRelay.url.length) : undefined });
     }
   }
+  if (!res.ok && opts.desk) throw Object.assign(new Error("Remote desktop isn't reachable"), { nobody: res.status === 404 || res.status === 429 });
   if (!res.ok) return res; // the server or PC refused before anything was encrypted (offline, wrong code…)
   // The answer is encrypted lines: meta, data…, end. They're numbered, so nothing can be dropped, swapped or added.
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -634,6 +636,46 @@ async function e2eFetch(path, opts = {}) {
     cancel() { reader.cancel().catch(() => {}); },
   });
   return new Response(body, { status: meta.s, headers: { "Content-Type": meta.c || "application/json" } });
+}
+// ---------- remote desktop's own program on the PC ----------
+// host/deskhost.js: a second small program with its own connection, so remote desktop keeps working while the host is busy, stuck or
+// restarting. Its address is made from the first half of the code and its key from the second, like the host's. The host says when it is
+// there (learnPC); a PC without it, or when it doesn't answer, goes through the host as before.
+const DESK_PATHS = /^\/pc\/(desk|deskstream|rtc|lock|cover|rdclip|rdput|rdlist|rdget)$/;
+const deskLink = { code: "", route: null, okAt: 0, badUntil: 0, probe: null };
+const deskInfo = () => { const d = store.get("desk", null); return d && !guestMode && remotePC() && d.code === splitCode(S.conn.code).route ? d : null; };
+window.deskThere = () => !!deskInfo();
+async function deskRoute() {
+  const code = splitCode(S.conn.code).route;
+  if (deskLink.code !== code) Object.assign(deskLink, { code, okAt: 0, badUntil: 0, probe: null, route: crypto.subtle.digest("SHA-256", te.encode("moonbase-desk-v1|" + code)).then((h) => {
+    const s = [...new Uint8Array(h).slice(0, 8)].map((b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b & 31]).join(""); return s.slice(0, 4) + "-" + s.slice(4); }) });
+  return deskLink.route;
+}
+function deskLearn(there) {
+  if (there) { store.set("desk", { code: splitCode(S.conn.code).route, direct: !!there.direct }); deskRoute().then((r) => e2eKey(r)).catch(() => {}); }      // the key takes a moment: made now. Never forgotten: it may only be starting
+}
+const deskBad = () => { deskLink.okAt = 0; deskLink.badUntil = Date.now() + 60e3; };
+// asked once, also when many requests come together: an address nobody is at counts as a wrong code on the server
+async function deskReady(route) {
+  if (Date.now() - deskLink.okAt < 60e3) return true;
+  if (Date.now() < deskLink.badUntil) return false;
+  return deskLink.probe ||= (async () => {
+    try { const r = await fetch(renderRoot() + "/relay/" + route + "/status", { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw 0; deskLink.okAt = Date.now(); return true; } catch { deskBad(); return false; } finally { deskLink.probe = null; }
+  })();
+}
+async function deskFetch(path, opts) {
+  const info = DESK_PATHS.test(path) && deskInfo();
+  if (!info || (directReady() && !info.direct)) return e2eFetch(path, opts);      // (an older Windows app can't pass it on directly)
+  const route = await deskRoute();
+  if (!(await deskReady(route))) return e2eFetch(path, opts);
+  try {
+    const r = await e2eFetch(path, { ...opts, desk: route, base: renderRoot() + "/relay/" + route });
+    deskLink.okAt = Date.now(); return r;
+  } catch (e) {
+    if (e.name === "AbortError" || e.name === "TimeoutError") throw e;
+    deskBad(); if (e.nobody) return e2eFetch(path, opts);      // nobody got it: the host can have it without doing anything twice
+    throw e;
+  }
 }
 // ---------- direct connection (peer to peer) ----------
 // With a remote code, this device and the PC talk straight to each other over WebRTC (a data channel) when they can, so the
@@ -1197,6 +1239,7 @@ async function learnPC() {
   try {
     const r = remotePC() ? await e2eFetch("/pc/info", { base: hostBase() }) : await fetch("http://127.0.0.1:4747/pc/info", { signal: AbortSignal.timeout(3000) });
     const j = await r.json();
+    if (r.ok && remotePC()) deskLearn(j.desk);
     let moved = false;
     const pw = j.wake, mine = +store.get("wakeAt", 0) || 0;
     if (pw && pw.at > mine) {
@@ -1412,7 +1455,7 @@ async function pcCall(path, body, method = "POST", shared = false) {
   const limit = /^\/agent\/docs\/(pull|index)/.test(path) ? 1800e3 : /^\/agent\/music\/song/.test(path) ? 900e3 : PC_SLOW.test(path) ? 300e3 : 120e3;
   opts.signal = AbortSignal.timeout(limit);
   let r;
-  try { r = remotePC() ? await e2eFetch(path, { ...opts, base: hostBase() }) : await fetch("http://127.0.0.1:4747" + path, { ...opts, headers: { "Content-Type": "application/json" } }); }
+  try { r = remotePC() ? await deskFetch(path, { ...opts, base: hostBase() }) : await fetch("http://127.0.0.1:4747" + path, { ...opts, headers: { "Content-Type": "application/json" } }); }
   catch (e) { if (e.name === "TimeoutError" || e.name === "AbortError") throw new Error("Your PC didn't answer in time (it may be busy, asleep or offline). Try again."); throw /fetch/i.test(e.message) ? new Error("Your PC can't be reached right now (" + e.message + ")") : e; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
@@ -8438,8 +8481,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.12";
+const APP_VERSION = "2026-12-20.13";
 const WHATS_NEW = [
+  ["2026-12-20.13", ["Remote desktop runs on its own on the PC now: it stays reachable while the main host is busy, restarting or has crashed"]],
   ["2026-12-20.12", ["Remote desktop works again after updates (it only said \"stopped on the PC\")","The connect globe has more points and stays longer, and the scanner closes exactly around the rings it finds"]],
   ["2026-12-20.11", ["Connecting looks new: a globe of points glides into the rings, and the scanner fills the screen with a round window"]],
   ["2026-12-20.10", ["Connect codes are now rings: the code is in the rings themselves. Scan them in Moonbase (Settings → Connection → Scan) or in Gluco; a normal QR code is one tap away"]],

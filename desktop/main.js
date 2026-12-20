@@ -173,6 +173,17 @@ async function setBootStart(on) {
   }
   return { on: now };
 }
+// Remote desktop's own program (host/deskhost.js): this app looks after it too, so it is there also when the host isn't
+const deskHost = () => require(path.join(FILES, "host", "deskhost.js"));
+function watchDesk() { try { deskHost().watch({ data: DATA, app: true, off: () => quitting || !app.isPackaged, log: (t) => console.log("[albatross] " + t) }); } catch (e) { console.log("[albatross] remote desktop: " + e.message); } }
+// before an update: it runs on this app's program, which the installer replaces. A host that moved away starts it again from its own place.
+async function freeDesk(version, moved) {
+  try {
+    const d = deskHost();
+    for (let i = 0; moved && i < 30; i++) { const s = await d.status(); if (s && s.version === version) return; await sleep(1000); }
+    await d.stop(DATA);
+  } catch {}
+}
 async function ensureHost() {
   if (await reachable(PANEL + "/")) return;            // already running (started at boot, or by an older install)
   status("Starting Moonbase on this PC…", null);
@@ -320,8 +331,8 @@ function installUpdate(opts = {}) {
   // can (this app runs as you, which is enough). The new version starts the host again right after.
   // With the host moved out of the folder (moveHost) none of that is needed: the host before it ends by itself within 2 seconds.
   const go = () => autoUpdater.quitAndInstall(true, true);
-  const stopHost = () => execFile("schtasks", ["/End", "/TN", "Burrow host"], { windowsHide: true, timeout: 8000 }, () => setTimeout(go, opts.hidden ? 300 : 1200));
-  moveHost(update.version).then((moved) => (moved ? setTimeout(go, 3000) : stopHost()), stopHost);
+  const stopHost = async () => { await freeDesk(update.version, false); execFile("schtasks", ["/End", "/TN", "Burrow host"], { windowsHide: true, timeout: 8000 }, () => setTimeout(go, opts.hidden ? 300 : 1200)); };
+  moveHost(update.version).then(async (moved) => { if (!moved) return stopHost(); await Promise.all([sleep(3000), freeDesk(update.version, true)]); go(); }).catch(stopHost);
 }
 function updateAtStart() {
   if (!canUpdate()) return Promise.resolve(false);
@@ -455,7 +466,7 @@ function setUpHelpers() {
   // remote desktop as live video over WebRTC, straight to the other device (desktop/rtc.js); the old pictures stay as the fallback
   // direct connections: devices talk to this PC over WebRTC instead of through the server (desktop/direct.js)
   try { direct = require("./direct").create({ BrowserWindow, ipcMain, assetsDir: __dirname, log }); } catch (e) { log("direct connections: " + e.message); }
-  try { rtc = require("./rtc").create({ directConn: direct, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), log }); } catch (e) { log("remote desktop video: " + e.message); }
+  try { rtc = require("./rtc").create({ directConn: direct, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut, assetsDir: __dirname, scriptDir: path.join(FILES, "host"), dataDir: DATA, log }); } catch (e) { log("remote desktop video: " + e.message); }
   // Moonbase Browser: Chromium with tabs and Chrome extensions, which the AI can use too (desktop/browser.js). Its link to the host
   // starts now (so the AI can open it); the browser itself only when it's first opened.
   try {
@@ -507,6 +518,7 @@ app.whenReady().then(async () => {
     step("ollama", "active"); status("Checking Ollama…");
     await ensureOllama();
     step("ollama", "done"); step("host", "active"); status("Connecting to Moonbase on this PC…");
+    watchDesk();
     await ensureHost();
     step("host", "done");
     if (!hidden) { step("open", "active"); status("Opening…"); openMain(); }

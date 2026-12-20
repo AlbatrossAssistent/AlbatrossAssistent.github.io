@@ -105,9 +105,11 @@ const pcPower = {
     return pick ? pick.mac.toUpperCase() : "";
   },
   async handle(method, p, body, note) {
+    // remote desktop has its own program (deskhost.js), which keeps going when this one is busy or restarting; without it: here
+    if (deskHost.PATHS.has(p)) { const r = await deskHost.forward(method, p, body); if (r) return r; }
     // + wake: the Wake-on-LAN settings someone typed in on one of the devices, kept here so every device connected to this PC
     // gets the same ones (the newest wins, by its time)
-    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform, wake: state.wake || null, lowDisk: require("./storage").lowDisk() }];
+    if (method === "GET" && p === "/pc/info") return [200, { mac: this.mac(), publicIp: this.publicIp, name: NAME, platform: process.platform, wake: state.wake || null, lowDisk: require("./storage").lowDisk(), desk: deskHost.online() }];
     if (method === "POST" && p === "/pc/wake") {
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
       const str = (v, n) => String(v || "").trim().slice(0, n);
@@ -240,6 +242,8 @@ const jarvis = require("./jarvis");
 const pcDesk = require("./pcdesk");
 const shortcuts = require("./shortcuts");
 const remoteDesk = require("./remotedesk");
+const deskHost = require("./deskhost");
+const deskStream = async (j, write, signal, busy) => { if (!(await deskHost.forwardStream(j, write, signal, busy))) await remoteDesk.stream(j, write, signal, busy, note); };
 const codeTool = require("./code");
 const chatStore = require("./chats");
 const jobStore = require("./jobs");
@@ -721,7 +725,7 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
     try {
       reply({ k: "m", s: 200, c: "application/x-ndjson" });
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
-      await remoteDesk.stream(j, (t) => reply({ k: "d", d: t }), ctrl.signal, () => ws.bufferedAmount > 256e3, note);   // frames waiting to go out: skip new ones, so what you see stays current
+      await deskStream(j, (t) => reply({ k: "d", d: t }), ctrl.signal, () => ws.bufferedAmount > 256e3);   // frames waiting to go out: skip new ones, so what you see stays current
       reply({ k: "e" });
     } catch (e) { try { reply({ k: "d", d: JSON.stringify({ error: e.message }) + "\n" }); reply({ k: "e" }); } catch {} } finally { running.delete(id); }
     return send({ type: "end", id });
@@ -1158,6 +1162,9 @@ hostUpdate.init({
   unretire: () => { retiring = false; reclaiming = true; note("The new host didn't start: this one carries on", "error"); try { panel.relisten(); } catch {} },
 });
 
+// remote desktop's own program: started and looked after here and by the Windows app (only for the Windows app's host, with its data folder)
+deskHost.watch({ off: () => retiring, note: (t) => note(t), log: (t) => console.log(t) });
+
 // ---------- Ollama status ----------
 async function pollOllama() {
   const o = stats.ollama;
@@ -1278,7 +1285,7 @@ panel = startPanel({
   agent: (method, p, body) => agentHandle(method, p, body),
   modelUpload: (req, res, cors) => modelSetup.streamUpload(req, res, cors),
   browser: (method, p, body) => browserTool.handle(method, p, body, note),
-  deskStream: (body, write, signal, busy) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return remoteDesk.stream(j, write, signal, busy, note); },
+  deskStream: (body, write, signal, busy) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return deskStream(j, write, signal, busy); },
   browserStream: (body, write, signal, busy) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return browserTool.stream(j, write, signal, busy); },
   jobs: async (method, p, body) => { const [uid, b] = await account.fromBody(body); return jobStore.handle(method, p, b, { upstream, note, uid }); },
   jobsStream: (body, write, signal) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return jobStore.stream(j, write, signal); },

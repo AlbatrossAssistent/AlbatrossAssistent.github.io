@@ -23,7 +23,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), crypto
 const { spawn } = require("child_process");
 const { session } = require("electron");
 
-function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut = null, assetsDir, scriptDir, host = "http://127.0.0.1:4747", infoFile = "", log = () => {} }) {
+function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipcMain, globalShortcut = null, assetsDir, scriptDir, dataDir = "", host = "http://127.0.0.1:4747", infoFile = "", log = () => {} }) {
   const INFO = infoFile || path.join(process.env.LOCALAPPDATA || "", "Albatross", "rtc.json"), DIR = path.dirname(INFO);     // tests pass their own file
   const token = crypto.randomBytes(24).toString("hex");
   let win = null, cur = null;          // the capture window and the session in it: { screen, id }
@@ -283,7 +283,9 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
   }
   // the fallback: the host's /pc/desk, one after the other, mouse moves only the newest one
   let queue = Promise.resolve(), queuedMove = null;
-  const desk = (o) => fetch(host + "/pc/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), signal: AbortSignal.timeout(15000) }).catch(() => {});
+  // (through remote desktop's own program when it runs, host/deskhost.js, so a host that is away doesn't matter)
+  let deskHost = null; try { deskHost = require(path.join(scriptDir, "deskhost.js")); } catch {}
+  const desk = async (o) => (deskHost && await deskHost.forward("POST", "/pc/desk", JSON.stringify(o), dataDir).catch(() => null)) || fetch(host + "/pc/desk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o), signal: AbortSignal.timeout(15000) }).catch(() => {});
   // The GDI capture helper runs separately from the PowerShell handling live input.
   // Only the active capture renderer can read the display selected for this connection.
   ipcMain.handle("rtc-capture-frame", async (e, since) => {
