@@ -262,6 +262,12 @@ async function jobApi(path, body, signal, chatId) {
   if (signal) signal.addEventListener("abort", stop, { once: true });
   const enc = new TextEncoder(), dec = new TextDecoder();
   const abort = () => new DOMException("Aborted", "AbortError");
+  // A connection can die without telling anyone (a phone slept, the network switched): reading it would wait for minutes while the
+  // answer is long finished on the PC. The PC sends a "still alive" line every 15 s, so 25 s of silence means the line is dead:
+  // drop it and attach again. Coming back to the app attaches again at once, so a finished answer shows up straight away.
+  let line = null;
+  const resume = () => { if (!document.hidden && line && Date.now() - line.at > 1500) line.ctrl.abort(); };
+  document.addEventListener("visibilitychange", resume);
   return new Response(new ReadableStream({
     // Words flow in as the PC writes them. If the connection breaks (the phone went to sleep, the network changed),
     // attach again from the last line received: the PC kept the model working.
@@ -271,13 +277,18 @@ async function jobApi(path, body, signal, chatId) {
         while (!finished) {
           if (signal && signal.aborted) throw abort();
           let reader = null, buf = "";
+          const ctrl = new AbortController(); line = { ctrl, at: Date.now() };
+          const quit = () => ctrl.abort();
+          if (signal) signal.addEventListener("abort", quit, { once: true });
+          let dog = setTimeout(quit, 25e3);
           try {
-            const res = await pcStream("/jobs/stream", { id, from: next }, signal);
+            const res = await pcStream("/jobs/stream", { id, from: next }, ctrl.signal);
             if (!res.ok) { const j = await res.json().catch(() => ({})); const err = new Error(j.error || "HTTP " + res.status); err.fatal = res.status === 404; throw err; }
             reader = res.body.getReader(); fails = 0;
             for (;;) {
               const { value, done } = await reader.read();
               if (done) break;
+              clearTimeout(dog); dog = setTimeout(quit, 25e3); line.at = Date.now();
               buf += dec.decode(value, { stream: true });
               let out = "", k;
               while ((k = buf.indexOf("\n")) >= 0) {
@@ -294,11 +305,12 @@ async function jobApi(path, body, signal, chatId) {
             if (signal && signal.aborted) throw abort();
             if (e.fatal || /gone|too old/i.test(e.message)) throw e;
             if (++fails > 60) throw new Error("Lost contact with the PC while it was answering. " + e.message);
-          } finally { try { reader && reader.cancel(); } catch {} }
-          if (!finished) await sleepMs(Math.min(3000, 400 * (fails + 1)));
+          } finally { clearTimeout(dog); if (signal) signal.removeEventListener("abort", quit); try { reader && reader.cancel().catch(() => {}); } catch {} }
+          if (!finished) await sleepMs(ctrl.signal.aborted && !document.hidden ? 150 : Math.min(3000, 400 * (fails + 1)));
         }
         c.close();
       } catch (e) { if (!(signal && signal.aborted)) myJobs.delete(id); try { c.error(e); } catch {} }   // lost it: pickupJobs collects the result later
+      finally { document.removeEventListener("visibilitychange", resume); line = null; }
     },
     cancel() { stop(); },
   }), { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
@@ -8481,8 +8493,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-20.13";
+const APP_VERSION = "2026-12-22.1";
 const WHATS_NEW = [
+  ["2026-12-22.1", ["Answers no longer keep showing as loading after they are done on your PC: a connection that went quiet (a phone slept, the network switched) is dropped and picked up again within seconds, and right away when you come back to the app"]],
   ["2026-12-20.13", ["Remote desktop runs on its own on the PC now: it stays reachable while the main host is busy, restarting or has crashed"]],
   ["2026-12-20.12", ["Remote desktop works again after updates (it only said \"stopped on the PC\")","The connect globe has more points and stays longer, and the scanner closes exactly around the rings it finds"]],
   ["2026-12-20.11", ["Connecting looks new: a globe of points glides into the rings, and the scanner fills the screen with a round window"]],
