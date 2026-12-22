@@ -15,7 +15,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 
-const ROOTS = { downloads: path.join(os.homedir(), "Downloads"), desktop: path.join(os.homedir(), "Desktop") };
+const ROOTS = { downloads: require("./folders").downloads(), desktop: path.join(os.homedir(), "Desktop") };
 const MAX_FILE = 2 * 1024 ** 3, MAX_IN = 4 * 1024 * 1024, MAX_OUT = 2 * 1024 * 1024, MAX_CLIP = 1024 * 1024;
 const puts = new Map();      // id -> { full, size, got, time }
 

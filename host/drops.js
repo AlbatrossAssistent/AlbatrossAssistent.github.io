@@ -19,7 +19,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-const DIR = path.join(process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross"), ".beam");
+const DIR = path.join(require("./folders").albatross(), ".beam");
 const INDEX = path.join(DIR, "index.json");
 const DEVICES = path.join(DIR, "devices.json");
 const MAX_FILE = 2 * 1024 ** 3;          // 2 GB per file

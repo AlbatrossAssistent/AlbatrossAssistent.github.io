@@ -7,7 +7,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const ROOT = process.env.ALBATROSS_CODE || path.join(process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross"), "Code");
+const ROOT = process.env.ALBATROSS_CODE || path.join(require("./folders").albatross(), "Code");
 const MAX_FILE = 2 * 1024 * 1024;      // per file
 const MAX_FILES = 200;                 // per request
 const MAX_PROJECT = 30 * 1024 * 1024;  // per project folder

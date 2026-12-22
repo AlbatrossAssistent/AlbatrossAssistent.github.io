@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-const RECEIVED = process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross");
+const RECEIVED = require("./folders").albatross();
 const OUTBOX = path.join(RECEIVED, "Send to devices");
 const MAX_FILE = 4 * 1024 ** 3;        // 4 GB per file
 const MAX_CHUNK = 8 * 1024 * 1024;     // per request

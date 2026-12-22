@@ -18,7 +18,7 @@ const { websiteLogs } = require("./website-logs");
 const agentFiles = require("./agent");
 
 const PROFILE = process.env.ALBATROSS_BROWSER_PROFILE || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Albatross", "Browser");
-const DOWNLOADS = path.join(path.resolve(process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross")), "Browser downloads");
+const DOWNLOADS = path.join(path.resolve(require("./folders").albatross()), "Browser downloads");
 const PORT = Number(process.env.ALBATROSS_BROWSER_PORT) || 9339;
 const IDLE_MS = 15 * 60e3;   // nobody watching for this long: Chrome is closed to free memory
 

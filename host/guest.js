@@ -11,7 +11,7 @@ const codeTool = require("./code");
 
 const DIR = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), ".albatross"), "Albatross");
 const STORE_FILE = path.join(DIR, "guest-recaps.json");
-const PICS_DIR = path.join(process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross"), "Pictures");
+const PICS_DIR = path.join(require("./folders").albatross(), "Pictures");
 const MAX_RECAPS = 100;
 
 let recaps = null; // loaded on first use

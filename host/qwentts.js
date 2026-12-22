@@ -34,7 +34,7 @@ const okSize = (f, min) => { try { return fs.statSync(f).size >= min; } catch { 
 
 // a VoiceDesign talker: our own folder first, then where Albatross keeps model files
 function findTalker() {
-  const dirs = [MODELS, path.join(os.homedir(), "Downloads", "Albatross", "Models")];
+  const dirs = [MODELS, path.join(require("./folders").albatross(), "Models")];
   for (const d of dirs) {
     let names = []; try { names = fs.readdirSync(d); } catch { continue; }
     const hits = names.filter((n) => /^qwen-talker-.*voicedesign.*\.gguf$/i.test(n) && okSize(path.join(d, n), 5e8));

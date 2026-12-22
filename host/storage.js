@@ -19,7 +19,7 @@ const HOME = os.homedir();
 const LOCAL = process.env.LOCALAPPDATA || path.join(HOME, "AppData", "Local");
 const ALB = path.join(LOCAL, "Albatross");
 const DATA = process.env.ALBATROSS_DATA || __dirname;
-const FILES = path.resolve(process.env.ALBATROSS_FILES || path.join(HOME, "Downloads", "Albatross"));
+const FILES = path.resolve(require("./folders").albatross());
 const BACKUPS = path.join(FILES, "Backups");
 const DAY = 86400e3;
 const from = (mod, key, fallback) => { try { return require(mod)[key] || fallback; } catch { return fallback; } };

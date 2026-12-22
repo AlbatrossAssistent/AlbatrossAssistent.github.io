@@ -14,16 +14,16 @@ const crypto = require("crypto");
 const pcDesk = require("./pcdesk");
 
 const HTML = path.join(__dirname, "monitor.html");
-const FILES = process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross");
+const FILES = require("./folders").albatross();
 const UP_DIR = path.join(FILES, "Monitor");
 const HOME = os.homedir();
 const ROOTS = {
   pictures: { label: "Albatross pictures", dir: path.join(FILES, "Pictures") },
   monitor: { label: "Sent to the Monitor", dir: UP_DIR },
   received: { label: "Received files", dir: FILES, flat: true },
-  mypictures: { label: "Pictures", dir: path.join(HOME, "Pictures") },
-  videos: { label: "Videos", dir: path.join(HOME, "Videos") },
-  downloads: { label: "Downloads", dir: path.join(HOME, "Downloads"), flat: true },
+  mypictures: { label: "Pictures", dir: require("./folders").pictures() },
+  videos: { label: "Videos", dir: require("./folders").videos() },
+  downloads: { label: "Downloads", dir: require("./folders").downloads(), flat: true },
 };
 const IMG = /\.(png|jpe?g|gif|webp|bmp|avif)$/i, VID = /\.(mp4|webm|mkv|mov|m4v|ogv)$/i;
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", avif: "image/avif",

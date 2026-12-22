@@ -9,7 +9,7 @@
 const path = require("path"), os = require("os");
 const { AsyncLocalStorage } = require("async_hooks");
 
-const BASE = path.resolve(process.env.ALBATROSS_FILES || path.join(os.homedir(), "Downloads", "Albatross"));
+const BASE = path.resolve(require("./folders").albatross());
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
 const SPACE_DIRS = new Set(["Accounts", "Guests"]);
 const als = new AsyncLocalStorage();

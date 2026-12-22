@@ -8493,8 +8493,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-22.1";
+const APP_VERSION = "2026-12-22.2";
 const WHATS_NEW = [
+  ["2026-12-22.2", ["The PC saves downloads, pictures and received files in the Downloads folder Windows uses, also when you moved it to another drive. Files already in the old folder stay there and stay visible until you move them"]],
   ["2026-12-22.1", ["Answers no longer keep showing as loading after they are done on your PC: a connection that went quiet (a phone slept, the network switched) is dropped and picked up again within seconds, and right away when you come back to the app"]],
   ["2026-12-20.13", ["Remote desktop runs on its own on the PC now: it stays reachable while the main host is busy, restarting or has crashed"]],
   ["2026-12-20.12", ["Remote desktop works again after updates (it only said \"stopped on the PC\")","The connect globe has more points and stays longer, and the scanner closes exactly around the rings it finds"]],
