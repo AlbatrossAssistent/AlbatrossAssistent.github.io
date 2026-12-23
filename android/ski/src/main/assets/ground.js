@@ -54,9 +54,43 @@ function shade(t, lat) {
   } }
   return d;
 }
-// in the worker: {id, z, lat, raw} -> {id, h, soft, d}
+// ---------- the whole world (world.png, made by tools/ski-world.js) ----------
+// one grey value for each 1/11.4 degree: 0..63 sea (63 at the coast), 64..255 land
+const land = (v) => (v < 64 ? 0 : ((v - 64) / 191) ** 2 * 8000);
+const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** where the forest ends (as the tiles' shader has it): lower towards the poles, higher in dry North America, lower in snowy Japan */
+const treeLine = (lat, lon) => Math.max(350, Math.min(3600, 4700 - 60 * Math.abs(lat) + 900 * step(-121, -116, lon) * (1 - step(-104, -98, lon)) - 1050 * step(125, 133, lon) * (1 - step(148, 155, lon))));
+/** the world's grey values, W x H -> its colours (RGBA) in the map's way: forest, rock and snow in light from the north-west, the sea deeper darker;
+ * alpha: land 255, sea 0, so the shader can draw a smooth coast between the points */
+function paint(v, W, H, C) {
+  const d = new Uint8Array(W * H * 4), dy = 180 / H * 111195, K = 4, n1 = [-.62, -.55, .72], n2 = [.7, -.1, .75], nl = (q) => { const l = Math.hypot(...q); return q.map((x) => x / l); }, L1 = nl(n1), L2 = nl(n2);
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  for (let y = 0; y < H; y++) {
+    const lat = 90 - (y + .5) / H * 180, dx = 360 / W * 111195 * Math.max(.05, Math.cos(lat * Math.PI / 180)), up = Math.max(0, y - 1) * W, down = Math.min(H - 1, y + 1) * W;
+    for (let x = 0; x < W; x++) {
+      const o = y * W + x, val = v[o]; let c;
+      if (val < 64) c = mix(C.sea[1], C.sea[0], (val / 63) ** 1.5);
+      else {
+        const h = land(val), e = (land(v[y * W + (x + 1) % W]) - land(v[y * W + (x + W - 1) % W])) / dx / 2 * K, s = (land(v[down + x]) - land(v[up + x])) / dy / 2 * K, l = Math.hypot(e, s, 1), m = [-e / l, -s / l, 1 / l];
+        const a = m[0] * L1[0] + m[1] * L1[1] + m[2] * L1[2], b = m[0] * L2[0] + m[1] * L2[1] + m[2] * L2[2], sh = .96 * Math.max(0, Math.min(1, .02 + .74 * step(-.15, 1.1, a) + .16 * b + step(300, 3400, h) * .1));
+        // a point is the mean of 10 km of ground: where it is rugged, its peaks stand well above it (as the tiles show them, with snow)
+        let lo = h, hi = h; for (const k of [y * W + (x + 1) % W, y * W + (x + W - 1) % W, up + x, down + x]) { const g = land(v[k]); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+        const steep = 1 - m[2], tree = treeLine(lat, -180 + (x + .5) / W * 360), wood = (1 - step(tree - 260, tree + 110, h + (hi - lo) * .7)) * (1 - step(.22, .42, steep));
+        c = mix(C.dark, C.lit, sh); const green = mix(mix(C.wood[0], C.wood[1], sh), C.wood[1].map((q) => q * 1.12), .45 * (1 - step(.0005, .012, steep))); c = mix(c, green, .86 * wood); c = mix(c, mix(C.rock[0], C.rock[1], sh), .85 * step(.17, .36, steep));
+      }
+      d[o * 4] = c[0] * 255; d[o * 4 + 1] = c[1] * 255; d[o * 4 + 2] = c[2] * 255;
+    }
+  }
+  // alpha: how much land is around a point, a little blurred (1, 4, 6, 4, 1 both ways), so the coast drawn halfway is a smooth line
+  const k = [1, 4, 6, 4, 1], a = new Float32Array(W * H), b = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -2; i <= 2; i++) s += (v[y * W + (x + i + W) % W] >= 64) * k[i + 2]; a[y * W + x] = s / 16; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -2; i <= 2; i++) s += a[Math.max(0, Math.min(H - 1, y + i)) * W + x] * k[i + 2]; b[y * W + x] = s / 16; }
+  for (let o = 0; o < W * H; o++) d[o * 4 + 3] = Math.round(b[o] * 255);
+  return d;
+}
+// in the worker: {id, z, lat, raw} -> {id, h, soft, d}; {id, world: grey values, W, H, C} -> {id, d}
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) self.onmessage = (e) => {
-  const q = e.data; try { const t = decode(q.z, new Uint8Array(q.raw)), d = shade(t, q.lat); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d }, [t.h.buffer, t.soft.buffer, d.buffer]); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
+  const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), d = shade(t, q.lat); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d }, [t.h.buffer, t.soft.buffer, d.buffer]); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
 };
-return { N, M, NODES, LV, at, name, encode, decode, sample, shade };
+return { N, M, NODES, LV, at, name, encode, decode, sample, shade, land, paint, treeLine };
 });

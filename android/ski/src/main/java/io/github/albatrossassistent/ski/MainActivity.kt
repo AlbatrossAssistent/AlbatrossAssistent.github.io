@@ -201,7 +201,7 @@ class MainActivity : Activity() {
             }
             if (p.isNotEmpty() && p[0] == "net") return net(u, p)
             val f = p.singleOrNull()?.takeIf { it in FILES } ?: return fail(404)
-            return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, c.assets.open(f))
+            return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; "png" -> "image/png"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
             // lifts and pistes: from the phone's own copy of the world
@@ -226,7 +226,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "world.png")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")

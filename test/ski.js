@@ -131,3 +131,15 @@ test("restaurants: the answer's lines are read, outlines and points", () => {
   assert.equal(w.geometry.length, 5); assert.deepEqual(w.geometry[1], { lat: 7, lon: 5 }); assert.equal(w.tags.tourism, "alpine_hut");
   assert.equal(element(u + 'node/5>\t""\t"pylon"\tPOINT(-106.1 39.6)').tags, undefined); assert.equal(element("?r\t?n"), null);
 });
+test("the whole world (world.png): sea, land and mountains where they are, and the map's colours", () => {
+  const fs = require("fs"), G = require(A + "ground.js"), { png } = require("../tools/ski-ground.js"), p = png(fs.readFileSync(A + "world.png"));
+  assert.deepEqual([p.w, p.h, p.n], [4096, 2048, 1]); const at = (lat, lon) => p.d[Math.floor((90 - lat) / 180 * p.h) * p.w + Math.floor((lon + 180) / 360 * p.w)];
+  for (const [lat, lon] of [[30, -40], [0, -150], [-40, 80], [43, 5.4]]) assert.ok(at(lat, lon) < 64, `sea at ${lat} ${lon}`);
+  for (const [lat, lon] of [[25, 15], [52.3, 4.9], [-25, 135], [60, 100]]) assert.ok(at(lat, lon) >= 64, `land at ${lat} ${lon}`);
+  assert.ok(G.land(at(45.9, 6.9)) > 1500, "Mont Blanc"); assert.ok(G.land(at(28, 87)) > 4000, "Himalaya"); assert.ok(G.land(at(-80, 0)) > 2000, "Antarctica"); assert.ok(G.land(at(52, 0.1)) < 300);
+  // painted: the sea blue and without land, high ground white, low ground green, the coast halfway
+  const W = 16, H = 8, v = new Uint8Array(W * H).fill(30); for (let y = 0; y < H; y++) for (let x = 8; x < W; x++) v[y * W + x] = x > 11 ? 230 : 90;
+  const C = { lit: [1, 1, 1], dark: [.4, .5, .8], wood: [[.1, .25, .2], [.5, .7, .5]], rock: [[.3, .25, .25], [.7, .6, .6]], sea: [[.7, .8, .95], [.5, .6, .9]] }, d = G.paint(v, W, H, C), px = (x, y) => [...d.subarray((y * W + x) * 4, (y * W + x) * 4 + 4)];
+  const sea = px(3, 4), low = px(9, 4), high = px(12, 4); assert.ok(sea[2] > sea[0] && sea[3] === 0); assert.ok(low[1] > low[0] && low[1] > low[2] && low[3] > 128); assert.ok(high[0] > 200 && high[3] === 255);
+  assert.ok(px(7, 4)[3] > 0 && px(7, 4)[3] < 128 && px(8, 4)[3] > 128); close(G.treeLine(46, 10), 1940, 1); assert.ok(G.treeLine(80, 0) >= 350);
+});

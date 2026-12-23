@@ -32,7 +32,7 @@ function plan(from) {
 /** a PNG with 8-bit colours -> {w, h, n channels, d} */
 function png(b) {
   let p = 8, w = 0, h = 0, n = 3; const z = [];
-  while (p < b.length) { const l = b.readUInt32BE(p), t = b.toString("latin1", p + 4, p + 8); if (t === "IHDR") { w = b.readUInt32BE(p + 8); h = b.readUInt32BE(p + 12); if (b[p + 16] !== 8 || b[p + 20]) throw new Error("another kind of PNG"); n = { 2: 3, 6: 4 }[b[p + 17]]; if (!n) throw new Error("another kind of PNG"); } else if (t === "IDAT") z.push(b.subarray(p + 8, p + 8 + l)); p += l + 12; }
+  while (p < b.length) { const l = b.readUInt32BE(p), t = b.toString("latin1", p + 4, p + 8); if (t === "IHDR") { w = b.readUInt32BE(p + 8); h = b.readUInt32BE(p + 12); if (b[p + 16] !== 8 || b[p + 20]) throw new Error("another kind of PNG"); n = { 0: 1, 2: 3, 6: 4 }[b[p + 17]]; if (!n) throw new Error("another kind of PNG"); } else if (t === "IDAT") z.push(b.subarray(p + 8, p + 8 + l)); p += l + 12; }
   const r = zlib.inflateSync(Buffer.concat(z)), s = w * n, d = new Uint8Array(s * h);
   for (let y = 0; y < h; y++) { const f = r[y * (s + 1)], o = y * s; for (let x = 0; x < s; x++) { const a = x >= n ? d[o + x - n] : 0, u = y ? d[o + x - s] : 0, c = x >= n && y ? d[o + x - s - n] : 0; let v = r[y * (s + 1) + 1 + x]; if (f === 1) v += a; else if (f === 2) v += u; else if (f === 3) v += (a + u) >> 1; else if (f === 4) { const e = a + u - c, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? u : c; } d[o + x] = v; } }
   return { w, h, n, d };

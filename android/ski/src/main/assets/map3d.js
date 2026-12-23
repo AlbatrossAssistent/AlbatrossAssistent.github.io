@@ -3,14 +3,15 @@
 // and give way to finer ones nearby; pistes are thin lines, and every lift is built by itself from its type, seats, length and the
 // ground below: stations, pylons, sagging cables and moving cabins. From further away lifts are lines, then only the ski areas' names.
 // new Map3D(canvas, labelsBox, {light, onTap, index(), tile(name), pieces(names), areas()}) · go({lat, lon, dist}) · setTrack(day) · setMe(lat, lon) · run(true|false)
+// Between the ski areas, and from very far away as a globe, the whole world's ground comes from world.png (a picture in the app).
 // World: x = east, y = up, z = south (three.js is y-up), in metres from an anchor (this.P) that moves along with the camera. Every tile
 // and every group of lifts is built in metres around its own middle and only put in its place by place(), so nothing is built again
 // when the anchor moves.
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
-  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
-  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0xf1f3f5, expert: 0xf1f3f5, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
+  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
+  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0xf1f3f5, expert: 0xf1f3f5, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
 };
 // how a lift of each kind looks: pylon height, distance between pylons, sag of the cable (share of the span), half the track
 // width, metres between carriers, speed for the animation, carrier (shape), its size
@@ -89,6 +90,7 @@ function segIndex(m, cells, hide) { const idx = new Uint32Array(m * 6); let k = 
 const rgb = (hex) => { const c = new T.Color(); c.setHex(hex, T.LinearSRGBColorSpace); return [c.r, c.g, c.b]; };   // the line shader writes screen colours
 
 const css = (hex) => "#" + hex.toString(16).padStart(6, "0");
+const ER = 6371.0088, GLOBE = [2.8e6, 3.2e6], WW = 4096, WH = 2048, BASE = 150;      // the Earth in km; the globe fades in between those distances; world.png's size; steps a side of the ground between the ski areas
 const KY = RAD * 6371008.8, KEY = (i, j) => (i + 5000) * 20000 + j + 10000;
 const MESH = [128, 128, 128], CELLS = [16, 4, 1], DROP = [900, 300, 90];         // of each level: steps a side, parts a side that can give way to finer tiles, depth of its skirt
 /** the triangles of a tile (with only every e-th point from very far away), part by part, each with a skirt so no gap shows where a finer tile meets a coarser one */
@@ -110,12 +112,12 @@ class Map3D {
     T.ColorManagement.enabled = false;
     this.cv = canvas; this.lb = labels; this.o = o; this.light = !!o.light; this.C = this.light ? THEME.light : THEME.dark; this.onTap = o.onTap;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    r.outputColorSpace = T.LinearSRGBColorSpace; r.setClearColor(this.C.sky); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); HAZE.c.value.set(...rgb(this.C.sky));
+    r.autoClear = false; r.outputColorSpace = T.LinearSRGBColorSpace; r.setClearColor(this.C.sky); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); HAZE.c.value.set(...rgb(this.C.sky));
     this.cam = new T.PerspectiveCamera(38, 1, 10, 60000); this.scene = new T.Scene(); this.lines = new Set(); this.track = null;
     this.scene.add(new T.HemisphereLight(0xffffff, this.light ? 0xb9c2cf : 0x555c66, 2.1)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-.6, .8, -.3); this.scene.add(sun);
     this.P = Area.proj(46.6, 10.4); this.at = { x: 0, y: 0, dist: 620000, az: 0, tilt: 62 }; this.to = Object.assign({}, this.at); this.s = 1; this.dirty = 2; this.clock = 0; this.hot = 0;
     this.index = null; this.tiles = [new Map(), new Map(), new Map()]; this.near = new Map(); this.far = new Map(); this.labels = []; this.names = []; this.lifts = []; this.jobs = new Map(); this.job = 0; this.failed = new Map(); this.open = 0;
-    this.makeCarriers(); this.puck = this.makePuck(); this.scene.add(this.puck); this.gestures(); this.start();
+    this.makeGlobe(); this.makeCarriers(); this.puck = this.makePuck(); this.scene.add(this.puck); this.gestures(); this.start();
     new ResizeObserver(() => this.size()).observe(canvas.parentElement); this.size();
   }
   size() { const b = this.cv.parentElement.getBoundingClientRect(); if (!b.width || !b.height) return; this.W = b.width; this.H = b.height; this.r.setSize(b.width, b.height, false); this.cam.aspect = b.width / b.height; this.cam.updateProjectionMatrix(); this.dirty = 2; }
@@ -142,7 +144,8 @@ class Map3D {
   place(c) { const p = this.P.xy(c.lat, c.lon), k = Math.cos(this.P.lat0 * RAD) / Math.cos(c.lat * RAD); c.ox = p[0]; c.oz = -p[1]; c.sx = k; if (c.group) { c.group.position.set(p[0], 0, -p[1]); c.group.scale.set(k, 1, 1); c.group.updateMatrixWorld(true); } return c; }
   /** the anchor follows the camera: positions stay exact near it, and numbers small */
   anchor(lat, lon) {
-    const old = this.P; this.P = Area.proj(lat, lon); for (const v of [this.at, this.to]) { const q = old.ll(v.x, v.y); [v.x, v.y] = this.P.xy(q[0], q[1]); }
+    const wrap = (x) => x - 360 * Math.round(x / 360); lon = wrap(lon);
+    const old = this.P; this.P = Area.proj(lat, lon); for (const v of [this.at, this.to]) { const q = old.ll(v.x, v.y); [v.x, v.y] = this.P.xy(q[0], lon + wrap(q[1] - lon)); } if (this.base) this.base.at = null;
     for (const z of this.tiles) for (const t of z.values()) if (t.group) this.place(t); for (const c of this.near.values()) this.place(c); for (const c of this.far.values()) this.place(c); if (this.track) this.place(this.track); this.built = 0; this.dirty = 2;
   }
   /** the height of the drawn ground (metres, of the finest tile that is here); undefined = none yet */
@@ -155,7 +158,7 @@ class Map3D {
   }
   /** there is ground in the middle of the map, but it can't be had now */
   lost() { const c = this.P.ll(this.to.x, this.to.y), i = Math.floor(c[0] / Ground.LV[0].a), j = Math.floor(c[1] / Ground.LV[0].b); return this.has(0, i, j) && this.failed.has("0/" + KEY(i, j)) && this.ground(c[0], c[1]) == null; }
-  h(x, y) { const p = this.P.ll(x, y), g = this.ground(p[0], p[1]); return g == null ? 0 : g; }
+  h(x, y) { const p = this.P.ll(x, y), g = this.ground(p[0], p[1]); return g == null ? this.wh(p[0], p[1]) : g; }
 
   // ---------- the ground ----------
   worker(msg, buf) {
@@ -188,18 +191,16 @@ class Map3D {
   snow(tex, t) {
     const C = this.C, v = (a) => ({ value: new T.Vector3(...a) }), L = Ground.LV[t.z];
     return new T.ShaderMaterial({
-      uniforms: { n: { value: tex }, lit: v(C.lit), dark: v(C.dark), ink: v(C.line), w0: v(C.wood[0]), w1: v(C.wood[1]), r0: v(C.rock[0]), r1: v(C.rock[1]), geo: { value: new T.Vector4((t.i + 1) * L.a, t.j * L.b, L.a, L.b) }, raise: { value: [2.6, 1.6, 1][t.z] }, fogC: HAZE.c, fog: HAZE.r },
+      uniforms: { n: { value: tex }, sea: v(C.sea[0]), lit: v(C.lit), dark: v(C.dark), ink: v(C.line), w0: v(C.wood[0]), w1: v(C.wood[1]), r0: v(C.rock[0]), r1: v(C.rock[1]), geo: { value: new T.Vector4((t.i + 1) * L.a, t.j * L.b, L.a, L.b) }, raise: { value: [2.6, 1.6, 1][t.z] }, fogC: HAZE.c, fog: HAZE.r },
       vertexShader: `uniform vec4 geo; varying vec2 u; varying float h, vD, tree, gone;
         void main() {
           u = uv; h = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p;
           // where the forest ends: lower towards the poles, higher in dry North America, lower in snowy Japan
           float la = abs(geo.x - uv.y * geo.z), lo = geo.y + uv.x * geo.w;
           tree = clamp(4700. - 60. * la + 900. * smoothstep(-121., -116., lo) * (1. - smoothstep(-104., -98., lo)) - 1050. * smoothstep(125., 133., lo) * (1. - smoothstep(148., 155., lo)), 350., 3600.);
-          // from far away the Alps stand alone, with a soft edge
-          float north = geo.x - uv.y * geo.z - 46., east = lo - 10.8, edge = max(abs(north) * 1.4 - 3.92, abs(east) - 6.);
-          gone = abs(north) < 9. && abs(east) < 13. ? smoothstep(4e5, 1.2e6, vD) * max(smoothstep(-.9, -.1, edge), .8 - .8 * smoothstep(250., 750., h)) : 0.;
+          gone = 0.;
         }`,
-      fragmentShader: `uniform sampler2D n; uniform vec3 lit, dark, ink, w0, w1, r0, r1, fogC; uniform vec2 fog; uniform float raise; varying vec2 u; varying float h, vD, tree, gone;
+      fragmentShader: `uniform sampler2D n; uniform vec3 sea, lit, dark, ink, w0, w1, r0, r1, fogC; uniform vec2 fog; uniform float raise; varying vec2 u; varying float h, vD, tree, gone;
         float ring(float e) { float f = h / e, w = fwidth(f); return (1. - smoothstep(0., 1.3, abs(fract(f - .5) - .5) / max(w, 1e-6))) * (1. - smoothstep(.12, .45, w)); }
         void main() {
           vec4 t = texture2D(n, u); vec3 m = vec3(t.r * 2. - 1., t.g * 2. - 1., 0.); m.z = sqrt(max(.02, 1. - dot(m.xy, m.xy)));
@@ -207,7 +208,7 @@ class Map3D {
           float s = .96 * clamp(.02 + .74 * smoothstep(-.15, 1.1, a) + .16 * b + (t.b - .5) * .45 + smoothstep(300., 3400., h) * .1, 0., 1.);
           vec3 c = mix(dark, lit, s); float steep = (1. - m.z) * mix(1., raise, .5), e = h + (t.b - .5) * 520.;
           float wood = (1. - smoothstep(tree - 260., tree + 110., e)) * (1. - smoothstep(.22, .42, steep)); vec3 green = mix(w0, w1, s); green = mix(green, w1 * 1.12, .45 * (1. - smoothstep(.0005, .012, 1. - m.z)));
-          c = mix(c, green, .86 * wood); c = mix(c, mix(r0, r1, s), .85 * smoothstep(.17, .36, steep)); c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD)));
+          c = mix(c, green, .86 * wood); c = mix(c, mix(r0, r1, s), .85 * smoothstep(.17, .36, steep)); c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD))); c = mix(c, sea, 1. - smoothstep(.3, 1.5, h));
           gl_FragColor = vec4(mix(c, fogC, max(gone, smoothstep(fog.x, fog.y, vD))), 1.);
         }`,
     });
@@ -237,6 +238,7 @@ class Map3D {
     const hide = new Map(), cut = (z, i, j, i0, j0, m) => { const t = this.tiles[z].get(KEY(i, j)), n = CELLS[z]; if (!t || !shown[z].has(t)) return; if (!hide.has(t)) hide.set(t, new Set()); const s = hide.get(t); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) s.add((n - 1 - i0 - y) * n + j0 + x); };
     for (const t of shown[1]) cut(0, fl(t.i / 4), fl(t.j / 4), (t.i - fl(t.i / 4) * 4) * 4, (t.j - fl(t.j / 4) * 4) * 4, 4);
     for (const t of shown[2]) { cut(1, fl(t.i / 4), fl(t.j / 4), t.i - fl(t.i / 4) * 4, t.j - fl(t.j / 4) * 4, 1); cut(0, fl(t.i / 16), fl(t.j / 16), t.i - fl(t.i / 16) * 16, t.j - fl(t.j / 16) * 16, 1); }
+    this.cover(shown[0]);
     for (const z of [0, 1, 2]) for (const t of this.tiles[z].values()) if (t.group) {
       const on = shown[z].has(t); if (t.group.visible !== on) { t.group.visible = on; this.dirty = 2; } if (!on) continue;
       const s = hide.get(t), e = z ? 1 : d > 900000 ? 4 : d > 250000 ? 2 : 1, k = (s ? [...s].sort((a, b) => a - b).join() : "") + (e > 1 ? "/" + e : ""); if (k !== t.hide) { const S = shapeOf(MESH[z], CELLS[z], e); t.hide = k; t.mesh.geometry.setIndex(s ? new T.BufferAttribute(S.join(s), 1) : S.all); this.dirty = 2; }
@@ -440,17 +442,17 @@ class Map3D {
   }
   relabel(list) { const had = new Set(list); for (const l of this.labels) if (!had.has(l) && l.el) { l.el.remove(); l.el = null; l.on = false; } this.labels = list.sort((a, b) => b.w - a.w); this.laid = 0; }
   /** where a label is in the world */
-  spot(l, v) { if (l.ch) return v.set(l.ch.ox + l.x0 * l.ch.sx, l.g + l.up * this.s, l.ch.oz - l.y0); const p = this.P.xy(l.lat, l.lon); return v.set(p[0], (this.ground(l.lat, l.lon) || 0) + l.up, -p[1]); }
+  spot(l, v) { if (this.gOn && l.lat != null) return this.onGlobe(l.lat, l.lon, 4, v); if (l.ch) return v.set(l.ch.ox + l.x0 * l.ch.sx, l.g + l.up * this.s, l.ch.oz - l.y0); const p = this.P.xy(l.lat, l.lon); return v.set(p[0], (this.ground(l.lat, l.lon) || 0) + l.up, -p[1]); }
   layLabels() {
-    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), eye = this.cam.position, max = d > 14000 ? 13 : d > 7000 ? 14 : 22, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
+    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), G = this.gOn, cam = G ? this.gcam : this.cam, eye = cam.position, max = d > 14000 ? 13 : d > 7000 ? 14 : 22, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
     // from far away the ski areas, the big ones first; a wide region's name only while it fits on the screen
-    const areas = d > 6500 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500) && !(d > 900000 && Math.abs(l.lat - 46) < 9 && Math.abs(l.lon - 11) < 13 && (l.lat < 43.9 || l.lat > 48 || l.lon < 5.3 || l.lon > 16))) : [], rows = d > 13500 ? areas : this.labels.concat(areas.slice(0, 5)), now = new Set(rows);
+    const areas = d > 6500 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500)) : [], rows = d > 13500 ? areas : this.labels.concat(areas.slice(0, 5)), now = new Set(rows);
     for (const l of this.up || []) if (!now.has(l) && l.el) { l.on = false; l.el.classList.remove("on"); }
     for (const l of rows) {
       let show = n < max && (!l.near || d < l.near);
       if (show) {
-        this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(this.cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
-        if (q.z > 1 || far > d * 3 + 30000 || y < 60 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (y < 190 && x + Math.min(170, l.t.length * 6.4 + 26) / 2 > this.W - 66) || (d < 60000 && this.hides(eye, v))) show = false;
+        this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
+        if (q.z > 1 || (G ? v.dot(eye) < ER * ER * 1.001 : far > d * 3 + 30000) || y < 60 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (y < 190 && x + Math.min(170, l.t.length * 6.4 + 26) / 2 > this.W - 66) || (!G && d < 60000 && this.hides(eye, v))) show = false;
         else { const w = Math.min(170, l.t.length * 6.4 + 26), b = [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((e) => b[0] < e[2] && b[2] > e[0] && b[1] < e[3] && b[3] > e[1])) show = false; else { done.push(b); n++; } }
       }
       if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; if (l.hex != null) e.style.setProperty("--c", css(l.hex)); this.lb.append(e); l.el = e; }
@@ -458,7 +460,7 @@ class Map3D {
     }
     this.up = rows.filter((l) => l.on);
   }
-  moveLabels() { const v = new T.Vector3(); for (const l of this.up || []) if (l.on && l.el) { this.spot(l, v).project(this.cam); l.sx = (v.x + 1) / 2 * this.W; l.sy = (1 - v.y) / 2 * this.H; l.el.style.transform = `translate(${l.sx.toFixed(1)}px,${l.sy.toFixed(1)}px) translate(-50%,-100%)`; } }
+  moveLabels() { const v = new T.Vector3(), cam = this.gOn ? this.gcam : this.cam; for (const l of this.up || []) if (l.on && l.el) { this.spot(l, v).project(cam); l.sx = (v.x + 1) / 2 * this.W; l.sy = (1 - v.y) / 2 * this.H; l.el.style.transform = `translate(${l.sx.toFixed(1)}px,${l.sy.toFixed(1)}px) translate(-50%,-100%)`; } }
   /** is the mountain in the way between the eye and a point? */
   hides(a, b) { for (let i = 4; i < 26; i++) { const f = i / 26 * .985, y = a.y + (b.y - a.y) * f; if (y < 4900 && this.h(a.x + (b.x - a.x) * f, -a.z - (b.z - a.z) * f) > y + 6 + this.at.dist * .004) return true; } return false; }
 
@@ -474,7 +476,13 @@ class Map3D {
   /** the view as text, to come back to it later */
   view() { const t = this.where(); return ["w", t.lat.toFixed(5), t.lon.toFixed(5), Math.round(t.dist), Math.round(t.az % 360), Math.round(t.tilt)].join(","); }
   look(v) { const q = String(v).split(","), n = q.slice(1).map(Number); if (q[0] !== "w" || n.length !== 5 || !n.every(Number.isFinite) || Math.abs(n[0]) > 85) return false; this.go({ lat: n[0], lon: n[1], dist: n[2], az: n[3], tilt: n[4] }, true); return true; }
-  clamp() { const t = this.to; t.dist = Math.max(220, Math.min(2800000, t.dist)); t.tilt = Math.max(t.dist > 60000 ? Math.min(52, 12 + (t.dist - 60000) / 4000) : 12, Math.min(88, t.tilt)); }
+  /** furthest out: the whole globe fits the narrower side of the screen */
+  farthest() { const f = Math.min(this.cam.fov, this.cam.fov * (this.cam.aspect || 1)) / 2 * RAD; return Math.max(3e6, (ER / Math.sin(f * .9) - ER) * 1000); }
+  clamp() {
+    const t = this.to, s = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); }; t.dist = Math.max(220, Math.min(this.farthest(), t.dist));
+    t.tilt = Math.max(t.dist > 60000 ? Math.min(88, Math.min(52, 12 + (t.dist - 60000) / 4000) + 36 * s(GLOBE[0], 6e6, t.dist)) : 12, Math.min(88, t.tilt));
+    const top = this.P.xy(84, 0)[1], low = this.P.xy(-80, 0)[1]; t.y = Math.max(low, Math.min(top, t.y));
+  }
   gestures() {
     const el = this.cv, P = new Map(); let moved = 0, two = null, at0 = 0;
     const pan = (dx, dy) => { const m = 2 * this.to.dist * Math.tan(this.cam.fov / 2 * RAD) / this.H, a = this.to.az * RAD, f = dy / Math.max(.35, Math.sin(this.to.tilt * RAD)), rx = -dx * m, ry = f * m; this.to.x += rx * Math.cos(a) + ry * Math.sin(a); this.to.y += -rx * Math.sin(a) + ry * Math.cos(a); this.clamp(); };
@@ -506,8 +514,90 @@ class Map3D {
     }
     this.onTap(best);
   }
+  // ---------- the whole world ----------
+  /** world.png: its grey values here (for heights), its colours (painted by the worker) on the globe and between the ski areas */
+  async loadWorld() {
+    try {
+      const b = await (await fetch("world.png")).blob(), im = await createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" }), cv = document.createElement("canvas"); cv.width = WW; cv.height = WH;
+      const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0); const px = x.getImageData(0, 0, WW, WH).data, v = new Uint8Array(WW * WH); for (let i = 0; i < v.length; i++) v[i] = px[i * 4]; im.close && im.close();
+      const C = this.C, got = await this.worker({ world: v.buffer.slice(0), W: WW, H: WH, C: { lit: C.lit, dark: C.dark, wood: C.wood, rock: C.rock, sea: C.sea } }, v.buffer.slice(0));
+      const tex = new T.DataTexture(got.d, WW, WH, T.RGBAFormat); tex.wrapS = T.RepeatWrapping; tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+      this.wv = v; this.wtex = tex; this.globe.material.uniforms.map.value = tex; this.globe.visible = true; this.makeBase(); this.dirty = 2;
+    } catch (e) { console.log("world.png: " + (e && e.message)); }
+  }
+  /** height of the world's ground (metres, 0 at sea), between the four nearest of its points */
+  wh(lat, lon) {
+    const v = this.wv; if (!v) return 0; const X = ((lon + 180) / 360 * WW - .5) % WW, Y = Math.max(0, Math.min(WH - 1.001, (90 - lat) / 180 * WH - .5)), i = Math.floor(X), j = Math.floor(Y), p = X - i, q = Y - j;
+    const at = (x, y) => Ground.land(v[y * WW + ((x % WW) + WW) % WW]); return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q;
+  }
+  /** the ground between the ski areas: one grid around the camera, made again when the camera has gone far enough; it leaves out the cells the coarse tiles draw */
+  makeBase() {
+    const n = BASE, W = n + 1, idx = new Uint32Array(n * n * 6); let k = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = y * W + x; idx.set([a, a + W, a + 1, a + 1, a + W, a + W + 1], k); k += 6; }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(W * W * 3), 3)); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(W * W * 2), 2)); g.setIndex(new T.BufferAttribute(idx, 1));
+    const mask = new T.DataTexture(new Uint8Array(300 * 226 * 4), 300, 226, T.RGBAFormat); mask.magFilter = mask.minFilter = T.NearestFilter; mask.needsUpdate = true;
+    const m = new T.ShaderMaterial({
+      uniforms: { map: { value: this.wtex }, mask: { value: mask }, sea: { value: new T.Vector3(...this.C.sea[0]) }, fogC: HAZE.c, fog: HAZE.r }, extensions: { derivatives: true },
+      vertexShader: `varying vec2 u; varying float vD; void main() { u = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform sampler2D map, mask; uniform vec3 sea, fogC; uniform vec2 fog; varying vec2 u; varying float vD;
+        // the coast: halfway between land and sea points, and the colours of each side taken apart again
+        vec3 coast(sampler2D map, vec2 u, vec3 sea) { vec4 t = texture2D(map, u); float w = max(fwidth(t.a), .02), L = smoothstep(.5 - w, .5 + w, t.a); vec3 land = (t.rgb - (1. - t.a) * sea) / max(t.a, .35); return mix(mix(t.rgb, sea, t.a), land, L); }
+        void main() {
+          float lat = 90. - u.y * 180., lon = fract(u.x) * 360. - 180.;
+          if (texture2D(mask, vec2((floor(lon / 1.2) + 150.5) / 300., (floor(lat / .8) + 113.5) / 226.)).r > .5) discard;      // a tile of the ski areas is here
+          gl_FragColor = vec4(mix(coast(map, u, sea), fogC, smoothstep(fog.x, fog.y, vD)), 1.);
+        }`,
+    });
+    this.base = { mesh: new T.Mesh(g, m), mask, at: null, cells: "" }; this.base.mesh.frustumCulled = false; this.scene.add(this.base.mesh);
+  }
+  placeBase() {
+    const b = this.base; if (!b) return; const a = this.at, R = Math.min(9e6, a.dist * 2.7 + 60000), o = b.at;
+    if (o && Math.hypot(a.x - o.x, a.y - o.y) < o.R * .1 && R / o.R > .8 && R / o.R < 1.25) return;
+    const n = BASE, W = n + 1, pos = b.mesh.geometry.attributes.position.array, uv = b.mesh.geometry.attributes.uv.array;
+    for (let y = 0, k = 0; y < W; y++) for (let x = 0; x < W; x++, k++) {
+      const px = a.x + (x / n * 2 - 1) * R, py = a.y + (1 - y / n * 2) * R, q = this.P.ll(px, py), lat = Math.max(-89.9, Math.min(89.9, q[0]));
+      pos[k * 3] = px; pos[k * 3 + 1] = this.wh(lat, q[1]); pos[k * 3 + 2] = -py; uv[k * 2] = (q[1] + 180) / 360; uv[k * 2 + 1] = (90 - lat) / 180;
+    }
+    b.mesh.geometry.attributes.position.needsUpdate = true; b.mesh.geometry.attributes.uv.needsUpdate = true; b.at = { x: a.x, y: a.y, R }; this.dirty = 2;
+  }
+  /** the coarse tiles on the screen: their cells are theirs */
+  cover(shown) {
+    const b = this.base; if (!b) return; const ks = [...shown].map((t) => t.k).sort().join(); if (ks === b.cells) return; b.cells = ks;
+    const d = b.mask.image.data; d.fill(0); for (const t of shown) { const i = t.i + 113, j = ((t.j + 150) % 300 + 300) % 300; if (i >= 0 && i < 226) d[(i * 300 + j) * 4] = 255; } b.mask.needsUpdate = true; this.dirty = 2;
+  }
+  /** the globe, in km: the Earth, a faint glow at its edge and a dot on every ski area */
+  makeGlobe() {
+    this.gs = new T.Scene(); this.gcam = new T.PerspectiveCamera(38, 1, 10, 1e5); const C = this.C, glow = rgb(this.light ? 0xffffff : 0x3b5b8c);
+    const m = new T.ShaderMaterial({
+      uniforms: { map: { value: null }, glow: { value: new T.Vector3(...glow) }, sea: { value: new T.Vector3(...C.sea[0]) }, a: { value: 1 } }, transparent: true, extensions: { derivatives: true },
+      vertexShader: `varying vec2 u; varying vec3 n, v; void main() { u = uv; n = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); v = -p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 glow, sea; uniform float a; varying vec2 u; varying vec3 n, v;
+        // the coast: halfway between land and sea points, and the colours of each side taken apart again
+        vec3 coast(sampler2D map, vec2 u, vec3 sea) { vec4 t = texture2D(map, u); float w = max(fwidth(t.a), .02), L = smoothstep(.5 - w, .5 + w, t.a); vec3 land = (t.rgb - (1. - t.a) * sea) / max(t.a, .35); return mix(mix(t.rgb, sea, t.a), land, L); }
+        void main() {
+          vec3 N = normalize(n), c = coast(map, vec2(u.x, 1. - u.y), sea); float l = .86 + .2 * dot(N, normalize(vec3(-.45, .55, .7))), rim = pow(1. - max(0., dot(N, normalize(v))), 2.5);
+          gl_FragColor = vec4(mix(c * l, glow, rim * .5), a);
+        }`,
+    });
+    this.globe = new T.Mesh(new T.SphereGeometry(ER, 256, 128), m); this.globe.rotation.y = -Math.PI / 2; this.globe.visible = false; this.gs.add(this.globe);
+    this.dots = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ color: C.dot, size: 2.6 * Math.min(devicePixelRatio || 1, 2), sizeAttenuation: false, transparent: true })); this.dots.visible = false; this.gs.add(this.dots);
+    this.loadWorld();
+  }
+  /** a place on the globe, h km above the ground */
+  onGlobe(lat, lon, h, v = new T.Vector3()) { const a = lat * RAD, b = lon * RAD, r = ER + h; return v.set(Math.cos(a) * Math.sin(b) * r, Math.sin(a) * r, Math.cos(a) * Math.cos(b) * r); }
+  /** how much of the picture is the globe: 0 = only the flat map, 1 = only the globe */
+  globeShare() { if (!this.wtex) return 0; const d = this.at.dist, u = Math.max(0, Math.min(1, (d - GLOBE[0]) / (GLOBE[1] - GLOBE[0]))); return u * u * (3 - 2 * u); }
+  drawGlobe(gA) {
+    this.nameAreas();
+    const a = this.at, p = this.P.ll(a.x, a.y), la = p[0] * RAD, lo = p[1] * RAD, u = new T.Vector3(Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)), e = new T.Vector3(Math.cos(lo), 0, -Math.sin(lo)), n = new T.Vector3().crossVectors(u, e);
+    const ti = a.tilt * RAD, az = a.az * RAD, d = a.dist / 1000, r = d * Math.cos(ti), c = this.gcam, mid = u.clone().multiplyScalar(ER);
+    c.position.copy(mid).addScaledVector(e, -Math.sin(az) * r).addScaledVector(n, -Math.cos(az) * r).addScaledVector(u, d * Math.sin(ti)); c.up.copy(u); c.lookAt(mid);
+    c.aspect = this.cam.aspect; c.near = Math.max(1, d / 30); c.far = d + ER * 2.2; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    if (this.names.length && this.dots.userData.n !== this.names.length) { const q = new Float32Array(this.names.length * 3), v = new T.Vector3(); this.names.forEach((l, i) => this.onGlobe(l.lat, l.lon, 3, v).toArray(q, i * 3)); this.dots.geometry.dispose(); this.dots.geometry = new T.BufferGeometry(); this.dots.geometry.setAttribute("position", new T.BufferAttribute(q, 3)); this.dots.userData.n = this.names.length; }
+    this.globe.material.uniforms.a.value = gA; this.globe.material.transparent = gA < 1; this.dots.material.opacity = gA; this.dots.visible = !!this.names.length;
+    if (gA >= 1) this.r.clear(); else this.r.clearDepth(); this.r.render(this.gs, c);
+  }
   frame(now) {
-    if (!this.W) return; if (!this.picked || now - this.picked > 400) { this.picked = now; this.pick(now); }
+    if (!this.W) return; const gA = this.globeShare(); if (gA < 1 && (!this.picked || now - this.picked > 400)) { this.picked = now; this.pick(now); }
     const moving = (this.lifts.length && this.at.dist < 13500) || this.puck.visible, idle = now - this.hot > 900 && !this.dirty; if (idle && now - this.last < (moving ? 32 : 400)) return;       // 30 pictures a second are enough for the cabins
     const dt = Math.min(.1, (now - (this.last || now)) / 1000); this.last = now; this.clock += dt;
     const a = this.at, t = this.to, f = 1 - Math.exp(-dt * (this.slow ? 3.2 : 16)); let move = 0;
@@ -521,7 +611,9 @@ class Map3D {
     this.placeCars(this.s);
     const pr = this.r.getPixelRatio(), thin = Math.max(.8, Math.min(1, 30000 / a.dist)); for (const m of this.lines) { if (!m.parent.visible) continue; const u = m.material.uniforms, o = m.userData.line; u.res.value.set(this.W * pr, this.H * pr); u.px.value = o.px * (o.far ? thin : 1) * pr; u.most.value = Math.max(o.px, 6) * pr; if (o.cable) u.scale.value = this.s; }
     if (this.puck.visible) { const p = this.P.xy(...this.me), g = this.h(...p); this.puck.position.set(p[0], g + 4, -p[1]); this.puck.quaternion.copy(c.quaternion); const k = this.puck.position.distanceTo(c.position) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }
-    this.r.render(this.scene, c);
+    if (gA < 1) { this.placeBase(); this.r.clear(); this.r.render(this.scene, c); }
+    if (gA > 0) this.drawGlobe(gA);
+    const on = gA >= .5; if (on !== !!this.gOn) { this.gOn = on; this.laid = 0; }
     if (now - (this.laid || 0) > 220) { this.laid = now; this.layLabels(); } this.moveLabels();
   }
 }
