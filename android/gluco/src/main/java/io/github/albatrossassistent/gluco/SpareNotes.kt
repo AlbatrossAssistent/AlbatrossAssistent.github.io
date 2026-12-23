@@ -75,6 +75,8 @@ object SpareNotes {
      * the window's height alone says nothing (card 666 px in a 750 px window on a 2400 px screen).
      */
     internal fun isSmall(card: Int, window: Int, display: Int) = card < maxOf(window, display) / 2
+    /** CamAPS's Information panel (insulin, pump, sensor), which Gluco opens to read: not a message, though it has the same × */
+    internal fun isInfoPanel(words: List<String>) = words.firstOrNull() == "Information"
     /** The message cards with a × CamAPS shows ([press]: the card's id, to press its × now). */
     fun cards(root: AccessibilityNodeInfo?, press: String? = null): List<JSONObject> {
         root ?: return emptyList()
@@ -93,7 +95,7 @@ object SpareNotes {
             // the card: the nearest container around the × that has texts of its own
             var card: AccessibilityNodeInfo? = x.parent; var words = mutableListOf<String>(); var up = 0
             while (card != null && up < 5) { words = mutableListOf(); texts(card, x, words); if (words.isNotEmpty()) break; card = card.parent; up++ }
-            if (card == null || words.isEmpty()) continue
+            if (card == null || words.isEmpty() || isInfoPanel(words)) continue
             val cr = android.graphics.Rect().also(card::getBoundsInScreen)
             val small = isSmall(cr.height(), screen.height(), android.content.res.Resources.getSystem().displayMetrics.heightPixels)
             val all = words.joinToString(" ")

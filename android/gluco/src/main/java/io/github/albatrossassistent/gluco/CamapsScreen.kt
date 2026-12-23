@@ -155,6 +155,8 @@ class CamapsScreen : AccessibilityService() {
     private var backPauseUntil = 0L
     private var cycling = false
     private var autoCloseAt = 0L
+    // since when the Information panel or the side menu has been open outside a reading of our own (0: it isn't)
+    private var leftOpenAt = 0L
     private fun companionCycle() {
         if (!(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) { if (!charting) hold(null); return }
         if (cycling) return
@@ -172,6 +174,13 @@ class CamapsScreen : AccessibilityService() {
                 if (pressBox(box)) { log("Closed a CamAPS message by itself: " + box.optString("title").take(80)); return }
             }
         }
+        // the Information panel or the side menu left open (the one press that closes it after a reading did not take): it hides the
+        // main screen, so nothing is read and the other phone gets nothing new. After 20 s it is closed, again and again until it is.
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) && root.packageName?.toString() in packages && !locked() &&
+            find(root, LEFT_OPEN) != null) {
+            if (leftOpenAt == 0L) leftOpenAt = now
+            else if (now - leftOpenAt >= 20_000L) { leftOpenAt = 0L; log(if (press(root, LEFT_OPEN)) "Closed a CamAPS panel that was left open" else "A CamAPS panel was left open and did not close"); return }
+        } else leftOpenAt = 0L
         val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
         if (!home) {
             // left in the landscape graph (a turn-back that did not take): on a companion phone, go back to the main screen
@@ -701,6 +710,7 @@ class CamapsScreen : AccessibilityService() {
         private val CLOSE_INFO = setOf("Quittieren und ablehnen", "Acknowledge and dismiss", "Dismiss", "Close")
         private val OPEN_MENU = setOf("offene Optionen", "Open options", "Open navigation drawer")
         private val CLOSE_MENU = setOf("geschlossene Optionen", "Close options", "Close navigation drawer")
+        private val LEFT_OPEN = setOf("Quittieren und ablehnen", "Acknowledge and dismiss", "geschlossene Optionen", "Close options", "Close navigation drawer")
         private val ROTATE = setOf("Bildschirm drehen", "Rotate screen", "Rotate")
         private val LOG = mutableListOf<Pair<Long, String>>()
         fun keepCamaps(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("keepCamaps", on).apply()
