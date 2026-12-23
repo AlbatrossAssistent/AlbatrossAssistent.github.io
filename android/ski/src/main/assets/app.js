@@ -330,37 +330,77 @@ async function plan() {
 function ski(r) { r.res = null; r.used = null; if (r.g) for (let lv = r.level; lv <= 3 && !r.res; lv++) { const x = Route.find(r.g, r.start, r.goal, lv); if (x) { r.res = x; r.used = lv; } } r.none = !r.res; }
 function drawRoute(frame) {
   const r = U.route; if (!map) return; const pts = !r ? null : r.show === "car" && r.car ? r.car.pts : r.show === "bus" && r.bus && r.bus[0] ? r.bus[0].pts : r.res && r.show === "ski" ? r.res.line.map(([x, y, k]) => [...r.P.ll(x, y), k]) : null;
-  map.setRoute(pts); if (pts && frame) map.frameRoute(pts);
+  map.setRoute(pts); if (pts && frame) { paintCard(); const c = $("#mapCard"), h = c && c.getBoundingClientRect(); map.frameRoute(pts, h && h.height ? (innerHeight - h.top) / innerHeight : 0); }
 }
 /** Google's way of writing a line (polyline), with 5 or 6 places after the point */
 function unline(s, k = 6) { const out = []; let i = 0, a = 0, b = 0, f = 10 ** k; const one = () => { let v = 0, sh = 0, c; do { c = s.charCodeAt(i++) - 63; v |= (c & 31) << sh; sh += 5; } while (c >= 32 && i < s.length); return v & 1 ? ~(v >> 1) : v >> 1; }; while (i < s.length) { a += one(); b += one(); out.push([a / f, b / f]); } return out; }
+const CAR = 25, PARK = 300, ROAD = 300;      // metres a second guessed before the routing answers; seconds to park and get to the lift; how far from a road the car may start or end
+const ll = (p) => p.lat.toFixed(5) + "," + p.lon.toFixed(5);
+/** the pistes and lifts around one place, and their valleys */
+async function areaOf(p) {
+  const m = .05, box = [p.lat - m, p.lon - m * 1.5, p.lat + m, p.lon + m * 1.5], list = await pieces(Area.pieceNames(...box)); if (!list) return null;
+  const P = Area.proj(p.lat, p.lon), h = map ? (x, y) => map.ground(...P.ll(x, y)) : null, g = Route.graph(Area.within(list, box), P, h);
+  return g.x.length ? { g, P, valleys: Route.valleys(g) } : null;
+}
+const goalIn = (S, b) => (b.lift != null ? { lift: b.lift } : ((q) => ({ x: q[0], y: q[1] }))(S.P.xy(b.lat, b.lon)));
+/** where the car can start: the start itself, or a valley it reaches on skis; and where it can end: the goal, or a valley with lifts up to it */
+async function sides(r) {
+  const a = r.from, b = r.to, [A, B] = await Promise.all([areaOf(a), areaOf(b)]), ex = [{ lat: a.lat, lon: a.lon, name: a.name, secs: 0, self: true }], en = [{ lat: b.lat, lon: b.lon, name: b.name, secs: 0, self: true }];
+  const add = (S, list, cost, lv, other) => { const P0 = Area.proj(other.lat, other.lon);
+    const v = S.valleys.filter((x) => isFinite(cost[x.node])).map((x) => { const p = S.P.ll(x.x, x.y); return { lat: p[0], lon: p[1], node: x.node, lv, secs: cost[x.node], name: x.lift ? x.name : x.name ? "end of " + piste(x.name) : "the valley", guess: cost[x.node] + Math.hypot(...P0.xy(p[0], p[1])) / CAR }; });
+    v.sort((p, q) => p.guess - q.guess); list.push(...v.slice(0, 6)); return v.length; };
+  if (A) for (let lv = r.level; lv <= 3; lv++) if (add(A, ex, Route.reach(A.g, A.P.xy(a.lat, a.lon), lv), lv, b)) break;
+  if (B) for (let lv = r.level; lv <= 3; lv++) if (add(B, en, Route.reach(B.g, goalIn(B, b), lv, true), lv, a)) break;
+  return { A, B, ex, en };
+}
+/** the quickest pair of a start and an end for the car, from one table of the car routing; null without one near a road */
+async function bestPair(S) {
+  const t = await (await fetch("net/table?n=" + S.ex.length + "&pts=" + [...S.ex, ...S.en].map(ll).join(";"))).json(); let best = null;
+  S.ex.forEach((x, i) => S.en.forEach((y, j) => { const d = t.durations && t.durations[i] && t.durations[i][j], sa = t.sources[i].distance, sb = t.destinations[j].distance;
+    if (d == null || sa > ROAD || sb > ROAD) return; const v = x.secs + sa / 1.2 + d + sb / 1.2 + y.secs; if (!best || v < best.v) best = { v, x, y }; }));
+  return best;
+}
 async function online(r, id) {
-  const ll = (p) => p.lat.toFixed(5) + "," + p.lon.toFixed(5), q = "from=" + ll(r.from) + "&to=" + ll(r.to), still = () => U.route === r && r.id === id;
-  r.wait = 2; const done = () => { r.wait--; if (!still()) return; if (r.show !== "ski" && !(r.show === "car" ? r.car : r.bus)) r.show = r.car ? "car" : r.bus && r.bus.length ? "bus" : r.show; drawRoute(r.wait === 0 && !r.res); paintCard(); };
-  fetch("net/drive?" + q).then((x) => x.json()).then((j) => { const t = j.routes && j.routes[0]; r.car = t ? { secs: t.duration, len: t.distance, pts: unline(t.geometry).map((p) => [p[0], p[1], "car"]) } : false; }).catch(() => { r.car = false; }).finally(done);
-  fetch("net/transit?" + q).then((x) => x.json()).then((j) => {
-    r.bus = (j.itineraries || []).slice(0, 3).map((t) => ({ secs: t.duration, start: Date.parse(t.startTime) / 1000, end: Date.parse(t.endTime) / 1000, changes: t.transfers,
+  const still = () => U.route === r && r.id === id; r.wait = 2; r.car = r.bus = null; r.leg = null; paintCard();
+  let x = { lat: r.from.lat, lon: r.from.lon, self: true }, y = { lat: r.to.lat, lon: r.to.lon, self: true }, S = null;
+  try { S = await sides(r); if (!still()) return; if (S.ex.length > 1 || S.en.length > 1) { const p = await bestPair(S); if (p) { x = p.x; y = p.y; await new Promise((k) => setTimeout(k, 1000)); } } } catch {}   // the car routing asks for at most one question a second
+  if (!still()) return;
+  const skiA = x.self ? null : Route.find(S.A.g, S.A.P.xy(r.from.lat, r.from.lon), { node: x.node }, x.lv), skiB = y.self ? null : Route.find(S.B.g, S.B.P.xy(y.lat, y.lon), goalIn(S.B, r.to), y.lv);
+  const line = (res, A) => (res ? res.line.map(([px, py, k]) => [...A.P.ll(px, py), k]) : []), before = skiA ? skiA.secs : 0, after = skiB ? PARK + skiB.secs : 0, la = line(skiA, S && S.A), lb = line(skiB, S && S.B);
+  r.leg = (skiA || skiB) ? { x, y, skiA, skiB, lv: Math.max(skiA ? x.lv : 0, skiB ? y.lv : 0) } : null;
+  const q = "from=" + ll(x) + "&to=" + ll(y), go = before > 60 ? "&time=" + new Date(Date.now() + before * 1000).toISOString().slice(0, 19) + "Z" : "";
+  const done = () => { r.wait--; if (!still()) return; if (r.show !== "ski" && !(r.show === "car" ? r.car : r.bus)) r.show = r.car ? "car" : r.bus && r.bus.length ? "bus" : r.show; drawRoute(r.wait === 0 && !r.res); paintCard(); };
+  fetch("net/drive?" + q).then((x) => x.json()).then((j) => { const t = j.routes && j.routes[0]; r.car = t ? { secs: before + t.duration + after, drive: t.duration, len: t.distance, pts: [...la, ...unline(t.geometry).map((p) => [p[0], p[1], "car"]), ...lb] } : false; }).catch(() => { r.car = false; }).finally(done);
+  fetch("net/transit?" + q + go).then((x) => x.json()).then((j) => {
+    r.bus = (j.itineraries || []).slice(0, 3).map((t) => ({ secs: before + t.duration + (skiB ? skiB.secs : 0), start: Date.parse(t.startTime) / 1000, end: Date.parse(t.endTime) / 1000, changes: t.transfers,
       legs: t.legs.map((l) => ({ mode: l.mode, name: l.routeShortName || "", head: l.headsign || "", from: l.from.name, to: l.to.name, start: Date.parse(l.startTime) / 1000, secs: l.duration })),
-      pts: t.legs.flatMap((l) => (l.legGeometry ? unline(l.legGeometry.points, l.legGeometry.precision || 6).map((p) => [p[0], p[1], l.mode === "WALK" ? "walk" : "bus"]) : [])) }));
+      pts: [...la, ...t.legs.flatMap((l) => (l.legGeometry ? unline(l.legGeometry.points, l.legGeometry.precision || 6).map((p) => [p[0], p[1], l.mode === "WALK" ? "walk" : "bus"]) : [])), ...lb] }));
   }).catch(() => { r.bus = false; }).finally(done);
 }
 const MODE = { BUS: "Bus", COACH: "Coach", TRAM: "Tram", SUBWAY: "Metro", RAIL: "Train", REGIONAL_RAIL: "Train", REGIONAL_FAST_RAIL: "Train", HIGHSPEED_RAIL: "Train", LONG_DISTANCE: "Train", NIGHT_RAIL: "Night train", METRO: "Metro", FERRY: "Ferry", AERIAL_LIFT: "Cable car", FUNICULAR: "Funicular", AIRPLANE: "Plane", ODM: "On demand", WALK: "Walk" };
+/** the steps of a way on skis, one row each */
+const rows = (steps) => steps.map((t) =>
+        t.kind === "lift" ? `<div><span><i class="d" style="background:${Map3D.colour(t.type, light)}"></i>${esc(t.name || KINDS[t.type] || "Lift")}${t.down ? " (down)" : ""}</span><small>${mins(t.secs)}</small></div>`
+        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Piste")}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("");
+/** the bus and train ways, up to three */
+const busRows = (r) => `<div class="steps">${r.bus.map((t, i) => `<div style="display:block"><b>${clock(t.start)}–${clock(t.end)}</b> <small>${mins(t.secs)}${t.changes ? " · " + t.changes + (t.changes === 1 ? " change" : " changes") : ""}</small><br><small style="white-space:normal">${t.legs.filter((l) => l.mode !== "WALK").map((l) => esc((MODE[l.mode] || "Bus") + (l.name ? " " + l.name : "") + " " + clock(l.start) + " " + l.from + " → " + l.to)).join("<br>")}</small></div>`).join("")}</div>`;
+const needs = (lv) => (U.route && lv > U.route.level ? ` · <span class="warn">needs ${LEVELS[lv][1].toLowerCase()}</span>` : "");
 function paintRoute() {
   const r = U.route, c = $("#mapCard"), a = r.from, b = r.to; let h = `<div class="hd"><div><h3>${b ? "To " + esc(b.name) : "Route"}</h3><p>${a ? "From " + esc(a.name) : "Where from?"}</p></div><button class="ic" data-a="noroute" aria-label="Close">${IC.x}</button></div>`;
   if (r.pick) h += `<p style="margin-top:10px">Tap the lift or restaurant to go ${r.pick === "from" ? "from" : "to"} on the map.</p>${r.pick === "from" && myPlace() ? '<div class="chips rt"><button class="sm" data-a="rme">Where I am</button></div>' : ""}`;
   else {
     h += `<div class="chips lv">${LEVELS.map((l, i) => `<button class="sm${i === r.level ? " on" : ""}" data-lv="${i}"><i class="d ${l[0]}"></i>${l[1]}</button>`).join("")}</div>`;
-    const tabs = [r.res && ["ski", "Skis " + mins(r.res.secs)], r.car && ["car", "Car " + mins(r.car.secs)], r.bus && r.bus.length && ["bus", "Bus " + mins(r.bus[0].secs)]].filter(Boolean);
+    const tabs = [r.res && ["ski", "Skis " + mins(r.res.secs)], r.car && ["car", (r.leg ? "Skis + car " : "Car ") + mins(r.car.secs)], r.bus && r.bus.length && ["bus", (r.leg ? "Skis + bus " : "Bus ") + mins(r.bus[0].secs)]].filter(Boolean);
     if (tabs.length > 1) h += `<div class="chips way">${tabs.map(([k, t]) => `<button class="sm${r.show === k ? " on" : ""}" data-show="${k}">${t}</button>`).join("")}</div>`;
     if (r.busy) h += '<p style="margin-top:10px">Finding the way</p>';
     else if (r.show === "ski" && r.res) {
-      const s = r.res; h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on pistes and lifts${r.used > r.level ? ` · <span class="warn">needs ${LEVELS[r.used][1].toLowerCase()}</span>` : ""}</p><div class="steps">${s.steps.map((t) =>
-        t.kind === "lift" ? `<div><span><i class="d" style="background:${Map3D.colour(t.type, light)}"></i>${esc(t.name || KINDS[t.type] || "Lift")}${t.down ? " (down)" : ""}</span><small>${mins(t.secs)}</small></div>`
-        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Piste")}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("")}</div>`;
-    } else if (r.show === "car" && r.car) h += `<p style="margin-top:10px"><b>${mins(r.car.secs)}</b> · ${txt(far(r.car.len))} by car, without traffic</p>`;
-    else if (r.show === "bus" && r.bus && r.bus.length) h += `<div class="steps">${r.bus.map((t, i) => `<div style="display:block"><b>${clock(t.start)}–${clock(t.end)}</b> <small>${mins(t.secs)}${t.changes ? " · " + t.changes + (t.changes === 1 ? " change" : " changes") : ""}</small><br><small style="white-space:normal">${t.legs.filter((l) => l.mode !== "WALK").map((l) => esc((MODE[l.mode] || "Bus") + (l.name ? " " + l.name : "") + " " + clock(l.start) + " " + l.from + " → " + l.to)).join("<br>")}</small></div>`).join("")}</div>`;
+      const s = r.res; h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on pistes and lifts${needs(r.used)}</p><div class="steps">${rows(s.steps)}</div>`;
+    } else if (r.show === "car" && r.car) {
+      const L = r.leg; h += `<p style="margin-top:10px"><b>${mins(r.car.secs)}</b> · ${txt(far(r.car.len))} by car, without traffic${L ? needs(L.lv) : ""}</p>`;
+      if (L) h += `<div class="steps">${L.skiA ? rows(L.skiA.steps) : ""}<div><span>Car to ${esc(L.y.self ? r.to.name : L.y.name)}</span><small>${mins(r.car.drive)}</small></div>${L.skiB ? `<div><span>Park, to the lift</span><small>${mins(PARK)}</small></div>` + rows(L.skiB.steps) : ""}</div>`;
+    } else if (r.show === "bus" && r.bus && r.bus.length) { const L = r.leg; h += (L && L.skiA ? `<p style="margin-top:10px">On skis to ${esc(L.x.name)}, ${mins(L.skiA.secs)}${needs(L.lv)}</p>` : "") + busRows(r) + (L && L.skiB ? `<p style="margin-top:6px">Then from ${esc(L.y.name)} on skis and lifts, ${mins(L.skiB.secs)}:</p><div class="steps">${rows(L.skiB.steps)}</div>` : ""); }
     else h += `<p style="margin-top:10px">${r.none ? (r.g ? "Pistes and lifts don't connect these." : "Too far apart for pistes and lifts.") : ""} ${U.st.online ? (r.wait ? "Asking for car and bus routes." : r.car === false && r.bus === false ? "No car or bus route found." : "") : "Car and bus routes need the internet."}</p>`;
-    if (r.car || (r.bus && r.bus.length)) h += `<div class="src">Car: FOSSGIS routing on © OpenStreetMap. Bus and train: Transitous (<a href="https://transitous.org/sources/">sources</a>). Only the two places are sent.</div>`;
+    if (r.car || (r.bus && r.bus.length)) h += `<div class="src">Car: FOSSGIS routing on © OpenStreetMap. Bus and train: Transitous (<a href="https://transitous.org/sources/">sources</a>). Only the places where the car or bus starts and ends are sent.</div>`;
   }
   h = `<div>${h}</div>`; if (U.cardRoute !== h || !c.firstChild) { U.cardRoute = h; c.innerHTML = h; }
 }
@@ -454,7 +494,7 @@ document.addEventListener("click", (e) => {
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.set) { api.setPref(d.set, d.val); autoSheet(); return paint(); }
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);
-  if (d.lv && U.route) { const r = U.route; r.level = +d.lv; api.setPref("level", d.lv); ski(r); if (r.show === "ski" || r.res) r.show = r.res ? "ski" : r.show; U.cardRoute = ""; drawRoute(false); return paintCard(); }
+  if (d.lv && U.route) { const r = U.route; r.level = +d.lv; api.setPref("level", d.lv); ski(r); if (r.leg && U.st.online) { clearTimeout(r.again); const id = ++r.id; r.again = setTimeout(() => online(r, id), 700); } /* the valleys may change with the level */ if (r.show === "ski" || r.res) r.show = r.res ? "ski" : r.show; U.cardRoute = ""; drawRoute(false); return paintCard(); }
   if (d.show && U.route) { U.route.show = d.show; U.cardRoute = ""; drawRoute(true); return paintCard(); }
   if (d.seg) { const x = U.view === "ski" ? U.live : U.day; if (!x || x.d.D.n < 2) return; U.day = x; U.seek = x.d.segs[d.seg].b === x.d.D.n - 1 ? x.d.segs[d.seg].a : x.d.segs[d.seg].b; $("#mapCard").innerHTML = ""; drawn = null; return go("map"); }
   if (d.ski) { const a = U.found.ski[d.ski]; sheet(""); U.sheet = ""; go("map"); return void (map && goArea(a)); }

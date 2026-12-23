@@ -14,12 +14,13 @@ const STEP = 40, JOIN = 35, STATION = 80, CHANGE = 150, WALK = 1.2;   // metres 
 function graph(o, P, height) {
   const x = [], y = [], out = [], at = (px, py) => { x.push(px); y.push(py); out.push([]); return x.length - 1; };
   const edges = [], edge = (a, b, secs, what, len) => { out[a].push(edges.length); edges.push({ a, b, secs, what, len }); };
-  const things = [], runNodes = [];
+  const things = [], runNodes = [], ends = [];
   for (const r of o.runs || []) {
     if (r.area) continue; let line = (r.line || r.g.map((p) => P.xy(p[0], p[1])));
     if (height) { const h0 = height(...line[0]), h1 = height(...line[line.length - 1]); if (h0 != null && h1 != null && h1 > h0 + 10) line = line.slice().reverse(); }
     const s = Area.cum(line), L = s[s.length - 1]; if (L < 10) continue; const n = Math.max(1, Math.ceil(L / STEP)), k = rank(r.diff), what = things.push({ kind: "run", name: r.name, ref: r.ref || "", diff: r.diff || "", level: k }) - 1;
     let prev = -1; for (let i = 0; i <= n; i++) { const p = Area.along(line, s, L * i / n), id = at(p[0], p[1]); runNodes.push([id, what]); if (prev >= 0) edge(prev, id, L / n / SKI[k], what, L / n); prev = id; }
+    ends.push([prev, what]);
   }
   const lifts = [];
   for (const l of o.lifts || []) {
@@ -34,23 +35,54 @@ function graph(o, P, height) {
   for (const [id, what] of runNodes) near(id, JOIN, (q, w, d) => { if (w !== what) edge(id, q, 2 + d / 3, -1, d); });                  // onto another piste
   for (const l of lifts) for (const s of [l.b, l.t]) near(s, STATION, (q, w, d) => { edge(q, s, d / WALK, -1, d); edge(s, q, d / WALK, -1, d); });
   for (const a of lifts) for (const b of lifts) if (a !== b) for (const p of [a.b, a.t]) for (const q of [b.b, b.t]) { const d = Math.hypot(x[p] - x[q], y[p] - y[q]); if (d < CHANGE) edge(p, q, 15 + d / WALK, -1, d); }
-  return { x, y, out, edges, things, lifts, G, near };
+  return { x, y, out, edges, things, lifts, ends, G, near };
 }
 /** a small heap of [cost, node] */
 function heap() { const h = []; return { get size() { return h.length; }, push(c, n) { h.push([c, n]); let i = h.length - 1; while (i) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } }, pop() { const top = h[0], e = h.pop(); if (h.length) { h[0] = e; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; } }; }
 
+const all = (g, px, py, r, f) => { for (let i = 0; i < g.x.length; i++) { const d = Math.hypot(g.x[i] - px, g.y[i] - py); if (d <= r) f(i, d); } };
+/** where a way from [x, y] starts: the nearest points of pistes and stations, with the metres on foot */
+function starts(g, from) { const first = []; for (const r of [120, 400, 1500]) { all(g, from[0], from[1], r, (i, d) => first.push([i, d])); if (first.length) break; } return first; }
+/** where a way ends: a lift's valley station ({lift}), a point ({node}) or the points near {x, y} */
+function goals(g, to) {
+  const last = new Map(); if (to.node != null) last.set(to.node, 0); else if (to.lift != null) { for (const l of g.lifts) if (l.id === to.lift) last.set(l.b, 0); }
+  else for (const r of [80, 250, 800]) { all(g, to.x, to.y, r, (i, d) => last.set(i, d)); if (last.size) break; }
+  return last;
+}
+const allowed = (g, e, level) => { const t = e.what >= 0 ? g.things[e.what] : null; return !(t && t.kind === "run" && t.level > level); };
+/** the seconds from a place to every point (or, with back, from every point to a goal), at a level */
+function reach(g, at, level = 3, back = false) {
+  const N = g.x.length, cost = new Float64Array(N).fill(Infinity), q = heap(), seeds = back ? [...goals(g, at)] : starts(g, at);
+  if (back && !g.inn) { g.inn = g.x.map(() => []); g.edges.forEach((e, k) => g.inn[e.b].push(k)); }
+  for (const [i, d] of seeds) if (d / WALK < cost[i]) { cost[i] = d / WALK; q.push(cost[i], i); }
+  const adj = back ? g.inn : g.out;
+  while (q.size) { const [c, n] = q.pop(); if (c > cost[n]) continue; for (const k of adj[n]) { const e = g.edges[k]; if (!allowed(g, e, level)) continue; const m = back ? e.a : e.b, v = c + e.secs; if (v < cost[m]) { cost[m] = v; q.push(v, m); } } }
+  return cost;
+}
+/** the bottoms of the area, where a road can be: valley stations and the ends of pistes that go no further down on skis.
+ *  The road itself isn't known on the phone: the car routing says how far each is from one. */
+function valleys(g) {
+  const out = [], sink = (s) => {           // less than 300 m more of piste below
+    const d = new Map([[s, 0]]), q = heap(); q.push(0, s);
+    while (q.size) { const [c, n] = q.pop(); if (c > d.get(n)) continue; if (c >= 300) return false;
+      for (const k of g.out[n]) { const e = g.edges[k], t = e.what >= 0 ? g.things[e.what] : null; if (t && t.kind === "lift") continue; const v = c + (t ? e.len : 0); if (!(d.get(e.b) <= v)) { d.set(e.b, v); q.push(v, e.b); } } }
+    return true;
+  };
+  const cand = [...g.lifts.map((l) => [l.b, g.things.find((t) => t.kind === "lift" && t.id === l.id)]), ...g.ends.map(([n, w]) => [n, g.things[w]])];
+  for (const [n, t] of cand) { if (out.some((o) => Math.hypot(g.x[o.node] - g.x[n], g.y[o.node] - g.y[n]) < 250)) continue; if (sink(n)) out.push({ node: n, x: g.x[n], y: g.y[n], name: t ? t.name || t.ref || "" : "", lift: t && t.kind === "lift" }); }
+  return out;
+}
+/** two pieces of the same piste: a name in common ("Idalpe" and "Idalpe, Mittelstation") */
+const names = (t) => (t.name || t.ref || "").split(/\s*[,;]\s*/).filter(Boolean), alike = (a, b) => { const n = names(b), m = names(a); return !n.length && !m.length ? a.diff === b.diff : m.some((x) => n.includes(x)); };
 function find(g, from, to, level = 3) {
   const N = g.x.length; if (!N) return null; const start = N, goal = N + 1, cost = new Float64Array(N + 2).fill(Infinity), back = new Int32Array(N + 2).fill(-1), via = new Int32Array(N + 2).fill(-1);
   // the start: the points of pistes and stations nearest to it, on foot
-  const first = [], last = new Map(), all = (px, py, r, f) => { for (let i = 0; i < N; i++) { const d = Math.hypot(g.x[i] - px, g.y[i] - py); if (d <= r) f(i, d); } };
-  for (const r of [120, 400, 1500]) { all(from[0], from[1], r, (i, d) => first.push([i, d])); if (first.length) break; } if (!first.length) return null;
-  if (to.lift != null) { for (const l of g.lifts) if (l.id === to.lift) last.set(l.b, 0); } else for (const r of [80, 250, 800]) { all(to.x, to.y, r, (i, d) => last.set(i, d)); if (last.size) break; }
-  if (!last.size) return null;
+  const first = starts(g, from), last = goals(g, to); if (!first.length || !last.size) return null;
   const q = heap(); for (const [i, d] of first) if (d / WALK < cost[i]) { cost[i] = d / WALK; back[i] = start; q.push(cost[i], i); }
   while (q.size) {
     const [c, n] = q.pop(); if (c > cost[n]) continue; if (n === goal) break;
     if (last.has(n)) { const e = c + last.get(n) / WALK; if (e < cost[goal]) { cost[goal] = e; back[goal] = n; q.push(e, goal); } }
-    for (const k of g.out[n]) { const e = g.edges[k], t = e.what >= 0 ? g.things[e.what] : null; if (t && t.kind === "run" && t.level > level) continue; const v = c + e.secs; if (v < cost[e.b]) { cost[e.b] = v; back[e.b] = n; via[e.b] = k; q.push(v, e.b); } }
+    for (const k of g.out[n]) { const e = g.edges[k]; if (!allowed(g, e, level)) continue; const v = c + e.secs; if (v < cost[e.b]) { cost[e.b] = v; back[e.b] = n; via[e.b] = k; q.push(v, e.b); } }
   }
   if (back[goal] < 0) return null;
   const path = []; for (let n = back[goal]; n !== start && n >= 0; n = back[n]) path.push(n); path.reverse();
@@ -59,13 +91,15 @@ function find(g, from, to, level = 3) {
   for (let i = 0; i < path.length; i++) {
     const n = path[i], k = via[n], e = k >= 0 ? g.edges[k] : null, t = e && e.what >= 0 ? g.things[e.what] : null, kind = t ? t.kind : "walk";
     line.push([g.x[n], g.y[n], kind]); if (!e) continue; len += e.len;
-    const s = steps[steps.length - 1], same = s && t && s.kind === t.kind && (t.kind === "lift" ? s.what === e.what : s.what === e.what || (t.name || t.ref) === (s.name || s.ref));      // one piece of a piste after another: one step
+    const s = steps[steps.length - 1], same = s && t && s.kind === t.kind && (t.kind === "lift" ? s.what === e.what : s.what === e.what || alike(t, s));      // one piece of a piste after another: one step
     if (same && t.kind === "run" && t.level > s.level) { s.level = t.level; s.diff = t.diff; }
     if (same || (!t && s)) { s.secs += e.secs; s.len += e.len; if (!t) s.walk = (s.walk || 0) + e.len; continue; }
     steps.push(Object.assign({ what: e.what, secs: e.secs, len: e.len }, t || { kind: "walk" }, t && t.kind === "lift" ? { down: g.lifts.find((l) => l.id === t.id && l.t === e.a) != null } : {}));
   }
   const end = to.lift != null ? null : [to.x, to.y]; if (end) line.push([end[0], end[1], "walk"]);
-  return { secs: cost[goal], len, steps: steps.filter((s) => s.kind !== "walk" || s.len > 60), line };
+  // a bit of piste under 60 m between others goes into the step before
+  const out = []; for (const s of steps) { const p = out[out.length - 1]; if (p && s.kind === "run" && p.kind === "run" && (s.len < 60 || alike(s, p))) { p.secs += s.secs; p.len += s.len; if (s.level > p.level) { p.level = s.level; p.diff = s.diff; } continue; } out.push(s); }
+  return { secs: cost[goal], len, steps: out.filter((s) => s.kind !== "walk" || s.len > 60), line };
 }
-return { graph, find, rank };
+return { graph, find, reach, valleys, rank };
 });

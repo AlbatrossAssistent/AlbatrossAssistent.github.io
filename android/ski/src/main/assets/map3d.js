@@ -430,9 +430,12 @@ class Map3D {
     this.scene.add(t.group); this.route = this.place(t); this.line(t, strips.filter((s) => s.p.length > 1), { px: 5, world: 14, bias: .0009, order: 7, pull: 14, ring: .5, ringC: this.C.edge }); this.fade(); this.dirty = 2;
   }
   /** shows all of a route */
-  frameRoute(pts) {
-    const P = Area.proj(pts[0][0], pts[0][1]), q = pts.map((p) => P.xy(p[0], p[1])), b = Area.bounds(q), c = P.ll((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
-    this.go({ lat: c[0], lon: c[1], dist: Math.max(1800, Math.max(b[2] - b[0], (b[3] - b[1]) * 1.3) * .75 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect)), tilt: 52 });
+  /** shows the whole way, in the part of the screen above what covers its bottom (low: how much of it, 0 to .6) */
+  frameRoute(pts, low = 0) {
+    const P = Area.proj(pts[0][0], pts[0][1]), q = pts.map((p) => P.xy(p[0], p[1])), b = Area.bounds(q), f = Math.min(.6, Math.max(0, low)), tilt = 52, t = Math.tan(this.cam.fov / 2 * RAD);
+    const dist = Math.max(1800, (b[2] - b[0]) * .7 / t / Math.min(1, this.cam.aspect), (b[3] - b[1]) * 1.3 * .7 / t / (1 - f)), az = this.to.az * RAD, off = f * dist * t / Math.sin(tilt * RAD);   // looked at nearer the camera, so the way shows higher up
+    const c = P.ll((b[0] + b[2]) / 2 - Math.sin(az) * off, (b[1] + b[3]) / 2 - Math.cos(az) * off);
+    this.go({ lat: c[0], lon: c[1], dist, tilt });
   }
   /** draws the track only up to the i-th position (the replay) */
   until(i) { this.upto = i; for (const m of this.track ? this.track.lines : []) m.material.uniforms.until.value = i == null ? 1e12 : i; this.dirty = 2; }

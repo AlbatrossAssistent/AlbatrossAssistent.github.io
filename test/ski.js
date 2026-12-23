@@ -157,3 +157,15 @@ test("the way on pistes and lifts: downhill only, at the level chosen, the gondo
   assert.equal(R.find(g, [9000, 9000], top, 3), null, "too far from any piste or lift");
   for (const [d, k] of [["novice", 0], ["easy", 1], ["intermediate", 2], ["advanced", 3], ["freeride", 3], ["", 2]]) assert.equal(R.rank(d), k);
 });
+test("skis and car: the valleys of an area, how long to and from them, and one step for a piste of many pieces", () => {
+  const R = require(A + "route.js"), h = (x, y) => y;
+  const o = { lifts: [{ id: 1, name: "Valley gondola", type: "gondola", line: [[0, 0], [0, 2000]], len: 2000 }, { id: 2, name: "Top chair", type: "chair_lift", line: [[500, 1500], [500, 2500]], len: 1000 }],
+    runs: [{ name: "Home run", diff: "easy", line: [[0, 2000], [300, 1000], [0, 0]] }, { name: "Home run, Upper", diff: "intermediate", line: [[500, 2500], [0, 2000]] }, { name: "Bowl", diff: "novice", line: [[500, 2500], [500, 1500], [150, 500]] }, { name: "Link", diff: "easy", line: [[0, 2000], [500, 1500]] }] };
+  const g = R.graph(o, null, h), v = R.valleys(g);
+  assert.deepEqual(v.map((x) => x.name), ["Valley gondola"], "the top chair's bottom has more piste below it, the home run ends at the gondola");
+  const to = R.reach(g, [500, 2500], 3), from = R.reach(g, { lift: 2 }, 3, true);
+  assert.ok(isFinite(to[v[0].node]) && to[v[0].node] < 600, "skied down from the top"); assert.ok(isFinite(from[v[0].node]), "up from the valley to the chair");
+  assert.equal(R.reach(g, [500, 2500], 0)[v[0].node], Infinity, "no green way down");
+  const r = R.find(g, [500, 2500], { node: v[0].node }, 3); assert.deepEqual(r.steps.map((s) => s.name), ["Home run, Upper"], "pieces with a name in common are one step"); assert.ok(r.len > 2500);
+  assert.equal(r.steps[0].diff, "intermediate");
+});
