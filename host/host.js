@@ -183,6 +183,8 @@ const pcPower = {
     if (p === "/pc/shortcuts") return shortcuts.handle(method, body);
     // the Monitor: a picture or video full screen on this PC's screen (see monitor.js)
     if (p === "/pc/monitor") return monitor.handle(method, body, PANEL_PORT);
+    // Tasks: Claude's sessions on this PC and the requests made in them (see tasks.js)
+    if (method === "POST" && p === "/pc/tasks") return require("./tasks").handle(method, body);
     // lists of requests that run here one after the other (see list.js)
     if (p === "/pc/list") { const [uid, b] = await account.fromBody(body); return listRunner.handle(method, b, { upstream, note, changed, activity: schedule.activity, uid }); }
     if (method === "POST" && p === "/pc/schedule") {

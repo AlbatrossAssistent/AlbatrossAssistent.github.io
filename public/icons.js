@@ -25,6 +25,7 @@
     pcfiles: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
     hub: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     shortcuts: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
+    tasks: '<path d="M13 5h8M13 12h8M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
     monitor: '<path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z"/><path d="M12 17v4"/><path d="M8 21h8"/><rect x="2" y="3" width="20" height="14" rx="2"/>',
     print: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
     pcstatus: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
@@ -55,7 +56,7 @@
   window.AlbatrossIcons = { svg, has: (k) => !!G[k] };
 
   // the sidebar's buttons and the Settings source list
-  const SIDE = { goHome: "home", newChat: "newchat", goJarvis: "jarvis", goNotes: "notes", goMail: "mail", goHub: "hub", goMonitor: "monitor",
+  const SIDE = { goHome: "home", newChat: "newchat", goJarvis: "jarvis", goNotes: "notes", goMail: "mail", goHub: "hub", goMonitor: "monitor", goTasks: "tasks",
     goShortcuts: "shortcuts", goAigames: "aigames", goRemote: "remote", goVSCode: "vscode", goHost: "host", goList: "list", goTools: "hub", openSettings: "settings" };
   const TABS = { connection: ["connect", "#0A84FF"], phone: ["phone", "#FF9500"], account: ["account", "#5856D6"], chat: ["chat", "#34C759"], image: ["image", "#FF2D55"],
     tools: ["tools", "#8E8E93"], model: ["model", "#AF52DE"], models: ["models", "#5E5CE6"], appearance: ["appearance", "#3A3A3C"], sound: ["sound", "#FF3B30"],

@@ -1921,6 +1921,35 @@ body.monitor-view .messages, body.monitor-view .composer, body.monitor-view #hom
 .mon-seg button { padding: 0 12px; min-height: 32px; font-size: 13.5px; }
 .mon-opts .mon-row input { min-height: 36px; }
 
+/* ---------- Tasks (tasks.js): Claude's sessions on the PC and everything asked in them ---------- */
+body:not(.tasks-view) #tasksPage { display: none; }
+body.tasks-view .messages, body.tasks-view .composer, body.tasks-view #home, body.tasks-view #jarvis, body.tasks-view #pcPage, body.tasks-view #agentPage, body.tasks-view #notesPage, body.tasks-view #mailPage, body.tasks-view #hubPage, body.tasks-view #browserPage, body.tasks-view #typeBadge, body.tasks-view #model { display: none !important; }
+#tasksPage { flex: 1; min-height: 0; overflow-y: auto; }
+.tk-wrap { max-width: 980px; }
+.tk-wrap .mon-state.ok .dot { background: #34c759; } .tk-wrap .mon-state.bad .dot { background: #ff453a; }
+.tk-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); }
+.tk-row:first-child { border-top: 0; }
+.tk-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tk-main b { font-weight: 600; } .tk-main p { margin: 3px 0 0; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tk-main small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
+.tk-needs .tk-main p, .tk-main p.tk-ask { color: var(--fg); -webkit-line-clamp: 6; }
+.tk-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 100%; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.tk-row.open .tk-text, .tk-row.open .tk-main p { display: block; }
+.tk-isdone .tk-text { color: var(--muted); }
+.tk-pill { flex: none; display: inline-flex; align-items: center; gap: 7px; margin-top: 2px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.tk-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.tk-working i, .tk-next i { background: #0a84ff; } .tk-waiting i, .tk-open i { background: #ff9f0a; } .tk-failed i { background: #ff453a; } .tk-done i { background: #34c759; }
+.tk-working, .tk-waiting, .tk-failed { color: var(--fg); }
+.tk-tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--fg) 32%, transparent); background: none; color: transparent; cursor: pointer; position: relative; }
+.tk-tick::after { content: ""; position: absolute; inset: -9px; }
+.tk-tick svg { width: 15px; height: 15px; stroke-width: 2.6; } .tk-tick:hover { color: var(--muted); } .tk-tick.on { background: #248a3d; border-color: #248a3d; color: #fff; }
+.tk-link { padding: 4px 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.tk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.tk-find { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); background: color-mix(in srgb, var(--fg) 5%, transparent); color: var(--fg); font: inherit; }
+.tk-tools select { width: auto; } .tk-empty, .tk-note { color: var(--muted); font-size: 14px; } .tk-note { margin: 0; padding: 0 18px; }
+#tkMore { margin-top: 10px; }
+@media (max-width: 560px) { .tk-row { flex-wrap: wrap; } .tk-row .tk-main { flex-basis: calc(100% - 40px); } .tk-row > .tk-pill { order: 3; margin-left: 38px; } .tk-row > .tk-main:first-child ~ .tk-pill { margin-left: 0; } }
+
 /* ---------- Home: the AI launchpad and manual tools ---------- */
 .home-inner { max-width: 1080px; gap: 26px; padding: 8px 8px 36px; }
 .home-hero { padding: clamp(24px, 5vh, 56px) 0 4px; gap: 8px; }
@@ -2089,6 +2118,7 @@ body.guest-mode #goNotes,
 body.guest-mode #goMail,
 body.guest-mode #goHub,
 body.guest-mode #goMonitor,
+body.guest-mode #goTasks,
 body.guest-mode #goRemote,
 body.guest-mode #goVSCode,
 body.guest-mode #goShortcuts,
@@ -2445,7 +2475,7 @@ aside.rail .app-ver { display: none; }
    Chrome sidebar (extension/sidepanel.html loads the app with ?embed=chrome): only the chat, about the page you're on
    ====================================================================== */
 html.embed-chrome #goHome, html.embed-chrome #goJarvis, html.embed-chrome #goNotes, html.embed-chrome #goMail, html.embed-chrome #goHub,
-html.embed-chrome #goMonitor, html.embed-chrome #goRemote, html.embed-chrome #goVSCode, html.embed-chrome #goShortcuts, html.embed-chrome #goAigames, html.embed-chrome #goPlayground, html.embed-chrome #goList, html.embed-chrome #goHost, html.embed-chrome #goTools, html.embed-chrome #railBtn, html.embed-chrome #typeBadge, html.embed-chrome #loadedPill,
+html.embed-chrome #goMonitor, html.embed-chrome #goTasks, html.embed-chrome #goRemote, html.embed-chrome #goVSCode, html.embed-chrome #goShortcuts, html.embed-chrome #goAigames, html.embed-chrome #goPlayground, html.embed-chrome #goList, html.embed-chrome #goHost, html.embed-chrome #goTools, html.embed-chrome #railBtn, html.embed-chrome #typeBadge, html.embed-chrome #loadedPill,
 html.embed-chrome #topFold, html.embed-chrome #sideBtn, html.embed-chrome #fullBtn, html.embed-chrome #imgBtn, html.embed-chrome #appVer { display: none !important; }
 html.embed-chrome .embed-empty h1 { font-size: 24px; }
 html.embed-chrome .embed-page { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; max-width: 100%; }
@@ -2503,7 +2533,7 @@ html.effort-max #sky { display: block; }
 /* the sidebar: Home, Tools (a menu with Jarvis, Notes, Mail, Hub, Monitor, List and Your PC), New chat and the chats; the same when it is collapsed to icons */
 #goTools { display: none; }
 html:not(.embed-chrome) #goTools { display: flex; }
-html:not(.embed-chrome) #goJarvis, html:not(.embed-chrome) #goNotes, html:not(.embed-chrome) #goMail, html:not(.embed-chrome) #goHub, html:not(.embed-chrome) #goMonitor, html:not(.embed-chrome) #goRemote, html:not(.embed-chrome) #goVSCode, html:not(.embed-chrome) #goShortcuts, html:not(.embed-chrome) #goAigames, html:not(.embed-chrome) #goPlayground, html:not(.embed-chrome) #goHost, html:not(.embed-chrome) #goList { display: none !important; }
+html:not(.embed-chrome) #goJarvis, html:not(.embed-chrome) #goNotes, html:not(.embed-chrome) #goMail, html:not(.embed-chrome) #goHub, html:not(.embed-chrome) #goMonitor, html:not(.embed-chrome) #goTasks, html:not(.embed-chrome) #goRemote, html:not(.embed-chrome) #goVSCode, html:not(.embed-chrome) #goShortcuts, html:not(.embed-chrome) #goAigames, html:not(.embed-chrome) #goPlayground, html:not(.embed-chrome) #goHost, html:not(.embed-chrome) #goList { display: none !important; }
 .tools-pop { position: fixed; z-index: 9500; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 18px 48px -12px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 2px; }
 .tools-pop button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .tools-pop button:hover, .tools-pop button:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -3028,7 +3058,7 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
   @keyframes uiSurface { from { opacity: .75; } to { opacity: 1; } }
   .chat-activity.is-live > summary::after { animation: activitySweep 3.2s ease-in-out infinite; }
   .chat-activity[open] > .activity-history, #settings .pane.on { animation: uiEnter .18s ease-out; }
-  main > :is(#home,#pcPage,#browserPage,#notesPage,#hubPage,#monitorPage,#remotePage,#shortcutsPage,#aigamesPage,#playgroundPage,#mailPage,#jarvis,.messages),
+  main > :is(#home,#pcPage,#browserPage,#notesPage,#hubPage,#monitorPage,#tasksPage,#remotePage,#shortcutsPage,#aigamesPage,#playgroundPage,#mailPage,#jarvis,.messages),
   #extPage, #waWorkspace.wa-open .wa-thread, #filesDlg .beam-body > :not([hidden]) { animation: uiSurface .18s ease-out; }
   dialog[open] { animation: uiEnter .2s ease-out; }
   :is(.side-btn,.hm-row,.seg button,.tabs button,.bm-tool,.wa-nav button) { transition: color .14s, background-color .14s, border-color .14s; }

@@ -133,10 +133,11 @@ function setGuestMode(on) {
   if (guestMode && $("#connGuestOwnerBox")) $("#connGuestOwnerBox").hidden = true;
   updateGuestImgWarn();
   if (guestMode) {
+    window.tasksForget && window.tasksForget();
     if ($("#notesStart")) $("#notesStart").hidden = true;
     if ($("#filesDlg")?.open) $("#filesDlg").close();
     if ($("#sidePanel") && ["browser", "agent", "list"].includes($("#sidePanel").dataset.tab) && window.sideClose) window.sideClose();
-    if (["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
+    if (["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "tasks", "remote", "spare", "shortcuts"].some(v => document.body.classList.contains(v + "-view"))) {
       setView("home");
     }
   }
@@ -6483,8 +6484,8 @@ $("#goTools").onclick = (e) => {
   e.stopPropagation();
   const old = document.querySelector(".tools-pop"); if (old) { old.remove(); $("#goTools").setAttribute("aria-expanded", "false"); return; }
   const pop = document.createElement("div"); pop.className = "tools-pop"; pop.setAttribute("role", "menu");
-  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goRemote", "goVSCode", "goSpare", "goList", "goAigames", "goPlayground", "goBoard", "goVault"]) {
-    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Remote|VSCode|Spare|List|Board|Vault/.test(id))) continue;
+  for (const id of ["goHost", "goJarvis", "goLearning", "goNotes", "goMail", "goHub", "goShortcuts", "goMonitor", "goTasks", "goRemote", "goVSCode", "goSpare", "goList", "goAigames", "goPlayground", "goBoard", "goVault"]) {
+    const src = document.getElementById(id); if (!src || getComputedStyle(src).visibility === "hidden" || (guestMode && /Host|Jarvis|Learning|Notes|Mail|Hub|Shortcuts|Monitor|Tasks|Remote|VSCode|Spare|List|Board|Vault/.test(id))) continue;
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
     b.innerHTML = (src.querySelector("svg") || {}).outerHTML || ""; b.append(src.textContent.trim());
     b.onclick = () => { pop.remove(); $("#goTools").setAttribute("aria-expanded", "false"); src.click(); };
@@ -6535,7 +6536,7 @@ loadImgFields();
 function setView(v, opt) {
   if (v === "agent") v = "chat";     // the Agent mode is gone: the chat itself works on the PC now
   if (window.EMBED_CHROME && v !== "chat") v = "chat";     // the Chrome sidebar is only the chat
-  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "remote", "spare", "shortcuts", "board", "vault"].includes(v)) {
+  if (guestMode && ["pc", "jarvis", "agent", "browser", "learning", "notes", "mail", "hub", "monitor", "tasks", "remote", "spare", "shortcuts", "board", "vault"].includes(v)) {
     toast("Not available in guest mode");
     return;
   }
@@ -6543,7 +6544,7 @@ function setView(v, opt) {
   if (v === "jarvis" && pcLocked) { ensureUnlocked("Jarvis").then(ok => ok && setView("jarvis", opt)); return; }
   const wasHome = document.body.classList.contains("home-view");
   // remembered, so the next start opens here again instead of on Home (only places that make sense to come back to)
-  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts", "playground"].includes(v) ? v : "chat");
+  if (!(opt && opt.restoring)) store.set("lastView", ["home", "chat", "learning", "notes", "mail", "hub", "monitor", "tasks", "shortcuts", "playground"].includes(v) ? v : "chat");
   document.body.classList.toggle("home-view", v === "home");
   if (wasHome && v !== "home") setTimeout(() => window.wallAnim && window.wallAnim.enter(), 0);
   document.body.classList.toggle("jarvis-view", v === "jarvis");
@@ -6554,6 +6555,7 @@ function setView(v, opt) {
   document.body.classList.toggle("mail-view", v === "mail");
   document.body.classList.toggle("hub-view", v === "hub");
   document.body.classList.toggle("monitor-view", v === "monitor");
+  document.body.classList.toggle("tasks-view", v === "tasks");
   const wasRemote = document.body.classList.contains("remote-view");
   document.body.classList.toggle("remote-view", v === "remote");
   if (wasRemote !== (v === "remote")) {
@@ -6572,6 +6574,7 @@ function setView(v, opt) {
   $("#goMail").classList.toggle("on", v === "mail");
   $("#goHub").classList.toggle("on", v === "hub");
   $("#goMonitor").classList.toggle("on", v === "monitor");
+  $("#goTasks").classList.toggle("on", v === "tasks");
   $("#goRemote").classList.toggle("on", v === "remote" && !window.remoteApp && !(window.remoteAppMode && window.remoteAppMode()));
   $("#goVSCode").classList.toggle("on", v === "remote" && !!(window.remoteApp || (window.remoteAppMode && window.remoteAppMode())));
   $("#goSpare").classList.toggle("on", v === "spare");
@@ -6581,9 +6584,10 @@ function setView(v, opt) {
   $("#goPlayground").classList.toggle("on", v === "playground");
   $("#goBoard").classList.toggle("on", v === "board");
   $("#goVault").classList.toggle("on", v === "vault");
-  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground", "board", "vault"].includes(v));
+  $("#goTools").classList.toggle("on", ["jarvis", "notes", "mail", "hub", "monitor", "tasks", "remote", "spare", "list", "pc", "shortcuts", "learning", "aigames", "playground", "board", "vault"].includes(v));
   if (v === "hub") window.hubOpen && window.hubOpen(); else window.hubClose && window.hubClose();
   if (v === "monitor") window.monitorOpen && window.monitorOpen(); else window.monitorClose && window.monitorClose();
+  if (v === "tasks") window.tasksOpen && window.tasksOpen(); else window.tasksClose && window.tasksClose();
   if (v === "remote") window.remoteOpen && window.remoteOpen(); else window.remoteClose && window.remoteClose();
   if (v === "spare") window.spareOpen && window.spareOpen(); else window.spareClose && window.spareClose();
   if (v === "shortcuts") window.shortcutsOpen && window.shortcutsOpen(); else window.shortcutsClose && window.shortcutsClose();
@@ -6677,6 +6681,7 @@ function renderHome() {
       ["hub", I.hub, "Hub", "media, volume, programs", "owner"],
       ["shortcuts", I.shortcuts, "Shortcuts", "time, holidays, places, Alexa", "owner"],
       ["monitor", I.monitor, "Monitor", "picture or video full screen", "owner"],
+      ["tasks", $("#goTasks svg").outerHTML, "Tasks", "status of your Claude sessions and requests", "owner"],
       ["print", I.print, "Print", "printer", "owner"],
       ["pcstatus", I.pc, "Status", "load, graphics card", "owner"],
       ["power", I.power, "Power", "sleep, shut down", "owner"],
@@ -6763,6 +6768,7 @@ function renderHome() {
     else if (g === "cards") setView("aigames", { tab: "lies" });
     else if (g === "nightjar" || g === "lies" || g === "quartett" || g === "party" || g === "detect" || g === "range") setView("aigames", { tab: g });
     else if (g === "monitor") setView("monitor");
+    else if (g === "tasks") setView("tasks");
     else if (g === "sunline") window.playSunline();
     else if (g === "remote") { if (window.remoteAppMode && window.remoteAppMode()) window.remoteClose(); setView("remote"); }
     else if (g === "vscode") window.vscodeOpen();
@@ -8422,6 +8428,7 @@ $("#goRemote").onclick = () => { if (window.remoteAppMode && window.remoteAppMod
 $("#goVSCode").onclick = () => { window.vscodeOpen(); $("#sidebar").classList.remove("open"); };
 $("#goSpare").onclick = () => { setView("spare"); $("#sidebar").classList.remove("open"); };
 $("#goMonitor").onclick = () => { setView("monitor"); $("#sidebar").classList.remove("open"); };
+$("#goTasks").onclick = () => { setView("tasks"); $("#sidebar").classList.remove("open"); };
 $("#loadedPill").onclick = () => { refreshLoaded(); openSettings("models"); };
 $("#menuBtn").onclick = () => { if (S.sideGone && matchMedia("(min-width: 821px)").matches) { S.sideGone = false; saveSettings(); applyRail(); return; } $("#sidebar").classList.toggle("open"); };
 // phone: a tap next to the open slide-out sidebar closes it and goes back to the open page (that tap presses nothing else)
@@ -8493,8 +8500,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-22.2";
+const APP_VERSION = "2026-12-23.1";
 const WHATS_NEW = [
+  ["2026-12-23.1", ["New page Tasks: every Claude session on your PC and everything you asked for, with what is working, answered, failed or waiting for you. It fills itself, and you tick what is really done"]],
   ["2026-12-22.2", ["The PC saves downloads, pictures and received files in the Downloads folder Windows uses, also when you moved it to another drive. Files already in the old folder stay there and stay visible until you move them"]],
   ["2026-12-22.1", ["Answers no longer keep showing as loading after they are done on your PC: a connection that went quiet (a phone slept, the network switched) is dropped and picked up again within seconds, and right away when you come back to the app"]],
   ["2026-12-20.13", ["Remote desktop runs on its own on the PC now: it stays reachable while the main host is busy, restarting or has crashed"]],
@@ -8982,7 +8990,7 @@ if (!(store.get("termsAccepted", "") >= TERMS_VERSION)) {   // ISO dates: accept
 // Only the very first start, or when there's nothing to come back to, shows Home.
 { const last = store.get("lastView", "home");
   if (last === "chat" && !(current && current.messages && current.messages.length) && !chats.some((c) => c.messages.length)) setView("home", { restoring: true });
-  else setView(["home", "chat", "learning", "notes", "mail", "hub", "monitor", "shortcuts", "playground"].includes(last) ? last : "home", { restoring: true }); }
+  else setView(["home", "chat", "learning", "notes", "mail", "hub", "monitor", "tasks", "shortcuts", "playground"].includes(last) ? last : "home", { restoring: true }); }
 // the Chrome sidebar starts in a sidebar chat (never in one of the normal app's chats)
 if (window.EMBED_CHROME && (!current || current.src !== "chrome")) newChat("chat");
 { const go = new URLSearchParams(location.search).get("go");
