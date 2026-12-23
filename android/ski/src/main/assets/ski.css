@@ -35,7 +35,7 @@ h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 34px 0 4px;
 .row > div { flex: 1; min-width: 0; } .row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.35; } .row .n { text-align: right; flex: none; font-variant-numeric: tabular-nums; } .row b { font-weight: 600; }
 .k { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--soft); flex: none; } .k svg { width: 18px; height: 18px; }
 .k.run { color: var(--blue); } .k.food { color: var(--amber); } .k.lift { color: var(--fg); } .k.rest { color: var(--muted); }
-.d { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--grey); } .d.novice { background: #2f9e5f; } .d.easy { background: #1c7ed6; } .d.intermediate { background: #e03131; } .d.advanced, .d.expert { background: var(--fg); } .d.freeride { background: #e8890c; }
+.d { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--grey); } .d.novice { background: #2f9e5f; } .d.easy { background: #1c7ed6; } .d.intermediate { background: #e03131; } .d.advanced, .d.expert, .d.extreme { background: #15181d; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(0, 0, 0, .25); } .d.freeride { background: #e8890c; }
 
 .chart { position: relative; margin-top: 24px; touch-action: pan-y; } .chart svg { display: block; width: 100%; height: 150px; overflow: visible; } .chart text { fill: var(--muted); stroke: none; font-size: 11px; }
 .tip { position: absolute; top: -14px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 12px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -56,6 +56,10 @@ h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 34px 0 4px;
 
 #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; } #sheet > div { width: 100%; max-width: 560px; max-height: 82%; overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; padding: 22px 22px calc(26px + var(--bot)); }
 .find { display: flex; gap: 10px; margin-top: 14px; } .find input { flex: 1; min-width: 0; height: 48px; border-radius: 14px; border: 0; background: var(--soft); padding: 0 16px; outline: 0; } .find button, .sm { height: 48px; padding: 0 18px; border-radius: 14px; background: var(--soft); font-weight: 600; } .sm { height: 36px; border-radius: 12px; padding: 0 14px; font-size: 13px; flex: none; } .sm.on { background: var(--fg); color: var(--bg); } .sm.bad { color: var(--red); }
+#mapCard .lv { margin-top: 12px; } #mapCard .lv .sm { height: 38px; padding: 0 8px; font-size: 13.5px; display: flex; align-items: center; justify-content: center; } #mapCard .lv .sm.on, #mapCard .way .sm.on { background: var(--fg); color: var(--bg); }
+#mapCard .way { margin-top: 10px; } #mapCard .way .sm { height: 38px; font-size: 13.5px; padding: 0 6px; } #mapCard .rt { margin-top: 12px; } #mapCard .rt .sm { height: 40px; }
+#mapCard .steps { max-height: 34vh; overflow-y: auto; margin-top: 8px; padding-right: 10px; } #mapCard .steps div { display: flex; align-items: baseline; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; } #mapCard .steps div:last-child { border: 0; } #mapCard .steps span { flex: 1; } #mapCard .steps small { color: var(--muted); font-size: 12.5px; white-space: nowrap; } #mapCard .warn { color: var(--amber); }
+#mapCard .src { font-size: 11.5px; margin-top: 8px; color: var(--muted); } #mapCard .src a { color: inherit; }
 .foot { margin-top: 30px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
 .jv { width: 30px; height: 30px; border-radius: 9px; background: #1C7ED6; flex: none; } .dot.brk { background: var(--amber); }

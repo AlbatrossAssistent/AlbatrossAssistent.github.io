@@ -143,3 +143,17 @@ test("the whole world (world.png): sea, land and mountains where they are, and t
   const sea = px(3, 4), low = px(9, 4), high = px(12, 4); assert.ok(sea[2] > sea[0] && sea[3] === 0); assert.ok(low[1] > low[0] && low[1] > low[2] && low[3] > 128); assert.ok(high[0] > 200 && high[3] === 255);
   assert.ok(px(7, 4)[3] > 0 && px(7, 4)[3] < 128 && px(8, 4)[3] > 128); close(G.treeLine(46, 10), 1940, 1); assert.ok(G.treeLine(80, 0) >= 350);
 });
+test("the way on pistes and lifts: downhill only, at the level chosen, the gondola also down", () => {
+  const R = require(A + "route.js"), h = (x, y) => y;                             // the mountain rises to the north
+  const up = (id, type) => ({ id, name: "Lift " + id, type, line: [[0, 0], [0, 2000]], len: 2000 });
+  const o = (type) => ({ lifts: [up(1, type)], runs: [{ name: "Easy", diff: "easy", line: [[0, 2000], [600, 1000], [0, 0]] }, { name: "Steep", diff: "advanced", line: [[0, 0], [40, 2000]] }] });   // the steep one drawn uphill
+  const g = R.graph(o("chair_lift"), null, h), top = { x: 0, y: 2000 };
+  let r = R.find(g, [0, -30], top, 3); assert.deepEqual(r.steps.map((s) => s.kind + ":" + s.name), ["lift:Lift 1"]); close(r.secs, 60 + 2000 / 4.5, 30);
+  r = R.find(g, [0, 2000], { x: 0, y: 0 }, 3); assert.ok(r.steps.some((s) => s.name === "Steep") && r.len < 2200);                      // turned downhill by the heights, and quicker
+  r = R.find(g, [0, 2000], { x: 0, y: 0 }, 1); assert.deepEqual(r.steps.map((s) => s.name), ["Easy"]); assert.ok(r.len > 2000);
+  assert.equal(R.find(g, [0, 2000], { x: 0, y: 0 }, 0), null, "no green piste, and a chairlift doesn't go down");
+  r = R.find(R.graph(o("gondola"), null, h), [0, 2000], { x: 0, y: 0 }, 0); assert.equal(r.steps[0].kind, "lift"); assert.equal(r.steps[0].down, true);
+  r = R.find(g, [0, -30], { lift: 1 }, 0); assert.ok(r && r.secs < 60, "to a lift: to its valley station");
+  assert.equal(R.find(g, [9000, 9000], top, 3), null, "too far from any piste or lift");
+  for (const [d, k] of [["novice", 0], ["easy", 1], ["intermediate", 2], ["advanced", 3], ["freeride", 3], ["", 2]]) assert.equal(R.rank(d), k);
+});

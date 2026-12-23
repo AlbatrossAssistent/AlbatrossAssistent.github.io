@@ -10,8 +10,8 @@
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
-  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
-  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0xf1f3f5, expert: 0xf1f3f5, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
+  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, edge: [1, 1, 1], route: 0xf76707, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
+  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, edge: [0.93, 0.94, 0.96], route: 0xff8a1e, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
 };
 // how a lift of each kind looks: pylon height, distance between pylons, sag of the cable (share of the span), half the track
 // width, metres between carriers, speed for the animation, carrier (shape), its size
@@ -68,8 +68,8 @@ void main() {
   if (a.w > n) a.z = q.z / q.w * a.w; a.z -= bias * a.w; gl_Position = a; vC = color; vAt = at; vS = side.x;
 }`;
 const LINE_F = `
-uniform float alpha, dash, until, fade; uniform vec3 paper, fogC; uniform vec2 fog; varying vec3 vC; varying float vAt, vS, vD;
-void main() { if (vAt > until) discard; if (dash > 0. && fract(vAt / dash) > .55) discard; float e = abs(vS), w = fwidth(vS) * 1.4; gl_FragColor = vec4(mix(mix(vC, paper, fade), fogC, smoothstep(fog.x, fog.y, vD)), alpha * (1. - smoothstep(1. - w, 1., e))); }`;
+uniform float alpha, dash, until, fade, ring; uniform vec3 paper, fogC, ringC; uniform vec2 fog; varying vec3 vC; varying float vAt, vS, vD;
+void main() { if (vAt > until) discard; if (dash > 0. && fract(vAt / dash) > .55) discard; float e = abs(vS), w = fwidth(vS) * 1.4; vec3 c = ring > 0. ? mix(vC, ringC, smoothstep(ring - w, ring + w, e)) : vC; gl_FragColor = vec4(mix(mix(c, paper, fade), fogC, smoothstep(fog.x, fog.y, vD)), alpha * (1. - smoothstep(1. - w, 1., e))); }`;
 /** what all materials share: the haze in the distance */
 const HAZE = { c: { value: new T.Vector3(1, 1, 1) }, r: { value: new T.Vector2(1e6, 2e6) } };
 /** strips: [{p: [[x,y,z]…], off?: [[x,y,z]…], at?: […], cell?: […], col: (i) => [r,g,b]}]; cell: which part of its tile each piece is in */
@@ -81,7 +81,7 @@ function lineMesh(strips, o) {
     if (cells) cells[q] = s.cell[i - 1]; q++;
   }
   const g = new T.BufferGeometry(), f = (k, a, w) => g.setAttribute(k, new T.BufferAttribute(a, w)); f("position", pos, 3); f("other", oth, 3); f("off", off, 3); f("offo", offo, 3); f("side", side, 2); f("color", col, 3); f("at", at, 1); g.setIndex(segIndex(m, cells, null));
-  const u = { res: { value: new T.Vector2(1, 1) }, px: { value: o.px }, world: { value: o.world || 0 }, scale: { value: 1 }, bias: { value: o.bias || 0 }, pull: { value: o.pull || 0 }, alpha: { value: o.alpha == null ? 1 : o.alpha }, dash: { value: o.dash || 0 }, until: { value: 1e12 }, most: { value: 9 }, fade: { value: 0 }, paper: { value: new T.Color(.5, .5, .5) }, fogC: HAZE.c, fog: HAZE.r };
+  const u = { res: { value: new T.Vector2(1, 1) }, px: { value: o.px }, world: { value: o.world || 0 }, scale: { value: 1 }, bias: { value: o.bias || 0 }, pull: { value: o.pull || 0 }, alpha: { value: o.alpha == null ? 1 : o.alpha }, dash: { value: o.dash || 0 }, until: { value: 1e12 }, most: { value: 9 }, fade: { value: 0 }, paper: { value: new T.Color(.5, .5, .5) }, ring: { value: o.ring || 0 }, ringC: { value: new T.Vector3(...(o.ringC || [1, 1, 1])) }, fogC: HAZE.c, fog: HAZE.r };
   const M = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: LINE_V, fragmentShader: LINE_F, transparent: true, depthWrite: false, side: T.DoubleSide, depthTest: o.depth !== false }));
   M.frustumCulled = false; M.renderOrder = o.order || 1; M.userData = { line: o, m, cells }; return M;
 }
@@ -286,6 +286,7 @@ class Map3D {
     }
     return out.filter((r) => r.length > 1);
   }
+  black(d) { return d === "advanced" || d === "expert" || d === "extreme"; }
   runHex(d) { return rgb(this.C.runs[d] != null ? this.C.runs[d] : this.C.runs[""]); }
   async makeNear(k, i, j, now) {
     if (now - (this.failed.get("n" + k) || -1e9) < 6000) return; this.making = true; let c = null;
@@ -296,10 +297,11 @@ class Map3D {
       // the ground under all of it has to be here first
       const need = new Map([[k, [i, j]]]); for (const l of mine) for (let a = Math.floor(l.b[0] / L.a); a <= Math.floor(l.b[2] / L.a); a++) for (let b = Math.floor(l.b[1] / L.b); b <= Math.floor(l.b[3] / L.b); b++) if (this.has(2, a, b)) need.set(KEY(a, b), [a, b]);
       await Promise.all([...need.values()].map(([a, b]) => this.load(2, a, b)));
-      c = this.chunk(2, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), strips = [[], []];
-      for (const r of got.runs) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 24, 2, box)) strips[r.area ? 0 : 1].push({ p, col: () => col }); }
+      c = this.chunk(2, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), strips = [[], [], []];
+      for (const r of got.runs) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 24, 2, box)) strips[r.area ? 0 : this.black(r.diff) ? 2 : 1].push({ p, col: () => col }); }
       if (strips[0].length) this.line(c, strips[0], { px: 1, world: 1.5, alpha: .22, bias: .00025, order: 1 });
       if (strips[1].length) this.line(c, strips[1], { px: 1.7, world: 6, bias: .0003, order: 2, run: true });
+      if (strips[2].length) this.line(c, strips[2], { px: 3.8, world: 10, bias: .0003, order: 2, run: true, ring: .36, ringC: this.C.edge });
       this.buildLifts(c, mine.map((l) => Area.lift(l, pts(l.g), pts(l.y), c.h)).filter(Boolean)); this.labelsOf(c, got, pts);
       this.near.set(k, c); this.fade(); this.picked = 0;
     } catch (e) { if (c) this.forget(c); this.failed.set("n" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lifts", e); }
@@ -310,10 +312,10 @@ class Map3D {
     try {
       const L = Ground.LV[1], box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b], z = this.has(1, i, j) ? 1 : 0, got = Area.within(await this.o.pieces(Area.pieceNames(...box)), box);
       await this.load(z, z ? i : Math.floor(i / 4), z ? j : Math.floor(j / 4));
-      c = this.chunk(1, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), runs = [], lifts = [];
-      for (const r of got.runs) if (!r.area) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 130, 5, box)) runs.push({ p, cell: p.cell, col: () => col }); }
+      c = this.chunk(1, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), runs = [], lifts = [], blacks = [];
+      for (const r of got.runs) if (!r.area) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 130, 5, box)) (this.black(r.diff) ? blacks : runs).push({ p, cell: p.cell, col: () => col }); }
       for (const l of got.lifts) if (l.type !== "magic_carpet") { const col = rgb(this.C.types[group(l.type)]); for (const p of this.drape(c, pts(l.g), 220, 14, box)) lifts.push({ p, cell: p.cell, col: () => col }); }
-      if (runs.length) this.line(c, runs, { px: 1.5, world: 6, order: 2, run: true, pull: 60, far: true }); if (lifts.length) this.line(c, lifts, { px: 1.7, world: 2, order: 3, pull: 70, far: true });
+      if (runs.length) this.line(c, runs, { px: 1.5, world: 6, order: 2, run: true, pull: 60, far: true }); if (blacks.length) this.line(c, blacks, { px: 3.2, world: 10, order: 2, run: true, pull: 60, far: true, ring: .36, ringC: this.C.edge }); if (lifts.length) this.line(c, lifts, { px: 1.7, world: 2, order: 3, pull: 70, far: true });
       this.far.set(k, c); this.fade(); this.picked = 0;
     } catch (e) { if (c) this.forget(c); this.failed.set("f" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lines", e); }
     this.drawing = false;
@@ -415,6 +417,23 @@ class Map3D {
     if (good(up).length) this.line(t, good(up), { px: 1.6, world: 2, bias: .0006, order: 5, pull: 8 }); if (good(ski).length) this.line(t, good(ski), { px: 3.2, world: 5, bias: .0007, order: 6, pull: 10 });
     this.until(this.upto); this.fade(); this.dirty = 2;
   }
+  /** the way somewhere: [[lat, lon, kind]…] (kind: run, lift, walk, car, bus); null takes it away */
+  setRoute(pts) {
+    if (this.route) { this.forget(this.route); this.route = null; } this.dirty = 2; if (!pts || pts.length < 2) return;
+    const m = pts[pts.length >> 1], P = Area.proj(m[0], m[1]), t = { lat: m[0], lon: m[1], group: new T.Group(), lines: [] }, col = rgb(this.C.route), strips = [];
+    const hy = (lat, lon) => { const g = this.ground(lat, lon); return g == null ? this.wh(lat, lon) : g; }; let cur = null, kind = null;
+    for (let i = 0; i < pts.length; i++) {
+      const [lat, lon, k] = pts[i], p = P.xy(lat, lon), q = i ? P.xy(pts[i - 1][0], pts[i - 1][1]) : p, n = i ? Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / (k === "car" || k === "bus" ? 300 : 25))) : 1, up = k === "lift" ? 10 : 4;
+      if (!cur || (k === "lift") !== (kind === "lift")) { const last = cur && cur.p[cur.p.length - 1]; cur = { p: last ? [last] : [], col: () => col }; strips.push(cur); kind = k; }
+      for (let s = i ? 1 : 0; s <= n; s++) { const x = q[0] + (p[0] - q[0]) * s / n, y = q[1] + (p[1] - q[1]) * s / n, g = P.ll(x, y), h = k === "lift" ? (hy(...P.ll(...q)) * (1 - s / n) + hy(lat, lon) * s / n) : hy(g[0], g[1]); cur.p.push([x, h + up, -y]); }
+    }
+    this.scene.add(t.group); this.route = this.place(t); this.line(t, strips.filter((s) => s.p.length > 1), { px: 5, world: 14, bias: .0009, order: 7, pull: 14, ring: .5, ringC: this.C.edge }); this.fade(); this.dirty = 2;
+  }
+  /** shows all of a route */
+  frameRoute(pts) {
+    const P = Area.proj(pts[0][0], pts[0][1]), q = pts.map((p) => P.xy(p[0], p[1])), b = Area.bounds(q), c = P.ll((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    this.go({ lat: c[0], lon: c[1], dist: Math.max(1800, Math.max(b[2] - b[0], (b[3] - b[1]) * 1.3) * .75 / Math.tan(this.cam.fov / 2 * RAD) / Math.min(1, this.cam.aspect)), tilt: 52 });
+  }
   /** draws the track only up to the i-th position (the replay) */
   until(i) { this.upto = i; for (const m of this.track ? this.track.lines : []) m.material.uniforms.until.value = i == null ? 1e12 : i; this.dirty = 2; }
   frameTrack(now) {
@@ -509,8 +528,8 @@ class Map3D {
     for (const l of this.up || []) if (l.area && l.on && Math.abs(l.sx - X) < Math.min(170, l.t.length * 6.4 + 26) / 2 + 6 && Y > l.sy - 34 && Y < l.sy + 12) return this.onTap({ area: l.area });
     const at = (c, x, h, y) => { v.set(c.ox + x * c.sx, h, c.oz - y).project(this.cam); return v.z < 1 ? [(v.x + 1) / 2 * this.W, (1 - v.y) / 2 * this.H] : null; };
     if (this.at.dist < 13500) for (const c of this.near.values()) if (c.group.visible) {
-      for (const p of c.places) { if (!p.slope && this.at.dist > 2200) continue; const q = at(c, p.x0, p.g + 5, p.y0); if (q) { const d = Math.hypot(q[0] - X, q[1] - Y - 10); if (d < bd) { bd = d; best = { place: p }; } } }
-      for (const o of c.lifts) { let a = null; for (let i = 0; i <= 12; i++) { const p = Area.along(o.L.line, o.s, o.len * i / 12), q = at(c, p[0], c.h(p[0], p[1]) + (o.k.up || 2) * this.s, p[1]); if (a && q) { const dx = q[0] - a[0], dy = q[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / l)), d = Math.hypot(X - a[0] - t * dx, Y - a[1] - t * dy) + 4; if (d < bd) { bd = d; best = { lift: o.L }; } } a = q; } }
+      for (const p of c.places) { if (!p.slope && this.at.dist > 2200) continue; const q = at(c, p.x0, p.g + 5, p.y0); if (q) { const d = Math.hypot(q[0] - X, q[1] - Y - 10); if (d < bd) { bd = d; best = { place: p, at: c.P.ll(p.x0, p.y0) }; } } }
+      for (const o of c.lifts) { let a = null; for (let i = 0; i <= 12; i++) { const p = Area.along(o.L.line, o.s, o.len * i / 12), q = at(c, p[0], c.h(p[0], p[1]) + (o.k.up || 2) * this.s, p[1]); if (a && q) { const dx = q[0] - a[0], dy = q[1] - a[1], l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / l)), d = Math.hypot(X - a[0] - t * dx, Y - a[1] - t * dy) + 4; if (d < bd) { bd = d; best = { lift: o.L, at: c.P.ll(...o.L.line[0]), top: c.P.ll(...o.L.line[o.L.line.length - 1]) }; } } a = q; } }
     }
     this.onTap(best);
   }

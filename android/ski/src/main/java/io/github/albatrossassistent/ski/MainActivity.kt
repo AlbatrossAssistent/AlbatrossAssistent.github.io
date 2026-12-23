@@ -213,6 +213,13 @@ class MainActivity : Activity() {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
                 p.size == 3 && p[1] == "piece" && (p[2] == "index" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
+                // the way by car (FOSSGIS' routing server, OpenStreetMap) and by bus and train (Transitous): only the two places are sent
+                p.size == 2 && p[1] == "drive" && PLACE.matches(u.getQueryParameter("from") ?: "") && PLACE.matches(u.getQueryParameter("to") ?: "") -> {
+                    val (a, b) = listOf("from", "to").map { k -> u.getQueryParameter(k)!!.split(",") }
+                    Triple("https://routing.openstreetmap.de/routed-car/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=polyline6", "application/json", 25_000)
+                }
+                p.size == 2 && p[1] == "transit" && PLACE.matches(u.getQueryParameter("from") ?: "") && PLACE.matches(u.getQueryParameter("to") ?: "") ->
+                    Triple("https://api.transitous.org/api/v5/plan?fromPlace=" + q("from") + "&toPlace=" + q("to"), "application/json", 30_000)
                 p.size == 2 && p[1] == "search" -> Triple("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=" + q("q"), "application/json", 20_000)
                 else -> return fail(404)
             }
@@ -226,9 +233,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "world.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "world.png")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
+        private val PLACE = Regex("""-?\d{1,2}(\.\d{1,6})?,-?\d{1,3}(\.\d{1,6})?""")
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
         private val GROUND = Regex("""[012]_-?\d{1,5}_-?\d{1,5}""")
     }
