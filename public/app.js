@@ -8500,8 +8500,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-23.1";
+const APP_VERSION = "2026-12-23.2";
 const WHATS_NEW = [
+  ["2026-12-23.2", ["Tasks: open a session to read the whole conversation, and answer Claude right there. Claude only changes files when you allow it"]],
   ["2026-12-23.1", ["New page Tasks: every Claude session on your PC and everything you asked for, with what is working, answered, failed or waiting for you. It fills itself, and you tick what is really done"]],
   ["2026-12-22.2", ["The PC saves downloads, pictures and received files in the Downloads folder Windows uses, also when you moved it to another drive. Files already in the old folder stay there and stay visible until you move them"]],
   ["2026-12-22.1", ["Answers no longer keep showing as loading after they are done on your PC: a connection that went quiet (a phone slept, the network switched) is dropped and picked up again within seconds, and right away when you come back to the app"]],

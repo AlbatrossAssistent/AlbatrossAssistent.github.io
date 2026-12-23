@@ -1948,6 +1948,16 @@ body.tasks-view .messages, body.tasks-view .composer, body.tasks-view #home, bod
 .tk-find { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); background: color-mix(in srgb, var(--fg) 5%, transparent); color: var(--fg); font: inherit; }
 .tk-tools select { width: auto; } .tk-empty, .tk-note { color: var(--muted); font-size: 14px; } .tk-note { margin: 0; padding: 0 18px; }
 #tkMore { margin-top: 10px; }
+.tk-title { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-weight: 600; text-align: left; cursor: pointer; } .tk-title:hover, .tk-title:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.tk-main small .tk-link { max-width: 100%; text-align: left; }
+.tk-head { display: flex; align-items: center; gap: 12px; } .tk-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.tk-line { padding: 12px 0; overflow-wrap: anywhere; } .tk-line > small { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12.5px; } .tk-line > small b { color: var(--fg); font-weight: 600; }
+.tk-from-you { margin: 6px 0; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--fg) 7%, transparent); } .tk-said { white-space: pre-wrap; }
+.tk-line .md { max-width: 72ch; } .tk-line .md pre, .tk-line .md .code { max-width: 100%; overflow-x: auto; }
+.tk-aside { margin: 4px 0; color: var(--muted); font-size: 12.5px; } .tk-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .tk-picks .btn { white-space: normal; text-align: left; }
+.tk-answer textarea { display: block; width: 100%; min-height: 76px; margin: 8px 0 12px; padding: 10px 14px; resize: vertical; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); background: color-mix(in srgb, var(--fg) 4%, transparent); color: var(--fg); font: inherit; font-size: 16px; box-sizing: border-box; }
+.tk-answer #tkHow { margin: 0; color: var(--muted); font-size: 14px; } .tk-answer #tkHow.bad { color: var(--fg); font-weight: 600; } .tk-answer .tk-tools { margin: 0; }
+.tk-work { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; cursor: pointer; } .tk-work input { width: 18px; height: 18px; flex: none; margin: 0; }
 @media (max-width: 560px) { .tk-row { flex-wrap: wrap; } .tk-row .tk-main { flex-basis: calc(100% - 40px); } .tk-row > .tk-pill { order: 3; margin-left: 38px; } .tk-row > .tk-main:first-child ~ .tk-pill { margin-left: 0; } }
 
 /* ---------- Home: the AI launchpad and manual tools ---------- */

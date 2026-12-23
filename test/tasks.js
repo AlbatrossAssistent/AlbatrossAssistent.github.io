@@ -83,3 +83,52 @@ test("keys are hidden, Claude's files stay untouched, and a PC without Claude sa
   assert.equal(fs.readFileSync(file("s"), "utf8"), before); assert.equal(fs.existsSync(path.join(dir, "tasks.json")), false);
   where.claude = path.join(dir, "nothing"); assert.equal((await look(make())).none, true);
 });
+
+// ---------- reading and answering ----------
+// stands in for Claude's program: writes what it was asked and an answer into the conversation, like the real one does
+const FAKE = `const fs=require("fs"),path=require("path"),a=process.argv.slice(2),v=(k)=>a[a.indexOf(k)+1];let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const m=JSON.parse(s),d=process.env.FAKE_DIR,from=path.join(d,v("--resume")+".jsonl"),to=a.includes("--fork-session")?path.join(d,v("--session-id")+".jsonl"):from;
+fs.writeFileSync(path.join(d,"..","args.json"),JSON.stringify(a));if(m.message.content[0].text==="wait"){setInterval(()=>{},1e3);return}
+if(m.message.content[0].text==="break"){console.log(JSON.stringify({type:"result",is_error:true,result:"limit reached"}));process.exit(1)}
+if(to!==from)fs.copyFileSync(from,to);const t=()=>new Date().toISOString();
+fs.appendFileSync(to,JSON.stringify({type:"user",uuid:m.uuid,timestamp:t(),promptSource:"sdk",message:m.message})+"\\n"+JSON.stringify({type:"assistant",uuid:"x"+m.uuid,timestamp:t(),message:{stop_reason:"end_turn",content:[{type:"text",text:"got it"}]}})+"\\n");
+console.log(JSON.stringify({type:"result",is_error:false,result:"got it",permission_denials:[{}]}))})`;
+const ready = () => { const f = path.join(dir, "fake.js"); fs.writeFileSync(f, FAKE); process.env.FAKE_DIR = path.join(where.claude, "projects", "C--X"); where.exe = process.execPath; where.args = [f]; return make(); };
+const ask = async (t, o) => t.handle("POST", JSON.stringify(o));
+const settle = async (t, id) => { for (let i = 0; i < 100; i++) { const [, r] = await ask(t, { action: "read", id }); if (r.way !== "ours") return r; await new Promise((r) => setTimeout(r, 50)); } throw new Error("never finished"); };
+const here = (o) => ({ ...o, cwd: dir });
+
+test("a conversation is read in pages, with everything said and nothing twice", async () => {
+  const l = []; for (let i = 0; i < 40; i++) l.push(human(i * 2, "ask " + i), end(i * 2 + 1, "answer " + i + "\n\n- **point**"));
+  write("s", ...l, { type: "user", uuid: "p", timestamp: at(90), isMeta: true, origin: { kind: "peer" }, message: { content: "from elsewhere" } }); app("s"); const t = make(); await t.scan();
+  let [, r] = await ask(t, { action: "read", id: "local_s" });
+  assert.equal(r.total, 81); assert.equal(r.items.length, 30); assert.deepEqual(r.items.at(-1).k, "session"); assert.equal(r.items.at(-1).text, undefined);
+  assert.equal(r.items.at(-2).text, "answer 39\n\n- **point**");
+  assert.equal((await ask(t, { action: "read", id: "local_s", sig: r.sig, from: r.from }))[1].same, true);
+  [, r] = await ask(t, { action: "read", id: "local_s", from: 0 }); assert.equal(r.items.length, 81); assert.equal(r.items[0].text, "ask 0");
+  assert.equal((await ask(t, { action: "read", id: "nobody" }))[0], 404);
+});
+test("an answer goes on in a closed session, counts as a request, and files stay locked unless allowed", async () => {
+  write("s", human(1, "one"), end(2)); app("s", here()); const t = ready(); await t.scan();
+  assert.equal((await ask(t, { action: "answer", id: "local_s", text: "go on" }))[0], 200);
+  const r = await settle(t, "local_s"); assert.deepEqual(r.items.slice(-2).map((x) => [x.k, x.text]), [["you", "go on"], ["claude", "got it"]]); assert.equal(r.skipped, 1);
+  const args = () => JSON.parse(fs.readFileSync(path.join(where.claude, "projects", "args.json"), "utf8"));
+  assert.equal(args()[args().indexOf("--permission-mode") + 1], "manual"); assert.ok(!args().some((a) => /bypass|skip-permissions|go on/.test(a)));
+  await ask(t, { action: "answer", id: "local_s", text: "now write", work: true }); await settle(t, "local_s"); assert.equal(args()[args().indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(states(await look(make()))["go on"], "answered");      // still known as the person's after a restart
+});
+test("a session that is open in Claude is never written to: only a copy, and only when agreed", async () => {
+  write("s", human(1, "one"), end(2)); app("s", here()); live("s", "idle"); const t = ready(); await t.scan(); const before = fs.readFileSync(file("s"), "utf8");
+  assert.equal((await ask(t, { action: "answer", id: "local_s", text: "hi" }))[0], 409);
+  const [code, a] = await ask(t, { action: "answer", id: "local_s", text: "hi", copy: true }); assert.equal(code, 200); assert.notEqual(a.id, "local_s");
+  const r = await settle(t, a.id); assert.equal(r.title, "T s (copy)"); assert.equal(r.items.at(-1).text, "got it"); assert.equal(fs.readFileSync(file("s"), "utf8"), before);
+  live("s", "busy"); assert.equal((await ask(t, { action: "answer", id: "local_s", text: "hi", copy: true }))[0], 409);
+});
+test("errors are shown, an answer can be stopped, and empty or homeless ones are refused", async () => {
+  write("s", human(1, "one"), end(2)); app("s", here()); const t = ready(); await t.scan();
+  assert.equal((await ask(t, { action: "answer", id: "local_s", text: "  " }))[0], 400);
+  await ask(t, { action: "answer", id: "local_s", text: "break" }); assert.equal((await settle(t, "local_s")).problem, "limit reached");
+  await ask(t, { action: "answer", id: "local_s", text: "wait" }); let [, r] = await ask(t, { action: "read", id: "local_s" }); assert.equal(r.way, "ours"); assert.equal(r.sending, "wait");
+  assert.equal((await ask(t, { action: "answer", id: "local_s", text: "second" }))[0], 409);
+  await ask(t, { action: "stop", id: "local_s" }); assert.equal((await settle(t, "local_s")).problem, "");
+  write("g", human(1, "g"), end(2)); app("g", { cwd: path.join(dir, "gone") }); await t.scan(); assert.equal((await ask(t, { action: "answer", id: "local_g", text: "x" }))[0], 409);
+});
