@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? "" :
 const api = window.Ski, ask = (f, ...a) => { try { return JSON.parse(api[f](...a) || "null"); } catch { return null; } };
 const light = new URLSearchParams(location.search).get("theme") === "light"; document.documentElement.classList.toggle("light", light);
 const U = { view: "ski", st: ask("state") || {}, areas: ask("areas") || [], mph: api.pref("mph") === "1", live: null, day: null, sel: null, sure: false, found: null };
-const VER = 4;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
+const VER = 5;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
 
 // ---------- words and numbers ----------
 const kmh = (v) => Math.round(v * (U.mph ? 2.23694 : 3.6)), su = () => (U.mph ? "mph" : "km/h");
@@ -105,7 +105,56 @@ async function readDay(id, old) {
   return { id, size: from + end, fixes: all, named: !!w, areaName: w ? Area.areaName(w.m.lifts.filter((l) => rode.has(l.id))) || Area.areaName(w.m.lifts) : "", d };
 }
 const An = (t) => Analyze.parse(t);
-function sum(x) { const s = x.d.stats; return { ver: VER, size: x.size, name: x.areaName, max: s.max, drop: s.drop, far: s.far, runs: s.runs, lifts: s.lifts, start: s.start, end: s.end, top: s.top, food: s.time.food, lift: s.time.lift, run: s.time.run }; }
+function sum(x) { const s = x.d.stats; return Object.assign({ ver: VER, size: x.size, name: x.areaName, max: s.max, drop: s.drop, far: s.far, runs: s.runs, lifts: s.lifts, start: s.start, end: s.end, top: s.top, food: s.time.food, lift: s.time.lift, run: s.time.run }, more(x)); }
+const COLOURS = [["novice", "Green"], ["easy", "Blue"], ["intermediate", "Red"], ["advanced", "Black"], ["other", "Unknown"]];
+const dk = (d) => (d === "expert" || d === "extreme" || d === "freeride" ? "advanced" : COLOURS.some((c) => c[0] === d) ? d : "other");
+const runName = (r) => (r && r.names && r.names.length ? r.names.map(piste).join(", ") : "");
+/** a day's records: where the top speed was, the longest and steepest runs, metres up by lift, the pistes and lifts by name */
+function more(x) {
+  const s = x.d.stats, D = x.d.D, runs = x.d.segs.filter((q) => q.type === "run"), lifts = x.d.segs.filter((q) => q.type === "lift");
+  const best = (f) => runs.reduce((m, r) => (!m || f(r) > f(m) ? r : m), null), one = (r, v) => r && { v, name: runName(r), t: r.t0, diff: dk(r.diff) };
+  const fast = runs.find((r) => r.maxAt === s.maxAt) || best((r) => r.max), long = best((r) => r.far), steep = best((r) => r.drop), quick = best((r) => r.avg);
+  const diff = {}, liftN = {}, runN = {}; for (const r of runs) { const k = dk(r.diff); diff[k] = (diff[k] || 0) + r.far; for (const n of new Set(r.names)) runN[n] = (runN[n] || 0) + 1; }
+  for (const l of lifts) if (l.name) liftN[l.name] = (liftN[l.name] || 0) + 1;
+  let low = Infinity; for (let i = 0; i < D.n; i++) if (D.h[i] < low) low = D.h[i];
+  return { maxName: runName(fast), maxT: D.n ? D.t[Math.min(D.n - 1, s.maxAt)] : 0, maxAt: s.maxAt, longest: one(long, long && long.far), steep: one(steep, steep && steep.drop), quick: one(quick, quick && quick.avg),
+    up: lifts.reduce((a, l) => a + (l.down ? 0 : Math.max(0, l.rise || 0)), 0), queue: s.time.queue, avg: runs.reduce((a, r) => a + r.far, 0) / Math.max(1, runs.reduce((a, r) => a + Math.max(1, r.dur - r.idle), 0)), diff, liftN, runN, low: isFinite(low) ? Math.round(low) : 0 };
+}
+const rec = (k, v, sub, attr) => `<${attr ? "button" : "div"} class="row"${attr ? " " + attr : ""}><div><b>${k}</b>${sub ? `<small>${sub}</small>` : ""}</div><div class="n">${v}</div></${attr ? "button" : "div"}>`;
+const wh = (a) => esc(a.filter(Boolean).join(" · "));
+/** km on each colour of piste, as a bar */
+function colours(diff) {
+  const all = COLOURS.map(([k, n]) => [k, n, diff[k] || 0]).filter((c) => c[2] > 0), tot = all.reduce((a, c) => a + c[2], 0); if (!tot) return "";
+  return `<div class="split">${all.map((c) => `<i class="${c[0]}" style="flex:${c[2].toFixed(0)}"></i>`).join("")}</div><div class="leg">${all.map((c) => `<div><i class="${c[0]}"></i>${c[1]}<b>${txt(far(c[2]))}</b></div>`).join("")}</div>`;
+}
+/** the records of one day; the top speed opens the replay at that moment */
+function dayRecords(x) {
+  const s = x.d.stats, m = more(x); if (!s.runs) return "";
+  return `<h2>Records</h2>` + rec("Top speed", kmh(s.max) + " " + su(), wh([m.maxName, "at " + clock(m.maxT)]), x.d.D.n > 1 ? `data-at="${m.maxAt}"` : "")
+    + (m.longest ? rec("Longest run", txt(far(m.longest.v)), wh([m.longest.name, "at " + clock(m.longest.t)])) : "")
+    + (m.steep ? rec("Most vertical in one run", txt(high(m.steep.v)), wh([m.steep.name, "at " + clock(m.steep.t)])) : "")
+    + (m.quick ? rec("Fastest run on average", kmh(m.quick.v) + " " + su(), wh([m.quick.name, "at " + clock(m.quick.t)])) : "")
+    + rec("Average speed on skis", kmh(m.avg) + " " + su(), "while moving")
+    + (m.up ? rec("Up by lift", txt(high(m.up))) : "") + (m.queue >= 60 ? rec("Waiting at lifts", mins(m.queue)) : "") + (m.low ? rec("Lowest point", txt(high(m.low))) : "")
+    + (Object.keys(m.diff).length ? `<h2>Pistes by colour</h2>` + colours(m.diff) : "");
+}
+/** everything ever recorded */
+function allTime(days) {
+  const S = days.filter((d) => d.sum && d.sum.ver === VER); if (!S.length) return "";
+  const add = (f) => S.reduce((a, d) => a + (d.sum[f] || 0), 0), top = (f) => S.reduce((m, d) => (!m || (d.sum[f] || 0) > (m.sum[f] || 0) ? d : m), null);
+  const most = (k) => { const n = {}; for (const d of S) for (const [a, c] of Object.entries(d.sum[k] || {})) n[a] = (n[a] || 0) + c; return Object.entries(n).sort((a, b) => b[1] - a[1])[0]; };
+  const runBest = (k) => S.reduce((m, d) => (d.sum[k] && (!m || d.sum[k].v > m.r.v) ? { d, r: d.sum[k] } : m), null);
+  const diff = {}; for (const d of S) for (const [k, v] of Object.entries(d.sum.diff || {})) diff[k] = (diff[k] || 0) + v;
+  const fast = top("max"), big = top("drop"), farD = top("far"), many = top("runs"), long = runBest("longest"), lift = most("liftN"), run = most("runN"), areas = new Set(S.map((d) => d.sum.name).filter(Boolean));
+  const on = (d) => `data-day="${esc(d.id)}"`, day = (d) => date(d.id).replace(/^\w+, /, "");
+  return `<h2>All time</h2><div class="nums" style="margin-top:12px"><div><b>${days.length}</b>${days.length === 1 ? "Day" : "Days"}</div><div><b>${nu(high(add("drop")))}</b>Vertical</div><div><b>${nu(far(add("far")))}</b>Distance</div><div><b>${add("runs")}</b>Runs</div><div><b>${add("lifts")}</b>Lifts</div><div><b>${kmh(fast.sum.max)}<i>${su()}</i></b>Top speed</div><div><b>${Math.round(add("run") / 360) / 10}<i>h</i></b>On skis</div><div><b>${nu(high(add("up")))}</b>Up by lift</div><div><b>${areas.size}</b>${areas.size === 1 ? "Ski area" : "Ski areas"}</div></div><div style="margin-top:14px">`
+    + rec("Top speed", kmh(fast.sum.max) + " " + su(), wh([fast.sum.maxName, fast.sum.name, day(fast)]), on(fast))
+    + rec("Biggest day", txt(high(big.sum.drop)), wh([big.sum.name, day(big)]), on(big)) + rec("Longest day", txt(far(farD.sum.far)), wh([farD.sum.name, day(farD)]), on(farD))
+    + rec("Most runs in a day", String(many.sum.runs), wh([many.sum.name, day(many)]), on(many)) + (long ? rec("Longest run", txt(far(long.r.v)), wh([long.r.name, long.d.sum.name, day(long.d)]), on(long.d)) : "")
+    + (lift ? rec("Most ridden lift", lift[1] + (lift[1] === 1 ? " ride" : " rides"), esc(lift[0])) : "") + (run ? rec("Favourite piste", run[1] + (run[1] === 1 ? " run" : " runs"), esc(piste(run[0]))) : "")
+    + (add("queue") >= 60 ? rec("Waiting at lifts", mins(add("queue"))) : "") + (add("food") >= 60 ? rec("Time in restaurants", mins(add("food"))) : "")
+    + `</div>` + (Object.keys(diff).length ? `<h2>Pistes by colour</h2>` + colours(diff) : "");
+}
 let busyLive = false, liveAt = 0, liveGap = 4000;
 async function live(force) {
   if (!U.st.id || busyLive || document.hidden || (!force && Date.now() - liveAt < liveGap)) return; busyLive = true; liveAt = Date.now();
@@ -197,6 +246,7 @@ function logHtml() {
   for (const d of days) { const k = season(d.id); by.set(k, (by.get(k) || []).concat(d)); }
   let h = `<header><b>Logbook</b><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
   if (!days.length) return h + `<div class="note" style="margin-top:28px">Your days on the mountain will be here, each with its runs, lifts, restaurants and a 3D replay.</div>`;
+  h += allTime(days);
   for (const [k, list] of by) {
     const S = list.map((d) => d.sum).filter(Boolean), add = (f) => S.reduce((a, s) => a + (s[f] || 0), 0);
     h += `<h2>Season ${k}</h2><div class="nums" style="margin-top:12px"><div><b>${list.length}</b>${list.length === 1 ? "Day" : "Days"}</div><div><b>${nu(high(add("drop")))}</b>Vertical</div><div><b>${nu(far(add("far")))}</b>Distance</div><div><b>${add("runs")}</b>Runs</div><div><b>${add("lifts")}</b>Lifts</div><div><b>${kmh(Math.max(0, ...S.map((s) => s.max)))}<i>${su()}</i></b>Top speed</div></div><div style="margin-top:20px">`;
@@ -214,7 +264,7 @@ function dayHtml() {
   const s = x.d.stats, lift = new Map(); for (const q of x.d.segs) if (q.type === "lift") { const k = q.name || "Unnamed lift", o = lift.get(k) || { n: 0, t: 0, w: 0 }; o.n++; o.t += q.dur; o.w += q.queue; lift.set(k, o); }
   return h + `<div class="note">${esc([x.areaName, clock(s.start) + " to " + clock(s.end)].filter(Boolean).join(" · "))}</div>${nums(s)}`
     + (x.d.D.n > 1 ? `<button class="go" data-a="replay">See it in 3D</button>` : "") + (x.named ? "" : `<div class="note">${U.st.online ? "No lifts are known around here." : "Lifts and restaurants get their names as soon as the phone is online."}</div>`)
-    + chart(x, "ch") + `<h2>Where the time went</h2>` + split(s)
+    + dayRecords(x) + chart(x, "ch") + `<h2>Where the time went</h2>` + split(s)
     + (lift.size ? `<h2>Lifts</h2>` + [...lift].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `<div class="row"><div><b>${esc(k)}</b><small>${o.n === 1 ? "1 ride" : o.n + " rides"}${o.w >= 45 ? " · waited " + mins(o.w) : ""}</small></div><div class="n">${mins(o.t)}</div></div>`).join("") : "")
     + `<h2>The day</h2>` + (x.d.segs.map(segRow).join("") || `<div class="note">No runs or lifts were found in this recording.</div>`)
     + (U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep it</button><button class="go red" data-a="delday">Delete for good</button></div>` : `<button class="go soft" data-a="sure">Delete this day</button>`);
@@ -496,6 +546,7 @@ document.addEventListener("click", (e) => {
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);
   if (d.lv && U.route) { const r = U.route; r.level = +d.lv; api.setPref("level", d.lv); ski(r); if (r.leg && U.st.online) { clearTimeout(r.again); const id = ++r.id; r.again = setTimeout(() => online(r, id), 700); } /* the valleys may change with the level */ if (r.show === "ski" || r.res) r.show = r.res ? "ski" : r.show; U.cardRoute = ""; drawRoute(false); return paintCard(); }
   if (d.show && U.route) { U.route.show = d.show; U.cardRoute = ""; drawRoute(true); return paintCard(); }
+  if (d.at != null && U.day && U.day.d) { U.seek = Math.min(U.day.d.D.n - 1, +d.at); $("#mapCard").innerHTML = ""; drawn = null; return go("map"); }
   if (d.seg) { const x = U.view === "ski" ? U.live : U.day; if (!x || x.d.D.n < 2) return; U.day = x; U.seek = x.d.segs[d.seg].b === x.d.D.n - 1 ? x.d.segs[d.seg].a : x.d.segs[d.seg].b; $("#mapCard").innerHTML = ""; drawn = null; return go("map"); }
   if (d.ski) { const a = U.found.ski[d.ski]; sheet(""); U.sheet = ""; go("map"); return void (map && goArea(a)); }
   if (d.hit) { const h = U.found.places[d.hit]; sheet(""); U.sheet = ""; go("map"); U.sel = null; return void (map && map.go({ lat: +h.lat, lon: +h.lon, dist: 12000, az: 0, tilt: 48 })); }
