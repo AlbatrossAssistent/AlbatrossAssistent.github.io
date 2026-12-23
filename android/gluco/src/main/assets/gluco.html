@@ -1629,6 +1629,7 @@ function wire() {
   on("moveInstall", () => { G.moveInstall(); setTimeout(paint, 400); }); on("moveOpen", () => G.moveOpen());
   on("moveOldOff", () => { G.moveOldOff(); setTimeout(paint, 1500); }); on("moveRemove", () => G.moveRemove()); on("appInfo", () => G.appInfo());
   document.querySelectorAll("[data-spare-close]").forEach((b) => { b.onclick = () => { b.disabled = true; G.spareClose(b.dataset.spareClose); setTimeout(paint, 2000); }; });
+  on("spareCloseAll", () => { $("#spareCloseAll").disabled = true; G.spareCloseAll(); setTimeout(paint, 4000); });
   on("spareNotesNow", () => { G.spareNotesNow && G.spareNotesNow(); });
   on("peerOutsideSave", () => { G.peerOutside($("#peerOutside").value); setTimeout(paint, 300); }); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
@@ -1637,12 +1638,13 @@ const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)")
 // the spare phone's notifications and CamAPS message box (SpareNotes.kt): each with Close when it can be closed from here
 function spareNotesRow() {
   let list = []; try { list = JSON.parse(G.spareNotes ? G.spareNotes() : "[]"); } catch (e) {}
+  const pic = (n) => { const p = G.sparePicture ? G.sparePicture(n.id) : ""; return p ? '<img alt="" src="' + p + '" style="display:block;max-width:100%;margin-top:6px;border-radius:12px">' : ""; };
   const items = list.map((n) => '<div style="padding:8px 0;border-top:1px solid rgba(128,128,128,.25)"><b>' + esc(n.app || "") + (n.title ? ": " + esc(n.title) : "") + "</b>"
-    + (n.text ? '<div style="opacity:.8">' + esc(n.text) + "</div>" : "")
+    + (n.text ? '<div style="opacity:.8">' + esc(n.text) + "</div>" : "") + pic(n)
     + (n.closable ? '<button class="btn" style="margin-top:6px" data-spare-close="' + esc(n.id) + '">' + (n.kind === "box" ? "Press " + esc((n.buttons || [])[0] || "OK") : n.kind === "card" ? "Press × on spare" : "Close") + "</button>"
       : n.kind === "box" ? "<small>Asks something (" + esc((n.buttons || []).join(" / ")) + "): answer it on the spare phone itself.</small>" : "") + "</div>").join("");
   return row("On the spare phone", list.length ? "Its notifications and CamAPS messages. Closing one here closes it there; a CamAPS message is closed with its × or, for a box, only when its one button just says OK." + items
-    : "Nothing open there. New notifications and CamAPS messages on the spare phone show up here and as a notification on this phone.", '<button class="btn" id="spareNotesNow">Refresh</button>');
+    : "Nothing open there. New notifications and CamAPS messages on the spare phone show up here and as a notification on this phone.", (list.some((n) => n.closable) && G.spareCloseAll ? '<button class="btn" id="spareCloseAll">Close all</button> ' : "") + '<button class="btn" id="spareNotesNow">Refresh</button>');
 }
 window.paint = paint;
 window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint(); };   // from the app (a message, coming back): not under someone typing

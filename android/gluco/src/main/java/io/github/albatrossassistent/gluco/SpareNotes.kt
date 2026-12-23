@@ -22,7 +22,10 @@ import java.security.MessageDigest
  *
  * Closing ("close:<id>") a notification is the same as swiping it away. A CamAPS message box is only ever closed when it has one
  * single button and that button only acknowledges ("OK", "Dismiss", "Close"…): a box asking something (two or more buttons) is
- * shown but never pressed, so nothing that changes therapy can be set off from the other phone.
+ * shown but never pressed, so nothing that changes therapy can be set off from the other phone. "Close all" ("closeall") closes
+ * exactly the ones that could also be closed one by one.
+ *
+ * "pic:<id>" gives a picture of one as it looks on the spare phone; the main phone shows it in its notification and its list.
  */
 object SpareNotes {
     private val ACK = setOf("ok", "okay", "dismiss", "close", "got it", "schließen", "verstanden", "ok, verstanden")
@@ -105,7 +108,8 @@ object SpareNotes {
             if (press != null) { if (id == press && closable) { var b: AccessibilityNodeInfo? = x; while (b != null && !b.isClickable) b = b.parent
                 return if (b?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) listOf(JSONObject().put("pressed", true)) else emptyList() }; continue }
             out.add(JSONObject().put("id", id).put("app", "CamAPS FX").put("title", words.first().take(200)).put("text", words.drop(1).joinToString(" · ").take(500))
-                .put("buttons", JSONArray().put("×")).put("closable", closable).put("kind", "card").put("at", System.currentTimeMillis()))
+                .put("buttons", JSONArray().put("×")).put("closable", closable).put("kind", "card").put("at", System.currentTimeMillis())
+                .put("bounds", JSONArray(listOf(cr.left, cr.top, cr.right, cr.bottom))))
         }
         return out.distinctBy { it.getString("id") }
     }
@@ -145,7 +149,57 @@ object SpareNotes {
         return try { l.cancelNotification(sbn.key); "done" } catch (_: Exception) { "gone" }
     }
 
+    /** Closes everything that [list] offers to close; what asks something stays. Returns "done <closed> <still open>". */
+    fun closeAll(c: Context, boxes: () -> List<JSONObject>, press: (JSONObject) -> Boolean): String {
+        var closed = 0
+        // one message can hide the next: look again after each, a few times (the main phone waits 4 s for the answer)
+        for (round in 0 until 4) {
+            val box = boxes().firstOrNull { it.optBoolean("closable") } ?: break
+            if (press(box)) closed++
+            Thread.sleep(400)
+        }
+        val open = list(c, emptyList())
+        for (i in 0 until open.length()) if (close(open.getJSONObject(i).getString("id"), emptyList()) { false } == "done") closed++
+        return "done $closed ${boxes().size}"
+    }
+
+    /** One of this phone's notifications, drawn the way Android shows it opened up (on the main thread). */
+    fun draw(c: Context, id: String): android.graphics.Bitmap? = try {
+        val n = GlucoseListener.instance?.activeNotifications?.firstOrNull { "n" + hash(it.key) == id }?.notification
+        if (n == null) null else {
+            val b = Notification.Builder.recoverBuilder(c, n)
+            @Suppress("DEPRECATION") val views = n.bigContentView ?: b.createBigContentView() ?: n.contentView ?: b.createContentView()
+            val m = c.resources.displayMetrics
+            val width = minOf(m.widthPixels, m.heightPixels) - (24 * m.density).toInt()
+            val frame = android.widget.FrameLayout(c)
+            val night = c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            frame.setBackgroundColor(if (night) 0xFF1F1F1F.toInt() else 0xFFFFFFFF.toInt())
+            frame.addView(views.apply(c, frame))
+            frame.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec((400 * m.density).toInt(), android.view.View.MeasureSpec.AT_MOST))
+            frame.layout(0, 0, frame.measuredWidth, frame.measuredHeight)
+            if (frame.measuredHeight < 20) null
+            else android.graphics.Bitmap.createBitmap(frame.measuredWidth, frame.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888).also { frame.draw(android.graphics.Canvas(it)) }
+        }
+    } catch (e: Exception) { android.util.Log.i("GlucoNotes", "no picture: ${e.javaClass.simpleName}"); null }
+    /** as a small JPEG in base64, to send */
+    fun jpeg(b: android.graphics.Bitmap): String {
+        val s = if (b.width <= 900) b else android.graphics.Bitmap.createScaledBitmap(b, 900, maxOf(1, b.height * 900 / b.width), true)
+        val out = java.io.ByteArrayOutputStream(); s.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    }
+
     // ---- the patient's main phone ----
+
+    // the pictures, kept in Gluco's cache for as long as the message is open on the spare phone
+    private val ID = Regex("^[dnx][0-9a-f]{12}$")
+    private fun pictures(c: Context) = java.io.File(c.cacheDir, "spare_notes")
+    fun picture(c: Context, id: String): ByteArray? = if (!ID.matches(id)) null else runCatching { java.io.File(pictures(c), "$id.jpg").takeIf { it.exists() }?.readBytes() }.getOrNull()
+    private fun fetchPicture(c: Context, id: String): Boolean = try {
+        val b = if (ID.matches(id)) CamapsPeer.fetchPicture(c, id) else null
+        if (b != null) { pictures(c).mkdirs(); java.io.File(pictures(c), "$id.jpg").writeBytes(b) }
+        b != null
+    } catch (_: Exception) { false }      // an older Gluco on the spare phone: only the text, as before
 
     private const val CHANNEL = "spare_notes"
     private fun prefs(c: Context) = c.getSharedPreferences("spare_notes", Context.MODE_PRIVATE)
@@ -161,8 +215,11 @@ object SpareNotes {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "From the spare phone", NotificationManager.IMPORTANCE_HIGH))
-        for (n in now) if (n.getString("id") !in old) show(c, nm, n)
+        val fresh = now.filter { it.getString("id") !in old }
+        for (n in fresh) show(c, nm, n)              // at once with its text; the picture follows without a second sound
         for (id in old) if (now.none { it.getString("id") == id }) nm.cancel(id, 7)
+        pictures(c).listFiles()?.forEach { f -> if (now.none { it.getString("id") + ".jpg" == f.name }) f.delete() }
+        for (n in fresh) if (fetchPicture(c, n.getString("id")) && nm.activeNotifications.any { it.tag == n.getString("id") }) show(c, nm, n)
     }
     private fun show(c: Context, nm: NotificationManager, n: JSONObject) {
         val id = n.getString("id")
@@ -170,12 +227,25 @@ object SpareNotes {
         val b = Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.stat_notify_more)
             .setContentTitle("Spare phone · " + n.optString("app") + (n.optString("title").takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ""))
             .setContentText(n.optString("text")).setStyle(Notification.BigTextStyle().bigText(n.optString("text")))
-            .setContentIntent(open).setAutoCancel(false)
+            .setContentIntent(open).setAutoCancel(false).setOnlyAlertOnce(true)
+        picture(c, id)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let {
+            b.setStyle(Notification.BigPictureStyle().bigPicture(it).setSummaryText(n.optString("text"))) }
         if (n.optBoolean("closable")) {
             val close = PendingIntent.getBroadcast(c, id.hashCode(), Intent(c, SpareNoteReceiver::class.java).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(Notification.Action.Builder(null, if (n.optString("kind") == "box") "Press " + n.getJSONArray("buttons").getString(0) + " on spare" else "Close on spare", close).build())
+            val all = PendingIntent.getBroadcast(c, 0, Intent(c, SpareNoteReceiver::class.java).putExtra("id", "all"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(Notification.Action.Builder(null, "Close all", all).build())
         } else if (n.optString("kind") != "note") b.setSubText("Close or answer this on the spare phone itself")
         runCatching { nm.notify(id, 7, b.build()) }
+    }
+    /** Closes everything closable on the spare phone; returns a text for the patient. */
+    fun closeAll(c: Context): String = try {
+        val a = CamapsPeer.sendNow(c, "closeall").split(" ")
+        runCatching { fetch(c) }
+        val closed = a.getOrNull(1)?.toIntOrNull() ?: 0; val left = a.getOrNull(2)?.toIntOrNull() ?: 0
+        (if (closed == 0) "Nothing to close on the spare phone" else "Closed $closed on the spare phone") + (if (left > 0) ". CamAPS still shows a message: answer it there" else "")
+    } catch (e: Exception) {
+        if (e.message == "wrong code") "The spare phone needs Gluco 1.6.0 or newer for this" else { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
     }
     /** Closes it on the spare phone (from the notification's button or Gluco's list); returns a text for the patient. */
     fun close(c: Context, id: String): String = try {
@@ -194,7 +264,7 @@ class SpareNoteReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                val msg = SpareNotes.close(c.applicationContext, id)
+                val msg = if (id == "all") SpareNotes.closeAll(c.applicationContext) else SpareNotes.close(c.applicationContext, id)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(c.applicationContext, msg, android.widget.Toast.LENGTH_SHORT).show() }
             } finally { pending.finish() }
         }.start()

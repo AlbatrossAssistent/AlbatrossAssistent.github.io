@@ -80,6 +80,40 @@ class CamapsChartTest {
         assertNull(CamapsChart.read(px, 2400, 1080, ocr.map { if (it.text == "4") it.copy(text = "7") else it }, now = hm(16, 30), zone = utc))
     }
 
+    // the scale's digits as they look on the phone (darkness 0-9)
+    private val shapes = mapOf(
+        '6' to listOf("00000001589930000", "00000189998720000", "00004996200000000", "00049920000000000", "00299000000000000", "00892000000000000", "03950000000000000", "07910000000000000", "09800001210000000", "29502799999600000", "49359964359992000", "59995000000599000", "69940000000059600", "69900000000009900", "79500000000006920", "79200000000004940", "69200000000003950", "69200000000003950", "49400000000004940", "19700000000007920", "08910000000009900", "03980000000069400", "00698100000598000", "00069964359980000", "00002899999500000", "00000001210000000"),
+        '4' to listOf("00000000006990000", "00000000019990000", "00000000089990000", "00000000595990000", "00000001970990000", "00000008910990000", "00000049400990000", "00000198000990000", "00000891000990000", "00004940000990000", "00019800000990000", "00089100000990000", "00495000000990000", "01980000000990000", "07920000000990000", "49500000000990000", "99000000001990000", "99999999999999997", "66666666668996664", "00000000000990000", "00000000000990000", "00000000000990000", "00000000000990000", "00000000000990000", "00000000000990000"),
+        '2' to listOf("00000001000000000", "00016999996100000", "00499854589950000", "04992000002994000", "19900000000299000", "69300000000079300", "99000000000049500", "99000000000039600", "21000000000039500", "00000000000069200", "00000000000099000", "00000000000693000", "00000000002970000", "00000000009900000", "00000000089300000", "00000000794000000", "00000006960000000", "00000049700000000", "00000398000000000", "00002990000000000", "00019910000000000", "00099200000000000", "00893000000000000", "07940000000000000", "59977777777777760", "59999999999999990"),
+    )
+    /** draws a number of the scale with its tick, centred at the height of [rate] */
+    private fun drawScale(px: IntArray, digit: Char, rate: Double) {
+        val at = y(rate); val rows = shapes.getValue(digit)
+        for ((j, row) in rows.withIndex()) for ((i, ch) in row.withIndex()) if (ch > '0') {
+            val v = 255 - (ch - '0') * 22; px[(at - rows.size / 2 + j) * 2400 + 158 + i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        for (x in 184 until 196) for (dy in -1..0) px[(at + dy) * 2400 + x] = 0xFF4C4C4C.toInt()
+    }
+
+    // seen on a phone (23 December): text recognition found none of the scale's numbers, every time, so the graph was never read
+    @Test fun readsTheScaleByShapeWhenTextRecognitionMissesIt() {
+        val (px, ocr) = picture()
+        drawScale(px, '4', 4.0); drawScale(px, '2', 2.0); drawScale(px, '6', 6.0)
+        assertEquals(listOf("6", "4", "2"), CamapsDigits.scale(px, 2400, 1080).map { it.text })
+        for (left in listOf(ocr.filter { it.text !in setOf("4", "2") }, ocr.map { if (it.text == "4") it.copy(text = "7") else it })) {
+            val chart = CamapsChart.read(px, 2400, 1080, left, now = hm(16, 30), zone = utc)!!
+            for ((r, s) in listOf(0.5, 2.4, 3.7, 1.0, 0.3, 0.3).zip(chart.delivered)) assertTrue("rate $r read as ${s.rate}", kotlin.math.abs(r - s.rate) <= 0.06)
+            assertEquals(4, chart.events.size)
+        }
+    }
+
+    // numbers that don't fit the bottom line (a "6" where 4 belongs) are refused, also when read by shape
+    @Test fun aScaleReadByShapeMustFitToo() {
+        val (px, ocr) = picture()
+        drawScale(px, '6', 4.0); drawScale(px, '2', 2.0)
+        assertNull(CamapsChart.read(px, 2400, 1080, ocr.filter { it.text !in setOf("4", "2") }, now = hm(16, 30), zone = utc))
+    }
+
     @Test fun portraitIsNotTheGraph() {
         assertNull(CamapsChart.read(IntArray(4), 1, 4, emptyList(), now = hm(12, 0), zone = utc))
     }

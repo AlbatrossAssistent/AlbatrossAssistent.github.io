@@ -43,6 +43,17 @@ internal object CamapsChart {
     @Volatile var why = ""
     private fun fail(reason: String): Chart? { why = reason; return null }
     fun read(px: IntArray, w: Int, h: Int, boxes: List<OcrBox>, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Chart? {
+        readWith(px, w, h, boxes, now, zone)?.let { return it }
+        if (w <= h) return null
+        // text recognition missed or misread the insulin scale's lone digits: read them by their shape and try once more
+        val first = why
+        val digits = CamapsDigits.scale(px, w, h)
+        if (digits.size < 2) { why = "$first; by shape: ${digits.size} numbers"; return null }
+        return readWith(px, w, h, boxes.filterNot { scaleLabel(it, w) } + digits, now, zone)
+            ?: fail("$first; by shape (${digits.joinToString(" ") { it.text }}): $why")
+    }
+    private fun scaleLabel(b: OcrBox, w: Int) = b.right < w * 0.2 && number.matches(b.text.trim())
+    private fun readWith(px: IntArray, w: Int, h: Int, boxes: List<OcrBox>, now: Long, zone: java.util.TimeZone): Chart? {
         why = ""
         if (w <= h) return fail("the picture is upright, not landscape")
         // time axis: hh:mm labels under the graph
@@ -62,7 +73,7 @@ internal object CamapsChart {
         fun at(x: Double) = midnight + ((m0 + (x - x0) * perPx) * 60_000).roundToLong()
 
         // rate axis on the left, glucose axis on the right
-        val rateBoxes = boxes.filter { it.right < w * 0.2 && number.matches(it.text.trim()) }
+        val rateBoxes = boxes.filter { scaleLabel(it, w) }
         if (rateBoxes.isEmpty()) return fail("no insulin scale (numbers) found at the left")
         val left = rateBoxes.maxOf { it.right } + 15
         val right = (boxes.filter { it.left > w * 0.8 && number.matches(it.text.trim()) }.minOfOrNull { it.left } ?: (w - 60)) - 15

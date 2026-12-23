@@ -116,6 +116,9 @@ class CamapsScreen : AccessibilityService() {
             if (state == "status") return@Server statusLine()
             // the main phone lists and closes this phone's notifications and CamAPS's message box (SpareNotes)
             if (state == "notes") return@Server SpareNotes.list(this, camapsBoxes()).toString()
+            if (state.startsWith("pic:")) return@Server notePicture(state.removePrefix("pic:"))
+            if (state == "closeall") return@Server SpareNotes.closeAll(this, { camapsBoxes() }) { box -> pressBox(box) }
+                .also { log("Closed everything closable on this phone, asked by the main phone: $it") }
             if (state.startsWith("close:")) return@Server SpareNotes.close(state.removePrefix("close:"), camapsBoxes()) { box -> pressBox(box) }
                 .also { log("Closed something on this phone, asked by the main phone: $it") }
             // the patient's phone switches this phone's wireless debugging on or off (Two phones → Spare phone)
@@ -457,6 +460,22 @@ class CamapsScreen : AccessibilityService() {
         val r = rootInActiveWindow ?: return@onMain emptyList<org.json.JSONObject>()
         if (r.packageName?.toString() !in packages) emptyList() else listOfNotNull(SpareNotes.dialog(r)) + SpareNotes.cards(r)
     } as? List<org.json.JSONObject>) ?: emptyList()
+    /** a picture of one of this phone's notifications or of CamAPS's message (from CamAPS's own window, Android 14 and later), or "" */
+    private fun notePicture(id: String): String {
+        if (id.startsWith("n")) return (onMain { SpareNotes.draw(this, id) } as? Bitmap)?.let { SpareNotes.jpeg(it) } ?: ""
+        if (Build.VERSION.SDK_INT < 34) return ""
+        val box = camapsBoxes().firstOrNull { it.optString("id") == id } ?: return ""
+        val at = onMain { rootInActiveWindow?.takeIf { it.packageName?.toString() in packages }?.let { it.windowId to Rect().also(it::getBoundsInScreen) } } as? Pair<*, *> ?: return ""
+        val window = at.second as Rect
+        val latch = java.util.concurrent.CountDownLatch(1); var shot: Bitmap? = null
+        handler.post { shootWindow(at.first as Int, { b, _ -> shot = b; latch.countDown() }) { latch.countDown() } }
+        latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        val whole = shot ?: return ""
+        // a card inside CamAPS's page: only the card, not the page around it
+        val c = box.optJSONArray("bounds")?.let { b -> Rect(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)).apply { offset(-window.left, -window.top) } }
+        val cut = c != null && c.intersect(0, 0, whole.width, whole.height)
+        return SpareNotes.jpeg(if (cut) Bitmap.createBitmap(whole, c!!.left, c.top, c.width(), c.height()) else whole)
+    }
     /** presses a box's one button or a card's ×, found again right now: only for ones that are still there and closable */
     private fun pressBox(box: org.json.JSONObject): Boolean = onMain {
         val r = rootInActiveWindow ?: return@onMain false

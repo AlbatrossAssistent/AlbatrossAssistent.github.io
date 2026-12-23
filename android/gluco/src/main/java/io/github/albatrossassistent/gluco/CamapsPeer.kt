@@ -84,6 +84,10 @@ internal object CamapsPeer {
     fun qr(c: Context): String? = ip(c)?.let { "gluco-peer:2:$it:$PORT:${id(c)}:${code(c)}" }
     fun spaced(code: String) = code.chunked(4).joinToString(" ")
 
+    /** the messages a spare phone answers; anything else is dropped */
+    internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall") ||
+        Regex("^(close|pic):[dnx][0-9a-f]{12}$").matches(state)
+
     class Server(private val c: Context, private val onSignal: (String) -> String?) {
         @Volatile private var running = false
         private var socket: ServerSocket? = null
@@ -124,8 +128,7 @@ internal object CamapsPeer {
             val plain = try { decrypt(code(c), used, iv, ct) } catch (_: javax.crypto.AEADBadTagException) { used = digitsId(code(c)); decrypt(code(c), used, iv, ct) }
             val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || (state !in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes") &&
-                    !Regex("^close:[dnx][0-9a-f]{12}$").matches(state))) return
+            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || !known(state)) return
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
@@ -133,6 +136,8 @@ internal object CamapsPeer {
                 else if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).toString())
                 // "notes": the notifications and CamAPS's message box here (SpareNotes), sealed: they can say private things
                 else if (state == "notes") "ok " + seal(code(c), used, onSignal("notes") ?: "[]")
+                // "pic:<id>": a picture of one of them (JPEG, base64; empty: none), sealed as well
+                else if (state.startsWith("pic:")) "ok " + seal(code(c), used, onSignal(state) ?: "")
                 else onSignal(state)?.let { "ok $it" } ?: "ok"
             client.getOutputStream().apply { write("$reply\n".toByteArray()); flush() }
         }
@@ -266,6 +271,11 @@ internal object CamapsPeer {
     fun fetchNotes(c: Context): String {
         val (_, _, id, code) = spare(c) ?: throw IllegalStateException("not paired")
         return open(code, id, sendNow(c, "notes"))
+    }
+    /** the patient's phone: a picture of one of them as it looks on the spare phone (JPEG), or null */
+    fun fetchPicture(c: Context, note: String): ByteArray? {
+        val (_, _, id, code) = spare(c) ?: return null
+        return open(code, id, sendNow(c, "pic:$note")).takeIf { it.isNotEmpty() }?.let { Base64.decode(it, Base64.DEFAULT) }
     }
 
     fun state(c: Context, companion: Boolean): JSONObject {

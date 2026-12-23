@@ -144,6 +144,8 @@ class MainActivity : Activity() {
         }.start() }
         // the spare phone's notifications and CamAPS message box (SpareNotes): the list, and closing one there
         @JavascriptInterface fun spareNotes(): String = SpareNotes.state(c).toString()
+        @JavascriptInterface fun sparePicture(id: String): String = SpareNotes.picture(c, id)?.let { "data:image/jpeg;base64," + android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } ?: ""
+        @JavascriptInterface fun spareCloseAll() { Thread { say(SpareNotes.closeAll(c)) }.start() }
         @JavascriptInterface fun spareClose(id: String) { Thread { say(SpareNotes.close(c, id)) }.start() }
         @JavascriptInterface fun spareNotesNow() { Thread { try { SpareNotes.fetch(c) } catch (e: Exception) { CamapsPeer.failed(c, e) }; runOnUiThread { web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }.start() }
         // the spare phone's wireless debugging, switched from this phone
