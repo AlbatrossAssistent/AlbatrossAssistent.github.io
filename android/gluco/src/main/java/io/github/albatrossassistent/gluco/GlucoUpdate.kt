@@ -39,7 +39,7 @@ object GlucoUpdate {
     }
 
     // on opening the app: at most every 15 minutes
-    fun check(c: Context, force: Boolean = false) {
+    fun check(c: Context, force: Boolean = false, done: () -> Unit = {}) {
         if (busy || (!force && System.currentTimeMillis() - checkedAt < 15 * 60_000L)) return
         busy = true
         Thread {
@@ -50,6 +50,7 @@ object GlucoUpdate {
                 checkedAt = System.currentTimeMillis(); if (state == "error") { state = ""; note = "" }
             } catch (e: Exception) { if (force) { state = "error"; note = "Couldn't look for updates: " + (e.message ?: "no connection") } }
             busy = false
+            done()
         }.start()
     }
 

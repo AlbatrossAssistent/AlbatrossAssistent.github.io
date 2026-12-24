@@ -87,8 +87,10 @@ class MainActivity : Activity() {
     companion object { @Volatile var shown = false; @Volatile var touchedAt = 0L }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { touchedAt = System.currentTimeMillis(); return super.dispatchTouchEvent(ev) }
     override fun onPause() { shown = false; super.onPause() }
-    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this); if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
+    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this) { refresh() }; if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
 
+    // the update check has finished: the page shows the "update available" screen right away
+    private fun refresh() { runOnUiThread { if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }
     private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) } }
 
     inner class Bridge {
@@ -201,7 +203,7 @@ class MainActivity : Activity() {
         } }
         @JavascriptInterface fun disconnectPc() { Glucose.prefs(c).edit().remove("screenShareHook").remove("notificationShareHook").apply(); Glucose.set(c, JSONObject().put("hook", "")); }
         @JavascriptInterface fun update() { runOnUiThread { GlucoUpdate.install(c) } }
-        @JavascriptInterface fun checkUpdate() { GlucoUpdate.check(c, force = true) }
+        @JavascriptInterface fun checkUpdate() { GlucoUpdate.check(c, force = true) { refresh() } }
         @JavascriptInterface fun albatross() { runOnUiThread { packageManager.getLaunchIntentForPackage("io.github.albatrossassistent.app")?.let { startActivity(it) } } }
     }
 }

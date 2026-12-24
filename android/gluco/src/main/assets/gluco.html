@@ -188,6 +188,16 @@
   .lk-np { display: flex; gap: 10px; align-items: flex-start; background: var(--card2, #1f1f22); border-radius: 16px; padding: 10px 12px; }
   .lk-ni { width: 22px; height: 22px; border-radius: 50%; flex: none; margin-top: 2px; }
   .lk-bs { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+  #upd { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; padding: 24px clamp(20px, 6vw, 40px) 28px; overflow-y: auto; }
+  .upd-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 220px; }
+  .upd-mid .logo { width: 72px; height: 72px; border-radius: 20px; } .upd-mid .logo svg { width: 46px; height: 46px; }
+  .upd-mid h1 { margin: 24px 0 6px; font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+  .upd-mid p { margin: 0; font-size: 16px; color: var(--muted); } .upd-mid p.upd-note, .upd-mid p.err { margin-top: 16px; font-size: 14px; max-width: 34ch; } .upd-mid p.err { color: var(--red); }
+  .upd-bar { width: min(260px, 70vw); height: 6px; margin-top: 24px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+  .upd-bar i { display: block; height: 100%; border-radius: 99px; background: var(--fg); transition: width .3s; } .upd-bar.wait i { width: 30%; opacity: .5; }
+  .upd-foot { width: 100%; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .upd-foot p { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); text-align: center; }
+  .upd-foot .btn { min-height: 50px; font-size: 16px; } .upd-foot .btn:not(.solid) { border-color: transparent; color: var(--muted); }
 </style>
 <link rel="stylesheet" href="tap.css">
 <script src="tap.js"></script>
@@ -196,6 +206,7 @@
 <script src="ringcode.js"></script>
 <script src="jsqr.js"></script>
 <script src="ringscan.js"></script>
+<script src="updatescreen.js"></script>
 </head>
 <body>
 <header>
@@ -1617,6 +1628,7 @@ function wire() {
     h.onclick = () => { const i = shut.indexOf(k); if (i >= 0) shut.splice(i, 1); else shut.push(k); sec.classList.toggle("shut", i < 0); h.setAttribute("aria-expanded", String(i >= 0)); sec.classList.toggle("just-opened", i >= 0); try { localStorage.setItem("gluShut", JSON.stringify(shut)); } catch {} };
   });
   on("stop", () => { G.stop(); setTimeout(paint, 300); });
+  paintUpdate();
   on("test", () => G.test(false)); on("testlow", () => G.test(true));
   on("preview", () => G.preview()); on("alb", () => G.albatross());
   if ($("#carbsOn")) $("#carbsOn").onchange = e => G.carbsOn(e.target.checked);
@@ -1646,6 +1658,11 @@ function spareNotesRow() {
   return row("On the spare phone", list.length ? "Its notifications and CamAPS messages. Closing one here closes it there; a CamAPS message is closed with its × or, for a box, only when its one button just says OK." + items
     : "Nothing open there. New notifications and CamAPS messages on the spare phone show up here and as a notification on this phone.", (list.some((n) => n.closable) && G.spareCloseAll ? '<button class="btn" id="spareCloseAll">Close all</button> ' : "") + '<button class="btn" id="spareNotesNow">Refresh</button>');
 }
+// "update available" over the whole page (updatescreen.js); while it downloads or waits for Android it is refreshed every second
+function paintUpdate() {
+  showUpdate(S.update, S, $("#sheet, #full, dialog[open]"), () => { G.update(); setTimeout(() => { read(); paintUpdate(); }, 400); });
+}
+setInterval(() => { if ($("#upd") && !document.hidden) { read(); paintUpdate(); } }, 1000);
 window.paint = paint;
 window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint(); };   // from the app (a message, coming back): not under someone typing
 addEventListener("resize", () => paint());
