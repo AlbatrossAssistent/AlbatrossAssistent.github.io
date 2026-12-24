@@ -15,3 +15,10 @@ test("the helper tells its folder, and steps aside when its script is gone", () 
   assert.match(src, /cmd === "ping"\) return \{[^}]*dir: __dirname/);
   assert.match(src, /existsSync\(path\.join\(__dirname, "remotedesk\.ps1"\)\)\) process\.exit\(0\)/);
 });
+test("VS Code is started by the helper on the signed-in desktop, never by the host", () => {
+  const remote = fs.readFileSync(path.join(HOST, "remotedesk.js"), "utf8");
+  assert.match(remote, /pcDesk\.call\(def\.start\)/);
+  assert.doesNotMatch(remote, /spawn\(|Code\.exe/);
+  assert.match(src, /cmd === "vscode"\)/);
+  assert.match(src, /delete env\.ELECTRON_RUN_AS_NODE/);
+});

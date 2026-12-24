@@ -34,11 +34,8 @@ async function getScreens(fresh) {
 }
 
 // ---------- one app on its own: the VS Code tool ----------
-const os = require("os"), { spawn } = require("child_process");
 const APPS = {
-  vscode: { name: "VS Code", process: "Code", title: "Visual Studio Code",
-    exe: () => [path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Programs", "Microsoft VS Code", "Code.exe"),
-      ...[process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean).map((d) => path.join(d, "Microsoft VS Code", "Code.exe"))].find((f) => fs.existsSync(f)) },
+  vscode: { name: "VS Code", process: "Code", title: "Visual Studio Code", start: "vscode" },      // start: the desktop helper's command
 };
 const APP_SCREEN = 90;
 let lentApp = null, appBackTimer = 0, appStreams = 0;      // lentApp: { app, key, rect: { x, y, w, h, dpi, front }, zoom }
@@ -88,10 +85,7 @@ async function appAction(j, note) {
   clearTimeout(appBackTimer);
   let key = lentApp && lentApp.app === j.app ? lentApp.key : (await rd("appFind", { process: def.process, title: def.title })).key;
   if (!key) {
-    const exe = def.exe(); if (!exe) return [404, { error: def.name + " isn't installed on the PC. Get it from code.visualstudio.com." }];
-    // the host may run as Node inside the Windows app (ELECTRON_RUN_AS_NODE): VS Code, also Electron, must not inherit that
-    const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_PATH;
-    const c = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: false, env }); c.on("error", () => {}); c.unref();
+    if ((await pcDesk.call(def.start)).missing) return [404, { error: def.name + " isn't installed on the PC. Get it from code.visualstudio.com." }];
     if (note) note(def.name + " started for remote use");
     for (let i = 0; i < 40 && !key; i++) { await new Promise((r) => setTimeout(r, 500)); key = (await rd("appFind", { process: def.process, title: def.title })).key; }
     if (!key) return [504, { error: def.name + " didn't open a window in 20 seconds." }];

@@ -187,6 +187,17 @@ async function run(cmd, arg) {
     const c = spawn("explorer.exe", ["shell:AppsFolder\\" + a.id], { detached: true, stdio: "ignore", windowsHide: true }); c.on("error", () => {}); c.unref();
     return { ok: true, name: a.name };
   }
+  // VS Code for the remote VS Code tool. It is started here, on the signed-in desktop: the host itself may run with no desktop at all
+  // (its "at startup" task), and a VS Code started there was invisible and took over every later start by the person at the PC.
+  if (cmd === "vscode") {
+    const exe = [path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Programs", "Microsoft VS Code", "Code.exe"),
+      ...[process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean).map((d) => path.join(d, "Microsoft VS Code", "Code.exe"))].find((f) => fs.existsSync(f));
+    if (!exe) return { missing: true };
+    // this helper runs as Node inside the Windows app (ELECTRON_RUN_AS_NODE): VS Code, also Electron, must not inherit that
+    const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_PATH;
+    const c = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: false, env }); c.on("error", () => {}); c.unref();
+    return { ok: true };
+  }
   if (cmd === "url") {
     const u = String(arg || ""); if (!/^https?:\/\/[^\s"'<>]+$/i.test(u) || u.length > 2000) throw new Error("Only web addresses (http/https) can be opened.");
     execFile("rundll32.exe", ["url.dll,FileProtocolHandler", u], { windowsHide: true }, () => {}); return { ok: true };
@@ -216,7 +227,7 @@ async function run(cmd, arg) {
     await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 15000, env: { ...process.env, ALB_TEXT: text } }, () => ok()));
     return { ok: true };
   }
-  if (cmd === "ping") return { ok: true, pid: process.pid, v: 11, dir: __dirname };
+  if (cmd === "ping") return { ok: true, pid: process.pid, v: 12, dir: __dirname };
   throw new Error("Unknown command");
 }
 

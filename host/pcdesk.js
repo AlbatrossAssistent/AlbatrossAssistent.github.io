@@ -41,7 +41,7 @@ function start() {
 }
 // a helper from an older version (after an update) is closed and started again once: new commands are there, and its folder, which
 // it runs remotedesk.ps1 from, is removed after a later update (remote desktop then only said "stopped on the PC")
-const HELPER_V = 11;
+const HELPER_V = 12;
 const current = (p) => p.v === HELPER_V && path.resolve(String(p.dir || "-")).toLowerCase() === path.resolve(__dirname).toLowerCase();
 let checked = false;
 async function fresh() {
