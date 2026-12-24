@@ -46,6 +46,11 @@ class CamapsScreen : AccessibilityService() {
                         passiveGraph(root)
                         if (tripping && !charting && SystemClock.elapsedRealtime() > tripUntil) tripBack()   // the graph wasn't read: back anyway
                     } else {
+                        // our own way back (leavePage) ended on the home screen: open CamAPS again (its main screen comes up)
+                        if (leavingAt > 0L && root?.packageName?.toString() == homePackage) {
+                            if (SystemClock.elapsedRealtime() - leavingAt < 20_000L) { log("Opening CamAPS again"); openCamaps() }
+                            leavingAt = 0L
+                        }
                         keepCheck(root)
                         tripCheck(root)
                         root?.recycle()
@@ -162,6 +167,34 @@ class CamapsScreen : AccessibilityService() {
     private var leftOpenAt = 0L
     // since when CamAPS's graph page has been open while the phone is upright, outside a reading of our own (0: it isn't)
     private var graphSince = 0L
+    // since when another CamAPS page (settings, a list…) has been open, when someone last did something in CamAPS, and the tries to leave it
+    private var awaySince = 0L
+    private var usedAt = 0L
+    private var awayTries = 0
+    private var awayTriedAt = 0L
+    private var leavingAt = 0L
+    /**
+     * A companion phone only reads on CamAPS's main screen. Any other page left open (someone looked at the settings) stopped the
+     * reading for good: once nobody has touched CamAPS for 2 minutes (10 where something can be typed), go back, as with the
+     * phone's Back button, again and again until the main screen is there (after half an hour in any case: a page can also move by itself). Nothing on the page is pressed. A box that asks
+     * something is left alone: Back would answer it.
+     */
+    private fun leavePage(root: AccessibilityNodeInfo, now: Long) {
+        if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || charting || locked() || SpareNotes.dialog(root) != null) { awaySince = 0L; return }
+        if (awaySince == 0L) { awaySince = now; awayTries = 0 }
+        when (awayStep(if (now - awaySince > 30 * 60_000L) now - awaySince else now - maxOf(awaySince, usedAt), hasField(root), awayTries, now - awayTriedAt)) {
+            "back" -> { awayTries++; awayTriedAt = now; leavingAt = now
+                log("Another CamAPS page was left open: going back"); performGlobalAction(GLOBAL_ACTION_BACK) }
+            // Back did not get there: CamAPS's screens are opened afresh (the app itself goes on running)
+            "reopen" -> { awayTries = 0; awayTriedAt = now; log("Opening CamAPS's main screen afresh"); openCamaps(fresh = true) }
+        }
+    }
+    private fun hasField(n: AccessibilityNodeInfo, depth: Int = 0): Boolean {
+        if (depth > 30 || !n.isVisibleToUser) return false
+        if (n.isEditable) return true
+        for (i in 0 until n.childCount) if (n.getChild(i)?.let { hasField(it, depth + 1) } == true) return true
+        return false
+    }
     private fun companionCycle() {
         if (!(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false) || setupActive())) { if (!charting) hold(null); return }
         if (cycling) return
@@ -186,20 +219,24 @@ class CamapsScreen : AccessibilityService() {
             if (leftOpenAt == 0L) leftOpenAt = now
             else if (now - leftOpenAt >= 20_000L) { leftOpenAt = 0L; log(if (press(root, LEFT_OPEN)) "Closed a CamAPS panel that was left open" else "A CamAPS panel was left open and did not close"); return }
         } else leftOpenAt = 0L
-        val home = root.packageName?.toString() in packages && find(root, setOf("Auto mode")) != null
-        if (!home) {
-            // left in the graph page (a turn-back that did not take): on a companion phone, go back to the main screen. The phone is
-            // held upright, so the page usually stays open upright, not only in landscape: then after 6 s, not while it is closing
-            val b = Rect().also(root::getBoundsInScreen)
-            val upright = b.width() <= b.height() && !charting && root.packageName?.toString() in packages && onGraph(root)
-            if (!upright) graphSince = 0L else if (graphSince == 0L) graphSince = now
-            // tried 3 times without luck: leave it for 5 minutes (turning every few seconds would only flicker)
-            if (!charting && (b.width() > b.height() || (upright && now - graphSince >= 6_000L)) && now - backAt >= 8_000L && now >= backPauseUntil && root.packageName?.toString() in packages) {
-                backAt = now; backTries++
-                if (backTries > 3) { backTries = 0; backPauseUntil = now + 5 * 60_000L; log("CamAPS stays in its graph: trying again in 5 minutes"); return }
-                log("Going back from CamAPS's graph to its main screen"); hold(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); press(root, ROTATE) }
+        if (root.packageName?.toString() !in packages) return
+        if (!mainScreen(root)) {
+            // left in the graph page (upright or landscape): its rotate button leads back, but not while it is still closing
+            if (onGraph(root)) {
+                if (charting) return
+                if (graphSince == 0L) graphSince = now
+                // tried 3 times without luck: leave it for 5 minutes (turning every few seconds would only flicker)
+                if (now - graphSince >= 6_000L && now - backAt >= 8_000L && now >= backPauseUntil) {
+                    backAt = now; backTries++
+                    if (backTries > 3) { backTries = 0; backPauseUntil = now + 5 * 60_000L; log("CamAPS stays in its graph: trying again in 5 minutes"); return }
+                    log("Going back from CamAPS's graph to its main screen"); hold(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); press(root, ROTATE) }
+                return
+            }
+            graphSince = 0L
+            leavePage(root, now)
             return
         }
+        awaySince = 0L; awayTries = 0; leavingAt = 0L
         backTries = 0; graphSince = 0L
         // the graph every 5 minutes (every minute while CamAPS is open on the other phone): each read turns the screen, so not
         // more often. The Information panel (5 min) and menu (15 min) go first when they are due
@@ -270,7 +307,7 @@ class CamapsScreen : AccessibilityService() {
             val r = try { rootInActiveWindow } catch (_: IllegalStateException) { null }
             if (r == null || r.packageName?.toString() !in packages) { finish("CamAPS was not on screen."); return@postDelayed }
             // turned to landscape, CamAPS usually shows the graph by itself; otherwise its rotate button does
-            val graphShown = find(r, setOf("Auto mode")) == null
+            val graphShown = !mainScreen(r)
             if (!graphShown) {
                 if (!press(r, ROTATE)) { finish("CamAPS's rotate button was not found."); return@postDelayed }
             }
@@ -450,6 +487,9 @@ class CamapsScreen : AccessibilityService() {
     private fun onGraph(root: AccessibilityNodeInfo) =
         graphPage { names -> find(root, names) != null }
 
+    /** CamAPS's main screen, also while Auto mode is off */
+    private fun mainScreen(root: AccessibilityNodeInfo) = mainPage { names -> find(root, names) != null }
+
     private fun press(root: AccessibilityNodeInfo, names: Set<String>): Boolean {
         var node = find(root, names)
         while (node != null && !node.isClickable) node = node.parent
@@ -560,6 +600,7 @@ class CamapsScreen : AccessibilityService() {
         charting -> "Reading the graph"
         cycling -> "Reading the Information panel or the menu"
         tripping -> "Opening CamAPS to read it"
+        camapsShown && awaySince > 0L -> "CamAPS shows another page: going back when nobody uses it"
         camapsShown -> "CamAPS on screen" + (if (black != null) " under the black screen" else "") + ": reading it"
         else -> "CamAPS not on screen" + (outPkg?.takeIf { it != packageName }?.let { " (another app is in front)" } ?: " (Gluco is in front)")
     }
@@ -588,10 +629,10 @@ class CamapsScreen : AccessibilityService() {
         openCamaps()
         return "started"
     }
-    private fun openCamaps() {
+    private fun openCamaps(fresh: Boolean = false) {
         if (locked()) { log("Locked: CamAPS can't be opened"); return }
         val pkg = packages.firstOrNull { packageManager.getLaunchIntentForPackage(it) != null } ?: return
-        try { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        try { startActivity(packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or (if (fresh) android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK else 0))) } catch (_: Exception) {}
         infoAt = 0; chartAt = 0
     }
     // a spare phone (companion on): once it is unlocked (also after a restart), CamAPS comes up by itself and reading starts
@@ -617,6 +658,7 @@ class CamapsScreen : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg !in packages || !screenReadable()) return
+        if (event.eventType and (AccessibilityEvent.TYPE_VIEW_CLICKED or AccessibilityEvent.TYPE_VIEW_SCROLLED) != 0) usedAt = SystemClock.elapsedRealtime()
         lastWindow = event.windowId
         val root = eventRoot(event) ?: return
         if (root.packageName?.toString() != pkg) { root.recycle(); return }
@@ -743,6 +785,14 @@ class CamapsScreen : AccessibilityService() {
         /** [shows]: is one of these names on the screen? Pressing rotate on the main screen would open the graph instead of closing it. */
         internal fun graphPage(shows: (Set<String>) -> Boolean) =
             shows(ROTATE) && !shows(setOf("Auto mode")) && !shows(OPEN_MENU) && !shows(OPEN_INFO)
+        internal fun mainPage(shows: (Set<String>) -> Boolean) =
+            shows(setOf("Auto mode")) || (shows(ROTATE) && (shows(OPEN_MENU) || shows(OPEN_INFO)))
+        /** what to do about another page: nothing yet (null), "back", or after 4 of those "reopen". [quiet], [sinceTry]: ms. */
+        internal fun awayStep(quiet: Long, field: Boolean, tries: Int, sinceTry: Long): String? = when {
+            quiet < (if (field) 10 else 2) * 60_000L || sinceTry < 6_000L -> null
+            tries < 4 -> "back"
+            else -> "reopen"
+        }
         private val LOG = mutableListOf<Pair<Long, String>>()
         fun keepCamaps(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("keepCamaps", on).apply()
         fun trips(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("trips", on).apply()
