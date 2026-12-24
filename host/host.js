@@ -18,6 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const pcLog = require("./pclog").main(); pcLog.watchPrograms();      // the Log page; before everything that starts programs
 const { spawn, execFile } = require("child_process");
 const WebSocket = require("ws");
 const { startPanel } = require("./panel");
@@ -240,6 +241,11 @@ const pcPower = {
     return [404, { error: "Unknown PC request" }];
   },
 };
+// the same requests from the page on this PC itself
+async function herePc(method, p, body) {
+  if (p === "/pc/log") return pcLog.handle(method, body, null);
+  const r = await pcPower.handle(method, p, body, note); pcLog.request({ local: true }, method, p, body, r[0], r[1]); return r;
+}
 const jarvis = require("./jarvis");
 const pcDesk = require("./pcdesk");
 const shortcuts = require("./shortcuts");
@@ -397,7 +403,8 @@ function openRequest(msg, isGuestSocket = false) {
   seen.set(r.id, Date.now());
   if (!guest) seeDevice(r.dev); else notify.guest(r.dev);
   seeArrival(r.dev, guest);
-  return { rid: r.id, method: r.method, path: r.path, body: r.body, guest, key: usedKey };
+  pcLog.connected(r.dev, guest);
+  return { rid: r.id, method: r.method, path: r.path, body: r.body, guest, dev: r.dev || {}, key: usedKey };
 }
 
 let state = loadState(args.includes("--new"), args.includes("--new-guest"));
@@ -686,10 +693,10 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
   try { req = openRequest(msg, isGuestSocket); }
   catch (e) {
     stats.totals.errors++;
-    note("Rejected a request: " + e.message, "error");
+    note("Rejected a request: " + e.message, "error"); pcLog.refused(e.message, "host");
     return send({ type: "fail", id, error: e.message });
   }
-  const { rid, method, path: p, body, guest, key: replyKey } = req;
+  const { rid, method, path: p, body, guest, dev, key: replyKey } = req;
   // The answer goes back as encrypted, numbered frames ending with an "end" frame,
   // so the server can't change, reorder or cut off an answer without the browser noticing.
   // When authenticated with the guest code, every metadata frame carries g: 1 so the website knows it's in guest mode.
@@ -723,19 +730,20 @@ async function handleRelayRequest(send, ws, msg, isGuestSocket = false) {
   }
   // remote desktop's pictures: a stream, so it comes before the /pc/ answers below (they would say "unknown": "too old")
   if (p === "/pc/deskstream") {      // guests never get here: /pc/ is closed to them above
-    const ctrl = new AbortController(); running.set(id, ctrl);
+    const ctrl = new AbortController(), left = pcLog.watching(dev); running.set(id, ctrl);
     try {
       reply({ k: "m", s: 200, c: "application/x-ndjson" });
       let j = {}; try { j = JSON.parse(body || "{}"); } catch {}
       await deskStream(j, (t) => reply({ k: "d", d: t }), ctrl.signal, () => ws.bufferedAmount > 256e3);   // frames waiting to go out: skip new ones, so what you see stays current
       reply({ k: "e" });
-    } catch (e) { try { reply({ k: "d", d: JSON.stringify({ error: e.message }) + "\n" }); reply({ k: "e" }); } catch {} } finally { running.delete(id); }
+    } catch (e) { try { reply({ k: "d", d: JSON.stringify({ error: e.message }) + "\n" }); reply({ k: "e" }); } catch {} } finally { running.delete(id); left(); }
     return send({ type: "end", id });
   }
   // Files to and from this PC (see files.js), answered here instead of by Ollama.
   if (typeof p === "string" && p.startsWith("/pc/")) {
     let status = 500, out;
-    try { [status, out] = await pcPower.handle(method, p, body, note); } catch (e) { status = e.status || 500; out = { error: e.message }; }
+    try { [status, out] = p === "/pc/log" ? await pcLog.handle(method, body, dev) : await pcPower.handle(method, p, body, note); } catch (e) { status = e.status || 500; out = { error: e.message }; }
+    pcLog.request(dev, method, p, body, status, out);
     reply({ k: "m", s: status, c: "application/json" }); reply({ k: "d", d: JSON.stringify(out) }); reply({ k: "e" });
     return send({ type: "end", id });
   }
@@ -1293,7 +1301,7 @@ panel = startPanel({
   jobsStream: (body, write, signal) => { let j = {}; try { j = JSON.parse(body || "{}"); } catch {} return jobStore.stream(j, write, signal); },
   // the website on this PC talks to Ollama directly, so it asks here to watch a model load
   load: (model) => { if (model && !isCloud(model)) watchLoad(model); return loadProgress(); },
-  jarvis: (method, p, body) => p.startsWith("/pc/") ? pcPower.handle(method, p.split("?")[0], body, note) : jarvis.handle(method, p, body, note, freeImageModels),
+  jarvis: (method, p, body) => p.startsWith("/pc/") ? herePc(method, p.split("?")[0], body) : jarvis.handle(method, p, body, note, freeImageModels),
   proxy: (method, p, body, signal) => {
     if (!ALLOWED.has(`${method} ${p}`)) return Response.json({ error: "Not allowed" }, { status: 403 });
     if (method === "POST" && (p === "/api/chat" || p === "/api/generate")) {

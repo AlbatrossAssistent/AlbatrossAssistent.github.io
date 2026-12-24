@@ -72,6 +72,10 @@ test("a wrong key, the guest's key and a repeated request are turned away", asyn
   const good = seal(desk.keyFor(CODE.key, CODE.code), req());
   assert.equal((await post(good))[0], true); assert.match((await post(good))[1], /Repeated/);
   assert.match((await post(seal(desk.keyFor(CODE.key, CODE.code), { ...req(), t: Date.now() - 11 * 60e3 })))[1], /expired/);
+  // the Log page (host/pclog.js) hears of both, without the code or the key
+  const log = fs.readFileSync(path.join(dir, "pclog.jsonl"), "utf8");
+  assert.match(log, /"k":"refused","why":"code","where":"desk"/); assert.match(log, /"k":"remote","e":"start"/);
+  for (const x of [CODE.code, CODE.key, CODE.guestKey, CODE.secret]) assert.ok(!log.includes(x));
 });
 test("over the direct connection it goes there too", async () => {
   run("ready = true; sent = null"); const r = await run(`ask("/pc/rdput", { method: "POST", body: "{}" })`);

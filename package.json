@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "host": "node host/host.js",
-    "test": "node test/smoke.js && node test/mytools.js && node --test test/sunline.js test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/signin-screen.js test/remote-pointer.js test/remote-display.js test/remote-ring.js test/gluco-screen.js test/model-memory.js test/model-textures.js test/website-console.js test/direct-channel.js test/app-browser.js test/quartett.js test/card-games.js test/party.js test/motion.js test/learning.js test/vault.js test/vault-security.js test/server-safety.js test/game-screen.js test/nightjar.js test/storage.js test/ski.js test/ring-code.js test/desktop-helper.js test/desk-host.js test/tasks.js",
+    "test": "node test/smoke.js && node test/mytools.js && node --test test/sunline.js test/whatsapp-windows.js test/whatsapp-link.js test/beam-chat.js test/rtc-capture.js test/signin-screen.js test/remote-pointer.js test/remote-display.js test/remote-ring.js test/gluco-screen.js test/model-memory.js test/model-textures.js test/website-console.js test/direct-channel.js test/app-browser.js test/quartett.js test/card-games.js test/party.js test/motion.js test/learning.js test/vault.js test/vault-security.js test/server-safety.js test/game-screen.js test/nightjar.js test/storage.js test/ski.js test/ring-code.js test/desktop-helper.js test/desk-host.js test/tasks.js test/pclog.js",
     "install-hook": "node test/install-hook.js"
   },
   "engines": {

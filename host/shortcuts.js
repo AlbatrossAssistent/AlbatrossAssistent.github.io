@@ -182,9 +182,10 @@ async function step(s, depth) {
     }
     case "link": return callLink(a);
     case "jarvis": { const [st, j] = await deps.jarvis(a); if (st !== 200) throw new Error((j && j.error) || "Jarvis didn't take that"); return; }
-    case "sleep": await sleep(1500); return deps.sleepNow();
+    case "sleep": await sleep(1500); require("./pclog").main().self("sleep", "shortcut"); return deps.sleepNow();
     case "shutdown":
       if (process.platform !== "win32") throw new Error("Shutting down is only set up for Windows");
+      require("./pclog").main().self("shutdown", "shortcut");
       execFile("shutdown", ["/s", "/t", "60", "/c", "Albatross shortcut: shutting down in a minute. To stop it, run: shutdown /a"], { windowsHide: true }, () => {});
       return;
   }

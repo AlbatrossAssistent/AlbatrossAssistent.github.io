@@ -316,6 +316,7 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
     if (!o || typeof o.t !== "string") return;
     if (o.t === "bye") return stop("closed on the other device");
     if (o.t === "cover") return o.on ? coverOn() : coverDrop();
+    if (o.t !== "pointer") cur.used = true;
     if (o.t === "pointer") { cur.mouse = !!o.hide; return pointer(!!o.hide || covers.length > 0); }
     if (direct(o)) return;
     if (o.t === "touch") {      // no way to touch directly: the finger that changed (or the first) as the mouse, through the host
@@ -369,6 +370,8 @@ function create({ directConn = null, BrowserWindow, screen, desktopCapturer, ipc
         if (req.url === "/cover") { if (o.on === true) { coverOn(); clearTimeout(coverOff); coverOff = 0; } else if (o.on === false) coverDrop(); return done(200, { on: covers.length > 0 }); }
         // someone sees this monitor through the old way (host/remotedesk.js says so every few seconds)
         if (req.url === "/ring") { if (o.rect) ring.keep(displayFor(o.rect).id, 12000); return done(200, { on: ring.on() }); }
+        // for the Log page (host/pclog.js): is someone looking, and did they use the mouse or keyboard (never what)
+        if (req.url === "/viewing") return done(200, { on: !!(cur && cur.connected), used: !!(cur && cur.used) });
         if (req.url === "/stop") { stop("stopped"); return done(200, { ok: true }); }
         done(404, { error: "unknown" });
       } catch (e) { stop("error"); done(500, { error: e.message || String(e) }); }

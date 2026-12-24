@@ -7,6 +7,7 @@ host/comfyui.log
 host/schedule.json
 host/shortcuts.json
 host/tasks.json
+host/pclog.jsonl*
 host/holidays-*.json
 host/notify.json
 host/notify-guests.json

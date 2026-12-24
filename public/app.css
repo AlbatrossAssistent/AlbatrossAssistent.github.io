@@ -1925,6 +1925,16 @@ body.monitor-view .messages, body.monitor-view .composer, body.monitor-view #hom
 body:not(.tasks-view) #tasksPage { display: none; }
 body.tasks-view .messages, body.tasks-view .composer, body.tasks-view #home, body.tasks-view #jarvis, body.tasks-view #pcPage, body.tasks-view #agentPage, body.tasks-view #notesPage, body.tasks-view #mailPage, body.tasks-view #hubPage, body.tasks-view #browserPage, body.tasks-view #typeBadge, body.tasks-view #model { display: none !important; }
 #tasksPage { flex: 1; min-height: 0; overflow-y: auto; }
+/* Log (log.js) */
+body:not(.log-view) #logPage { display: none; }
+body.log-view .messages, body.log-view .composer, body.log-view #home, body.log-view #jarvis, body.log-view #pcPage, body.log-view #agentPage, body.log-view #notesPage, body.log-view #mailPage, body.log-view #hubPage, body.log-view #browserPage, body.log-view #typeBadge, body.log-view #model { display: none !important; }
+#logPage { flex: 1; min-height: 0; overflow-y: auto; }
+.lg-day { margin: 18px 0 4px; font-size: 15px; font-weight: 600; }
+.lg-row { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); } .lg-day + .lg-row { border-top: 0; }
+.lg-row time { flex: none; min-width: 5ch; color: var(--muted); font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.lg-row > div { min-width: 0; overflow-wrap: anywhere; } .lg-row b { font-weight: 600; } .lg-row p { margin: 2px 0 0; color: var(--muted); font-size: 14px; } .lg-row p:empty { display: none; }
+.lg-row p span + span::before { content: ", "; } .lg-bad b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #ff453a; }
+#lgMore { margin-top: 14px; }
 .tk-wrap { max-width: 980px; }
 .tk-wrap .mon-state.ok .dot { background: #34c759; } .tk-wrap .mon-state.bad .dot { background: #ff453a; }
 .tk-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); }
@@ -2129,6 +2139,7 @@ body.guest-mode #goMail,
 body.guest-mode #goHub,
 body.guest-mode #goMonitor,
 body.guest-mode #goTasks,
+body.guest-mode #goLog,
 body.guest-mode #goRemote,
 body.guest-mode #goVSCode,
 body.guest-mode #goShortcuts,
@@ -2485,7 +2496,7 @@ aside.rail .app-ver { display: none; }
    Chrome sidebar (extension/sidepanel.html loads the app with ?embed=chrome): only the chat, about the page you're on
    ====================================================================== */
 html.embed-chrome #goHome, html.embed-chrome #goJarvis, html.embed-chrome #goNotes, html.embed-chrome #goMail, html.embed-chrome #goHub,
-html.embed-chrome #goMonitor, html.embed-chrome #goTasks, html.embed-chrome #goRemote, html.embed-chrome #goVSCode, html.embed-chrome #goShortcuts, html.embed-chrome #goAigames, html.embed-chrome #goPlayground, html.embed-chrome #goList, html.embed-chrome #goHost, html.embed-chrome #goTools, html.embed-chrome #railBtn, html.embed-chrome #typeBadge, html.embed-chrome #loadedPill,
+html.embed-chrome #goMonitor, html.embed-chrome #goTasks, html.embed-chrome #goLog, html.embed-chrome #goRemote, html.embed-chrome #goVSCode, html.embed-chrome #goShortcuts, html.embed-chrome #goAigames, html.embed-chrome #goPlayground, html.embed-chrome #goList, html.embed-chrome #goHost, html.embed-chrome #goTools, html.embed-chrome #railBtn, html.embed-chrome #typeBadge, html.embed-chrome #loadedPill,
 html.embed-chrome #topFold, html.embed-chrome #sideBtn, html.embed-chrome #fullBtn, html.embed-chrome #imgBtn, html.embed-chrome #appVer { display: none !important; }
 html.embed-chrome .embed-empty h1 { font-size: 24px; }
 html.embed-chrome .embed-page { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; max-width: 100%; }
@@ -2543,7 +2554,7 @@ html.effort-max #sky { display: block; }
 /* the sidebar: Home, Tools (a menu with Jarvis, Notes, Mail, Hub, Monitor, List and Your PC), New chat and the chats; the same when it is collapsed to icons */
 #goTools { display: none; }
 html:not(.embed-chrome) #goTools { display: flex; }
-html:not(.embed-chrome) #goJarvis, html:not(.embed-chrome) #goNotes, html:not(.embed-chrome) #goMail, html:not(.embed-chrome) #goHub, html:not(.embed-chrome) #goMonitor, html:not(.embed-chrome) #goTasks, html:not(.embed-chrome) #goRemote, html:not(.embed-chrome) #goVSCode, html:not(.embed-chrome) #goShortcuts, html:not(.embed-chrome) #goAigames, html:not(.embed-chrome) #goPlayground, html:not(.embed-chrome) #goHost, html:not(.embed-chrome) #goList { display: none !important; }
+html:not(.embed-chrome) #goJarvis, html:not(.embed-chrome) #goNotes, html:not(.embed-chrome) #goMail, html:not(.embed-chrome) #goHub, html:not(.embed-chrome) #goMonitor, html:not(.embed-chrome) #goTasks, html:not(.embed-chrome) #goLog, html:not(.embed-chrome) #goRemote, html:not(.embed-chrome) #goVSCode, html:not(.embed-chrome) #goShortcuts, html:not(.embed-chrome) #goAigames, html:not(.embed-chrome) #goPlayground, html:not(.embed-chrome) #goHost, html:not(.embed-chrome) #goList { display: none !important; }
 .tools-pop { position: fixed; z-index: 9500; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 18px 48px -12px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 2px; }
 .tools-pop button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .tools-pop button:hover, .tools-pop button:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -3068,7 +3079,7 @@ dialog.vrec .vr-score.good { color: var(--ok); } dialog.vrec .vr-score.ok { colo
   @keyframes uiSurface { from { opacity: .75; } to { opacity: 1; } }
   .chat-activity.is-live > summary::after { animation: activitySweep 3.2s ease-in-out infinite; }
   .chat-activity[open] > .activity-history, #settings .pane.on { animation: uiEnter .18s ease-out; }
-  main > :is(#home,#pcPage,#browserPage,#notesPage,#hubPage,#monitorPage,#tasksPage,#remotePage,#shortcutsPage,#aigamesPage,#playgroundPage,#mailPage,#jarvis,.messages),
+  main > :is(#home,#pcPage,#browserPage,#notesPage,#hubPage,#monitorPage,#tasksPage,#logPage,#remotePage,#shortcutsPage,#aigamesPage,#playgroundPage,#mailPage,#jarvis,.messages),
   #extPage, #waWorkspace.wa-open .wa-thread, #filesDlg .beam-body > :not([hidden]) { animation: uiSurface .18s ease-out; }
   dialog[open] { animation: uiEnter .2s ease-out; }
   :is(.side-btn,.hm-row,.seg button,.tabs button,.bm-tool,.wa-nav button) { transition: color .14s, background-color .14s, border-color .14s; }

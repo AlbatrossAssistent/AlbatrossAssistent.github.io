@@ -39,6 +39,7 @@ function shutdownSoon(seconds, why) {
   return new Promise((res) => execFile("shutdown", ["/s", "/t", String(seconds), "/c", `Albatross: ${why}. To stop it, cancel on the website or run: shutdown /a`], { windowsHide: true }, (err) => res(!err)));
 }
 async function act(action, why) {
+  require("./pclog").main().self(action === "shutdown" ? "shutdown" : "sleep", "schedule");
   note(`${action === "shutdown" ? "Shutting down" : "Going to sleep"}: ${why}`);
   if (action === "shutdown") return shutdownSoon(120, why);
   return sleepNow();

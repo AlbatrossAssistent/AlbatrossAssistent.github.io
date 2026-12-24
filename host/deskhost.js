@@ -94,6 +94,7 @@ function watch(o = {}) {
 // ---------- the process itself ----------
 function run() {
   // everything it needs is loaded now: after an update its folder may be gone
+  const pcLog = require("./pclog").main(); pcLog.watchPrograms();      // before the others, which start programs
   const WebSocket = require("ws"), desk = require("./remotedesk"), share = require("./rdshare"), signin = require("./signin"), session = require("./windows-session");
   const LOG = path.join(DATA, "deskhost.log");
   try { if (fs.statSync(LOG).size > 1e6) fs.renameSync(LOG, LOG + ".old"); } catch {}
@@ -141,20 +142,21 @@ function run() {
     return share.handle(method, p, body, { reveal });
   }
   async function request(sock, send, msg) {
-    const { id } = msg; let r; try { r = open(msg); } catch (e) { return send({ type: "fail", id, error: e.message }); }
+    const { id } = msg; let r; try { r = open(msg); } catch (e) { pcLog.refused(e.message, "desk"); return send({ type: "fail", id, error: e.message }); }
     const k = key; let seq = 0; const reply = (frame) => send({ type: "chunk", id, data: seal(k, JSON.stringify(frame), `${r.id}:${seq++}`) + "\n" });
     send({ type: "head", id, status: 200, contentType: "text/plain; charset=utf-8" });
     if (r.path === "/pc/deskstream") {
-      const ctrl = new AbortController(); running.set(id, ctrl);
+      const ctrl = new AbortController(), left = pcLog.watching(r.dev || {}); running.set(id, ctrl);
       try {
         reply({ k: "m", s: 200, c: "application/x-ndjson" }); let j = {}; try { j = JSON.parse(r.body || "{}"); } catch {}
         await desk.stream(j, (t) => reply({ k: "d", d: t }), ctrl.signal, () => sock.bufferedAmount > 256e3, note); reply({ k: "e" });
-      } catch (e) { reply({ k: "d", d: JSON.stringify({ error: e.message }) + "\n" }); reply({ k: "e" }); } finally { running.delete(id); }
+      } catch (e) { reply({ k: "d", d: JSON.stringify({ error: e.message }) + "\n" }); reply({ k: "e" }); } finally { running.delete(id); left(); }
       return send({ type: "end", id });
     }
     let code = 500, out;
     if (!PATHS.has(r.path)) { code = 404; out = { error: "Only remote desktop is here." }; }
     else try { [code, out] = await answer(r.method, r.path, r.body); } catch (e) { code = e.status || 500; out = { error: e.message }; }
+    pcLog.request(r.dev || {}, r.method, r.path, r.body, code, out);
     reply({ k: "m", s: code, c: "application/json" }); reply({ k: "d", d: JSON.stringify(out) }); reply({ k: "e" }); send({ type: "end", id });
   }
 
