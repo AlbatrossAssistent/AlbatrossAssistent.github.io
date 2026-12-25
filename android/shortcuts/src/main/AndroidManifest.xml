@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- diabetes values from Gluco: only apps signed with the same key get this; Gluco defines it -->
     <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
+    <!-- the day on skis from Moonbase Ski: likewise, Ski defines it -->
+    <uses-permission android:name="io.github.albatrossassistent.permission.SKI" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- only a PC can give this one, by hand (adb): for "Any system setting" -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
@@ -57,6 +59,7 @@
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
         <package android:name="io.github.albatrossassistent.glucoapp" />
+        <package android:name="io.github.albatrossassistent.ski" />
         <package android:name="io.github.albatrossassistent.gluco" />
         <intent><action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" /></intent>
         <intent><action android:name="com.twofortyfouram.locale.intent.action.EDIT_CONDITION" /></intent>
@@ -111,6 +114,7 @@
         <receiver android:name=".PlaceReceiver" android:exported="false" />
         <receiver android:name=".RunReceiver" android:exported="false" />
         <receiver android:name=".SugarReceiver" android:exported="false" />
+        <receiver android:name=".SkiReceiver" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <receiver android:name=".MovingReceiver" android:exported="false" />
         <receiver android:name=".TurnReceiver" android:exported="false" />
         <!-- plug-ins of other apps say here that something changed -->

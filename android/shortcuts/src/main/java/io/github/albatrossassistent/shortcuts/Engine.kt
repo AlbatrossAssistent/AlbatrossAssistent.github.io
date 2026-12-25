@@ -93,7 +93,7 @@ object Engine {
     fun isRunning(id: String) = running.containsKey(id)
 
     /** after a change: what has to be watched, the clock, the places, what the home screen shows */
-    fun refresh() { soon { States.sync(); tick(); Watcher.sync(app); Places.sync(app); Moving.sync(app); Gluco.look(app); Home.refresh(app) } }
+    fun refresh() { soon { States.sync(); tick(); Watcher.sync(app); Places.sync(app); Moving.sync(app); Gluco.look(app); Ski.look(app); Home.refresh(app) } }
     fun save(json: String) { tick(); Store.save(json); prefs().edit().putLong("checked", System.currentTimeMillis()).apply(); refresh() }
 
     private fun live() = Store.flows().filter { it.optBoolean("on", true) }
@@ -123,7 +123,7 @@ object Engine {
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
         "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
         "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },
-        "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "state" to { e -> "${States.said(e["what"] ?: "")} ${e["on"]}" }, "loop" to { _ -> "pump and preview" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" })
+        "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "state" to { e -> "${States.said(e["what"] ?: "")} ${e["on"]}" }, "loop" to { _ -> "pump and preview" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" }, "ski" to { e -> "Moonbase Ski: " + when (e["on"]) { "start" -> "day begun"; "end" -> "day finished"; "break" -> "break"; "goon" -> "going on"; "run" -> "run ${e["runs"]}"; "lift" -> "lift ${e["lifts"]}"; else -> "${e["on"]} ${e["to"]}" } })
 
     fun start(id: String, via: String, vars: Map<String, String> = emptyMap()): Boolean { val f = Store.flow(id) ?: return false; start(f, via, vars, false); return true }
     /** auto: started by a trigger, so "only if" counts; by hand it always runs */

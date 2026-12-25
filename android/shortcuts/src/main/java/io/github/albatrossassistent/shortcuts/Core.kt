@@ -392,6 +392,7 @@ object Fits {
             "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
             "state" -> Since.key(t) in (e["hit"] ?: "").split("\n")
             "loop" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
+            "ski" -> t.optString("what", "start").let { w -> w == e["on"] && (w !in setOf("top", "drop", "count") || t.optDouble("level", 0.0).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }) }
             "boot", "shake" -> true
             else -> false
         }

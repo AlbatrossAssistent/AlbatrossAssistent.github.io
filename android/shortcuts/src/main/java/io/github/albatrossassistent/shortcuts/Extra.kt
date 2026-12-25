@@ -74,10 +74,11 @@ object Extra {
         return try { Tasks.await(r.process(InputImage.fromFilePath(c, Uri.fromFile(File(file)))), 60, TimeUnit.SECONDS).text } catch (_: Exception) { throw Problem("The text couldn't be read") } finally { r.close() } }
 
     // ---------- the AI model on the user's own PC, over the encrypted connection ----------
-    fun ai(system: String, text: String, want: String = "", json: Boolean = false): String {
+    fun ai(system: String, text: String, want: String = "", json: Boolean = false): String = ai(system, JSONArray().put(JSONObject().put("role", "user").put("content", text)), want, json)
+    fun ai(system: String, talk: JSONArray, want: String, json: Boolean): String {
         val pc = Phone.pc(); fun names(j: JSONObject) = Run.list(j.optJSONArray("models")).filter { m -> m.optJSONArray("capabilities")?.toString()?.contains("image") != true && !Regex("embed|bge|minilm", RegexOption.IGNORE_CASE).containsMatchIn(m.optString("name")) }.map { it.optString("name") }
         val model = want.trim().ifEmpty { names(pc.call("GET", "/api/ps")).firstOrNull() ?: names(pc.call("GET", "/api/tags")).firstOrNull() ?: throw Problem("There is no AI model on the PC") }
-        val q = JSONObject().put("model", model).put("stream", false).put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", text))); if (json) q.put("format", "json")
+        val l = JSONArray().put(JSONObject().put("role", "system").put("content", system)); for (m in Run.list(talk)) l.put(m); val q = JSONObject().put("model", model).put("stream", false).put("messages", l); if (json) q.put("format", "json")
         return pc.call("POST", "/api/chat", q, 280_000).optJSONObject("message")?.optString("content")?.substringAfter("</think>")?.trim()?.ifEmpty { null } ?: throw Problem("The PC's AI gave no answer")
     }
     fun aiStep(run: Run, s: JSONObject): String { val t = run.str(s, "text"); if (t.isBlank()) throw Problem("There is no text for the AI")

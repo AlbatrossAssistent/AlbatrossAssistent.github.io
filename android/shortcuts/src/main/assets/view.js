@@ -42,11 +42,11 @@ function chart(box, col, tint) {
 
 /** api: fill([texts]) → [texts], set(name, value), run(flow, item), close(); page: the one to begin with, turned(n): another page is shown */
 function screen(s, api) {
-  const pages = Math.max(1, Math.min(9, num(s.pages) || 1)), wrap = el("div", "pages"), grids = Array.from({ length: pages }, () => el("div", s.free ? "free" : "grid")), live = [], boxes = []; let held = null, cur = Math.min(pages - 1, api.page || 0);
+  const pages = Math.max(1, Math.min(9, num(s.pages) || 1)), wrap = el("div", "pages"), grids = Array.from({ length: pages }, () => el("div", s.free ? "free" : "grid")), live = [], boxes = [], maps = []; let held = null, cur = Math.min(pages - 1, api.page || 0);
   const fit = () => { if (s.free) for (const g of grids) if (!g.hidden) g.style.height = Math.max(120, ...[...g.children].map((b) => b.offsetTop + b.offsetHeight)) + "px"; };
   const dots = el("div", "dots"), show = (n) => { cur = n; grids.forEach((g, i) => { g.hidden = i !== n; }); [...dots.children].forEach((b, i) => { b.className = i === n ? "on" : ""; b.setAttribute("aria-current", i === n ? "page" : "false"); }); fit(); };
   wrap.append(...grids); if (pages > 1) { for (let i = 0; i < pages; i++) { const b = el("button", "", String(i + 1)); b.setAttribute("aria-label", word("Page") + " " + (i + 1)); b.onclick = () => { show(i); if (api.turned) api.turned(i); }; dots.append(b); } wrap.append(dots);
-    if (!api.still) { let x = 0, y = 0; wrap.addEventListener("touchstart", (e) => { x = e.target.closest('input[type="range"]') ? NaN : e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true }); wrap.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) { const n = cur + (dx < 0 ? 1 : -1); if (n >= 0 && n < pages) show(n); } }, { passive: true }); } }
+    if (!api.still) { let x = 0, y = 0; wrap.addEventListener("touchstart", (e) => { x = e.target.closest('input[type="range"], .map') ? NaN : e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true }); wrap.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) { const n = cur + (dx < 0 ? 1 : -1); if (n >= 0 && n < pages) show(n); } }, { passive: true }); } }
   const at = (t, f) => { live.push([String(t == null ? "" : t), f, null]); };
   for (const it of s.items || []) {
     const w = "w" + ([1, 2, 3, 4].includes(+it.w) ? it.w : 4), c = okColor(it.color), box = el("div", w + " g-" + it.k), go = (item) => { if (it.flow) api.run(it.flow, item || ""); };
@@ -63,11 +63,13 @@ function screen(s, api) {
     else if (it.k === "chart") { const t = el("div", "g-label"), d = { v: "", low: 0, high: 0, next: "", marks: "" }; box.append(t); const draw = chart(box, c, it.tint === true || it.tint === "true"), go2 = () => draw(d.v, d.low, d.high, d.next, d.marks); at(it.text, (x) => { t.textContent = x; }); at(it.low, (x) => { d.low = num(x); go2(); }); at(it.high, (x) => { d.high = num(x); go2(); }); at(it.next, (x) => { d.next = x; go2(); }); at(it.marks, (x) => { d.marks = x; go2(); }); at(it.value, (x) => { d.v = x; go2(); }); }
     else if (it.k === "list") at(it.list, (x) => { box.replaceChildren(...x.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 200).map((l) => { const b = el(it.flow ? "button" : "div", "", l); if (it.flow) b.onclick = () => go(l); return b; })); });
     else if (it.k === "image") { const i = el("img"); i.alt = ""; box.append(i); at(it.url, (x) => { if (/^https:\/\//i.test(x)) { if (i.src !== x) i.src = x; i.hidden = false; } else i.hidden = true; }); }
+    else if (it.k === "map") { const m = Map2.make(box, { words: word }), what = /^(places|ski)$/.test(it.show) ? it.show : "me", near = Math.max(1, Math.min(19, num(it.zoom) || 15)); m.el.style.height = Math.max(120, Math.min(900, num(it.h) || 240)) + "px"; let first = true, was = 0;
+      maps.push(() => { if (Date.now() - was < 5000 || !api.map) return; was = Date.now(); const d = api.map(what); m.show(d); if (what === "me" ? d.me && !held : first) { if (what === "me") { if (first || !m.moved()) m.go(d.me[0], d.me[1], first ? near : 0); } else { const l = what === "ski" ? d.line || [] : (d.places || []).flatMap(Map2.edge); if (l.length) m.fit(l); else if (d.me) m.go(d.me[0], d.me[1], near); else return; } first = false; } }); }
     else if (it.k === "space") box.style.height = Math.max(0, Math.min(400, num(it.h))) + "px"; else continue;
     if (s.free) { box.style.left = Math.max(0, Math.min(95, num(it.x))) + "%"; box.style.top = Math.max(0, Math.min(4000, num(it.y))) + "px"; box.style.width = Math.max(5, Math.min(100, num(it.pw) || 50)) + "%"; }
     boxes.push([box, it]); grids[Math.min(pages - 1, Math.max(0, num(it.p)))].append(box);
   }
-  const refresh = () => { let r; try { r = api.fill(live.map((l) => l[0])); } catch { return; } live.forEach((l, i) => { if (r[i] !== l[2]) { l[2] = r[i]; l[1](String(r[i])); } }); fit(); };
+  const refresh = () => { for (const f of maps) f(); let r; try { r = api.fill(live.map((l) => l[0])); } catch { return; } live.forEach((l, i) => { if (r[i] !== l[2]) { l[2] = r[i]; l[1](String(r[i])); } }); fit(); };
   show(cur); refresh(); return { grid: wrap, refresh, boxes, fit };
 }
 root.View = { popup, screen, el, dress, ink };
@@ -79,7 +81,7 @@ if (V && page) {
   const d = JSON.parse(V.def()), W = JSON.parse(V.words()); word = (s) => W[s] || s; const full = d.as === "full"; let size = () => {};
   if (d.kind === "popup") { const p = popup(d, (r) => V.done(JSON.stringify(r))); page.append(p.box); setTimeout(p.focus, 250); }
   else if (d.screen) {
-    const close = () => V.done("{}"), s = screen(d.screen, { fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close });
+    const close = () => V.done("{}"), s = screen(d.screen, { fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close, map: (w) => JSON.parse(V.map(w)) });
     const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", word("Close")); x.onclick = close;
     if (full) { page.className = "full"; dress(page, d.screen); page.append(x, s.grid); }
     else { const c = el("div", "card" + (d.as === "float" ? " float" : "")); dress(c, d.screen); c.append(x, s.grid); page.append(c); } s.fit();

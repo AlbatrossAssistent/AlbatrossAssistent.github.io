@@ -1,12 +1,12 @@
 # Moonbase Shortcuts: feature list
 
-The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.3.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
+The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.4.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
 
 ## When (triggers)
 | | |
 |---|---|
 | Now | time on weekdays, date (once or yearly), every x minutes, sunrise/sunset, phone started |
-| Now | arriving at / leaving a place (circle, or an area copied from Moonbase), arriving at / leaving a kind of place (OpenStreetMap) |
+| Now | arriving at / leaving a place (circle or area, drawn on the map or copied from Moonbase), arriving at / leaving a kind of place (OpenStreetMap) |
 | Now | app opened / closed, notification arrives (app, title, text), incoming call / answered / ended, calendar event starts |
 | Now | battery level, charger, Wi-Fi (by name), internet lost / back, Bluetooth device, headphones, flight mode, ring mode |
 | Now | screen on / off / unlocked, shake, turned face down / up, brightness of the room, something close to the screen, steps today |
@@ -16,6 +16,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | glucose, from Gluco: falls to / rises to a value, falls / rises fast, no new value, Gluco's alarm starts, every new value |
 | Now | something goes on or off, or has been so for some minutes: Boost, Ease-off, Auto mode, pump, sensor, glucose low / in range / high, 25 things of the phone, PC online / locked |
 | Now | new bolus, new meal, glucose preview goes below / above a value, sensor ends soon, little insulin or battery in the pump |
+| Now | Moonbase Ski: a day begins or ends, a break, a run or lift ride begins, new top speed, metres downhill, number of runs |
 | Now | a new photo or screenshot, phone unused for hours (“Something goes on or off”: screen off for … minutes) |
 | No | any other new file: Android shows apps only photos, videos and music of others |
 | Later | listening for a word all the time |
@@ -34,6 +35,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now, data | position, address, web request, files of its own, variables, lists, formulas, text and JSON functions, contacts, speech to text, scripts (JavaScript, no internet, 15 seconds) |
 | Now, order | if / else, repeat, for each, while, wait, wait until, stop, run another shortcut or a sub-shortcut (hand over values, get one back), local variables (this run, this shortcut or all), switch a shortcut on or off |
 | Now, PC | everything Moonbase's shortcuts do on the PC: run a PC shortcut, open a program or page, media keys, volume, brightness, lock, sleep, shut down, speak, notify, cover the screen, tell Jarvis; also wake the PC |
+| Now | Moonbase Ski: begin a day, take a break, go on, finish, open; its values (speed, runs, lifts, metres downhill, distance …) |
 | Now | weather and rain soon (sends the position rounded to about 10 km to Open-Meteo), travel time by car without traffic (sends the position and the place to OSRM), calendar entries (one tap in the calendar saves them), stopwatch, QR codes, barcodes and text from photos, asking or translating with the AI on the PC, whether a program is open on the PC, Home Assistant |
 | Later | video, free-hand gestures with several points |
 | No | switching Wi-Fi, mobile data, Bluetooth, hotspot, location or flight mode by itself (it can open the switch), closing other apps, answering for the user in permission questions, showing anything over the lock screen except a full-screen page |
@@ -41,7 +43,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 ## Show it
 | | |
 |---|---|
-| Now | custom screens out of texts, buttons, switches, sliders, inputs, pictures, bars, gauges, curves and lists, in rows or placed freely, with up to nine pages; five widgets (one shortcut, all shortcuts, text, glucose, own screen); four quick tiles; home screen icons |
+| Now | custom screens out of texts, buttons, switches, sliders, inputs, pictures, bars, gauges, curves, maps and lists, in rows or placed freely, with up to nine pages; five widgets (one shortcut, all shortcuts, text, glucose, own screen); four quick tiles; home screen icons |
 | Now | any background and text colour, preview dots and marks on a curve, glucose text on a quick tile |
 | Now | English and German |
 | Later | sliders and text fields that work inside a widget (Android widgets have none) |
@@ -50,7 +52,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | | |
 |---|---|
 | Now | test run with every step (for real, or only shown), try one step, what a text says right now, green / red dot on conditions, next times of clock triggers |
-| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 46 ready-made shortcuts, describing a shortcut in words (the AI on the PC makes a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
+| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 48 ready-made shortcuts, AI help that builds and changes shortcuts and screens (own key of any AI service, or the AI on the PC; a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
 | Later | a watch app |
 
 ## Diabetes

@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** What Android lets the app do. Nothing is asked for before a shortcut needs it. */
 object Allow {
-    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure", "gluco", "btnear", "camera", "mic", "contacts", "sms", "photos")
+    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure", "gluco", "ski", "btnear", "camera", "mic", "contacts", "sms", "photos")
     private fun g(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -39,7 +39,7 @@ object Allow {
         "calendar" -> g(c, Manifest.permission.READ_CALENDAR)
         "activity" -> Build.VERSION.SDK_INT < 29 || g(c, Manifest.permission.ACTIVITY_RECOGNITION)
         "secure" -> g(c, Manifest.permission.WRITE_SECURE_SETTINGS)
-        "gluco" -> Gluco.ok(c)
+        "gluco" -> Gluco.ok(c); "ski" -> Ski.ok(c)
         "btnear" -> if (Build.VERSION.SDK_INT >= 31) g(c, Manifest.permission.BLUETOOTH_SCAN) else g(c, Manifest.permission.ACCESS_FINE_LOCATION)
         "photos" -> g(c, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE)
         "camera" -> g(c, Manifest.permission.CAMERA); "mic" -> g(c, Manifest.permission.RECORD_AUDIO); "contacts" -> g(c, Manifest.permission.READ_CONTACTS); "sms" -> g(c, Manifest.permission.SEND_SMS)
@@ -74,6 +74,7 @@ object Allow {
             "activity" -> if (Build.VERSION.SDK_INT >= 29) q(Manifest.permission.ACTIVITY_RECOGNITION)
             // nothing to ask for: Gluco has to be on the phone, and both apps have to come from the same place
             "gluco" -> { val p = Gluco.pkg(a); val i = p?.let { a.packageManager.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/tag/android-app")); runCatching { a.startActivity(i) } }
+            "ski" -> runCatching { a.startActivity(a.packageManager.getLaunchIntentForPackage(Ski.PKG) ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/tag/android-app"))) }
             "btnear" -> if (Build.VERSION.SDK_INT >= 31) q(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else ask(a, "location")
             "camera" -> q(Manifest.permission.CAMERA)
             "mic" -> q(Manifest.permission.RECORD_AUDIO)

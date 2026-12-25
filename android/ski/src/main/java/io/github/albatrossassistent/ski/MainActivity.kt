@@ -71,8 +71,12 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) (if (light) 24 else 0).let { window.insetsController?.setSystemBarsAppearance(it, 24) }       // dark icons on white (status 8 + navigation 16)
         else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (light) 0x2010 else 0 }
         web.loadUrl("https://$HOST/index.html?theme=" + if (light) "light" else "dark")
+        if (b == null) asked(intent)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
     }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); asked(i) }
+    /** Moonbase Shortcuts begins a day through a door of its own (StartDay, only for apps with the same signature) */
+    private fun asked(i: Intent?) { if (i?.component?.className?.endsWith(".StartDay") == true && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) ui.postDelayed({ if (Days.active(this).isEmpty() && ready("start")) begin() }, 400) }
     override fun onResume() {
         super.onResume(); web.onResume()
         // forgotten yesterday and no longer running: that day is over

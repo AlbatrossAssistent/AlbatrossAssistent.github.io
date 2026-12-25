@@ -70,7 +70,7 @@ object Phone : Host {
     override fun setGlobal(name: String, value: String?) { val was = Store.get(name); if (was == value) return; Store.set(name, value); Engine.event("var", mapOf("name" to name, "value" to (value ?: ""), "before" to (was ?: ""))); Home.refresh(c) }
     override fun own(owner: String, name: String) = Store.own(owner, name)
     override fun setOwn(owner: String, name: String, value: String?) { if (Store.own(owner, name) != value) { Store.setOwn(owner, name, value); Home.refresh(c) } }
-    override fun mins(state: String): Double? = if (state in Sugar.STATES) { Gluco.now(c)?.let { s -> s.start(state)?.let { (System.currentTimeMillis() - it) / 60_000.0 } } ?: States.mins(state) } else States.mins(state)
+    override fun mins(state: String): Double? = if (state in Sugar.STATES) { Gluco.now(c)?.let { s -> s.start(state)?.let { (System.currentTimeMillis() - it) / 60_000.0 } } ?: States.mins(state) } else if (state in SkiDay.STATES) Ski.start(c, state)?.let { (System.currentTimeMillis() - it) / 60_000.0 } ?: States.mins(state) else States.mins(state)
     override fun app(id: String, what: String) = if (what == "open") top == id else runCatching { c.packageManager.getPackageInfo(id, 0) }.isSuccess
     override fun flowIs(id: String, what: String) = if (what == "on") Store.flow(id)?.optBoolean("on", true) == true else Engine.isRunning(id)
     /** what a button hands on: a sub-shortcut knows the variables of the shortcut that showed the button */
@@ -85,7 +85,7 @@ object Phone : Host {
     // ---------- values ----------
     /** the names the page lists under Data, with what they are now */
     val LIVE = listOf("time", "date", "weekday", "hour", "minute", "battery", "charging", "battery_temp", "network", "wifi", "ip", "airplane", "bluetooth", "headphones", "screen", "locked", "app", "app_name", "volume", "volume_ring", "ringer", "dnd", "brightness", "dark",
-        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES
+        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
 
     override fun live(name: String): String? = try { value(name) } catch (_: Exception) { "" }
     private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.getDefault()).format(ZonedDateTime.now())
@@ -125,7 +125,7 @@ object Phone : Host {
         "memory_free" -> gb(android.app.ActivityManager.MemoryInfo().also { sys<android.app.ActivityManager>().getMemoryInfo(it) }.availMem)
         "uptime" -> "${SystemClock.elapsedRealtime() / 3600_000} h"; "phone" -> Build.MODEL; "android" -> Build.VERSION.RELEASE
         "holiday" -> DayOff.on(LocalDate.now()); "moving" -> Moving.now()
-        else -> if (n in Sugar.NAMES) Gluco.value(c, n) else if (n.endsWith("_for") && n.dropLast(4) in States.ALL) mins(n.dropLast(4))?.let { "${it.toInt()}" } ?: "" else States.value(n)
+        else -> if (n in Sugar.NAMES) Gluco.value(c, n) else if (n in SkiDay.NAMES || n in SkiDay.STATES) Ski.value(c, n) else if (n.endsWith("_for") && n.dropLast(4) in States.ALL) mins(n.dropLast(4))?.let { "${it.toInt()}" } ?: "" else States.value(n)
     }
     fun appName(p: String): String = try { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(p, 0)).toString() } catch (_: Exception) { p }
     @SuppressLint("MissingPermission") fun lastPlace(): Location? { if (!Allow.has(c, "location")) return null; val m = sys<LocationManager>(); return m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } }
@@ -201,6 +201,7 @@ object Phone : Host {
             "tap" -> { val t = run.str(s, "text"); val end = System.currentTimeMillis() + 5000               // a page that was just opened needs a moment
                 while (!(Access.me ?: throw Problem("Switch on “Moonbase Shortcuts” under Accessibility first")).tap(t)) { if (t.isBlank() || System.currentTimeMillis() > end) throw Problem("“$t” isn't on the screen"); if (run.stopped) throw Stopped(); Thread.sleep(300) } }
             "swipe" -> gesture(s, run)
+            "ski" -> Ski.act(c, s, run, ::open)
             "wallpaper" -> More.wallpaper(c, s, run)
             "photo" -> keep(Capture.ask(c, JSONObject().put("mode", "photo").put("lens", s.optString("lens", "back")).put("secs", run.num(s, "secs", 2.0)).put("name", run.str(s, "name")).put("gallery", s.optBoolean("gallery")), run, ::open).ifEmpty { throw Problem("No photo was taken") })
             "record" -> keep(Capture.ask(c, JSONObject().put("mode", "record").put("secs", run.num(s, "secs", 60.0)).put("name", run.str(s, "name")).put("gallery", s.optBoolean("gallery")), run, ::open).ifEmpty { throw Problem("Nothing was recorded") })

@@ -62,6 +62,7 @@ object Draw {
             "gauge" -> t("value").let { pic(ring(part(it).coerceIn(0f, 1f), it, col ?: 0xFF4C6EF5.toInt(), ink), text) }
             "chart" -> { val l = t("value").split(",", "\n", ";").mapNotNull { Text.num(it.trim()) }; pic(curve(l, 600, 200, num(t("low")).toDouble(), num(t("high")).toDouble(), col ?: ink, tint = o.optString("tint") == "true"), text) }
             "list" -> text(t("list").lines().filter { it.isNotBlank() }.take(8).joinToString("\n") { "• " + it.trim() }, 14f)
+            "map" -> text("🗺️ " + Lang.t("Map"), 14f)
             else -> text("", 12f)
         }
     }

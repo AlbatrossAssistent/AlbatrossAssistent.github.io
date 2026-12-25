@@ -96,6 +96,9 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun apps(): String { val pm = packageManager; return JSONArray(pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.distinctBy { it.first }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }.map { JSONObject().put("id", it.first).put("name", it.second) }).toString() }
         @JavascriptInterface fun places(): String = JSONObject().also { j -> for (p in Store.places()) j.put(p.optString("id"), Places.at(p.optString("id")) ?: JSONObject.NULL) }.toString()
         @JavascriptInterface fun locate() = Engine.soon { try { val r = Run(JSONObject(), emptyMap(), Phone); Phone.act(JSONObject().put("k", "locate").put("how", "best"), r); got("here", JSONObject().put("lat", r.vars["lat"]).put("lon", r.vars["lon"]).put("acc", r.vars["accuracy"])) } catch (e: Exception) { got("here", JSONObject().put("error", e.message ?: "No position")) } }
+        /** the map: what is on it, and a search (only when asked for) */
+        @JavascriptInterface fun map(what: String): String = Maps.data(what).toString()
+        @JavascriptInterface fun mapFind(t: String) = Engine.soon { got("found", try { JSONObject().put("items", Maps.search(t)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "Nothing found.") }) }
         @JavascriptInterface fun showScreen(json: String, how: String) = Engine.soon { try { val s = JSONObject(json); Pop.screen(this@MainActivity, s.getString("id"), how, false) } catch (e: Exception) { Phone.toast(e.message ?: "It couldn't be shown") } }
         @JavascriptInterface fun link(id: String): String = "moonbase-shortcuts://run?id=$id&key=${key()}"
         @JavascriptInterface fun copy(t: String) = runOnUiThread { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Shortcuts", t)) }
@@ -121,8 +124,13 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun speak() = runOnUiThread { startActivity(Intent(this@MainActivity, SpeakActivity::class.java)) }
         @JavascriptInterface fun lang(): String = Lang.code()
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
-        /** the page's own list of what exists goes along, so the PC's AI knows it; the page checks what comes back */
-        @JavascriptInterface fun describe(rules: String, text: String) = Engine.soon { val j = try { JSONObject().put("text", Extra.ai(rules, text, "", true)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The PC's AI gave no answer") }; got("ai", j.toString()) }
+        /** AI help. n: which question it was; rules: the page's own list of what exists; the page checks what comes back */
+        @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(rules, JSONArray(talk))) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
+        @JavascriptInterface fun aiState(): String = Ai.state().toString()
+        @JavascriptInterface fun aiSet(maker: String, url: String, key: String) = Engine.soon { got("aiset", try { JSONObject().put("models", Ai.connect(maker, url, key)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
+        @JavascriptInterface fun aiModels() = Engine.soon { got("aimodels", try { JSONObject().put("models", Ai.models()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
+        @JavascriptInterface fun aiModel(id: String) = Ai.model(id)
+        @JavascriptInterface fun aiForget() = Ai.forget()
         @JavascriptInterface fun would(j: String): String = runCatching { Engine.would(JSONObject(j)).toString() }.getOrDefault("[]")
         /** the QR code for a shortcut as a picture; "" when it is too large for one */
         @JavascriptInterface fun qr(j: String): String { val t = Small.pack(j); if (t.length > 2300) return ""

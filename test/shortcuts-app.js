@@ -11,12 +11,12 @@ test("every step in the editor is done by Kotlin, and the other way round", () =
   assert.deepEqual([...new Set([...act, ...order])].sort(), Object.keys(Cat.steps).sort());
 });
 test("every trigger is noticed somewhere", () => {
-  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt") + kt("Ski.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
   for (const t of Object.keys(Cat.when)) assert.ok(clock.includes(t) || ["link", "calendar"].includes(t) || new RegExp(`(?:event|spot)\\("${t}"|\\bon\\("${t}"`).test(all), t);
   for (const t of Object.keys(Cat.when)) if (!clock.includes(t) && t !== "link") assert.ok(new RegExp(`"${t}"`).test(kt("Core.kt").slice(kt("Core.kt").indexOf("object Fits"))), t + " in Fits");
 });
 test("choices offered are choices Kotlin knows", () => {
-  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
+  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt") + kt("Ski.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
   // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
   for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
   for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
@@ -33,30 +33,31 @@ test("each entry makes a fresh one and says it in a line", () => {
 test("everything can be read in German too", () => {
   const DE = require(M + "assets/de.js"), L = require(M + "assets/de-lines.js"), need = new Set(), add = (s) => { s = String(s || "").trim(); if (/[A-Za-z]{2}/.test(s)) need.add(s); }, plain = (s) => s.replace(/\{[^}]*\}/g, "").match(/[A-Za-z]{3}/);
   for (const e of [Cat.when, Cat.cond, Cat.steps, Cat.items].flatMap(Object.values)) { [e.n, e.g, e.h].forEach(add); for (const [, n] of e.blocks || []) add(n); for (const [, kind, l, m = {}] of e.f) { [l, m.ph, m.any].forEach(add); Object.values(m.o || {}).forEach(add); if (typeof m.d === "string" && !["code", "pick"].includes(kind) && /[A-Z]/.test(m.d)) add(m.d); } }
-  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); for (const m of asset("app.js").matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
+  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); for (const m of (asset("app.js") + asset("ai.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
   const deep = (o) => { for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") deep(v); else if (typeof v === "string" && !["k", "t", "c", "op", "icon", "color"].includes(k) && /^[^a-z]|\s/.test(v) && plain(v)) add(v); }; deep(READY); deep(READY.SCREENS);
   for (const f of fs.readdirSync(K)) for (const m of kt(f).matchAll(/(?:Problem|toast|Lang\.t)\("((?:[^"\\]|\\.)*)"\)/g)) add(m[1].replace(/\$\{[^}]*\}|\$\w+/g, "%").replace(/\\"/g, '"'));
   assert.deepEqual([...need].filter((s) => !(s in DE) && !/^Allow “(?!%)/.test(s)), []); for (const [k, v] of Object.entries(DE)) { assert.equal(k.split("%").length, v.split("%").length, k); assert.deepEqual((v.match(/\{\w+\}/g) || []).sort(), (k.match(/\{\w+\}/g) || []).sort(), k); }
   for (const [n, list, key] of [["when", Cat.when, "t"], ["cond", Cat.cond, "c"], ["steps", Cat.steps, "k"]]) { assert.deepEqual(Object.keys(L[n]).sort(), Object.keys(list).sort()); for (const k in list) { const o = Cat.make(list, k, key), s = L[n][k](o, X); assert.ok(s && !/undefined|NaN/.test(s), `${k}: ${s}`); } }
-  assert.deepEqual([...asset("app.js").matchAll(/'<[^']*>[^<']*[A-Za-z]{3}[^']*'/g)].map((m) => m[0]), [], "plain HTML with words: use H`…`");
+  for (const t of ["Map", "Closer", "Further away"]) assert.ok(t in DE, t);
+  assert.deepEqual([...(asset("app.js") + asset("ai.js")).matchAll(/'<[^']*>[^<']*[A-Za-z]{3}[^']*'/g)].map((m) => m[0]), [], "plain HTML with words: use H`…`");
   JSON.parse(asset("de.js").split("/*[*/")[1].split("/*]*/")[0]);
 });
 test("the ready-made shortcuts only use what exists", () => {
-  for (const r of READY) { for (const w of r.when) assert.ok(Cat.when[w.t], r.name); for (const x of r.subs || []) assert.ok(x.id && x.name && JSON.stringify(r).split(`"flow":"${x.id}"`).length > 1, r.name + ": " + x.id); Cat.walk([...r.steps, ...(r.subs || []).flatMap((x) => x.steps)], (s) => { const e = Cat.steps[s.k]; assert.ok(e, r.name + ": " + s.k); const known = new Set(["k", "off", "go", "any", "conds", ...e.f.map((f) => f[0]), ...(e.blocks || []).map((b) => b[0])]); for (const k of Object.keys(s)) assert.ok(known.has(k), `${r.name}: ${s.k}.${k}`); for (const [f, kind, , m] of e.f) if (kind === "pick" && s[f] !== undefined) assert.ok(s[f] in m.o, `${r.name}: ${s.k}.${f}=${s[f]}`); }); }
+  for (const r of [...READY, ...READY.SCREENS]) { for (const w of r.when || []) assert.ok(Cat.when[w.t], r.name); for (const x of r.subs || []) assert.ok(x.id && x.name && JSON.stringify(r).split(`"flow":"${x.id}"`).length > 1, r.name + ": " + x.id); Cat.walk([...(r.steps || []), ...(r.subs || []).flatMap((x) => x.steps)], (s) => { const e = Cat.steps[s.k]; assert.ok(e, r.name + ": " + s.k); const known = new Set(["k", "off", "go", "any", "conds", ...e.f.map((f) => f[0]), ...(e.blocks || []).map((b) => b[0])]); for (const k of Object.keys(s)) assert.ok(known.has(k), `${r.name}: ${s.k}.${k}`); for (const [f, kind, , m] of e.f) if (kind === "pick" && s[f] !== undefined) assert.ok(s[f] in m.o, `${r.name}: ${s.k}.${f}=${s[f]}`); }); }
   assert.deepEqual(Cat.needsOf(READY.find((r) => r.name === "Lock the PC when I leave")).sort(), ["bglocation", "location"]);
 });
 test("nothing can silence a diabetes alarm", () => {
   assert.ok(!("alarm" in Cat.steps.vol.f[0][3].o)); assert.ok(!/STREAM_ALARM|INTERRUPTION_FILTER_NONE/.test(kt("Phone.kt"))); assert.match(kt("Reads.kt"), /isClearable && !kept\(/);
   // Gluco is only ever read: one question, and never a change to it
-  const all = fs.readdirSync(K).map(kt).join("\n"), calls = [...all.matchAll(/\.call\(([^\n]*)/g)].map((m) => m[1]).filter((c) => !/^"(GET|POST)", "\/pc\//.test(c) && !/^"(GET", "\/api\/(ps|tags)"|POST", "\/api\/chat")/.test(c)); assert.ok(calls.length >= 1); for (const c of calls) assert.match(c, /"state"/);
+  const all = fs.readdirSync(K).map(kt).join("\n"), calls = [...all.matchAll(/\.call\(([^\n]*)/g)].map((m) => m[1]).filter((c) => !/^"(GET|POST)", "\/pc\//.test(c) && !/^"(GET", "\/api\/(ps|tags)"|POST", "\/api\/chat")/.test(c)); assert.ok(calls.length >= 1); for (const c of calls) assert.ok(/"state"/.test(c) || /\$PKG\.link/.test(c), c); assert.match(kt("Ski.kt"), /const val PKG = "io\.github\.albatrossassistent\.ski"/);
   const man = fs.readFileSync(path.join(M, "AndroidManifest.xml"), "utf8"); assert.match(man, /<uses-permission android:name="io\.github\.albatrossassistent\.permission\.GLUCO"/); assert.ok(!/<permission [^>]*GLUCO/.test(man)); assert.ok(!/READ_SMS|RECEIVE_SMS|READ_CALL_LOG/.test(man));
   assert.match(Cat.when.glucose.h, /not for safety/);
 });
 test("the pages load nothing from outside and never put others' text in as HTML", () => {
   for (const f of ["index.html", "view.html"]) { assert.match(asset(f), /default-src 'none'; script-src 'self'/); assert.ok(!/<script>|https?:\/\//.test(asset(f))); }
-  assert.ok(!/innerHTML|insertAdjacentHTML/.test(asset("view.js")));
+  assert.ok(!/innerHTML|insertAdjacentHTML/.test(asset("view.js") + asset("map.js")));
   const served = [...kt("Pop.kt").match(/FILES = setOf\(([^)]*)/)[1].matchAll(/"([\w.-]+)"/g)].map((m) => m[1]).sort(); assert.deepEqual(served, fs.readdirSync(path.join(M, "assets")).sort());
-  const bridge = [kt("MainActivity.kt"), kt("Pop.kt")].map((s) => new Set([...s.matchAll(/@JavascriptInterface fun `?(\w+)/g)].map((m) => m[1]))); for (const m of asset("app.js").matchAll(/\bM\.(\w+)\(/g)) assert.ok(bridge[0].has(m[1]), "M." + m[1]); for (const m of asset("view.js").matchAll(/\bV\.(\w+)\(/g)) assert.ok(bridge[1].has(m[1]), "V." + m[1]);
+  const bridge = [kt("MainActivity.kt"), kt("Pop.kt")].map((s) => new Set([...s.matchAll(/@JavascriptInterface fun `?(\w+)/g)].map((m) => m[1]))); for (const m of (asset("app.js") + asset("ai.js")).matchAll(/\bM\.(\w+)\(/g)) assert.ok(bridge[0].has(m[1]), "M." + m[1]); for (const m of asset("view.js").matchAll(/\bV\.(\w+)\(/g)) assert.ok(bridge[1].has(m[1]), "V." + m[1]);
 });
 test("what leaves the phone is said where the step is set, and Home Assistant's token is never in a shortcut", () => {
   const x = kt("Extra.kt"); assert.match(Cat.steps.weather.h, /Sends your position, rounded/); assert.match(Cat.steps.travel.h, /Sends your position/); assert.match(x, /"%\.1f"/);
@@ -65,4 +66,32 @@ test("what leaves the phone is said where the step is set, and Home Assistant's 
 });
 test("no two entries of a menu do the same", () => {
   const m = asset("app.js").slice(asset("app.js").indexOf("function flowMenu(")).split("(v) => {")[0], ids = [...m.matchAll(/\["(\w+)", (?:T\(|f\.)/g)].map((x) => x[1]); assert.ok(ids.length > 12); assert.deepEqual(ids, [...new Set(ids)]);
+});
+test("the page's files can live in one page: no name twice", () => { const f = [...asset("index.html").matchAll(/src="([\w.-]+)"/g)].map((m) => m[1]); assert.ok(f.includes("ai.js") && f.includes("app.js")); new (require("node:vm").Script)(f.map((x) => asset(x).replace(/^"use strict";/, "")).join("\n;")); });
+test("AI help: the key goes only to its service, and only the listed ones are there", () => {
+  const a = kt("Ai.kt"); assert.deepEqual([...new Set([...a.matchAll(/"https:\/\/([\w.-]+)/g)].map((m) => m[1]))].sort(), ["api.anthropic.com", "api.deepseek.com", "api.groq.com", "api.mistral.ai", "api.openai.com", "api.x.ai", "generativelanguage.googleapis.com", "openrouter.ai"]);
+  assert.match(a, /instanceFollowRedirects = false/); assert.match(a, /AndroidKeyStore/); const st = a.slice(a.indexOf("fun state()"), a.indexOf("fun connect(")); assert.match(st, /put\("key", j\.optString\("key"\)\.isNotEmpty\(\)\)/); assert.ok(!/open\(/.test(st));
+  assert.deepEqual([...new Set([...kt("Maps.kt").matchAll(/https:\/\/([\w.-]+)/g)].map((m) => m[1]))].sort(), ["nominatim.openstreetmap.org", "tile.openstreetmap.org"]);
+});
+/** ai.js in a page of its own, with what it needs from app.js */
+function page(db, over = {}) {
+  const vm = require("node:vm"), T = (s, ...a) => a.reduce((x, y) => x.replace("%", y), s), c = { Cat, db, T, TM: T, J: (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } }, by: (l, id) => l.find((x) => x.id === id), copy: (o) => JSON.parse(JSON.stringify(o)), subsOf: (id) => db.flows.filter((f) => f.of === id), main: () => db.flows.filter((f) => !f.sub), appsList: () => [{ id: "com.spotify.music", name: "Spotify" }], VARS: {}, ONOFF: {}, window: {}, M: { live: () => "{}", vars: () => "{}" }, ...over };
+  let n = 0; c.newId = () => "n" + ++n; vm.createContext(c); vm.runInContext(asset("ai.js") + "\n;Object.assign(globalThis, { planOf, seenFlow, seenScreen, rulesForAi, KEPT, sane });", c); return c;
+}
+const plain = (o) => JSON.parse(JSON.stringify(o));
+test("AI help: private things stay on the phone and come back unharmed", () => {
+  const db = { flows: [{ id: "f1", name: "One", icon: "⚡", on: true, when: [{ t: "place", place: "p1", on: "arrive" }], only: [], vars: [{ name: "pin", value: "4711", keep: "true" }], steps: [{ k: "sms", number: "+491234567", text: "Hi" }, { k: "http", method: "GET", url: "https://me:secret@example.com/x?token=abc", headers: "Authorization: Bearer abc" }] }], screens: [], places: [{ id: "p1", name: "Home", lat: 52.1, lon: 13.2, r: 150 }] }, c = page(db), keep = [];
+  const sent = JSON.stringify(c.seenFlow(db.flows[0], keep)); for (const no of ["4711", "1234567", "secret", "abc", "52.1", "13.2"]) assert.ok(!sent.includes(no), no); assert.match(sent, /"place":"Home"/);
+  const back = JSON.parse(sent); back.steps.push({ k: "toast", text: "Done" }); const p = c.planOf(JSON.stringify({ say: "ok", shortcut: back }), keep, db.flows[0], "flow"), f = plain(p.flow);
+  assert.equal(f.steps[0].number, "+491234567"); assert.equal(f.steps[1].url, db.flows[0].steps[1].url); assert.equal(f.steps[1].headers, db.flows[0].steps[1].headers); assert.equal(f.vars[0].value, "4711"); assert.equal(f.when[0].place, "p1"); assert.equal(f.steps[2].text, "Done");
+});
+test("AI help: only what the catalog knows gets in", () => {
+  const db = { flows: [], screens: [], places: [] }, c = page(db), p = c.planOf('Sure! {"say":"x","shortcut":{"name":"N","when":[{"t":"time","at":"07:00"},{"t":"evil"},{"t":"constructor"}],"steps":[{"k":"app","app":"spotify"},{"k":"app","app":"Nope"},{"k":"rm"},{"k":"toString"},{"k":"notify","title":"<b>x</b>","how":"alarm!!","buttons":[{"text":"Go","flow":"Small"}]},{"k":"ski","do":"break","mins":9999}],"subs":[{"name":"Small","steps":[{"k":"toast","text":"hi"}]}]}}', [], null, ""), f = plain(p.flow);
+  assert.deepEqual(f.when.map((w) => w.t), ["time"]); assert.deepEqual(f.steps.map((x) => x.k), ["app", "app", "notify", "ski"]); assert.equal(f.steps[0].app, "com.spotify.music"); assert.ok(!f.steps[1].app); assert.deepEqual(plain(p.miss), ["Nope"]); assert.notEqual(f.steps[2].how, "alarm!!"); assert.equal(f.steps[2].buttons[0].flow, plain(p.subs)[0].id); assert.equal(f.steps[3].mins, 600);
+  assert.equal(c.planOf("I can't", [], null, "").flow, undefined); assert.ok(plain(c.planOf('{"screen":{"name":"S","items":[{"k":"map","show":"ski"},{"k":"iframe"}]}}', [], null, "")).screen.items.length === 1);
+  const r = c.rulesForAi(); for (const k of Object.keys(Cat.steps)) assert.ok(r.includes("\n" + k + " ("), k); assert.match(r, /Never present a shortcut as a replacement for the alarms/);
+});
+test("the map: where a point is, and back again", () => {
+  const m = require(M + "assets/map.js"); for (const [a, b] of [[0, 0], [52.5163, 13.3777], [-33.86, 151.21], [84, -179]]) { assert.ok(Math.abs(m.LAT(m.Y(a)) - a) < 1e-9); assert.ok(Math.abs(m.LON(m.X(b)) - b) < 1e-9); }
+  assert.equal(Math.floor(m.X(13.3777) * 2 ** 10), 550); assert.equal(Math.floor(m.Y(52.5163) * 2 ** 10), 335); assert.equal(m.edge({ lat: 1, lon: 2, r: 100 }).length, 2);
 });

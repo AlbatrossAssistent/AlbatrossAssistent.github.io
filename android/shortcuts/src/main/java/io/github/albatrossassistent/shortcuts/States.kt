@@ -23,7 +23,7 @@ import org.json.JSONObject
 object States {
     val PHONE = listOf("wifi_on", "bluetooth", "mobile_data", "online", "airplane", "location_on", "nfc_on", "vpn", "dnd", "battery_saver", "charging", "usb", "dark", "torch", "screen_on", "locked", "rotation", "landscape", "playing", "headphones", "car", "camera_used", "mic_used", "in_call", "alarm_set")
     val PC = listOf("pc_on", "pc_locked"); val PCVALUES = listOf("pc_cpu", "pc_memory", "pc_temp", "pc_free")
-    val ALL = PHONE + PC + Sugar.STATES
+    val ALL = PHONE + PC + Sugar.STATES + SkiDay.STATES
     private val c: Context get() = Engine.app
     private inline fun <reified T> sys(): T = c.getSystemService(T::class.java)
     private fun yes(b: Boolean) = if (b) "true" else "false"
@@ -99,6 +99,7 @@ object States {
             s.hits(triggers().filter { it.optString("s") in names }, now, names).also { keep() } }
         for (h in hits) { val p = h.split(":"); Engine.event("state", mapOf("hit" to h, "on" to p[2], "what" to p[1])) }
     }
+    fun ski(s: SkiDay, start: (String) -> Long?) = go(SkiDay.STATES, s::value, start)
     fun sugar(s: Sugar) = go(Sugar.STATES, s::value, s::start)
     /** the phone and the PC; false: nothing to look at */
     fun look() { val l = (PHONE + PC).filter { it in use }; if (l.isNotEmpty()) go(l, { runCatching { Phone.live(it) }.getOrNull() }) { null } }

@@ -84,6 +84,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             listen(); work.postDelayed(tick, 20_000)
             val sm = getSystemService(SensorManager::class.java)
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 500_000, work) }
+            Link.tell(this)
         } catch (e: Exception) {
             Live.note = "Recording couldn't start: " + (e.message ?: "no GPS on this device")
             Days.setActive(this, ""); finish()
@@ -101,7 +102,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     /** the positions since somebody started to move during a break: when it turns out they are off, the run counts from here */
     private val moving = ArrayList<Location>()
     private fun mark(k: String, at: Long = System.currentTimeMillis()) { try { out?.write(String.format(Locale.US, "#%s,%.1f\n", k, at / 1000.0).toByteArray()) } catch (_: Exception) {} }
-    private fun pause() { rest = null; moving.clear(); if (!Breaks.on(this)) Breaks.begin(this, 0); mark("p"); listen(); shown = ""; saidAt = 0; say() }
+    private fun pause() { rest = null; moving.clear(); if (!Breaks.on(this)) Breaks.begin(this, 0); mark("p"); listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
     /** during a break: a look every half minute, every second once somebody moves, and 250 m away the break is over */
     private fun look(l: Location) {
         if (l.accuracy >= 40) return
@@ -115,7 +116,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             goOn(maxOf(all[0].time, Breaks.since(this))); all.forEach { write(it, "") }
         } else if (moving.isNotEmpty() && l.time - wentAt > 120_000) { moving.clear(); calm = l; listen() }
     }
-    private fun goOn(at: Long = System.currentTimeMillis()) { Breaks.end(this); mark("r", at); moving.clear(); rest = null; calm = null; here = null; listen(); shown = ""; saidAt = 0; say() }
+    private fun goOn(at: Long = System.currentTimeMillis()) { Breaks.end(this); mark("r", at); moving.clear(); rest = null; calm = null; here = null; listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
     private val tick = object : Runnable {
         override fun run() {
             val c = this@Recorder
@@ -127,7 +128,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
                 val b = getSystemService(BatteryManager::class.java)
                 if (!b.isCharging && b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) in 1..10) return done("Finished by itself: the battery was down to 10 %.")
             }
-            Backup.whileRecording(c); say(); work.postDelayed(this, 20_000)
+            Backup.whileRecording(c); Link.tell(c); say(); work.postDelayed(this, 20_000)
         }
     }
 
@@ -191,6 +192,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         runCatching { getSystemService(SensorManager::class.java).unregisterListener(this) }
         work.post { runCatching { out?.close() }; out = null; thread.quitSafely() }
         wake?.let { if (it.isHeld) it.release() }
+        Link.tell(this)
         super.onDestroy()
     }
 

@@ -38,7 +38,7 @@ import kotlin.math.abs
 /** The pages in assets/, served under an address that never leaves the phone. They can't open anything else. */
 object Pages {
     const val HOST = "appassets.androidplatform.net"
-    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "view.js", "catalog.js", "ready.js", "de.js", "de-lines.js")
+    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "ai.js", "map.js", "view.js", "catalog.js", "ready.js", "de.js", "de-lines.js")
     fun client(c: Context) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
             if (r.url.host == HOST) return false
@@ -47,6 +47,7 @@ object Pages {
         }
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (r.url.host != HOST) return null                                           // pictures of a screen; the page's own rules allow nothing else
+            Maps.parts(r.url.pathSegments)?.let { t -> val b = Maps.tile(c, t); return WebResourceResponse(if (b == null) "text/plain" else "image/png", null, if (b == null) 404 else 200, if (b == null) "No picture" else "OK", mapOf("Cache-Control" to "max-age=3600"), ByteArrayInputStream(b ?: ByteArray(0))) }
             val f = r.url.pathSegments.singleOrNull()?.takeIf { it in FILES } ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             return WebResourceResponse(when (f.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), c.assets.open(f))
         }
@@ -92,7 +93,7 @@ object Pop {
         private val w get() = open[id]
         @JavascriptInterface fun def(): String = (w?.def ?: JSONObject()).toString()
         @JavascriptInterface fun light(): Boolean = Pages.light(Engine.app)
-        @JavascriptInterface fun words(): String = JSONObject().also { j -> for (s in listOf("Cancel", "Yes", "No", "Close", "Page")) j.put(s, Lang.t(s)) }.toString()
+        @JavascriptInterface fun words(): String = JSONObject().also { j -> for (s in listOf("Cancel", "Yes", "No", "Close", "Page", "Map", "Closer", "Further away")) j.put(s, Lang.t(s)) }.toString()
         @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it), ::mine) }).toString() }
         /** nearest first: the shortcut that opened the screen, the screen's own variables */
         private fun mine(n: String): String? { val d = w?.def ?: return null; return d.optJSONObject("vars")?.takeIf { it.has(n) }?.optString(n) ?: Store.own(d.optString("id"), n) }
@@ -100,6 +101,8 @@ object Pop {
             if (d?.optJSONObject("vars")?.has(name) == true) d.getJSONObject("vars").put(name, v) else if (o.isNotEmpty() && Store.own(o, name) != null) Phone.setOwn(o, name, v) else Engine.soon { Phone.setGlobal(name, v) } }
         @JavascriptInterface fun run(flow: String, item: String) { val m = if (Store.flow(flow)?.optBoolean("sub") == true) w?.def?.optJSONObject("vars")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap() else emptyMap()
             Engine.start(flow, "screen", if (item.isEmpty()) m else m + ("item" to item)) }
+        /** what a map on the screen shows; only for a screen that has one */
+        @JavascriptInterface fun map(what: String): String = if (w?.def?.optString("kind") == "screen") Maps.data(what).toString() else "{}"
         @JavascriptInterface fun done(j: String) { w?.let { answer(it, JSONObject(j)) } }
         @JavascriptInterface fun size(dp: Int) { ui.post { size.invoke(dp) } }
     }

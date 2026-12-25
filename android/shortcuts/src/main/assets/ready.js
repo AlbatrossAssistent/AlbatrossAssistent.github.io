@@ -65,6 +65,9 @@ const READY = [
   { name: "Stopwatch", icon: "⏱️", color: "#2B8A3E", about: "Goes on until you stop it, also while the app is closed", when: [], subs: [{ id: "stopit", name: "Stop the time", icon: "⏹️", steps: [{ k: "watch", do: "pause", name: "mine", save: "watch" }, { k: "notifyoff", id: "watch" }, { k: "popup", icon: "⏱️", title: "{watch}", text: "", buttons: [{ text: "OK" }], pos: "center", secs: 0 }] }],
     steps: [{ k: "watch", do: "again", name: "mine", save: "watch" }, { k: "notify", title: "The stopwatch runs", text: "Since {time}", buttons: [{ text: "Stop", flow: "stopit" }], stay: true, how: "normal", id: "watch" }] },
   { name: "Phone unused for hours", icon: "🛌", color: "#364FC7", about: "Writes into a file when the screen was off for six hours, for example while you sleep", when: [{ t: "state", s: "screen_on", on: "off", mins: 360 }], steps: [{ k: "file", op: "append", name: "sleep.txt", text: "{date} {time}: unused for six hours" }] },
+  { name: "Break after five runs", icon: "⛷️", color: "#0C8599", about: "Moonbase Ski: tells you to rest after the fifth run, with a button for the break", when: [{ t: "ski", what: "count", level: 5 }], subs: [{ id: "rest", name: "Rest for half an hour", icon: "☕", steps: [{ k: "ski", do: "break", mins: 30 }, { k: "notifyoff", id: "ski" }] }],
+    steps: [{ k: "notify", title: "Five runs done", text: "{trigger_drop} down, top speed {trigger_top} {ski_unit}", buttons: [{ text: "Rest for half an hour", flow: "rest" }], how: "loud", id: "ski" }] },
+  { name: "My day on skis", icon: "🏔️", color: "#1864AB", about: "Moonbase Ski: a summary when the day is finished", when: [{ t: "ski", what: "end" }], steps: [{ k: "notify", title: "Runs: {ski_runs}, top speed {ski_top} {ski_unit}", text: "{ski_drop} down, {ski_lifts} lift rides, {ski_mins} minutes", how: "normal", id: "ski" }] },
 ];
 // Ready-made screens, by the button "New screen"
 const SCREENS = [
@@ -81,6 +84,12 @@ const SCREENS = [
     { k: "text", text: "Boost: {= (boost = 'true' ? 'on, ' + default(boost_left, '?') + ' min left' : (boost = 'false' ? 'off' : 'not known'))}\nEase-off: {= (easeoff = 'true' ? 'on, ' + default(easeoff_left, '?') + ' min left' : (easeoff = 'false' ? 'off' : 'not known'))}", size: "m", w: "4", align: "left" },
     { k: "gauge", text: "In range today, percent", value: "{today_in_range}", max: "100", w: "2", color: "#2B8A3E" }, { k: "gauge", text: "In range yesterday, percent", value: "{yesterday_in_range}", max: "100", w: "2", color: "#1971C2" },
     { k: "text", text: "Last bolus: {= default(bolus_last, '–')} U, {= default(bolus_ago, '–')} min ago\nLast meal: {= default(meal_carbs, '–')} g, {= default(meal_ago, '–')} min ago", size: "s", w: "4", align: "left" }] },
+  { name: "Skiing", about: "Moonbase Ski: speed, runs and your way on the map, with buttons for the break", pages: 1, items: [
+    { k: "text", text: "{= default(ski_speed, '–')} {ski_unit}", size: "xl", w: "4", align: "center" },
+    { k: "text", text: "Top speed\n{= default(ski_top, '–')}", size: "m", w: "1", align: "center" }, { k: "text", text: "Runs\n{= default(ski_runs, '–')}", size: "m", w: "1", align: "center" }, { k: "text", text: "Lifts\n{= default(ski_lifts, '–')}", size: "m", w: "1", align: "center" }, { k: "text", text: "Downhill\n{= default(ski_drop, '–')}", size: "m", w: "1", align: "center" },
+    { k: "map", show: "ski", h: 320, w: "4" },
+    { k: "button", text: "Begin", icon: "⛷️", w: "2", color: "#2B8A3E", flow: "ski-start" }, { k: "button", text: "Finish", icon: "🏁", w: "2", color: "#C92A2A", flow: "ski-end" }, { k: "button", text: "Break", icon: "☕", w: "2", flow: "ski-break" }, { k: "button", text: "Go on", icon: "▶️", w: "2", flow: "ski-goon" }],
+    subs: [["start", "Begin a day", "⛷️"], ["end", "Finish the day", "🏁"], ["break", "Take a break", "☕"], ["goon", "Go on after the break", "▶️"]].map(([d, name, icon]) => ({ id: "ski-" + d, name, icon, steps: [{ k: "ski", do: d }] })) },
 ];
 READY.SCREENS = SCREENS; if (typeof module !== "undefined") module.exports = READY; else root.READY = READY;
 })(typeof window !== "undefined" ? window : globalThis);
