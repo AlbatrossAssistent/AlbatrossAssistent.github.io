@@ -44,13 +44,24 @@ function sample(t, u, v) {
   const x = Math.max(0, Math.min(N - 1e-3, u * N)) + 1, y = Math.max(0, Math.min(N - 1e-3, v * N)) + 1, i = x | 0, j = y | 0, p = x - i, q = y - j, k = j * M + i, h = t.h;
   return (h[k] * (1 - p) + h[k + 1] * p) * (1 - q) + (h[k + M] * (1 - p) + h[k + M + 1] * p) * q;
 }
-/** the picture the shader colours the ground from: slope east, slope south, how far a point stands out of its surroundings */
-function shade(t, lat) {
-  const W = N + 1, d = new Uint8Array(W * W * 4), { a, b } = LV[t.z], dy = a * 111195 / N * 2, dx = b * 111195 * Math.cos(lat * Math.PI / 180) / N * 2, out = [.2, .5, 1][t.z] * 1.1, h = t.h, st = N / (NODES - 1);
+/** the picture the shader colours the ground from: slope east, slope south, how far a point stands out of its surroundings, and how much
+ *  forest is there (below the tree line and not steep, from slopes over 130 m: the same with or without full detail) */
+function shade(t, lat, lon = 0) {
+  const W = N + 1, d = new Uint8Array(W * W * 4), { a, b } = LV[t.z], dy = a * 111195 / N * 2, dx = b * 111195 * Math.cos(lat * Math.PI / 180) / N * 2, out = [.2, .5, 1][t.z] * 1.1, st = N / (NODES - 1);
+  // softened by one point (1, 2, 1 both ways): where a block in full detail meets one without, the light doesn't change at a straight line
+  const h = new Float32Array(M * M), q = new Float32Array(M * M), r = t.h;
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const o = y * M; q[o + x] = (r[o + Math.max(0, x - 1)] + 2 * r[o + x] + r[o + Math.min(M - 1, x + 1)]) / 4; }
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) h[y * M + x] = (q[Math.max(0, y - 1) * M + x] + 2 * q[y * M + x] + q[Math.min(M - 1, y + 1) * M + x]) / 4;
+  // the fine tiles' forest from every 4th point only: those are the same in blocks with and without full detail, so it doesn't change at their edges
+  const tree = treeLine(lat, lon), raise = (1 + [2.6, 1.6, 1][t.z]) / 2, K = t.z === 2 ? 4 : 1, G = N / K, P = (x, y) => r[(y * K + 1) * M + x * K + 1], gs = new Float32Array((G + 1) ** 2);
+  for (let y = 0; y <= G; y++) for (let x = 0; x <= G; x++) { const x0 = Math.max(0, x - 1), x1 = Math.min(G, x + 1), y0 = Math.max(0, y - 1), y1 = Math.min(G, y + 1), e = (P(x1, y) - P(x0, y)) / (dx / 2 * K * (x1 - x0)), s = (P(x, y1) - P(x, y0)) / (dy / 2 * K * (y1 - y0)); gs[y * (G + 1) + x] = (1 - 1 / Math.hypot(e, s, 1)) * raise; }
+  const lat4 = (f, i, j) => { const u = Math.min(G - 1e-6, i / K), v = Math.min(G - 1e-6, j / K), x = u | 0, y = v | 0, p = u - x, w = v - y; return (f(x, y) * (1 - p) + f(x + 1, y) * p) * (1 - w) + (f(x, y + 1) * (1 - p) + f(x + 1, y + 1) * p) * w; }, S = (x, y) => gs[y * (G + 1) + x];
   for (let j = 0; j < W; j++) { const y = Math.min(NODES - 2, j / st | 0), fy = j / st - y; for (let i = 0; i < W; i++) {
     const k = (j + 1) * M + i + 1, e = (h[k + 1] - h[k - 1]) / dx, s = (h[k + M] - h[k - M]) / dy, l = Math.hypot(e, s, 1), x = Math.min(NODES - 2, i / st | 0), fx = i / st - x, n = y * NODES + x, c = t.soft, o = (j * W + i) * 4;
     const m = (c[n] * (1 - fx) + c[n + 1] * fx) * (1 - fy) + (c[n + NODES] * (1 - fx) + c[n + NODES + 1] * fx) * fy;
-    d[o] = (-e / l * .5 + .5) * 255; d[o + 1] = (-s / l * .5 + .5) * 255; d[o + 2] = Math.max(0, Math.min(255, 128 + (h[k] - m) * out)); d[o + 3] = 255;
+    d[o] = (-e / l * .5 + .5) * 255; d[o + 1] = (-s / l * .5 + .5) * 255; d[o + 2] = Math.max(0, Math.min(255, 128 + (h[k] - m) * out));
+    const hl = lat4(P, i, j), steep = lat4(S, i, j), up = hl + 2.2 * (hl - m);
+    d[o + 3] = Math.round(255 * (1 - step(tree - 260, tree + 110, up)) * (1 - step(.22, .42, steep)) * step(.001, .01, steep / raise));     // open land on the flat valley floors
   } }
   return d;
 }
@@ -90,7 +101,7 @@ function paint(v, W, H, C) {
 }
 // in the worker: {id, z, lat, raw} -> {id, h, soft, d}; {id, world: grey values, W, H, C} -> {id, d}
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) self.onmessage = (e) => {
-  const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), d = shade(t, q.lat); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d }, [t.h.buffer, t.soft.buffer, d.buffer]); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
+  const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), d = shade(t, q.lat, q.lon); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d }, [t.h.buffer, t.soft.buffer, d.buffer]); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
 };
 return { N, M, NODES, LV, at, name, encode, decode, sample, shade, land, paint, treeLine };
 });

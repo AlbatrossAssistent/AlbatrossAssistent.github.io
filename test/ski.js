@@ -169,3 +169,13 @@ test("skis and car: the valleys of an area, how long to and from them, and one s
   const r = R.find(g, [500, 2500], { node: v[0].node }, 3); assert.deepEqual(r.steps.map((s) => s.name), ["Home run, Upper"], "pieces with a name in common are one step"); assert.ok(r.len > 2500);
   assert.equal(r.steps[0].diff, "intermediate");
 });
+test("the forest in the shading picture: below the tree line and not steep, and the same with or without full detail", () => {
+  const G = require(A + "ground.js"), z = 2, M = G.M, W = G.N + 1, soft = new Float32Array(G.NODES ** 2), h = new Float32Array(M * M);
+  // a valley side from 1300 m up to 2900 m going east, steeper in the north half, with small bumps only full detail has
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) h[j * M + i] = Math.round((1300 + i * (j < M / 2 ? 45 : 6) + 5 * Math.sin(i * 1.3) * Math.sin(j * 1.7)) * 2) / 2;
+  for (let j = 0; j < G.NODES; j++) for (let i = 0; i < G.NODES; i++) soft[j * G.NODES + i] = h[(j * 16 + 1) * M + i * 16 + 1];
+  const full = G.shade(G.decode(z, G.encode(z, h, soft, new Uint8Array(32).fill(255))), 47, 10.3), rough = G.shade(G.decode(z, G.encode(z, h, soft, new Uint8Array(32))), 47, 10.3);
+  const wood = (d, i, j) => d[(j * W + i) * 4 + 3];
+  assert.ok(wood(full, 10, 200) > 200, "low and gentle: forest"); assert.equal(wood(full, 240, 200), 0, "above the tree line"); assert.equal(wood(full, 10, 40), 0, "too steep");
+  let worst = 0; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) worst = Math.max(worst, Math.abs(wood(full, i, j) - wood(rough, i, j))); assert.ok(worst <= 2, "differs by " + worst);
+});

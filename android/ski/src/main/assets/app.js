@@ -279,9 +279,11 @@ function need3d() {
   try { map = new Map3D($("#gl"), $("#labels"), {
     light, index: groundIndex, tile: groundOf, areas: skiAreas, pieces: async (n) => { const g = await pieces(n); if (!g) throw new Error("Failed"); return g; },
     onTap: (t) => { if (U.day) return; if (t && t.area) return goArea(t.area); if (U.route && U.route.pick && t && t.at) return pickSpot(spot(t)); U.sel = t; paintCard(); }, onMove: () => paintCard(),
-  }); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
+  }); flat(pf("flat") === "1"); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
   return map;
 }
+/** the 2D map (painted like a piste map, from above) or the 3D one; the button names the other */
+function flat(on) { map.setFlat(on); const b = $("#flatBtn"); b.textContent = on ? "3D" : "2D"; b.setAttribute("aria-label", on ? "3D map" : "2D map"); }
 /** the view that shows a whole ski area */
 function frameOf(a) {
   const k = Math.cos(a[5][0][0] / 100 * Math.PI / 180) * 1.112, b = Area.bounds(a[5]), w = Math.max((b[2] - b[0]) * 1.112, (b[3] - b[1]) * k) + 5; return { lat: (b[0] + b[2]) / 200, lon: (b[1] + b[3]) / 200, dist: Math.max(9000, Math.min(60000, w * 1150 / Math.min(1, map.cam.aspect || 1))), az: 0, tilt: 46 };
@@ -539,6 +541,7 @@ document.addEventListener("click", (e) => {
   if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset;
   if (d.v) { if (d.v !== "map" || !U.day) U.day = null; return go(d.v); }
   if (b.id === "areaBtn") { if (U.day) return go("log"); U.found = null; return areasSheet(); }
+  if (b.id === "flatBtn") { if (map) { flat(!map.flat); api.setPref("flat", map.flat ? "1" : "0"); } return; }
   if (b.id === "homeBtn") { if (U.day) map.frameTrack(); else if (map) { const w = map.where(), a = middle(), f = a && frameOf(a); if (f && (w.dist < f.dist * .7 || w.tilt > 75)) goArea(a); else map.go(w.lat > 43.2 && w.lat < 48.8 && w.lon > 4.8 && w.lon < 16.8 ? alps() : { dist: 400000, az: 0, tilt: 64 }); } return; }
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }

@@ -262,7 +262,7 @@ object Days {
     fun prefs(c: Context) = c.getSharedPreferences("ski", Context.MODE_PRIVATE)!!
     fun active(c: Context): String = prefs(c).getString("active", "") ?: ""
     /** what the page may keep (pref, setPref) and the backup holds */
-    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level")
+    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat")
     fun setActive(c: Context, id: String) { val was = active(c); prefs(c).edit().putString("active", id).commit(); if (id.isEmpty() && was.isNotEmpty()) Backup.soon(c) }
     fun dir(c: Context) = File(c.filesDir, "days").also { it.mkdirs() }
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }
