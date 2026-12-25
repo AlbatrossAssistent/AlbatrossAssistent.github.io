@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_bg">#3B5BDB</color>
+    <color name="w_back">#F2FFFFFF</color><color name="w_text">#111111</color><color name="w_soft">#6F6F75</color>
+    <string name="access">Lets your shortcuts press Back, Home and Recents, lock the screen, take a screenshot and tap a text you name, and notice right away which app is open. The screen is only read when a step looks for that text. Nothing is stored or sent.</string>
+    <style name="AppTheme" parent="android:Theme.DeviceDefault.DayNight"><item name="android:windowNoTitle">true</item><item name="android:windowActionBar">false</item></style>
+    <style name="PageTheme" parent="android:Theme.DeviceDefault.Dialog"><item name="android:windowNoTitle">true</item><item name="android:windowBackground">@android:color/transparent</item><item name="android:windowIsTranslucent">true</item><item name="android:windowCloseOnTouchOutside">true</item></style>
+</resources>

@@ -34,13 +34,13 @@ jobs:
         run: |
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/albatross.p12"; echo "ALB_KEYSTORE=$RUNNER_TEMP/albatross.p12" >> "$GITHUB_ENV"; echo "have=1" >> "$GITHUB_OUTPUT";
           else echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is built with the debug key and not published."; fi
-      - name: Test Moonbase Ski's page
-        run: node --test test/ski.js
+      - name: Test Moonbase Ski's and Moonbase Shortcuts' pages
+        run: node --test test/ski.js test/shortcuts-app.js
       - name: Build the APK
         working-directory: android
         env:
           ALB_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-        run: gradle --no-daemon :gluco:testReleaseUnitTest :server:testReleaseUnitTest assembleRelease
+        run: gradle --no-daemon :gluco:testReleaseUnitTest :server:testReleaseUnitTest :shortcuts:testReleaseUnitTest assembleRelease
       - name: Keep the APK with this run
         uses: actions/upload-artifact@v4
         with:
@@ -50,6 +50,7 @@ jobs:
             android/gluco/build/outputs/apk/release/*.apk
             android/server/build/outputs/apk/release/*.apk
             android/ski/build/outputs/apk/release/*.apk
+            android/shortcuts/build/outputs/apk/release/*.apk
       - name: Publish (a new version, signed with the release key)
         if: steps.key.outputs.have == '1'
         env:
@@ -113,3 +114,18 @@ jobs:
           gh release create "ski-v$v" moonbase-ski.apk -R "$GITHUB_REPOSITORY" --title "Moonbase Ski $v" --notes "Moonbase Ski: your days on skis with speed, lifts, runs and restaurants, on a 3D map. Install: open moonbase-ski.apk on the phone." --latest=false
           gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
           gh release upload android-app moonbase-ski.apk moonbase-ski.json --clobber -R "$GITHUB_REPOSITORY"
+      # Moonbase Shortcuts (android/shortcuts): automation. Published as moonbase-shortcuts.apk with moonbase-shortcuts.json
+      # ({code, name}), which the app reads to update itself (Update.kt), when android/shortcuts/version.properties has a new version.
+      - name: Publish Moonbase Shortcuts (a new version, signed with the release key)
+        if: steps.key.outputs.have == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep '^name=' android/shortcuts/version.properties | cut -d= -f2)
+          c=$(grep '^code=' android/shortcuts/version.properties | cut -d= -f2)
+          if gh release view "shortcuts-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Moonbase Shortcuts $v is released already."; exit 0; fi
+          echo "{\"code\":$c,\"name\":\"$v\"}" > moonbase-shortcuts.json
+          cp android/shortcuts/build/outputs/apk/release/shortcuts-release.apk moonbase-shortcuts.apk
+          gh release create "shortcuts-v$v" moonbase-shortcuts.apk -R "$GITHUB_REPOSITORY" --title "Moonbase Shortcuts $v" --notes "Moonbase Shortcuts: your phone does things by itself, with pop-ups, live chips, your own screens and your PC. Install: open moonbase-shortcuts.apk on the phone." --latest=false
+          gh release view android-app -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android-app -R "$GITHUB_REPOSITORY" --title "Albatross for Android (latest)" --notes "Always the newest Albatross app for Android." --latest=false
+          gh release upload android-app moonbase-shortcuts.apk moonbase-shortcuts.json --clobber -R "$GITHUB_REPOSITORY"

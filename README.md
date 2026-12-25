@@ -226,6 +226,17 @@ For networks that block direct WebRTC connections, the Windows host can use a TU
 - Recordings stay on the phone, and so does the search, as long as it finds a ski area. Only a village it doesn't know is asked at Nominatim, and mountains that aren't downloaded are read from the release.
 - Tests: `node --test test/ski.js`, with made-up days from `test/ski-sim.js`. A new version: raise `android/ski/version.properties` and push.
 
+### Moonbase Shortcuts
+
+`android/shortcuts` is an automation app of its own (like Tasker, plus a shortcuts app). Download: `moonbase-shortcuts.apk` in the `android-app` release; it updates itself. Everything it can do, what is planned and what Android doesn't allow is in [`android/shortcuts/FEATURES.md`](android/shortcuts/FEATURES.md).
+
+- A shortcut is *when*, *only if* and *do*. `assets/catalog.js` lists every trigger, condition, step and screen part with its fields; the editor (`app.js`) is drawn from it. `Core.kt` runs the steps (variables, formulas, conditions, loops), `Phone.kt` does them, `Watcher.kt`, `Places.kt` and `Reads.kt` notice things. A new step needs a line in the catalog and a line in Kotlin; `test/shortcuts-app.js` fails when one is missing.
+- Pop-ups, questions and your own screens are one page (`view.html`, `view.js`) in a window over the other apps. Live chips are Android 16's live notifications; on older phones a small floating chip takes their place.
+- **PC steps** go through the server like the website does, encrypted with the PC's code (`Pc.kt`), to `POST /pc/shortcuts` with `{action:"do", steps}`. Guests can't. The code stays in the app's own storage and out of its backup.
+- **Diabetes alarms:** no step changes the alarm volume or offers total silence, and notifications of Gluco, Moonbase and CamAPS FX are never dismissed.
+- Shortcuts, variables and the position stay on the phone. Two things ask outside, and say so: *A kind of place* (OpenStreetMap) and *Address of where I am* (Google).
+- Tests: `node --test test/shortcuts-app.js test/shortcuts-pc.js`, `gradle :shortcuts:testDebugUnitTest`, and `node test/shortcuts-pc.js --kotlin` lets the phone's own client talk to a real server. A new version: raise `android/shortcuts/version.properties` and push.
+
 ## Shortcuts: things your PC does by itself
 
 **Shortcuts** (Home → This PC → Shortcuts, or the Tools menu) are a few steps your PC runs by itself. They run in the host on the PC (it runs from boot), so no browser has to be open. Kept in `host/shortcuts.json` (or the app's data folder).

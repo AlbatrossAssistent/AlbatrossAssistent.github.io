@@ -1,0 +1,45 @@
+"use strict";
+// Moonbase Shortcuts (android/shortcuts): the editor's catalog and the Kotlin that does the work must know the same things.
+const test = require("node:test"), assert = require("node:assert"), fs = require("fs"), path = require("path");
+const M = path.join(__dirname, "../android/shortcuts/src/main/"), K = path.join(M, "java/io/github/albatrossassistent/shortcuts/"), kt = (f) => fs.readFileSync(K + f, "utf8"), asset = (f) => fs.readFileSync(path.join(M, "assets", f), "utf8");
+const Cat = require(M + "assets/catalog.js"), READY = require(M + "assets/ready.js");
+const X = { app: () => "App", flow: () => "“F”", place: () => "Home", screen: () => "“S”" };
+const cases = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return new Set([...src.slice(a, b).matchAll(/^\s*((?:"\w+"(?:, )?)+)\s*->/gm)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((x) => x[1]))); };
+
+test("every step in the editor is done by Kotlin, and the other way round", () => {
+  const act = cases(kt("Phone.kt"), "override fun act(", "This version doesn't know the step"), order = cases(kt("Core.kt"), "private fun step(", "host.act(s, this)"); act.delete("tile");
+  assert.deepEqual([...new Set([...act, ...order])].sort(), Object.keys(Cat.steps).sort());
+});
+test("every trigger is noticed somewhere", () => {
+  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  for (const t of Object.keys(Cat.when)) assert.ok(clock.includes(t) || ["link", "calendar"].includes(t) || new RegExp(`event\\("${t}"|\\bon\\("${t}"`).test(all), t);
+  for (const t of Object.keys(Cat.when)) if (!clock.includes(t) && t !== "link") assert.ok(new RegExp(`"${t}"`).test(kt("Core.kt").slice(kt("Core.kt").indexOf("object Fits"))), t + " in Fits");
+});
+test("choices offered are choices Kotlin knows", () => {
+  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
+  // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
+  for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
+  for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
+  for (const op of Object.keys(Cat.OPS)) assert.match(kt("Core.kt"), new RegExp(`"${op}"`));
+});
+test("permissions: what the editor asks for exists in Kotlin", () => {
+  const all = [...kt("Allow.kt").match(/val ALL = listOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]); assert.deepEqual(all.slice().sort(), Object.keys(Cat.NEED).sort());
+  for (const e of [...Object.values(Cat.when), ...Object.values(Cat.steps), ...Object.values(Cat.cond)]) for (const n of Cat.needs(e, {})) assert.ok(n in Cat.NEED, n);
+});
+test("each entry makes a fresh one and says it in a line", () => {
+  for (const [L, key] of [[Cat.when, "t"], [Cat.cond, "c"], [Cat.steps, "k"]]) for (const [k, e] of Object.entries(L)) { const o = Cat.make(L, k, key), s = e.s(o, X); assert.ok(typeof s === "string" && s.length > 1 && !/undefined|NaN|\[object/.test(s), `${k}: ${s}`); assert.ok(!/undefined/.test(e.s({ [key]: k }, X)) || ["repeat", "alarm", "vol", "bright", "every", "time", "date", "battery", "light", "steps", "pc"].includes(k), k); }
+  assert.equal(Cat.when.time.s({ at: "07:00", days: [1, 2, 3, 4, 5] }), "At 07:00, on weekdays"); assert.equal(Cat.days([0, 6]), "at the weekend"); assert.equal(Cat.days([3, 1, 0]), "Mon, Wed, Sun"); assert.equal(Cat.days([]), "every day");
+});
+test("the ready-made shortcuts only use what exists", () => {
+  for (const r of READY) { for (const w of r.when) assert.ok(Cat.when[w.t], r.name); Cat.walk(r.steps, (s) => { const e = Cat.steps[s.k]; assert.ok(e, r.name + ": " + s.k); const known = new Set(["k", "off", "go", "any", "conds", ...e.f.map((f) => f[0]), ...(e.blocks || []).map((b) => b[0])]); for (const k of Object.keys(s)) assert.ok(known.has(k), `${r.name}: ${s.k}.${k}`); for (const [f, kind, , m] of e.f) if (kind === "pick" && s[f] !== undefined) assert.ok(s[f] in m.o, `${r.name}: ${s.k}.${f}=${s[f]}`); }); }
+  assert.deepEqual(Cat.needsOf(READY.find((r) => r.name === "Lock the PC when I leave")).sort(), ["bglocation", "location"]);
+});
+test("nothing can silence a diabetes alarm", () => {
+  assert.ok(!("alarm" in Cat.steps.vol.f[0][3].o)); assert.ok(!/STREAM_ALARM|INTERRUPTION_FILTER_NONE/.test(kt("Phone.kt"))); assert.match(kt("Reads.kt"), /isClearable && !kept\(/);
+});
+test("the pages load nothing from outside and never put others' text in as HTML", () => {
+  for (const f of ["index.html", "view.html"]) { assert.match(asset(f), /default-src 'none'; script-src 'self'/); assert.ok(!/<script>|https?:\/\//.test(asset(f))); }
+  assert.ok(!/innerHTML|insertAdjacentHTML/.test(asset("view.js")));
+  const served = [...kt("Pop.kt").match(/FILES = setOf\(([^)]*)/)[1].matchAll(/"([\w.]+)"/g)].map((m) => m[1]).sort(); assert.deepEqual(served, fs.readdirSync(path.join(M, "assets")).sort());
+  const bridge = [kt("MainActivity.kt"), kt("Pop.kt")].map((s) => new Set([...s.matchAll(/@JavascriptInterface fun `?(\w+)/g)].map((m) => m[1]))); for (const m of asset("app.js").matchAll(/\bM\.(\w+)\(/g)) assert.ok(bridge[0].has(m[1]), "M." + m[1]); for (const m of asset("view.js").matchAll(/\bV\.(\w+)\(/g)) assert.ok(bridge[1].has(m[1]), "V." + m[1]);
+});

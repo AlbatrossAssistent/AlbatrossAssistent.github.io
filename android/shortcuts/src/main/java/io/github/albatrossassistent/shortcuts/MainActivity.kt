@@ -1,0 +1,131 @@
+package io.github.albatrossassistent.shortcuts
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.os.Build
+import android.os.Bundle
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+
+/** The window with the editor (assets/index.html). window.M in the page is the Bridge below; answers that take time come back as got(what, json). */
+open class MainActivity : Activity() {
+    private lateinit var web: WebView
+    protected open val hash = ""
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val light = Pages.light(this); val bg = if (light) Color.WHITE else Color.BLACK
+        window.decorView.setBackgroundColor(bg); @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg }
+        web = Pages.web(this, bg); web.addJavascriptInterface(Bridge(), "M"); setContentView(web, ViewGroup.LayoutParams(-1, -1))
+        if (Build.VERSION.SDK_INT >= 30) { web.setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                (web.layoutParams as ViewGroup.MarginLayoutParams).let { if (it.topMargin != s.top || it.bottomMargin != s.bottom || it.leftMargin != s.left || it.rightMargin != s.right) { it.setMargins(s.left, s.top, s.right, s.bottom); web.layoutParams = it } }; WindowInsets.CONSUMED }
+            window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24) } else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (light) 0x2010 else 0 }
+        web.loadUrl("https://${Pages.HOST}/index.html?theme=${if (light) "light" else "dark"}$hash")
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
+    }
+    override fun onStart() { super.onStart(); Engine.visible++ }
+    override fun onStop() { Engine.visible--; super.onStop() }
+    override fun onResume() { super.onResume(); web.onResume(); Places.forget(); Engine.refresh(); Update.check(applicationContext); js("back2front()") }
+    override fun onPause() { web.onPause(); NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this); super.onPause() }
+    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    protected open fun back() { web.evaluateJavascript("window.back ? window.back() : false") { if (it != "true") moveTaskToBack(true) } }
+    @Deprecated("Android 12 and older") override fun onBackPressed() = back()
+    private fun js(s: String) = runOnUiThread { web.evaluateJavascript("window.got && $s", null) }
+    private fun got(what: String, j: Any) = js("got(${JSONObject.quote(what)}, $j)")
+    override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) { Places.forget(); Engine.refresh(); js("back2front()") }
+
+    private var saving = ""
+    @Deprecated("the plain Activity has nothing newer") override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        val u = data?.data; if (result != RESULT_OK || u == null) return
+        if (code == 1) try { contentResolver.openOutputStream(u, "wt")!!.use { it.write(saving.toByteArray()) }; Phone.toast("Saved") } catch (_: Exception) { Phone.toast("It couldn't be saved there") }
+        if (code == 2) try { val t = contentResolver.openInputStream(u)!!.use { i -> val b = i.readNBytesOld(8_000_000); String(b) }; got("file", JSONObject.quote(t)) } catch (_: Exception) { Phone.toast("That file couldn't be read") }
+    }
+    private fun java.io.InputStream.readNBytesOld(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (o.size() < max) { val n = read(b); if (n < 0) break; o.write(b, 0, n) }; return o.toByteArray() }
+
+    /** every method is called on a background thread */
+    inner class Bridge {
+        private val c: Context get() = applicationContext
+        @JavascriptInterface fun db(): String = Store.db.toString()
+        @JavascriptInterface fun save(j: String): String = try { Engine.save(j); "" } catch (e: Exception) { e.message ?: "couldn't save" }
+        @JavascriptInterface fun run(id: String) { Engine.start(id, "by hand") }
+        @JavascriptInterface fun stop(id: String) { Engine.stop(id) }
+        @JavascriptInterface fun stopAll() = Engine.stopAll()
+        @JavascriptInterface fun running(): String = JSONArray(Store.flows().map { it.optString("id") }.filter(Engine::isRunning)).toString()
+        @JavascriptInterface fun vars(): String = Store.vars().toString()
+        @JavascriptInterface fun setVar(n: String, v: String) { if (Run.NAME.matches(n)) Phone.setGlobal(n, v) }
+        @JavascriptInterface fun dropVar(n: String) = Phone.setGlobal(n, null)
+        @JavascriptInterface fun live(): String { val j = JSONObject(); for (n in Phone.LIVE) j.put(n, Phone.live(n) ?: ""); return j.toString() }
+        @JavascriptInterface fun fill(s: String): String = Pop.fillOne(s)
+        @JavascriptInterface fun log(): String = Store.log().toString()
+        @JavascriptInterface fun clearLog() = Store.clearLog()
+        @JavascriptInterface fun allowed(): String = Allow.json(c).toString()
+        @JavascriptInterface fun allow(w: String) = runOnUiThread { Allow.ask(this@MainActivity, w) }
+        @JavascriptInterface fun apps(): String { val pm = packageManager; return JSONArray(pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.distinctBy { it.first }.filter { it.first != packageName }.sortedBy { it.second.lowercase() }.map { JSONObject().put("id", it.first).put("name", it.second) }).toString() }
+        @JavascriptInterface fun places(): String = JSONObject().also { j -> for (p in Store.places()) j.put(p.optString("id"), Places.at(p.optString("id")) ?: JSONObject.NULL) }.toString()
+        @JavascriptInterface fun locate() = Engine.soon { try { val r = Run(JSONObject(), emptyMap(), Phone); Phone.act(JSONObject().put("k", "locate").put("how", "best"), r); got("here", JSONObject().put("lat", r.vars["lat"]).put("lon", r.vars["lon"]).put("acc", r.vars["accuracy"])) } catch (e: Exception) { got("here", JSONObject().put("error", e.message ?: "No position")) } }
+        @JavascriptInterface fun showScreen(json: String, how: String) = Engine.soon { try { val s = JSONObject(json); Pop.screen(this@MainActivity, s.getString("id"), how, false) } catch (e: Exception) { Phone.toast(e.message ?: "It couldn't be shown") } }
+        @JavascriptInterface fun link(id: String): String = "moonbase-shortcuts://run?id=$id&key=${key()}"
+        @JavascriptInterface fun copy(t: String) = runOnUiThread { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Shortcuts", t)) }
+        @JavascriptInterface fun pin(id: String) = runOnUiThread { if (!Home.pin(this@MainActivity, id)) Phone.toast("This home screen doesn't take icons from apps") }
+        @JavascriptInterface fun addTile(n: Int) = runOnUiThread { Home.addTile(this@MainActivity, n) }
+        @JavascriptInterface fun phone(): String = JSONObject().put("sdk", Build.VERSION.SDK_INT).put("chips", Live.chips(c)).put("nfc", NfcAdapter.getDefaultAdapter(c) != null).put("watching", Watcher.running()).put("version", Update.version(c)).put("update", Update.json()).put("pc", Engine.prefs().getString("pcname", "")).put("pcset", !Engine.prefs().getString("pc", "").isNullOrEmpty()).put("pkg", packageName).toString()
+        @JavascriptInterface fun nfc() = runOnUiThread { NfcAdapter.getDefaultAdapter(this@MainActivity)?.enableReaderMode(this@MainActivity, { t: Tag -> got("nfc", JSONObject.quote(hex(t))); runOnUiThread { NfcAdapter.getDefaultAdapter(this@MainActivity)?.disableReaderMode(this@MainActivity) } }, 0x1F, null) }
+
+        /** the PC: the code stays in this app's own storage */
+        @JavascriptInterface fun pcSet(code: String) = Engine.soon {
+            if (code.isBlank()) { Engine.prefs().edit().remove("pc").remove("pcname").apply(); got("pc", JSONObject().put("ok", false)); return@soon }
+            val had = Engine.prefs().getString("pc", ""); val t = Pc.tidy(code); if (t == null) { got("pc", JSONObject().put("error", "That isn't a Moonbase code. It looks like K7QM-4XPT-9F2C-HW3D.")); return@soon }
+            Engine.prefs().edit().putString("pc", t).apply()
+            try { val j = Phone.learnPc(); got("pc", JSONObject().put("ok", true).put("name", j.optString("name"))) } catch (e: Exception) { Engine.prefs().edit().putString("pc", had).apply(); got("pc", JSONObject().put("error", e.message ?: "No connection")) }
+        }
+        @JavascriptInterface fun pcList() = Engine.soon { try { val j = Phone.pc().call("GET", "/pc/shortcuts"); got("pclist", JSONObject().put("items", j.optJSONArray("items")).put("places", j.optJSONArray("places"))) } catch (e: Exception) { got("pclist", JSONObject().put("error", e.message ?: "No connection")) } }
+
+        @JavascriptInterface fun export(name: String, json: String) { saving = json; runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), 1) } } }
+        @JavascriptInterface fun import() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) }; Unit }
+        @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
+        @JavascriptInterface fun checkUpdate() = Update.check(c, true)
+        @JavascriptInterface fun update() = runOnUiThread { Update.install(this@MainActivity) }
+        @JavascriptInterface fun widget(j: String) = runOnUiThread { widgetDone(j) }
+    }
+    protected open fun widgetDone(j: String) {}
+    companion object {
+        fun key(): String = Engine.prefs().getString("key", null) ?: ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { Engine.prefs().edit().putString("key", it).apply() }
+        fun hex(t: Tag) = t.id.joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** choosing what a new widget shows */
+class WidgetActivity : MainActivity() {
+    private val id by lazy { intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) }
+    override val hash: String get() = "&widget=" + when (AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className) { InfoWidget::class.java.name -> "info"; else -> "one" }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); if (id == AppWidgetManager.INVALID_APPWIDGET_ID) finish() }
+    override fun back() = finish()
+    override fun widgetDone(j: String) { Home.configure(applicationContext, id, j); setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); finish() }
+}
+
+/** an icon on the home screen (only the phone's home screen can start this) */
+class RunActivity : Activity() { override fun onCreate(b: Bundle?) { super.onCreate(b); intent.getStringExtra("id")?.let { Engine.start(it, "home screen") }; finish() } }
+
+/** the ways in from outside: the secret link, "Share" in another app, an NFC tag */
+class EntryActivity : Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); val i = intent
+        when (i.action) {
+            Intent.ACTION_VIEW -> { val u: Uri? = i.data; if (u?.scheme == "moonbase-shortcuts" && java.security.MessageDigest.isEqual((u.getQueryParameter("key") ?: "").toByteArray(), MainActivity.key().toByteArray())) Engine.start(u.getQueryParameter("id") ?: "", "its link", mapOf("trigger" to "link", "trigger_text" to (u.getQueryParameter("text") ?: "").take(20_000))) else Phone.toast("This link isn't valid") }
+            Intent.ACTION_SEND -> { val t = (i.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: "").toString().take(100_000); if (!Engine.uses("share")) Phone.toast("No shortcut waits for shared text yet") else Engine.event("share", mapOf("text" to t, "title" to (i.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""))) }
+            NfcAdapter.ACTION_TECH_DISCOVERED, NfcAdapter.ACTION_TAG_DISCOVERED -> @Suppress("DEPRECATION") i.getParcelableExtra<Tag>(NfcAdapter.EXTRA_TAG)?.let { Engine.event("nfc", mapOf("tag" to MainActivity.hex(it))) }
+        }
+        finish()
+    }
+}

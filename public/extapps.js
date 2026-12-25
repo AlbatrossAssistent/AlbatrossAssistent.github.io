@@ -147,6 +147,7 @@ function albatrossHtml() {
   <section><h2>Get the apps</h2>
     <div class="row"><div>Moonbase for Android<small>Open it on the phone to install (Android asks to allow it once)</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/albatross.apk" target="_blank" rel="noopener">Download</a></div>
     <div class="row"><div>Moonbase Ski for Android<small>Records your day on skis: speed, lifts, runs and restaurants, on a 3D map that works offline</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/moonbase-ski.apk" target="_blank" rel="noopener">Download</a></div>
+    <div class="row"><div>Moonbase Shortcuts for Android<small>Your phone does things by itself: when, only if, do. With pop-ups, live chips, your own screens, and your PC</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/android-app/moonbase-shortcuts.apk" target="_blank" rel="noopener">Download</a></div>
     <div class="row"><div>Moonbase for Windows<small>The app on your PC: it runs the AI, and updates itself</small></div><a class="btn" href="https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/latest" target="_blank" rel="noopener">Download</a></div>
   </section>`;
 }

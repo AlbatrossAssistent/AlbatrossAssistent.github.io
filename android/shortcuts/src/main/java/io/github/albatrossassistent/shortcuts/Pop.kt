@@ -1,0 +1,156 @@
+package io.github.albatrossassistent.shortcuts
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/** The pages in assets/, served under an address that never leaves the phone. They can't open anything else. */
+object Pages {
+    const val HOST = "appassets.androidplatform.net"
+    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "view.js", "catalog.js", "ready.js")
+    fun client(c: Context) = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+            if (r.url.host == HOST) return false
+            if (r.url.scheme == "https" && v.context is Activity) runCatching { v.context.startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+            return true
+        }
+        override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+            if (r.url.host != HOST) return null                                           // pictures of a screen; the page's own rules allow nothing else
+            val f = r.url.pathSegments.singleOrNull()?.takeIf { it in FILES } ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            return WebResourceResponse(when (f.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), c.assets.open(f))
+        }
+    }
+    fun light(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+    @SuppressLint("SetJavaScriptEnabled") fun web(c: Context, bg: Int) = WebView(c).apply { setBackgroundColor(bg); settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; isVerticalScrollBarEnabled = false; overScrollMode = WebView.OVER_SCROLL_NEVER; webViewClient = client(c.applicationContext) }
+}
+
+/** Pop-ups, questions, the user's own screens and floating chips: one page (view.html) in a window over the other apps, or full screen. */
+object Pop {
+    private val ui = Handler(Looper.getMainLooper())
+    private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false }
+    private val open = ConcurrentHashMap<String, Win>()
+    private var n = 0
+
+    /** shows it and waits; null: nobody answered in time */
+    fun ask(c: Context, def: JSONObject, secs: Double, run: Run): JSONObject? {
+        val l = CountDownLatch(1); var r: JSONObject? = null; val w = show(c, def) { r = it; l.countDown() }
+        val end = if (secs > 0) System.currentTimeMillis() + (secs * 1000).toLong() else Long.MAX_VALUE
+        try { while (!l.await(300, TimeUnit.MILLISECONDS)) { if (run.stopped) throw Stopped(); if (System.currentTimeMillis() > end) return null } } finally { shut(w) }
+        return r
+    }
+    fun screen(c: Context, id: String, how: String, lock: Boolean) {
+        val s = Store.screen(id) ?: throw Problem("That screen is gone")
+        open.values.filter { it.def.optString("id") == id }.forEach { shut(it.id) }          // picked now, before the new one is among them
+        show(c, JSONObject().put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s)) {}
+    }
+    fun closeAll() { open.keys.toList().forEach(::shut) }
+    private fun shut(id: String) { ui.post { open.remove(id)?.close?.invoke() } }
+
+    private fun show(c: Context, def: JSONObject, done: (JSONObject) -> Unit): String {
+        val id = "w" + synchronized(this) { ++n }; val w = Win(id, def, done); val full = def.optString("as") == "full"; val can = Allow.has(c, "overlay")
+        if (!can && Engine.visible == 0) throw Problem("Allow “Show over other apps” first (Settings, What it may do)")
+        open[id] = w
+        if (full || !can) c.startActivity(Intent(c, PageActivity::class.java).setData(Uri.parse("win:$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+        else ui.post { try { over(c, w) } catch (e: Exception) { open.remove(id); Phone.toast("The pop-up couldn't be shown") ; done(JSONObject().put("cancel", true)) } }
+        return id
+    }
+    private fun answer(w: Win, j: JSONObject) { w.done(j); shut(w.id) }
+
+    /** window.V in view.html */
+    class Bridge(private val id: String, private val size: (Int) -> Unit) {
+        private val w get() = open[id]
+        @JavascriptInterface fun def(): String = (w?.def ?: JSONObject()).toString()
+        @JavascriptInterface fun light(): Boolean = Pages.light(Engine.app)
+        @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it)) }).toString() }
+        @JavascriptInterface fun set(name: String, v: String) { if (Run.NAME.matches(name)) Engine.soon { Phone.setGlobal(name, v) } }
+        @JavascriptInterface fun run(flow: String, item: String) { Engine.start(flow, "screen", if (item.isEmpty()) emptyMap() else mapOf("item" to item)) }
+        @JavascriptInterface fun done(j: String) { w?.let { answer(it, JSONObject(j)) } }
+        @JavascriptInterface fun size(dp: Int) { ui.post { size.invoke(dp) } }
+    }
+    fun fillOne(s: String): String = try { Text.fill(s) { Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
+
+    private fun dp(c: Context, v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
+    @SuppressLint("ClickableViewAccessibility")
+    private fun over(c: Context, w: Win) {
+        val wm = c.getSystemService(WindowManager::class.java); val float = w.def.optString("as") == "float"; val m = c.resources.displayMetrics
+        val lp = WindowManager.LayoutParams(minOf(m.widthPixels - dp(c, 24f), dp(c, if (float) 260f else 400f)), dp(c, 120f), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (float) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT)
+        lp.dimAmount = .45f; lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE; lp.windowAnimations = android.R.style.Animation_Dialog
+        lp.gravity = if (float) Gravity.TOP or Gravity.START else when (w.def.optString("pos")) { "top" -> Gravity.TOP; "bottom" -> Gravity.BOTTOM; else -> Gravity.CENTER }; if (float) { lp.x = dp(c, 12f); lp.y = dp(c, 80f) } else if (lp.gravity != Gravity.CENTER) lp.y = dp(c, 40f)
+        val web = Pages.web(c, Color.TRANSPARENT); val max = (m.heightPixels * .8).toInt()
+        web.addJavascriptInterface(Bridge(w.id) { h -> lp.height = dp(c, h.toFloat()).coerceIn(dp(c, 40f), max); if (w.over) runCatching { wm.updateViewLayout(web, lp) } }, "V")
+        if (float) { var x = 0f; var y = 0f; var sx = 0; var sy = 0; var moved = false              // it can be pushed around
+            web.setOnTouchListener { _, e -> when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { x = e.rawX; y = e.rawY; sx = lp.x; sy = lp.y; moved = false; false }
+                MotionEvent.ACTION_MOVE -> { if (abs(e.rawX - x) + abs(e.rawY - y) > dp(c, 12f)) moved = true; if (moved) { lp.x = sx + (e.rawX - x).toInt(); lp.y = sy + (e.rawY - y).toInt(); if (w.over) wm.updateViewLayout(web, lp) }; moved }
+                MotionEvent.ACTION_UP -> { if (moved) { val t = MotionEvent.obtain(e).also { it.action = MotionEvent.ACTION_CANCEL }; web.onTouchEvent(t); t.recycle() }; moved } else -> false } } }
+        else web.setOnKeyListener { _, k, e -> if (k == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP) { answer(w, JSONObject().put("cancel", true)); true } else false }
+        w.close = { w.over = false; runCatching { wm.removeView(web) }; web.destroy() }
+        web.loadUrl("https://${Pages.HOST}/view.html"); wm.addView(web, lp); w.over = true
+    }
+
+    // ---------- the floating chip ----------
+    private val pills = HashMap<String, View>()
+    fun pillOff(id: String) { ui.post { pills.remove(id)?.let { v -> runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) } } } }
+    @SuppressLint("SetTextI18n", "ClickableViewAccessibility")
+    fun pill(c: Context, id: String, text: String, color: String, tap: String, secs: Double) { if (Allow.has(c, "overlay")) ui.post {
+        val old = pills[id] as? TextView; val t = old ?: TextView(c); val bg = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
+        t.text = text.take(40); t.maxLines = 1; t.textSize = 13f; t.setTextColor(if (Color.luminance(bg) > .5f) Color.BLACK else Color.WHITE); t.setPadding(dp(c, 12f), dp(c, 5f), dp(c, 12f), dp(c, 5f)); t.background = GradientDrawable().apply { cornerRadius = dp(c, 20f).toFloat(); setColor(bg); setStroke(1, 0x44888888) }
+        t.setOnClickListener { if (tap.isNotEmpty()) Engine.start(tap, "chip") else pillOff(id) }
+        if (old == null) { val lp = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(c, 6f + 34f * pills.size) }
+            runCatching { c.getSystemService(WindowManager::class.java).addView(t, lp); pills[id] = t } }
+        t.handler?.removeCallbacksAndMessages(id); if (secs > 0) ui.postDelayed({ if (pills[id] === t) pillOff(id) }, (secs * 1000).toLong())
+    } }
+
+    /** a page of its own: a full-screen screen, or a pop-up while the app itself is open */
+    class PageActivity : Activity() {
+        private var w: Win? = null; private var web: WebView? = null
+        override fun onCreate(b: Bundle?) {
+            val w = open[intent.data?.schemeSpecificPart ?: ""]; val full = w?.def?.optString("as") == "full"; if (full) setTheme(R.style.AppTheme)
+            super.onCreate(b); if (w == null) return finish(); this.w = w; val light = Pages.light(this)
+            if (w.def.optBoolean("lock") && Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+            val v = Pages.web(this, if (full) (if (light) Color.WHITE else Color.BLACK) else Color.TRANSPARENT); web = v
+            val m = resources.displayMetrics
+            v.addJavascriptInterface(Bridge(w.id) { h -> if (!full) window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, h.toFloat()).coerceAtMost((m.heightPixels * .8).toInt())) }, "V")
+            setContentView(v, ViewGroup.LayoutParams(-1, -1)); w.close = { finish() }
+            if (full) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (light) Color.WHITE else Color.BLACK)); window.setLayout(-1, -1); window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24)
+                    v.setOnApplyWindowInsetsListener { x, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); (x.layoutParams as ViewGroup.MarginLayoutParams).let { it.setMargins(s.left, s.top, s.right, s.bottom); x.layoutParams = it }; WindowInsets.CONSUMED } } }
+            else { window.setGravity(Gravity.CENTER); window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, 120f)) }
+            v.loadUrl("https://${Pages.HOST}/view.html")
+        }
+        override fun onStart() { super.onStart(); Engine.visible++ }
+        override fun onStop() { Engine.visible--; super.onStop() }
+        override fun onDestroy() { val x = w; if (x != null && isFinishing && open.remove(x.id) != null) x.done(JSONObject().put("cancel", true)); web?.destroy(); super.onDestroy() }
+    }
+}

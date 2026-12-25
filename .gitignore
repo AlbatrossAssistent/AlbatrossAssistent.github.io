@@ -27,5 +27,6 @@ android/app/build/
 android/gluco/build/
 android/server/build/
 android/ski/build/
+android/shortcuts/build/
 android/local.properties
 *.p12

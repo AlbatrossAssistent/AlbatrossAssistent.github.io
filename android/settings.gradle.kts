@@ -8,4 +8,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "Albatross"
-include(":app", ":gluco", ":server", ":ski")
+include(":app", ":gluco", ":server", ":ski", ":shortcuts")

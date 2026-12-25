@@ -456,6 +456,14 @@ async function handle(method, body) {
     const r = await run(it, "Run now"); if (!r.ok) return [500, { error: r.error }];
     return [200, view()];
   }
+  // steps without a shortcut around them, from Moonbase Shortcuts on the phone (android/shortcuts): done one after the other, now
+  if (a === "do") {
+    const steps = (Array.isArray(j.steps) ? j.steps : []).slice(0, 30).map(cleanStep).filter((s) => s && !PHONE.has(s.kind));
+    if (!steps.length) return [400, { error: "Nothing to do" }];
+    deps.note(`From a phone's shortcut: ${steps.map((s) => s.kind).join(", ")}`);
+    try { for (const s of steps) await step(s, 0); } catch (e) { return [500, { error: (e && e.message) || String(e) }]; }
+    return [200, { ok: true }];
+  }
   if (a === "places") {
     db.places = (Array.isArray(j.places) ? j.places : []).slice(0, 30).map(cleanPlace).filter(Boolean);
     for (const d of Object.values(db.where)) for (const k of Object.keys(d.in || {})) if (!db.places.some((p) => p.id === k)) delete d.in[k];
