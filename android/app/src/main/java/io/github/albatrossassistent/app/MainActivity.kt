@@ -129,7 +129,8 @@ class MainActivity : Activity() {
     // "Update now" / a tap on the "update ready" notification: the download starts at once, then Android asks to confirm
     private fun updateNow(i: Intent?) {
         if (i?.getBooleanExtra(UpdateNotice.EXTRA, false) != true) return
-        i.removeExtra(UpdateNotice.EXTRA); UpdateNotice.clear(this); Updater.visible = true; Updater.install(this)
+        i.removeExtra(UpdateNotice.EXTRA); UpdateNotice.clear(this); Updater.visible = true
+        Updater.offer(this, now = true)
     }
 
     // Google sign-in: Google refuses this window, so it happens in the phone's browser (public/signin-android.html) under a one-time
@@ -147,10 +148,6 @@ class MainActivity : Activity() {
         signinState = ""
         signinPending = JSONObject().put("idToken", u.getQueryParameter("id") ?: "").put("accessToken", u.getQueryParameter("at") ?: "").toString()
         deliverSignin()
-    }
-    fun offerUpdate(j: String, done: (Boolean) -> Unit) {
-        if (Uri.parse(web.url ?: "").host != HOST) return done(false)
-        web.evaluateJavascript("(function(){try{return !!(window.albatrossAndroidUpdate&&window.albatrossAndroidUpdate($j))}catch(e){return false}})()") { r -> done(r == "true") }
     }
     private fun deliverSignin() {
         val c = signinPending ?: return

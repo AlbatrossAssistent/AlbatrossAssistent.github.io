@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import io.github.albatrossassistent.ui.UpdateScreen
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -33,13 +34,22 @@ object Update {
         }
         throw Exception("Too many redirects")
     }
-    fun check(c: Context, force: Boolean = false) {
-        if (busy || (!force && System.currentTimeMillis() - checkedAt < 3 * 3600_000L)) return
+    // the update screen (android/ui), when a newer version is known
+    fun offer(a: Activity) {
+        if (latest.isEmpty() || Recorder.running) return
+        UpdateScreen.show(a, version(a), latest,
+            state = { UpdateScreen.State(state == "downloading", progress, note) }, update = { install(a) })
+    }
+    // found: called when a newer version is known, also from a check made a little earlier
+    fun check(c: Context, force: Boolean = false, found: (() -> Unit)? = null) {
+        if (busy) return
+        if (!force && System.currentTimeMillis() - checkedAt < 3 * 3600_000L) { if (latest.isNotEmpty()) found?.invoke(); return }
         busy = true
         Thread {
             try {
                 val j = JSONObject(get("$BASE.json").inputStream.bufferedReader().use { it.readText() })
                 latest = if (j.optLong("code") > code(c)) j.optString("name") else ""; checkedAt = System.currentTimeMillis(); note = ""
+                if (latest.isNotEmpty()) found?.invoke()
             } catch (e: Exception) { if (force) note = "Couldn't look for updates: " + (e.message ?: "no connection") }
             busy = false
         }.start()

@@ -44,6 +44,7 @@ android {
     sourceSets["main"].java.srcDir("../glucose/src")
     sourceSets["main"].res.srcDir("../glucose/res")
     sourceSets["main"].java.srcDir("../common/src")
+    sourceSets["main"].java.srcDir("../ui/src")     // the update screen, shared with Ski and Shortcuts
 }
 
 dependencies {

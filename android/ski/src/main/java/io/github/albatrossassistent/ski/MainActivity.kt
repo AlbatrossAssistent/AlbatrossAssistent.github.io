@@ -79,7 +79,7 @@ class MainActivity : Activity() {
         if (!Recorder.running && Days.active(this).let { it.isNotEmpty() && it != LocalDate.now().toString() }) Days.setActive(this, "")
         // the recording was cut off (the phone restarted, Android ended the app): go on with it
         if (Days.active(this).isNotEmpty() && !Recorder.running) { if (Recorder.allowed(this)) runCatching { Recorder.start(this) } else Days.setActive(this, "") }
-        Update.check(applicationContext); Backup.catchUp(this); World.check(applicationContext)
+        Update.check(applicationContext) { runOnUiThread { Update.offer(this) } }; Backup.catchUp(this); World.check(applicationContext)
         if (passes) nfcOn()
     }
     // ---------- ski passes (NFC) ----------

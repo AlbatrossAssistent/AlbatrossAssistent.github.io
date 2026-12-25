@@ -1,7 +1,6 @@
 package io.github.albatrossassistent.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -10,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import io.github.albatrossassistent.ui.UpdateScreen
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -81,19 +81,13 @@ object Updater {
 
     fun skip(c: Context) { prefs(c).edit().putString("skip", latest).apply() }
 
-    // the page shows its own update card (app.js albatrossAndroidUpdate); Android's dialog only when the page can't
-    private fun offer(a: Activity) {
-        if (a is MainActivity) { a.offerUpdate(json(a)) { shown -> if (!shown && !a.isFinishing) dialog(a) }; return }
-        dialog(a)
-    }
-    private fun dialog(a: Activity) {
-        val b = AlertDialog.Builder(a).setTitle(if (important) "Important safety update" else "Update Albatross")
-            .setMessage((if (important) "Please install this one: it changes how the app keeps you safe. " else "") +
-                "Version $latest is out (this is ${BuildConfigLite.version(a)}). Update now? Android asks you to confirm it once more.")
-            .setPositiveButton("Update") { _, _ -> install(a) }
-            .setNegativeButton("Later", null)
-        if (!important) b.setNeutralButton("Skip this version") { _, _ -> prefs(a).edit().putString("skip", latest).apply() }
-        b.show()
+    // the update screen (android/ui); now = true: "Update now" was tapped on the notification, so the download starts at once.
+    // Never over a ringing alarm.
+    fun offer(a: Activity, now: Boolean = false) {
+        if (Glucose.alarming(a)) return
+        UpdateScreen.show(a, BuildConfigLite.version(a), latest, important, now,
+            state = { UpdateScreen.State(state == "downloading" || state == "installing", if (state == "downloading") progress else -1, note) },
+            update = { install(a) }, skip = { skip(a) })
     }
 
     // gluco = true: installs or updates Albatross Gluco (gluco.apk) instead of Albatross itself; its progress goes to GlucoLink

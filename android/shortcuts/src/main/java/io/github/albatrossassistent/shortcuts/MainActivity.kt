@@ -36,7 +36,7 @@ open class MainActivity : Activity() {
     }
     override fun onStart() { super.onStart(); Engine.visible++ }
     override fun onStop() { Engine.visible--; super.onStop() }
-    override fun onResume() { super.onResume(); web.onResume(); Places.forget(); Engine.refresh(); Update.check(applicationContext); js("back2front()") }
+    override fun onResume() { super.onResume(); web.onResume(); Places.forget(); Engine.refresh(); Update.check(applicationContext) { runOnUiThread { if (javaClass == MainActivity::class.java) Update.offer(this) } }; js("back2front()") }
     override fun onPause() { web.onPause(); NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this); super.onPause() }
     override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     protected open fun back() { web.evaluateJavascript("window.back ? window.back() : false") { if (it != "true") moveTaskToBack(true) } }
