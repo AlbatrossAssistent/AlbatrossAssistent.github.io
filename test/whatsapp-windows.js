@@ -21,6 +21,10 @@ function fixture(t) {
     if(q.action==="prepare" && q.reviewContext && proof) return {chat:selected,name:"Hiking",identifiable:false,proof,context:"Meet at the trailhead"};
     if(q.action==="send" && !verified && (!proof || q.proof!==proof)) throw Error("The reviewed conversation changed.");
     if(q.action==="send") { sent.push({chat:selected,text:q.text});return {submitted:true}; }
+    if(q.action==="sendpicture") { sent.push({chat:selected,image:q.image});return {submitted:true}; }
+    if(q.action==="sendsticker") { sent.push({chat:selected,name:q.name,print:q.print});return {submitted:true}; }
+    if(q.action==="stickers") return {stickers:[{name:"Send sticker",print:"aa",image:"data:image/png;base64,AAAA"},{name:"Send sticker",print:"bb",image:"data:image/png;base64,BBBB"}]};
+    if(q.action==="pictures") return {pictures:q.keys.map(key=>({key,image:"data:image/png;base64,AAAA"}))};
     return {chat:selected,name:"Alex",address:selected==="one"?"+12025550110":"+12025550111",identifiable:verified};
   };
   const request=connector(dir,native,()=>Date.now()+offset);
@@ -57,7 +61,7 @@ test("Windows message rows separate timestamps and preserve time-only replies",{
   const compiler=path.join(process.env.SystemRoot,"Microsoft.NET/Framework64/v4.0.30319/csc.exe");
   fs.copyFileSync(interop,path.join(dir,"Albatross.Uia.dll"));
   execFileSync(compiler,["/nologo","/platform:x64","/main:TimestampTests","/out:Rows.exe","/r:Albatross.Uia.dll","/r:System.Web.Extensions.dll",
-    path.join(__dirname,"../desktop/WhatsAppBridge.cs"),path.join(__dirname,"whatsapp-timestamps.cs")],{cwd:dir,windowsHide:true,stdio:"inherit"});
+    "/r:System.Drawing.dll",path.join(__dirname,"../desktop/WhatsAppBridge.cs"),path.join(__dirname,"../desktop/WhatsAppMedia.cs"),path.join(__dirname,"whatsapp-timestamps.cs")],{cwd:dir,windowsHide:true,stdio:"inherit"});
   execFileSync(path.join(dir,"Rows.exe"),[],{cwd:dir,windowsHide:true});
 });
 
@@ -127,4 +131,44 @@ test("editing, cancellation, expiry, restarting WhatsApp and local revocation in
   await assert.rejects(confirm(d),/restarted/);
   offer(f.dir); await assert.rejects(f.act("prepare",{chat:"one",text:"hello"}),/Link your own/);
   assert.deepEqual(f.sent,[]);
+});
+
+const jpeg="data:image/jpeg;base64,/9j/4AAQ";
+test("a reviewed picture goes out once, unchanged, and only to the reviewed chat",async t=>{
+  const f=fixture(t); await f.link();
+  const a=await f.act("prepare",{chat:"one",image:jpeg});
+  assert.equal(a.image,jpeg); assert.equal(a.text,"");
+  assert.deepEqual(f.sent,[]);
+  await f.act("confirm",{ticket:a.ticket,image:"data:image/jpeg;base64,AAAA",chat:"two"});
+  await assert.rejects(f.act("confirm",{ticket:a.ticket}),/already used/);
+  assert.deepEqual(f.sent,[{chat:"one",image:"/9j/4AAQ"}]);
+  const b=await f.act("prepare",{chat:"one",image:jpeg}); f.select("two");
+  await assert.rejects(f.act("confirm",{ticket:b.ticket}),/changed/);
+  assert.equal(f.sent.length,1);
+});
+test("only a JPEG, one kind of content and a sticker listed for this chat are accepted",async t=>{
+  const f=fixture(t); await f.link();
+  for(const image of ["https://example.com/a.jpg","data:image/svg+xml;base64,AAAA","data:image/jpeg;base64,<x>",{},"data:image/jpeg;base64,"+"A".repeat(12e6)])
+    await assert.rejects(f.act("prepare",{chat:"one",image}),/could not be read/);
+  await assert.rejects(f.act("prepare",{chat:"one",image:jpeg,text:"Hello"}),/separately/);
+  await assert.rejects(f.act("prepare",{chat:"one",sticker:"made-up"}),/Open the stickers/);
+  const {stickers}=await f.act("stickers",{chat:"one"});
+  assert.deepEqual(Object.keys(stickers[1]).sort(),["id","image"]);
+  const a=await f.act("prepare",{chat:"one",sticker:stickers[1].id});
+  assert.equal(a.image,stickers[1].image);
+  await f.act("confirm",{ticket:a.ticket});
+  assert.deepEqual(f.sent,[{chat:"one",name:"Send sticker",print:"bb"}]);
+  f.select("two");
+  await assert.rejects(f.act("prepare",{chat:"two",sticker:stickers[1].id}),/Open the stickers/);
+  f.select("one"); f.advance(900001);
+  await assert.rejects(f.act("prepare",{chat:"one",sticker:stickers[1].id}),/Open the stickers/);
+});
+test("pictures are only read for the linked account, from the open chat, and in limited numbers",async t=>{
+  const f=fixture(t); await f.link();
+  assert.equal((await f.act("status")).media,true);
+  await assert.rejects(f.act("pictures",{chat:"one",keys:["a"]},"other"),/Link your own/);
+  await assert.rejects(f.act("pictures",{chat:"two",keys:["a"]}),/changed/);
+  const r=await f.act("pictures",{chat:"one",keys:[...Array(40).keys()].map(String).concat({})});
+  assert.equal(r.pictures.length,24);
+  assert.equal(f.calls.at(-1).show,false);
 });

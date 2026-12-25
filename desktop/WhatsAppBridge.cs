@@ -17,7 +17,7 @@ internal sealed partial class WhatsAppBridge {
     const string Changed = "The conversation changed on the PC. Select it again.";
     static readonly IUIAutomation Ui = (IUIAutomation)new CUIAutomation8Class();
     static readonly IUIAutomationTreeWalker Walker = Ui.RawViewWalker;
-    static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+    static readonly JavaScriptSerializer Json = new JavaScriptSerializer{MaxJsonLength=32*1024*1024};
     static readonly Regex Info = new Regex(@"^(Contact info|Kontaktinfo|Kontaktinformationen)[: ]+(.+)$", RegexOptions.IgnoreCase);
     static readonly Regex Group = new Regex(@"^(Group info|Gruppeninfo|Gruppeninformationen)[: ]+(.+)$", RegexOptions.IgnoreCase);
     static readonly Regex Phone = new Regex(@"^\+[1-9][\d \u00a0()\u002d]{6,24}$");
@@ -317,16 +317,20 @@ internal sealed partial class WhatsAppBridge {
             if(p.role=="time") return true;
             if(p.role=="button") return Title(p.name).Contains(Title(n.name));
         }
-        // Received messages often have a separate, unlabelled time group after the body or attachment.
-        // A clock in a paragraph, or the only text in the message, can be the user's actual words.
+        // Often a separate, unlabelled group after the body or attachment holds the time, alone or next to the read ticks.
+        // A sticker has its time right beside it. A clock in a paragraph, or the only text in the message, can be the user's actual words.
         var group=n.parent;
-        if(group==null || group.role!="group" || group.children.Count!=1 || group.parent==null) return false;
-        return group.parent.children.TakeWhile(other=>other!=group).Any(other=>other.Nodes().Any(
-            child=>child.role=="img" || child.role=="button" || (child.role=="description" && child.name.Length>0)));
+        if(group==null || group.role!="group") return false;
+        Func<RowNode,bool> words=other=>other.Nodes().Any(child=>child.role=="description" && child.name.Length>0);
+        Func<RowNode,bool> content=other=>other.Nodes().Any(child=>child.role=="img" || child.role=="button" || (child.role=="description" && child.name.Length>0));
+        if(group.children.Any(other=>other!=n && words(other))) return false;
+        if(group.children.TakeWhile(other=>other!=n).Any(other=>other.Nodes().Any(child=>child.role=="button" && MediaKind(child.name)!=null))) return true;
+        return group.parent!=null && group.parent.children.TakeWhile(other=>other!=group).Any(content);
     }
     sealed class Message {
         public string text,label,time;
-        public bool mine;
+        public bool mine, only;
+        public List<Media> media;
         internal bool hasText;
     }
     static Message ParseMessage(RowNode row) {
@@ -338,12 +342,14 @@ internal sealed partial class WhatsAppBridge {
         string text=String.Join("\n",body);
         bool hasText=text.Length!=0;
         if(!hasText) {
-            if(!nodes.Any(n=>n.role=="img" || n.role=="button")) return null;
-            text="[Media or attachment]";
+            // Grey placeholders while WhatsApp loads older messages: pictures without a name, button or time.
+            if(!nodes.Any(n=>n.role=="button" || n.role=="time" || (n.role=="img" && n.name.Length>0)) && stamp==null) return null;
+            var kinds=nodes.Where(n=>n.role=="button").Select(n=>MediaKind(n.name)).Where(k=>k!=null).ToList();
+            text=kinds.Contains("picture") ? "[Picture]" : kinds.Contains("sticker") ? "[Sticker]" : "[Media or attachment]";
         }
         var sender=nodes.FirstOrDefault(n=>n.role=="group" && n.name.EndsWith(":"));
         var label=sender==null?"":sender.name.TrimEnd(':');
-        return new Message{text=text,hasText=hasText,time=stamp==null?"":stamp.name,label=label,mine=Is(label,"You","Du","Sie")};
+        return new Message{text=text,hasText=hasText,only=!hasText,time=stamp==null?"":stamp.name,label=label,mine=Is(label,"You","Du","Sie")};
     }
     object Read(Chat c,string before,bool verified,HashSet<string> previousRows=null) {
         var rows=Desc(c.panel,"row");
@@ -358,8 +364,10 @@ internal sealed partial class WhatsAppBridge {
         var cache=RowCache();
         var messages=new List<Message>();
         foreach(var row in rows.Skip(start).Take(end-start)) {
-            var message=ParseMessage(new RowNode(row.BuildUpdatedCache(cache)));
+            var node=new RowNode(row.BuildUpdatedCache(cache));
+            var message=ParseMessage(node);
             if(message==null) continue;
+            message.media=MediaIn(c,row,node);
             if(message.text.Length>8000) message.text=message.text.Substring(0,8000);
             messages.Add(message);
         }
@@ -521,12 +529,18 @@ internal sealed partial class WhatsAppBridge {
             case "scroll": return Scroll(Field(q,"direction"));
             case "read": case "earlier": { bool verified=Flag(q,"verified"); return Read(Require(key,verified),Field(q,"before"),verified); }
             case "prepare": return Prepare(key,q.ContainsKey("reviewContext") && Object.Equals(q["reviewContext"],true));
+            case "pictures": return Pictures(key,Keys(q),Flag(q,"show"));
+            case "photo": return Photo(key,Field(q,"key"));
+            case "stickers": return Stickers(key);
+            case "sendpicture": return SendPicture(key,Field(q,"image"),Field(q,"grantId"),Field(q,"proof"));
+            case "sendsticker": return SendStickerTo(key,Field(q,"name"),Field(q,"print"),Field(q,"grantId"),Field(q,"proof"));
             case "send": return Send(key,Field(q,"text"),Field(q,"grantId"),Field(q,"proof"));
             default: throw Error("Unknown Windows WhatsApp operation.");
         }
     }
     [MTAThread]
     public static void Main() {
+        SetProcessDPIAware(); // positions and the captured window in the same pixels
         Console.InputEncoding=new UTF8Encoding(false);
         Console.OutputEncoding=new UTF8Encoding(false);
         try {

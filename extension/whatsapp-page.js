@@ -45,6 +45,71 @@ async function whatsappPage(action, input) {
     return c;
   }
   const messageID = el => (el?.closest("[data-id]") || el?.querySelector("[data-id]"))?.getAttribute("data-id") || "";
+  // Pictures and stickers are buttons with these names, in WhatsApp Web as in the Windows app.
+  const labelOf = el => (el.getAttribute("aria-label") || el.title || "").trim();
+  const mediaKind = name => /^(Open (picture|photo|image)|(Bild|Foto) öffnen)$/i.test(name) ? "picture" : /^Sticker\b/i.test(name) ? "sticker" : "";
+  const isSticker = name => /^(Send\b.*\bsticker|.*\bSticker\b.*\bsenden)$/is.test(name);
+  const buttonsIn = el => el ? [...el.querySelectorAll('button,[role="button"]')] : [];
+  function mediaOf(el) {
+    const id = messageID(el);
+    return id ? buttonsIn(el).map(b => ({kind:mediaKind(labelOf(b)),node:b})).filter(m => m.kind).map((m,i) => ({...m,key:id+"#"+i})) : [];
+  }
+  // The largest picture inside that is really loaded: a tiny data: preview is only WhatsApp's blur.
+  function pictureIn(node) {
+    const all = [...node.querySelectorAll("img")].filter(i => i.complete && i.naturalWidth && (i.src.startsWith("blob:") || i.src.startsWith("data:") && i.naturalWidth > 120));
+    return all.sort((a,b) => b.naturalWidth*b.naturalHeight-a.naturalWidth*a.naturalHeight)[0] || null;
+  }
+  async function draw(img,max,type) {
+    const bitmap = await createImageBitmap(await (await fetch(img.src)).blob());
+    const scale = Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1,Math.round(bitmap.width*scale)); canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+    canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height); bitmap.close();
+    return canvas.toDataURL(type,0.88);
+  }
+  const press = el => {
+    el.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",button:0,buttons:1}));
+    el.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,button:0,buttons:1}));
+    el.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerType:"mouse",button:0}));
+    el.dispatchEvent(new MouseEvent("mouseup",{bubbles:true,button:0}));
+    el.click();
+  };
+  async function until(test,ms=6000) {
+    for (const end=Date.now()+ms;;) { const r = await test(); if (r || Date.now() > end) return r; await pause(120); }
+  }
+  const stickerButtons = () => buttonsIn(document).filter(b => isSticker(labelOf(b)) && b.getClientRects().length);
+  const stickerToggle = () => buttonsIn(main()?.querySelector("footer")).find(b => /^Emojis, GIFs(,| und) Stickers?$/i.test(labelOf(b)));
+  async function closeStickers() {
+    if (!stickerButtons().length) return;
+    const toggle = stickerToggle();
+    if (toggle) { press(toggle); await until(() => !stickerButtons().length,2000); }
+  }
+  // The stickers in the panel with a fingerprint of the file, so the reviewed one is found again exactly.
+  async function openStickers() {
+    if (!stickerButtons().length) {
+      const toggle = stickerToggle();
+      if (!toggle) throw Error("Open the normal message composer on the PC.");
+      const known = new Set(document.querySelectorAll('button,[role="button"],[role="tab"]'));
+      press(toggle);
+      let chosen = false;
+      await until(() => {
+        if (stickerButtons().length) return true;
+        const page = !chosen && [...document.querySelectorAll('button,[role="button"],[role="tab"]')].find(b => !known.has(b) && /^Stickers?$/i.test(labelOf(b) || clean(b)));
+        if (page) { chosen = true; press(page); }
+      });
+    }
+    await until(() => stickerButtons().some(pictureIn),4000); await pause(400);
+    const list = [];
+    for (const node of stickerButtons().slice(0,40)) {
+      const img = pictureIn(node);
+      if (!img) continue;
+      const bytes = await (await fetch(img.src)).arrayBuffer();
+      const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(b => b.toString(16).padStart(2,"0")).join("");
+      if (!list.some(s => s.id === id)) list.push({id,img,node});
+    }
+    if (!list.length) throw Error("WhatsApp did not show any stickers. Try again.");
+    return list;
+  }
   function history(before) {
     const all = bubbles();
     const end = before ? all.findIndex(el => messageID(el) === before) : all.length;
@@ -54,7 +119,9 @@ async function whatsappPage(action, input) {
       const copy = el.querySelector("[data-pre-plain-text]");
       const text = clean((copy || el).querySelector(".selectable-text")) || clean(el.querySelector("[data-testid='media-caption-text']"));
       const label = copy?.getAttribute("data-pre-plain-text") || "";
-      return { mine:el.classList.contains("message-out"), label:label.slice(0,180), text:text.length > 3000 ? text.slice(0,3000) + "… [message truncated]" : text || "[Media or non-text message]" };
+      const media = mediaOf(el).map(({key,kind}) => ({key,kind}));
+      const instead = media.some(m => m.kind === "picture") ? "[Picture]" : media.length ? "[Sticker]" : "[Media or non-text message]";
+      return { mine:el.classList.contains("message-out"), label:label.slice(0,180), text:text.length > 3000 ? text.slice(0,3000) + "… [message truncated]" : text || instead, only:!text, media };
     }) };
   }
   const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -99,14 +166,64 @@ async function whatsappPage(action, input) {
     if (!earlier.messages.length) throw Error("No earlier messages are loaded in WhatsApp Web.");
     return { ...c, ...earlier };
   }
+  if (action === "pictures" || action === "photo") {
+    const keys = action === "photo" ? [input.key] : (Array.isArray(input.keys) ? input.keys : []).slice(0,24);
+    const show = action === "photo" || input.show === true && keys.length === 1, pictures = [];
+    for (const m of bubbles().flatMap(mediaOf).filter(m => keys.includes(m.key))) {
+      if (show && !pictureIn(m.node)) { m.node.scrollIntoView({block:"center"}); await until(() => pictureIn(m.node),4000); check(input.chat); }
+      const img = pictureIn(m.node);
+      if (!img) continue;
+      try { pictures.push({key:m.key,image:await draw(img,action === "photo" ? 2560 : m.kind === "sticker" ? 320 : 900,m.kind === "sticker" ? "image/png" : "image/jpeg")}); } catch {}
+    }
+    check(input.chat);
+    if (action === "pictures") return { pictures };
+    if (!pictures.length) throw Error("WhatsApp is still loading this picture. Try again.");
+    return { image:pictures[0].image };
+  }
+  if (action === "stickers") {
+    try {
+      const list = [];
+      for (const s of await openStickers()) try { list.push({id:s.id,image:await draw(s.img,160,"image/png")}); } catch {}
+      check(input.chat);
+      return { stickers:list };
+    } finally { await closeStickers(); }
+  }
   if (!c.identifiable) throw Error("WhatsApp has not exposed a conversation ID here. Send the first message in WhatsApp Web.");
   if (action === "prepare") return c;
-  if (action !== "send") throw Error("Unknown WhatsApp action.");
+  if (!["send","sendpicture","sendsticker"].includes(action)) throw Error("Unknown WhatsApp action.");
   const footer = main().querySelector("footer");
   const box = footer?.querySelector('[contenteditable="true"][role="textbox"], [contenteditable="true"][data-lexical-editor="true"]');
   if (!box || clean(box)) throw Error("Finish or clear the draft in WhatsApp Web first.");
   if (footer.querySelector('[data-icon*="reply"], [data-icon*="quoted"], [data-testid*="quoted"], [data-icon*="edit"]'))
     throw Error("Close the reply or edit in WhatsApp Web first.");
+  if (action === "sendsticker") {
+    try {
+      const sticker = (await openStickers()).find(s => s.id === input.sticker);
+      if (!sticker) throw Error("This sticker could not be found again on the PC. Choose it once more.");
+      check(input.chat);
+      press(sticker.node);
+      await pause(400);
+      return { submitted:true };
+    } finally { await closeStickers(); }
+  }
+  if (action === "sendpicture") {
+    // Handed over the way a pasted picture is; WhatsApp then shows its own preview with a Send button.
+    const bytes = Uint8Array.from(atob(input.image.slice(input.image.indexOf(",")+1)),ch => ch.charCodeAt(0));
+    const files = new DataTransfer();
+    files.items.add(new File([bytes],"picture.jpg",{type:"image/jpeg"}));
+    const known = new Set(buttonsIn(document));
+    const sendButton = () => buttonsIn(document).filter(b => !known.has(b) && b.getClientRects().length && !b.disabled && b.getAttribute("aria-disabled") !== "true" &&
+      (/^(Send|Senden)$/i.test(labelOf(b)) || b.querySelector('[data-icon="send"], [data-icon="wds-ic-send-filled"]')));
+    box.focus();
+    box.dispatchEvent(new ClipboardEvent("paste",{clipboardData:files,bubbles:true,cancelable:true}));
+    const ready = await until(() => sendButton().length === 1 && sendButton()[0]);
+    if (!ready) throw Error("WhatsApp did not take the picture. Nothing was sent.");
+    const now = current();
+    if (now && now.name !== c.name) throw Error("The conversation changed on the PC. Select it again.");
+    press(ready);
+    if (!await until(() => !ready.isConnected,8000)) throw Error("The picture is open in WhatsApp on the PC, but sending it was not confirmed. Check it there.");
+    return { submitted:true };
+  }
   box.focus();
   if (!document.execCommand("insertText",false,input.text)) throw Error("WhatsApp could not fill in the draft.");
   for (let n=0; n<15; n++) {

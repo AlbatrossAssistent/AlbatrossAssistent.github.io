@@ -29,7 +29,7 @@ const waBridge = (() => {
     return serial(async () => {
       if (!ready || !user) throw Error("Reconnect the paired Chrome extension.");
       const link = await get();
-      if (q.action === "status") return { linked:!!link && link.owner === user };
+      if (q.action === "status") return !!link && link.owner === user ? { linked:true, media:true } : { linked:false };
       if (q.action === "link") {
         if (!link || link.owner || link.until < Date.now() || link.code !== q.code) throw Error("That link code is invalid or expired.");
         const tab = await chrome.tabs.get(link.tab);
@@ -51,12 +51,24 @@ const waBridge = (() => {
       }
       // A file injection and the operation both run in the extension's isolated world.
       await chrome.scripting.executeScript({target:{tabId:link.tab},files:["whatsapp-page.js"]});
-      if (["list","scroll","open","read","earlier"].includes(q.action)) return page(q.action,q);
+      if (["list","scroll","open","read","earlier","pictures","photo","stickers"].includes(q.action)) return page(q.action,q);
       if (q.action === "prepare") {
+        // Exactly one of: text, a picture from the sender's device, or one of the tab's own stickers (by its fingerprint).
         const text = typeof q.text === "string" ? q.text.replace(/\r\n/g,"\n").trim() : "";
-        if (!text || text.length > 4000) throw Error("Enter a reply of 1–4000 characters.");
-        const c = await page("prepare",q);
-        const draft = { ticket:crypto.randomUUID(), chat:c.chat, name:c.name, text, until:Date.now()+180000 };
+        if ([text,q.image,q.sticker].filter(Boolean).length > 1) throw Error("Send text, a picture and a sticker separately.");
+        const content = {};
+        if (q.image) {
+          if (typeof q.image !== "string" || q.image.length > 6e6 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(q.image)) throw Error("This picture could not be read.");
+          content.image = q.image;
+        } else if (q.sticker) {
+          if (!/^[\da-f]{64}$/.test(q.sticker)) throw Error("Open the stickers again and choose one.");
+          content.sticker = q.sticker;
+        } else {
+          if (!text || text.length > 4000) throw Error("Enter a reply of 1–4000 characters.");
+          content.text = text;
+        }
+        const c = await page("prepare",{chat:q.chat});
+        const draft = { ticket:crypto.randomUUID(), chat:c.chat, name:c.name, ...content, until:Date.now()+180000 };
         await save({...link,draft});
         return {ticket:draft.ticket,chat:c.chat,name:c.name,address:c.address || "",text};
       }
@@ -69,7 +81,7 @@ const waBridge = (() => {
         if (!d || d.ticket !== q.ticket || Date.now() > d.until) throw Error("This approval expired or was already used. Review a new draft.");
         delete link.draft;
         await save(link); // consume before dispatch, including on an uncertain or interrupted response
-        return page("send",{chat:d.chat,text:d.text});
+        return page(d.image ? "sendpicture" : d.sticker ? "sendsticker" : "send",{chat:d.chat,text:d.text,image:d.image,sticker:d.sticker});
       }
       throw Error("Unknown WhatsApp action.");
     });

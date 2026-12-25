@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Moonbase",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "devtools_page": "devtools.html",
   "description": "Moonbase in a Chrome sidebar: chat with your own AI about the page you're on, and let it read, click and type there for you. Make your own tools for it.",
   "permissions": [

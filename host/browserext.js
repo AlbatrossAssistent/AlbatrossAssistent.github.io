@@ -135,10 +135,12 @@ async function whatsapp(method, owner, body) {
   if (method !== "POST") return [405,{error:"Use POST."}];
   if (!owner) return [401,{error:"Sign in to link your WhatsApp tab."}];
   let q; try { q = JSON.parse(body); } catch { return [400,{error:"Invalid request."}]; }
-  if (!["status","link","disconnect","list","scroll","open","read","earlier","prepare","confirm","cancel"].includes(q?.action)) return [400,{error:"Unknown WhatsApp action."}];
+  if (!["status","link","disconnect","list","scroll","open","read","earlier","pictures","photo","stickers","prepare","confirm","cancel"].includes(q?.action)) return [400,{error:"Unknown WhatsApp action."}];
   if (!X.ws || (X.info?.version || "0").localeCompare("1.10.0", "en", {numeric:true}) < 0)
     return [409,{error:"Install or reload Albatross Chrome extension 1.10.0 or later, then pair it in Settings → Tools → My Chrome."}];
-  try { return [200,await call({type:"whatsapp",owner,request:q})]; }
+  if ((["pictures","photo","stickers"].includes(q.action) || q.image || q.sticker) && X.info.version.localeCompare("1.12.0", "en", {numeric:true}) < 0)
+    return [409,{error:"Reload the Moonbase Chrome extension (1.12.0 or later) for pictures and stickers."}];
+  try { return [200,await call({type:"whatsapp",owner,request:q},["confirm","stickers"].includes(q.action)?50000:25000)]; }
   catch (e) { return [409,{error:e.message}]; }
 }
 async function consoleLog() {

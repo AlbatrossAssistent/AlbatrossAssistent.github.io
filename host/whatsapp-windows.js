@@ -47,9 +47,9 @@ function run(q) {
     const child=spawn(executable,[],{windowsHide:true,stdio:["pipe","pipe","ignore"]});
     const chunks=[];
     let size=0;
-    const timeout=setTimeout(()=>child.kill(),30000);
+    const timeout=setTimeout(()=>child.kill(),/^send|^stickers$/.test(q.action)?50000:30000);
     child.once("error",()=>{clearTimeout(timeout);reject(Error("The Windows WhatsApp connector could not start."));});
-    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>3*1024*1024)child.kill();else chunks.push(chunk);});
+    child.stdout.on("data",chunk=>{size+=chunk.length;if(size>24*1024*1024)child.kill();else chunks.push(chunk);});
     child.stdin.on("error",()=>{});
     child.once("close",code=>{
       clearTimeout(timeout);
@@ -63,8 +63,21 @@ function run(q) {
     child.stdin.end(JSON.stringify(q));
   });
 }
+const pictureKeys=keys=>Array.isArray(keys)?keys.filter(k=>typeof k==="string" && k.length<=400).slice(0,24):[];
+// A reply is exactly one of: text, a picture from this device, or one of the PC's own stickers.
+function replyContent(q) {
+  if([q.image,q.sticker].filter(Boolean).length+(q.text?1:0)>1) throw Error("Send text, a picture and a sticker separately.");
+  if(q.image) {
+    if(typeof q.image!=="string" || q.image.length>12e6 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(q.image)) throw Error("This picture could not be read.");
+    return {image:q.image};
+  }
+  if(q.sticker) return {sticker:String(q.sticker)};
+  const text=typeof q.text==="string"?q.text.replace(/\r\n/g,"\n").trim():"";
+  if(!text || text.length>4000) throw Error("Enter a reply of 1–4000 characters.");
+  return {text};
+}
 function connector(dir,native,now=Date.now) {
-  let queue=Promise.resolve(), draft=null;
+  let queue=Promise.resolve(), draft=null, shown=null;   // shown: the PC's own stickers as last listed, for one chat
   function grant() { return read(dir,"offer.json"); }
   function owner() {
     const active=grant();
@@ -79,10 +92,10 @@ function connector(dir,native,now=Date.now) {
         const result=await native({action:"inbox",instance:link.instance,withHistory:q.withHistory===true,
           skipView:typeof q.skipView==="string"?q.skipView:""});
         if(owner()?.id!==link.id) return {linked:false};
-        return result;
+        return result?.linked ? {...result,media:true} : result;
       }
       const app=await native({action:"probe"});
-      return {linked:app.instance===link.instance};
+      return app.instance===link.instance ? {linked:true,media:true} : {linked:false};
     }
     if(q.action==="link") {
       const offer=grant();
@@ -97,7 +110,7 @@ function connector(dir,native,now=Date.now) {
       return {linked:true};
     }
     if(!link || link.user!==user) throw Error("Link your own Windows WhatsApp app first.");
-    if(q.action==="disconnect") { revoke(dir); draft=null; return {}; }
+    if(q.action==="disconnect") { revoke(dir); draft=shown=null; return {}; }
     const invoke=async (action,args={})=>{
       if(owner()?.id!==link.id) throw Error("The Windows WhatsApp link changed.");
       const result=await native({action,instance:link.instance,...args});
@@ -110,22 +123,39 @@ function connector(dir,native,now=Date.now) {
       case "verify": return invoke("verify",{chat:q.chat});
       case "scroll": return invoke("scroll",{direction:q.direction});
       case "read": case "earlier": return invoke(q.action,{chat:q.chat,before:q.action==="earlier"?q.before:"",verified:q.verified===true});
+      case "pictures": return invoke("pictures",{chat:q.chat,keys:pictureKeys(q.keys),show:q.show===true});
+      case "photo": return invoke("photo",{chat:q.chat,key:q.key});
+      case "stickers": {
+        shown=null;
+        const {stickers}=await invoke("stickers",{chat:q.chat});
+        const list=stickers.map(s=>({id:crypto.randomUUID(),name:s.name,print:s.print,image:s.image}));
+        shown={id:link.id,chat:q.chat,until:now()+900000,list};
+        return {stickers:list.map(({id,image})=>({id,image}))};
+      }
       case "prepare": {
-        const text=typeof q.text==="string"?q.text.replace(/\r\n/g,"\n").trim():"";
-        if(!text || text.length>4000) throw Error("Enter a reply of 1–4000 characters.");
+        const content=replyContent(q);
+        if(content.sticker) {
+          const known=shown && shown.id===link.id && shown.chat===q.chat && shown.until>now() ? shown.list.find(s=>s.id===content.sticker) : null;
+          if(!known) throw Error("Open the stickers again and choose one.");
+          content.sticker=known;
+        }
         const reviewContext=q.reviewContext===true;
         const c=await invoke("prepare",{chat:q.chat,reviewContext});
         const anchored=reviewContext && typeof c.proof==="string" && c.proof.length>0 && typeof c.context==="string" && c.context.length>0;
         if((!c.identifiable && !anchored) || c.chat!==q.chat) throw Error("The recipient could not be verified.");
-        draft={ticket:crypto.randomUUID(),id:link.id,until:now()+180000,chat:c.chat,proof:anchored?c.proof:"",text};
-        return {ticket:draft.ticket,chat:c.chat,name:c.name,address:c.address,context:anchored?c.context:"",text};
+        draft={ticket:crypto.randomUUID(),id:link.id,until:now()+180000,chat:c.chat,proof:anchored?c.proof:"",...content};
+        return {ticket:draft.ticket,chat:c.chat,name:c.name,address:c.address,context:anchored?c.context:"",text:content.text||"",
+          image:content.image||content.sticker?.image||""};
       }
       case "cancel": if(draft?.id===link.id && draft.ticket===q.ticket) draft=null; return {};
       case "confirm": {
         const d=draft;
         if(!d || d.id!==link.id || d.ticket!==q.ticket || d.until<now()) throw Error("This approval expired or was already used. Review a new draft.");
         draft=null;
-        return invoke("send",{chat:d.chat,text:d.text,grantId:link.id,proof:d.proof});
+        const to={chat:d.chat,grantId:link.id,proof:d.proof};
+        if(d.image) return invoke("sendpicture",{...to,image:d.image.slice(d.image.indexOf(",")+1)});
+        if(d.sticker) return invoke("sendsticker",{...to,name:d.sticker.name,print:d.sticker.print});
+        return invoke("send",{...to,text:d.text});
       }
       default: throw Error("Unknown Windows WhatsApp action.");
     }
@@ -144,4 +174,4 @@ async function whatsapp(method,user,q) {
   service ||= connector(directory(),run);
   try { return [200,await service(user,q)]; } catch(e) { return [409,{error:e.message}]; }
 }
-module.exports={offer,revoke,whatsapp,connector};
+module.exports={offer,revoke,whatsapp,connector,replyContent};

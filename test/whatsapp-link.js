@@ -19,7 +19,7 @@ function setup() {
       if (script.files) return [];
       const [action,args] = script.args;
       if (args.chat && args.chat !== chat) return [{result:{error:"The conversation changed."}}];
-      if (action === "send") sent.push({chat,text:args.text});
+      if (action.startsWith("send")) sent.push(Object.fromEntries(Object.entries({chat,text:args.text,image:args.image,sticker:args.sticker}).filter(e => e[1] !== undefined)));
       return [{result:{value:{name:"Alex",chat}}}];
     }}
   };
@@ -68,4 +68,19 @@ test("edited, cancelled, expired and retargeted drafts cannot be sent",async()=>
   const d=await prepare("Wrong recipient");f.changeChat();
   await assert.rejects(confirm(d),/conversation changed/);await assert.rejects(confirm(d),/expired|used/);
   assert.deepEqual(f.sent,[]);
+});
+
+test("a picture or sticker needs its own review, and what was reviewed is what goes out",async()=>{
+  const f=setup();await f.link();
+  const image="data:image/jpeg;base64,/9j/4AAQ", sticker="ab".repeat(32);
+  assert.equal((await f.remote("alice","status")).media,true);
+  for (const bad of [{image:"data:text/html;base64,AAAA"},{image:"https://example.com/x.jpg"},{sticker:"../x"},{image,text:"Hello"},{image,sticker}])
+    await assert.rejects(f.remote("alice","prepare",{chat:"chat-id-alex",...bad}));
+  const a=await f.remote("alice","prepare",{chat:"chat-id-alex",image});
+  assert.deepEqual(f.sent,[]);
+  await f.remote("alice","confirm",{ticket:a.ticket,image:"data:image/jpeg;base64,AAAA"});
+  await assert.rejects(f.remote("alice","confirm",{ticket:a.ticket}),/expired|used/);
+  const b=await f.remote("alice","prepare",{chat:"chat-id-alex",sticker});
+  await f.remote("alice","confirm",{ticket:b.ticket});
+  assert.deepEqual(f.sent,[{chat:"chat-id-alex",image},{chat:"chat-id-alex",sticker}]);
 });

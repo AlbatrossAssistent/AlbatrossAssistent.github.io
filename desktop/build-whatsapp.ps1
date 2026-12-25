@@ -10,5 +10,5 @@ $interop = Join-Path $Destination 'Albatross.Uia.dll'
 & $importer.FullName "$env:SystemRoot\System32\UIAutomationCore.dll" /silent /namespace:Albatross.Uia "/out:$interop" /machine:X64
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $csc /nologo /target:exe /platform:x64 /optimize+ /r:System.Web.Extensions.dll "/r:$interop" "/out:$(Join-Path $Destination 'WhatsAppBridge.exe')" (Join-Path $PSScriptRoot 'WhatsAppBridge.cs')
+& $csc /nologo /target:exe /platform:x64 /optimize+ /r:System.Web.Extensions.dll /r:System.Drawing.dll "/r:$interop" "/out:$(Join-Path $Destination 'WhatsAppBridge.exe')" (Join-Path $PSScriptRoot 'WhatsAppBridge.cs') (Join-Path $PSScriptRoot 'WhatsAppMedia.cs')
 exit $LASTEXITCODE
