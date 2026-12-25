@@ -45,6 +45,7 @@ const when = {
   plug: (p) => p.plug ? `${p.plug.label}: ${cut(p.plug.blurb, 40)}` : "Plug-in",
   var: (p) => `{${p.name || "…"}} ändert sich`,
   link: () => "Sein geheimer Link wird geöffnet",
+  photo: (p) => (({ photo: "Neues Foto", shot: "Neuer Screenshot" })[p.what] || "Neues Foto oder Screenshot") + (p.folder ? " in " + q(p.folder) : ""),
   state: (p) => `${C().STATES[p.s] || "…"}: ${an(p.on)}${seit(p)}`,
   loop: (p) => ({ meal: "Neue Mahlzeit", soonlow: `Glukose in ${p.mins} min wahrscheinlich ${p.level} oder tiefer`, soonhigh: `Glukose in ${p.mins} min wahrscheinlich ${p.level} oder höher`, sensor: `Sensor endet in weniger als ${p.level} h`, reservoir: `Weniger als ${p.level} IE in der Pumpe`, pump: `Pumpenbatterie unter ${p.level} %` })[p.what] || "Neuer Bolus",
 };
@@ -62,6 +63,14 @@ const cond = {
   expr: (p) => cut(p.e) || "eine Formel",
 };
 const steps = {
+  event: (p) => `Kalendereintrag ${q(p.title)}`,
+  weather: () => "Wetter holen",
+  travel: (p, x) => `Fahrzeit nach ${x.place(p.place)}`,
+  scan: (p) => p.what === "text" ? "Text von einem Foto lesen" : "Code scannen",
+  pcwin: (p) => `Ist ${q(p.name)} auf dem PC offen?`,
+  ai: (p) => `${p.what === "translate" ? "Übersetzen:" : "Die KI auf dem PC fragen:"} ${q(p.text, 30)}`,
+  home: (p) => `${p.entity || "…"} ${({ on: "einschalten", off: "ausschalten", state: "ansehen" })[p.do] || "umschalten"}`,
+  watch: (p) => `Stoppuhr: ${({ pause: "anhalten", again: "von null", reset: "auf null", look: "ablesen" })[p.do] || "starten"}`,
   return: (p) => `${Q(p.value, 40)} zurückgeben`,
   notify: (p) => `Benachrichtigung ${q(p.title || p.text)}`,
   notifyoff: (p) => `Benachrichtigung ${Q(p.id)} entfernen`,

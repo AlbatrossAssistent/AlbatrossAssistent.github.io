@@ -76,6 +76,7 @@ class Watcher : Service() {
     }
 
     private fun apply() {
+        Extra.photos(this)
         val cm = getSystemService(ConnectivityManager::class.java)
         if (Engine.uses("net") && net == null) { net = object : ConnectivityManager.NetworkCallback() {
                 private var up: Boolean? = null
@@ -173,7 +174,7 @@ class Watcher : Service() {
     companion object {
         private const val CH = "watch"
         @SuppressLint("StaticFieldLeak") private var me: Watcher? = null
-        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear")
+        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear", "photo")
         fun front(p: String) { me?.let { w -> w.ui.post { w.front(p) } } }
         fun running() = me != null
         private fun needed() = Engine.uses(*NEEDS) || States.watching() || Engine.anyRunning()

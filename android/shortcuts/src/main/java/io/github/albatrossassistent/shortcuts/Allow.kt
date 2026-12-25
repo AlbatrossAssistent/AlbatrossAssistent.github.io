@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** What Android lets the app do. Nothing is asked for before a shortcut needs it. */
 object Allow {
-    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure", "gluco", "btnear", "camera", "mic", "contacts", "sms")
+    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure", "gluco", "btnear", "camera", "mic", "contacts", "sms", "photos")
     private fun g(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -41,6 +41,7 @@ object Allow {
         "secure" -> g(c, Manifest.permission.WRITE_SECURE_SETTINGS)
         "gluco" -> Gluco.ok(c)
         "btnear" -> if (Build.VERSION.SDK_INT >= 31) g(c, Manifest.permission.BLUETOOTH_SCAN) else g(c, Manifest.permission.ACCESS_FINE_LOCATION)
+        "photos" -> g(c, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE)
         "camera" -> g(c, Manifest.permission.CAMERA); "mic" -> g(c, Manifest.permission.RECORD_AUDIO); "contacts" -> g(c, Manifest.permission.READ_CONTACTS); "sms" -> g(c, Manifest.permission.SEND_SMS)
         else -> true
     }
@@ -77,6 +78,7 @@ object Allow {
             "camera" -> q(Manifest.permission.CAMERA)
             "mic" -> q(Manifest.permission.RECORD_AUDIO)
             "contacts" -> q(Manifest.permission.READ_CONTACTS)
+            "photos" -> q(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE)
             "sms" -> q(Manifest.permission.SEND_SMS)
             "restricted" -> page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)
         }

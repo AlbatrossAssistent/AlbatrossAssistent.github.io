@@ -16,12 +16,15 @@ import org.json.JSONObject
 
 /** A screen of the user as a home screen widget, and the pictures widgets need. A widget can't slide or type: sliders show their value, text fields theirs. */
 object Draw {
-    fun curve(l: List<Double>, w: Int, h: Int, low: Double, high: Double, ink: Int, next: List<Double> = emptyList()): Bitmap {
+    fun curve(l: List<Double>, w: Int, h: Int, low: Double, high: Double, ink: Int, next: List<Double> = emptyList(), tint: Boolean = false): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); if (l.size < 2) return b
         val range = high > low; var lo = (l + next).min(); var hi = (l + next).max(); if (range) { lo = minOf(lo, low); hi = maxOf(hi, high) }; if (hi - lo < 1e-9) { hi += 1; lo -= 1 }; val m = h * .08f
         fun y(v: Double) = (h - m - (v - lo) / (hi - lo) * (h - 2 * m)).toFloat()
         fun x(i: Int) = m + i * (w - 2 * m) / (l.size + next.size - 1)
         if (range) { p.color = 0x2B40C057; c.drawRoundRect(RectF(0f, y(high), w.toFloat(), y(low)), 12f, 12f, p) }
+        // below the range red, above it orange
+        val a = (y(high) / h).coerceIn(0f, 1f); val z = (y(low) / h).coerceIn(a, 1f)
+        if (tint && range) p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0xFFD98200.toInt(), 0xFFD98200.toInt(), ink, ink, 0xFFE5484D.toInt(), 0xFFE5484D.toInt()), floatArrayOf(0f, a, a, z, z, 1f), android.graphics.Shader.TileMode.CLAMP)
         p.style = Paint.Style.STROKE; p.strokeWidth = h / 28f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = ink; c.drawPath(Path().apply { moveTo(x(0), y(l[0])); for (i in 1 until l.size) lineTo(x(i), y(l[i])) }, p)
         p.style = Paint.Style.FILL; c.drawCircle(x(l.size - 1), y(l.last()), h / 18f, p); p.alpha = 150; for ((i, v) in next.withIndex()) if (i % 2 == 1) c.drawCircle(x(l.size + i), y(v), h / 40f, p); return b
     }
@@ -57,7 +60,7 @@ object Draw {
             "slider", "input" -> text(text + ": " + (Store.get(o.optString("var")) ?: "–"), 14f)
             "bar" -> t("value").let { pic(bar(part(it).coerceIn(0f, 1f), col ?: 0xFF4C6EF5.toInt()), text, it) }
             "gauge" -> t("value").let { pic(ring(part(it).coerceIn(0f, 1f), it, col ?: 0xFF4C6EF5.toInt(), ink), text) }
-            "chart" -> { val l = t("value").split(",", "\n", ";").mapNotNull { Text.num(it.trim()) }; pic(curve(l, 600, 200, num(t("low")).toDouble(), num(t("high")).toDouble(), col ?: ink), text) }
+            "chart" -> { val l = t("value").split(",", "\n", ";").mapNotNull { Text.num(it.trim()) }; pic(curve(l, 600, 200, num(t("low")).toDouble(), num(t("high")).toDouble(), col ?: ink, tint = o.optString("tint") == "true"), text) }
             "list" -> text(t("list").lines().filter { it.isNotBlank() }.take(8).joinToString("\n") { "• " + it.trim() }, 14f)
             else -> text("", 12f)
         }

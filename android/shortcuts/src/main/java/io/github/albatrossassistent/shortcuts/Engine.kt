@@ -104,7 +104,17 @@ object Engine {
     var pausedUntil: Long get() = prefs().getLong("paused", 0L); set(v) { prefs().edit().putLong("paused", v).apply() }
     val paused: Boolean get() = pausedUntil > System.currentTimeMillis()
 
+    /** what happened in the last 24 hours, only in memory: for "when would it have started" */
+    private val seen = ArrayDeque<Triple<Long, String, Map<String, String>>>()
+    fun would(f: JSONObject): JSONArray {
+        val now = ZonedDateTime.now(); val from = now.minusHours(24); val out = ArrayList<Pair<Long, String>>(); val off = { d: java.time.LocalDate -> DayOff.on(d).isNotEmpty() }
+        for (t in Run.list(f.optJSONArray("when")).filter { !it.optBoolean("off") }) { val k = t.optString("t")
+            if (k in Clock.KINDS) { var x = from; val h = if (k == "sun") here() else null; for (i in 0 until 100) { x = Clock.next(t, x, h, off) ?: break; if (x.isAfter(now)) break; out += x.toInstant().toEpochMilli() to k } }
+            else synchronized(seen) { for ((at, type, e) in seen) if (at > from.toInstant().toEpochMilli() && Fits.ok(t, type, e)) out += at to (SAID[type]?.invoke(e) ?: type) } }
+        return JSONArray(out.sortedByDescending { it.first }.take(100).map { JSONObject().put("t", it.first).put("via", it.second) })
+    }
     fun event(type: String, e: Map<String, String>) {
+        synchronized(seen) { seen.addLast(Triple(System.currentTimeMillis(), type, e)); while (seen.size > 600) seen.removeFirst() }
         for (f in triggers().filter { Fits.ok(it.second, type, e) }.map { it.first }.distinctBy { it.optString("id") })
             start(f, SAID[type]?.invoke(e) ?: type, e.mapKeys { "trigger_" + it.key } + ("trigger" to type), true)
     }

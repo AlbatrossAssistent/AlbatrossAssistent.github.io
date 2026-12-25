@@ -121,6 +121,21 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun speak() = runOnUiThread { startActivity(Intent(this@MainActivity, SpeakActivity::class.java)) }
         @JavascriptInterface fun lang(): String = Lang.code()
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
+        /** the page's own list of what exists goes along, so the PC's AI knows it; the page checks what comes back */
+        @JavascriptInterface fun describe(rules: String, text: String) = Engine.soon { val j = try { JSONObject().put("text", Extra.ai(rules, text, "", true)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The PC's AI gave no answer") }; got("ai", j.toString()) }
+        @JavascriptInterface fun would(j: String): String = runCatching { Engine.would(JSONObject(j)).toString() }.getOrDefault("[]")
+        /** the QR code for a shortcut as a picture; "" when it is too large for one */
+        @JavascriptInterface fun qr(j: String): String { val t = Small.pack(j); if (t.length > 2300) return ""
+            return runCatching { val m = com.google.zxing.qrcode.QRCodeWriter().encode(t, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, mapOf(com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L, com.google.zxing.EncodeHintType.MARGIN to 4))
+                val k = maxOf(1, 1000 / m.width); val b = android.graphics.Bitmap.createBitmap(m.width * k, m.width * k, android.graphics.Bitmap.Config.RGB_565); for (y in 0 until b.height) for (x in 0 until b.width) b.setPixel(x, y, if (m.get(x / k, y / k)) Color.BLACK else Color.WHITE); png(b) }.getOrDefault("") }
+        @JavascriptInterface fun scan() = Engine.soon { got("scan", try { val t = Extra.code(this@MainActivity); if (t.isEmpty()) JSONObject() else Small.open(t)?.let { JSONObject().put("text", it) } ?: JSONObject().put("error", "That isn't a Moonbase Shortcuts code") } catch (e: Exception) { JSONObject().put("error", e.message ?: "") }) }
+        @JavascriptInterface fun sugarPic(j: String) = Engine.soon { val f = Home.preview(this@MainActivity, JSONObject(j)); runOnUiThread { got("sugar", JSONObject.quote(runCatching { png(f()) }.getOrDefault(""))) } }
+        private fun png(b: android.graphics.Bitmap): String { val o = java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); return "data:image/png;base64," + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP) }
+        /** Home Assistant: address and token; an empty token keeps the one there is */
+        @JavascriptInterface fun haSet(url: String, token: String) { val e = Engine.prefs().edit().putString("ha_url", url.trim()); if (url.isBlank()) e.remove("ha_token") else if (token.isNotBlank()) e.putString("ha_token", token.trim()); e.apply() }
+        @JavascriptInterface fun haUrl(): String = if (Engine.prefs().getString("ha_token", "").isNullOrEmpty()) "" else Engine.prefs().getString("ha_url", "") ?: ""
+        /** prints the page that is open, or saves it as a PDF: Android's own print page */
+        @JavascriptInterface fun print(name: String) = runOnUiThread { runCatching { getSystemService(android.print.PrintManager::class.java).print(name, web.createPrintDocumentAdapter(name), null) }; Unit }
         @JavascriptInterface fun checkUpdate() = Update.check(c, true)
         @JavascriptInterface fun update() = runOnUiThread { Update.install(this@MainActivity) }
         @JavascriptInterface fun widget(j: String) = runOnUiThread { widgetDone(j) }

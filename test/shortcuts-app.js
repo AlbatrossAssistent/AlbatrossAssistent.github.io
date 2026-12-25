@@ -11,12 +11,12 @@ test("every step in the editor is done by Kotlin, and the other way round", () =
   assert.deepEqual([...new Set([...act, ...order])].sort(), Object.keys(Cat.steps).sort());
 });
 test("every trigger is noticed somewhere", () => {
-  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
   for (const t of Object.keys(Cat.when)) assert.ok(clock.includes(t) || ["link", "calendar"].includes(t) || new RegExp(`(?:event|spot)\\("${t}"|\\bon\\("${t}"`).test(all), t);
   for (const t of Object.keys(Cat.when)) if (!clock.includes(t) && t !== "link") assert.ok(new RegExp(`"${t}"`).test(kt("Core.kt").slice(kt("Core.kt").indexOf("object Fits"))), t + " in Fits");
 });
 test("choices offered are choices Kotlin knows", () => {
-  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
+  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
   // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
   for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
   for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
@@ -48,7 +48,7 @@ test("the ready-made shortcuts only use what exists", () => {
 test("nothing can silence a diabetes alarm", () => {
   assert.ok(!("alarm" in Cat.steps.vol.f[0][3].o)); assert.ok(!/STREAM_ALARM|INTERRUPTION_FILTER_NONE/.test(kt("Phone.kt"))); assert.match(kt("Reads.kt"), /isClearable && !kept\(/);
   // Gluco is only ever read: one question, and never a change to it
-  const all = fs.readdirSync(K).map(kt).join("\n"), calls = [...all.matchAll(/\.call\(([^\n]*)/g)].map((m) => m[1]).filter((c) => !/^"(GET|POST)", "\/pc\//.test(c)); assert.ok(calls.length >= 1); for (const c of calls) assert.match(c, /"state"/);
+  const all = fs.readdirSync(K).map(kt).join("\n"), calls = [...all.matchAll(/\.call\(([^\n]*)/g)].map((m) => m[1]).filter((c) => !/^"(GET|POST)", "\/pc\//.test(c) && !/^"(GET", "\/api\/(ps|tags)"|POST", "\/api\/chat")/.test(c)); assert.ok(calls.length >= 1); for (const c of calls) assert.match(c, /"state"/);
   const man = fs.readFileSync(path.join(M, "AndroidManifest.xml"), "utf8"); assert.match(man, /<uses-permission android:name="io\.github\.albatrossassistent\.permission\.GLUCO"/); assert.ok(!/<permission [^>]*GLUCO/.test(man)); assert.ok(!/READ_SMS|RECEIVE_SMS|READ_CALL_LOG/.test(man));
   assert.match(Cat.when.glucose.h, /not for safety/);
 });
@@ -57,4 +57,12 @@ test("the pages load nothing from outside and never put others' text in as HTML"
   assert.ok(!/innerHTML|insertAdjacentHTML/.test(asset("view.js")));
   const served = [...kt("Pop.kt").match(/FILES = setOf\(([^)]*)/)[1].matchAll(/"([\w.-]+)"/g)].map((m) => m[1]).sort(); assert.deepEqual(served, fs.readdirSync(path.join(M, "assets")).sort());
   const bridge = [kt("MainActivity.kt"), kt("Pop.kt")].map((s) => new Set([...s.matchAll(/@JavascriptInterface fun `?(\w+)/g)].map((m) => m[1]))); for (const m of asset("app.js").matchAll(/\bM\.(\w+)\(/g)) assert.ok(bridge[0].has(m[1]), "M." + m[1]); for (const m of asset("view.js").matchAll(/\bV\.(\w+)\(/g)) assert.ok(bridge[1].has(m[1]), "V." + m[1]);
+});
+test("what leaves the phone is said where the step is set, and Home Assistant's token is never in a shortcut", () => {
+  const x = kt("Extra.kt"); assert.match(Cat.steps.weather.h, /Sends your position, rounded/); assert.match(Cat.steps.travel.h, /Sends your position/); assert.match(x, /"%\.1f"/);
+  assert.deepEqual([...new Set([...x.matchAll(/https:\/\/([\w.-]+)/g)].map((m) => m[1]))].sort(), ["api.open-meteo.com", "router.project-osrm.org"]);
+  assert.ok(!/ha_token/.test(kt("Phone.kt") + asset("app.js"))); assert.ok(!Cat.steps.home.f.some(([f]) => /token|key/.test(f)));
+});
+test("no two entries of a menu do the same", () => {
+  const m = asset("app.js").slice(asset("app.js").indexOf("function flowMenu(")).split("(v) => {")[0], ids = [...m.matchAll(/\["(\w+)", (?:T\(|f\.)/g)].map((x) => x[1]); assert.ok(ids.length > 12); assert.deepEqual(ids, [...new Set(ids)]);
 });

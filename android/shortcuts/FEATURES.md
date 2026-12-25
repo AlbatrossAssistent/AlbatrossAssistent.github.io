@@ -1,6 +1,6 @@
 # Moonbase Shortcuts: feature list
 
-The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.2.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
+The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.3.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
 
 ## When (triggers)
 | | |
@@ -16,7 +16,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | glucose, from Gluco: falls to / rises to a value, falls / rises fast, no new value, Gluco's alarm starts, every new value |
 | Now | something goes on or off, or has been so for some minutes: Boost, Ease-off, Auto mode, pump, sensor, glucose low / in range / high, 25 things of the phone, PC online / locked |
 | Now | new bolus, new meal, glucose preview goes below / above a value, sensor ends soon, little insulin or battery in the pump |
-| Later | a new file or photo, phone unused for hours |
+| Now | a new photo or screenshot, phone unused for hours (“Something goes on or off”: screen off for … minutes) |
+| No | any other new file: Android shows apps only photos, videos and music of others |
 | Later | listening for a word all the time |
 | No | text copied to the clipboard in the background (since Android 10) |
 
@@ -33,7 +34,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now, data | position, address, web request, files of its own, variables, lists, formulas, text and JSON functions, contacts, speech to text, scripts (JavaScript, no internet, 15 seconds) |
 | Now, order | if / else, repeat, for each, while, wait, wait until, stop, run another shortcut or a sub-shortcut (hand over values, get one back), local variables (this run, this shortcut or all), switch a shortcut on or off |
 | Now, PC | everything Moonbase's shortcuts do on the PC: run a PC shortcut, open a program or page, media keys, volume, brightness, lock, sleep, shut down, speak, notify, cover the screen, tell Jarvis; also wake the PC |
-| Later | weather, travel time, calendar entries, stopwatch, QR codes and text from photos, translating on the PC, Home Assistant, video, free-hand gestures with several points |
+| Now | weather and rain soon (sends the position rounded to about 10 km to Open-Meteo), travel time by car without traffic (sends the position and the place to OSRM), calendar entries (one tap in the calendar saves them), stopwatch, QR codes, barcodes and text from photos, asking or translating with the AI on the PC, whether a program is open on the PC, Home Assistant |
+| Later | video, free-hand gestures with several points |
 | No | switching Wi-Fi, mobile data, Bluetooth, hotspot, location or flight mode by itself (it can open the switch), closing other apps, answering for the user in permission questions, showing anything over the lock screen except a full-screen page |
 
 ## Show it
@@ -48,8 +50,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | | |
 |---|---|
 | Now | test run with every step (for real, or only shown), try one step, what a text says right now, green / red dot on conditions, next times of clock triggers |
-| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text, 40 ready-made shortcuts |
-| Later | describing a shortcut in words, a watch app |
+| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 46 ready-made shortcuts, describing a shortcut in words (the AI on the PC makes a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
+| Later | a watch app |
 
 ## Diabetes
 - The values come from the Gluco app on the same phone (glucose, trend, time in range, insulin on board, rate, today, reservoir, pump, sensor, loop mode). Gluco lets only apps with the same signature in. Shortcuts asks for Gluco's state and nothing else (`Gluco.kt`); it can't change a setting or an alarm there.

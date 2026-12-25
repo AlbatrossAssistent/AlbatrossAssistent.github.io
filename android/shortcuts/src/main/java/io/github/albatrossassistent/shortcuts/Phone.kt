@@ -215,6 +215,15 @@ object Phone : Host {
             // data
             "locate" -> locate(s.optString("how", "good"), run)
             "address" -> address(run, save)
+            "pcwin" -> { val l = pc().call("POST", "/pc/desk", JSONObject().put("t", "windows"), 30_000).optJSONArray("windows"); val w = run.str(s, "name").trim(); if (w.isEmpty()) throw Problem("Which program?")
+                run.put(save.ifEmpty { "open" }, if (Run.list(l).any { it.optString("title").contains(w, true) }) "true" else "false") }
+            "weather" -> { locate("good", run); Extra.weather(run, save) }
+            "travel" -> { locate("best", run); Extra.travel(run, s, save) }
+            "event" -> open(Extra.event(run, s))
+            "watch" -> Extra.watch(run, s, save)
+            "scan" -> { val t = if (s.optString("what", "qr") == "qr") Extra.code(c) else Capture.ask(c, JSONObject().put("mode", "photo").put("lens", "back").put("secs", 0.0).put("name", ""), run, ::open).let { f -> if (f.isEmpty()) "" else try { Extra.words(c, f) } finally { File(f).delete() } }; run.put(save.ifEmpty { "scan" }, t) }
+            "ai" -> run.put(save.ifEmpty { "answer" }, Extra.aiStep(run, s))
+            "home" -> { val t = Extra.home(run, s); if (s.optString("do") == "state") run.put(save.ifEmpty { "state" }, t) }
             "http" -> http(s, run, save)
             "file" -> file(s, run, ::keep)
             "enable" -> { Store.switchFlow(s.optString("flow"), s.optString("on", "on") == "on"); Engine.refresh() }

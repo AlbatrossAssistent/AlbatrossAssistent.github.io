@@ -352,6 +352,15 @@ class Since(private val mem: JSONObject) {
     companion object { fun key(t: JSONObject) = "state:${t.optString("s")}:${t.optString("on", "on")}:${Text.show(t.optDouble("mins", 0.0))}" }
 }
 
+// ---------- a shortcut as a short text, for a QR code ----------
+object Small {
+    const val HEAD = "moonbase-shortcuts:z:"
+    fun pack(s: String): String { val d = java.util.zip.Deflater(9, true); d.setInput(s.toByteArray()); d.finish(); val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (!d.finished()) o.write(b, 0, d.deflate(b)); d.end(); return HEAD + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(o.toByteArray()) }
+    /** the text in it, or null when it isn't one of ours (or far too large) */
+    fun open(s: String): String? = try { val i = java.util.zip.Inflater(true); i.setInput(java.util.Base64.getUrlDecoder().decode(s.trim().also { require(it.startsWith(HEAD)) }.removePrefix(HEAD))); val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192)
+        while (!i.finished()) { val n = i.inflate(b); if (n == 0 && (i.needsInput() || i.needsDictionary())) break; o.write(b, 0, n); require(o.size() < 2_000_000) }; val done = i.finished(); i.end(); if (done) o.toString("UTF-8") else null } catch (_: Exception) { null }
+}
+
 // ---------- which event fits which trigger ----------
 object Fits {
     private fun word(want: String, got: String?) = want.isBlank() || want.split("|").any { it.isNotBlank() && (got ?: "").contains(it.trim(), true) }
@@ -378,6 +387,7 @@ object Fits {
             "moving" -> t.optString("on", "walk") == e["on"]
             "music" -> on(t, e, "start") && word(t.optString("name"), e["title"] + " " + e["artist"])
             "wifinear", "btnear" -> on(t, e, "near") && t.optString("name").trim().equals(e["name"], true)
+            "photo" -> t.optString("what", "any").let { it == "any" || it == e["what"] } && word(t.optString("folder"), e["folder"])
             "voice" -> t.optString("text").isNotBlank() && word(t.optString("text"), e["text"])
             "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
             "state" -> Since.key(t) in (e["hit"] ?: "").split("\n")
