@@ -179,3 +179,18 @@ test("the forest in the shading picture: below the tree line and not steep, and 
   assert.ok(wood(full, 10, 200) > 200, "low and gentle: forest"); assert.equal(wood(full, 240, 200), 0, "above the tree line"); assert.equal(wood(full, 10, 40), 0, "too steep");
   let worst = 0; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) worst = Math.max(worst, Math.abs(wood(full, i, j) - wood(rough, i, j))); assert.ok(worst <= 2, "differs by " + worst);
 });
+
+test("a ski pass held to the phone is shown in words, and kept passes stay a short list", () => {
+  const P = require(A + "pass.js"), locked = { kind: "ISO 15693 card", maker: "NXP", id: "E004015012345678", number: "16141197453123456633", read: 0, locked: 8 };
+  const f = Object.fromEntries(P.facts(locked));
+  assert.equal(f["Chip number"], "E004 0150 1234 5678"); assert.equal(f["Made by"], "NXP"); assert.equal(f.Readable, "0 blocks, 8 locked");
+  assert.match(P.verdict(locked), /locked/); assert.match(P.verdict({ id: "04AB", ndef: ["https://example.com/p/1"] }), /links to a page/);
+  assert.deepEqual(P.facts({ error: "went away" }), []); assert.equal(P.verdict({ error: "x" }), "");
+  assert.equal(Object.fromEntries(P.facts({ id: "01", sectors: 16, read: 2, locked: 14 })).Readable, "2 sectors, 14 locked");
+  let t = P.keep("", locked, "  Ischgl season  ", 100); t = P.keep(t, { id: "04AB", kind: "MIFARE Ultralight / NTAG" }, "", 200); t = P.keep(t, locked, "Ischgl", 300);
+  assert.deepEqual(P.list(t).map((x) => [x.id, x.name, x.at]), [["E004015012345678", "Ischgl", 300], ["04AB", "Ski pass", 200]]);
+  assert.equal(P.find(t, "04AB").kind, "MIFARE Ultralight / NTAG"); assert.equal(P.list(P.drop(t, "04AB")).length, 1);
+  assert.deepEqual(P.list("not json"), []); assert.deepEqual(P.list('{"id":"x"}'), []);
+  for (let i = 0; i < 60; i++) t = P.keep(t, { id: "04" + "0".repeat(10) + i, kind: "MIFARE DESFire EV3", number: "1".repeat(17) }, "Pass number " + i + " with a long name", 1e9);
+  assert.equal(P.list(t).length, P.MOST); assert.ok(t.length <= 8000, t.length);                // fits the setting
+});

@@ -502,10 +502,31 @@ function setSheet() {
   sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
+  ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
   ${packsHtml()}${backupHtml()}
   <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
   <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS.</div>`);
 }
+
+// ---------- ski passes (NFC, Pass.kt) ----------
+/** U.pass: what the phone read last (until the sheet closes); U.nfc: none, off or on */
+function passSheet() {
+  U.sheet = "pass"; const p = U.pass, kept = Passes.list(pf("passes")), was = p && !p.error && Passes.find(pf("passes"), p.id), n = U.nfc;
+  const hold = n === "none" ? `<div class="note">This phone has no NFC, so it can't read ski passes.</div>`
+    : n === "off" ? `<div class="row"><div>NFC is off<small>Turn it on to read a ski pass</small></div><button class="sm" data-a="nfcon">Turn on</button></div>`
+    : `<div class="hold"><i></i><div><b>${p ? "Hold another one" : "Hold your ski pass to the back of the phone"}</b><small>Near the camera, still, for a second</small></div></div>`;
+  const card = !p ? "" : p.error ? `<div class="note bad">${esc(p.error)}</div>`
+    : `<div class="pcard"><b>${esc(was ? was.name : "Card read")}</b>${Passes.facts(p).map(([k, v]) => `<div><span>${esc(k)}</span><em>${esc(v)}</em></div>`).join("")}
+      <p class="note">${esc(Passes.verdict(p))}</p>
+      <form class="find" id="passF"><input id="passN" placeholder="Name, e.g. Ischgl season" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(was ? was.name : "")}"><button>${was ? "Rename" : "Keep"}</button></form></div>`;
+  sheet(`<header><b>Ski passes</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>${hold}${card}
+  ${kept.length ? `<h4 class="ph">Kept</h4>` + kept.map((x) => `<div class="row"><div>${esc(x.name)}<small>${esc(x.kind)} · ${esc(Passes.group(x.id))}${x.number ? " · " + esc(x.number) : ""}</small></div><button class="sm" data-pdrop="${esc(x.id)}">${U.delP === x.id ? "Sure?" : "Delete"}</button></div>`).join("") : ""}
+  <div class="foot">The phone only reads the card, never writes to it, and tries no keys but the ones every new chip has. Ski passes keep your rides at the resort, not on the card: most resorts lock the card's own data.</div>`);
+  const fm = $("#passF"); if (fm) fm.onsubmit = (e) => { e.preventDefault(); $("#passN").blur(); api.setPref("passes", Passes.keep(pf("passes"), p, $("#passN").value, Math.floor(Date.now() / 1000))); passSheet(); };
+}
+function openPasses() { U.pass = null; U.delP = ""; U.nfc = api.nfcStart(); passSheet(); }
+function closePasses() { if (U.sheet === "pass") api.nfcStop(); }
+window.skiPass = (j) => { let p; try { p = JSON.parse(j); } catch { return; } U.pass = p; U.delP = ""; if (navigator.vibrate) navigator.vibrate(30); if (U.sheet === "pass" && !$("#sheet").hidden) passSheet(); };
 
 // ---------- the app ----------
 function paint() {
@@ -527,9 +548,10 @@ async function act(a) {
   else if (a === "sure") { U.sure = true; paint(); } else if (a === "no") { U.sure = false; paint(); }
   else if (a === "stop") { U.sure = false; api.stop(); setTimeout(() => { tick(); live(true); }, 400); }
   else if (a === "break") breakSheet(); else if (a === "goon") { api.goOn(); setTimeout(tick, 400); } else if (a === "auto") autoSheet();
-  else if (a === "set") setSheet(); else if (a === "close") { U.sheet = ""; U.delA = ""; sheet(""); } else if (a === "areas") { U.found = null; areasSheet(); }
+  else if (a === "set") setSheet(); else if (a === "close") { closePasses(); U.sheet = ""; U.delA = ""; sheet(""); } else if (a === "areas") { U.found = null; areasSheet(); }
   else if (a === "metric" || a === "imperial") { U.mph = a === "imperial"; api.setPref("mph", U.mph ? "1" : "0"); setSheet(); paint(); }
   else if (a === "here") here();
+  else if (a === "passes") openPasses(); else if (a === "nfcon") api.nfcSettings();
   else if (a === "back") { U.day = null; go("log"); } else if (a === "replay") go("map"); else if (a === "unsel") { U.sel = null; paintCard(); }
   else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "noroute") noRoute();
   else if (a === "play") { if (play) stopPlay(); else startPlay(); }
@@ -546,6 +568,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.set) { api.setPref(d.set, d.val); autoSheet(); return paint(); }
+  if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);
   if (d.lv && U.route) { const r = U.route; r.level = +d.lv; api.setPref("level", d.lv); ski(r); if (r.leg && U.st.online) { clearTimeout(r.again); const id = ++r.id; r.again = setTimeout(() => online(r, id), 700); } /* the valleys may change with the level */ if (r.show === "ski" || r.res) r.show = r.res ? "ski" : r.show; U.cardRoute = ""; drawRoute(false); return paintCard(); }
   if (d.show && U.route) { U.route.show = d.show; U.cardRoute = ""; drawRoute(true); return paintCard(); }
@@ -570,6 +593,7 @@ function tick() {
     if (on("lifts") || on("alps") || on("rest")) { if (on("lifts")) skiList = null; U.live = null; around = null; live(true); if (map) map.renew(); if (U.view === "log" && !U.day) sums().then(() => U.view === "log" && !U.day && paint()); }
   }
   if (!was.online !== !s.online && map) map.renew();
+  if (U.sheet === "pass" && !$("#sheet").hidden && api.nfc) { const n = api.nfc(); if (n !== U.nfc) { U.nfc = n === "on" ? api.nfcStart() : n; passSheet(); } } // NFC switched in the phone's settings
   if (JSON.stringify(A) !== JSON.stringify(B)) { if (U.sheet === "set" && !$("#sheet").hidden) setSheet(); else if (U.view === "ski" && (U.fresh || U.told)) paint(); }
   if (U.view === "ski" && s.rec) { const v = $("#v"), d = $("#doing"); if (v) v.textContent = kmh(!s.brk && Date.now() / 1000 - s.t < 8 ? s.v || 0 : 0); if (d) d.innerHTML = doing(); }
   if (wantHere && s.lat && s.t * 1000 > wantHere - 120000) { wantHere = 0; if (map && U.view === "map" && !U.day) { me(); toMe(6000); } } else if (wantHere && Date.now() - wantHere > 60000) wantHere = 0;

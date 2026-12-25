@@ -108,7 +108,7 @@ object Backup {
                 if (File(d, h.name).exists() || rest.any { !it.exists() }) continue
                 for (f in rest) f.copyTo(File(d, f.name), true); h.copyTo(File(d, h.name), true); areas++
             }
-            val p = Days.prefs(c); val e = p.edit(); for (k in Days.PREFS) settings!!.optString(k).let { if (it.isNotEmpty() && (p.getString(k, "") ?: "").isEmpty()) e.putString(k, it.take(200)) }; e.commit()
+            val p = Days.prefs(c); val e = p.edit(); for (k in Days.PREFS) settings!!.optString(k).let { if (it.isNotEmpty() && (p.getString(k, "") ?: "").isEmpty()) e.putString(k, it.take(if (k == "passes") 8000 else 200)) }; e.commit()
             if (days + areas > 0) soon(c)
             return if (days + areas == 0) "Everything in this backup is already here." else "Restored: $days ${if (days == 1) "day" else "days"} and $areas ski ${if (areas == 1) "area" else "areas"}."
         } finally { tmp.deleteRecursively() }
