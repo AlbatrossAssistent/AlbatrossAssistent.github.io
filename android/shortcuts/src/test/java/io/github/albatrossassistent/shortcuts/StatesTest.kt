@@ -1,0 +1,83 @@
+package io.github.albatrossassistent.shortcuts
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+class StatesTest {
+    private val t0 = 1_798_200_000_000L; private val min = 60_000L
+    private class Fake(vararg f: String) : Host {
+        val flows = f.map { JSONObject(it) }.associateBy { it.getString("id") }; val all = HashMap<String, String>(); val owned = HashMap<String, String>(); val did = ArrayList<String>(); val live = HashMap<String, String>(); val since = HashMap<String, Double>()
+        override fun live(name: String) = live[name]; override fun global(name: String) = all[name]; override fun setGlobal(name: String, value: String?) { if (value == null) all.remove(name) else all[name] = value }
+        override fun own(owner: String, name: String) = owned["$owner/$name"]; override fun setOwn(owner: String, name: String, value: String?) { if (value == null) owned.remove("$owner/$name") else owned["$owner/$name"] = value }
+        override fun act(s: JSONObject, run: Run) { if (s.optString("k") == "boom") throw Problem("boom"); did += run.str(s, "text") }
+        override fun place(id: String): Boolean? = null; override fun flow(id: String) = flows[id]; override fun now(): ZonedDateTime = ZonedDateTime.now(); override fun sleep(ms: Long) {}; override fun mins(state: String) = since[state]
+    }
+    private fun run(h: Fake, id: String, given: Map<String, String> = emptyMap(), dry: Boolean = false) = Run(h.flows[id]!!, given, h).also { it.dry = dry; it.go() }
+
+    @Test fun localVariables() {
+        val h = Fake("""{"id":"main","vars":[{"name":"n","value":"5"},{"name":"count","value":"0","keep":"true"}],"steps":[{"k":"set","name":"n","value":"{= n + 1}"},{"k":"set","name":"count","value":"{= count + 1}"},{"k":"set","name":"tmp","value":"x"},{"k":"toast","text":"{n} {count} {tmp}"}]}""")
+        h.all["n"] = "global"; run(h, "main"); run(h, "main")
+        assertEquals("n begins anew, count stays", listOf("6 1 x", "6 2 x"), h.did); assertEquals("a variable of the same name for all is untouched", mapOf("n" to "global"), h.all); assertEquals(mapOf("main/count" to "2"), h.owned)
+        assertEquals("given by the trigger", "10", Run(h.flows["main"]!!, mapOf("n" to "9"), h).also { it.go() }.get("n"))
+    }
+    @Test fun subShortcuts() {
+        val sub = """{"id":"sub","of":"main","sub":true,"vars":[{"name":"i","value":"1"}],"steps":[{"k":"set","name":"i","value":"{= i * by}"},{"k":"set","name":"seen","value":"yes"},{"k":"set","name":"kept","value":"{= kept + 1}"},{"k":"return","value":"{i} for {who}"},{"k":"toast","text":"never"}]}"""
+        fun main(more: String) = """{"id":"main","vars":[{"name":"kept","value":"1","keep":"true"}],"steps":[{"k":"set","name":"i","value":"mine"},{"k":"set","name":"who","value":"Ada"},{"k":"run","flow":"sub","with":"by = 7","save":"r"$more},{"k":"toast","text":"{r}, {i}, {seen}, {kept}, {by}"}]}"""
+        val a = Fake(main(""), sub); run(a, "main"); assertEquals("its i and what it was given are its own, the rest is shared", listOf("7 for Ada, mine, yes, 2, "), a.did)
+        val b = Fake(main(""","apart":true"""), sub); run(b, "main"); assertEquals("apart: nothing but what it was given", listOf("7 for , mine, , 2, "), b.did)
+    }
+    @Test fun testingDoesNothingForReal() {
+        val h = Fake("""{"id":"main","steps":[{"k":"set","name":"g","value":"new","keep":"true"},{"k":"if","conds":[{"a":"{g}","op":"is","b":"new"}],"then":[{"k":"toast","text":"hi {g}"},{"k":"wait","secs":"99999"}],"else":[]},{"k":"unset","name":"old"},{"k":"while","conds":[],"do":[{"k":"boom"}]}]}"""); h.all["g"] = "old"; h.all["old"] = "1"
+        val r = Run(h.flows["main"]!!, emptyMap(), h); r.dry = true; val told = ArrayList<String>(); r.trace = { p, s, how, _ -> told += "$p $how ${s.optString("text")}".trim() }; r.go()
+        assertEquals(emptyList<String>(), h.did); assertEquals(mapOf("g" to "old", "old" to "1"), h.all); assertTrue("$told", "1.then.0 ok hi new" in told && "3.do.0 on" in told)
+        val bad = Fake("""{"id":"main","steps":[{"k":"boom"}]}"""); val b = Run(bad.flows["main"]!!, emptyMap(), bad); var last = ""; b.trace = { p, _, how, msg -> last = "$p $how $msg" }; try { b.go(); fail() } catch (_: Problem) {}; assertEquals("0 bad boom", last)
+    }
+    @Test fun conditions() {
+        val h = Fake("""{"id":"m"}"""); val r = Run(h.flows["m"]!!, emptyMap(), h); fun c(j: String) = r.check(JSONObject(j))
+        h.live["wifi_on"] = "true"; h.live["boost"] = ""; h.since["wifi_on"] = 12.0
+        assertTrue(c("""{"c":"state","s":"wifi_on"}""")); assertFalse(c("""{"c":"state","s":"wifi_on","on":"off"}""")); assertTrue(c("""{"c":"state","s":"wifi_on","mins":12}""")); assertFalse(c("""{"c":"state","s":"wifi_on","mins":13}"""))
+        assertFalse("not known is not on", c("""{"c":"state","s":"boost"}""")); assertFalse("and not off", c("""{"c":"state","s":"boost","on":"off"}"""))
+        h.live["glucose"] = "120"; assertTrue(c("""{"c":"range","a":"{glucose}","from":"70","to":"180"}""")); assertFalse(c("""{"c":"range","a":"{glucose}","from":"70","to":"180","on":"out"}""")); h.live["glucose"] = ""; assertFalse(c("""{"c":"range","a":"{glucose}","from":"70","to":"180","on":"out"}"""))
+    }
+    @Test fun sinceWhen() {
+        val m = JSONObject(); val s = Since(m); fun t(j: String) = JSONObject(j)
+        val now = t("""{"s":"wifi_on","on":"off","mins":0}"""); val late = t("""{"s":"wifi_on","on":"off","mins":10}"""); val l = listOf(now, late)
+        s.see("wifi_on", false, t0); assertEquals("it was off already", emptySet<String>(), s.hits(l, t0)); assertEquals(setOf(Since.key(late)), s.hits(l, t0 + 10 * min)); assertEquals("only once", emptySet<String>(), s.hits(l, t0 + 11 * min))
+        s.see("wifi_on", true, t0 + 12 * min); s.see("wifi_on", null, t0 + 13 * min); s.see("wifi_on", false, t0 + 14 * min); assertEquals(setOf(Since.key(now)), s.hits(l, t0 + 14 * min)); assertEquals(3.0, s.mins("wifi_on", t0 + 17 * min)!!, 0.0)
+    }
+
+    // ---------- the pump ----------
+    private fun cam(readings: String, wide: String = "{}", more: String = "") = JSONObject("""{"last":120,"lastAt":${t0 - min},"readings":[[${t0 - 11 * min},190],[${t0 - 6 * min},110],[${t0 - min},120]],"camapsScreen":{"readings":$readings,"wide":$wide}$more}""")
+    private fun seen(k: String, v: Number, ago: Number) = """"$k":{"value":$v,"seenAt":${t0 - (ago.toDouble() * min).toLong()}}"""
+    @Test fun boost() {
+        fun s(vararg r: String) = Sugar(cam("{${r.joinToString(",")}}"), t0)
+        val on = s(seen("boostSecondsSeen", 3600, 10), seen("autoMode", 1, 10)); assertEquals("true", on.value("boost")); assertEquals("50", on.value("boost_left")); assertEquals("false", on.value("easeoff"))
+        assertEquals("the main screen was seen later without it", "false", s(seen("boostSecondsSeen", 3600, 10), seen("autoMode", 1, 2)).value("boost"))
+        assertEquals("nobody looked for long", "", s(seen("autoMode", 1, 50)).value("boost")); assertEquals("", s().value("boost")); assertEquals("its time is over", "false", s(seen("boostSecondsSeen", 300, 10), seen("autoMode", 1, 10)).value("boost"))
+        // two looks tell which way the timer goes
+        val m = JSONObject(); fun at(sec: Int, shift: Long) = Sugar(cam("{" + seen("boostSecondsSeen", sec, 0) + "," + seen("autoMode", 1, 0) + "}").let { JSONObject(it.toString().replace("$t0", "${t0 + shift}")) }, t0 + shift).also { it.learn(m) }
+        at(600, 0); val b = at(900, 5 * min); assertEquals("true", b.value("boost")); assertEquals("", b.value("boost_left")); assertEquals(t0 + 5 * min - 900_000, b.start("boost"))
+        val d = JSONObject(); Sugar(cam("{" + seen("boostSecondsSeen", 900, 5) + "}"), t0).learn(d); val x = Sugar(cam("{" + seen("boostSecondsSeen", 600, 0) + "}"), t0); x.learn(d); assertEquals("10", x.value("boost_left"))
+    }
+    @Test fun pumpAndPreview() {
+        val wide = """{"events":[{"at":${t0 - 90 * min},"kind":"bolus","units":2.5},{"at":${t0 - 88 * min},"kind":"meal","grams":30,"units":null}],"basal":{"changes":[{"start":${t0 - 25 * min},"end":${t0 - 2 * min},"kind":"less"}]},"rates":{"readAt":${t0 - 3 * min},"usual":[{"start":${t0 - 60 * min},"end":${t0 + 60 * min},"rate":0.85}]}}"""
+        val pts = (0..30).joinToString(",") { "[${t0 - min + it * 5 * min},${120 - it * 3},5]" }
+        val s = Sugar(cam("{" + seen("pumpContactMinutesAgo", 2, 3) + "}", wide, ""","forecast":{"from":${t0 - min},"in30":102,"in60":84,"in120":null,"points":[$pts]},"stats":{"today":{"n":9,"average":130.4,"in_range":81.6},"week":{"n":0}}"""), t0)
+        for ((k, v) in mapOf("pump_ok" to "true", "sensor_ok" to "true", "glucose_ok" to "true", "glucose_high" to "false", "bolus_last" to "2.5", "bolus_ago" to "90", "meal_carbs" to "30", "meal_ago" to "88", "insulin_change" to "less", "insulin_less" to "true", "insulin_more" to "false", "insulin_usual" to "0.85",
+            "glucose_in_30" to "102", "glucose_in_60" to "84", "glucose_in_120" to "", "today_average" to "130", "today_in_range" to "82", "week_average" to "", "low_in" to "84")) assertEquals(k, v, s.value(k))
+        assertEquals(t0 - 25 * min, s.start("insulin_less")); assertEquals(t0 - 6 * min, s.start("glucose_ok")); assertTrue(s.value("glucose_preview").startsWith("120,117"))
+        val m = JSONObject(); val l = listOf(JSONObject("""{"t":"loop","what":"bolus"}"""), JSONObject("""{"t":"loop","what":"soonlow","level":90,"mins":60}"""), JSONObject("""{"t":"loop","what":"soonlow","level":90,"mins":30}"""))
+        val before = Sugar(cam("{}", """{"events":[{"at":${t0 - 400 * min},"units":1}]}""", ""","forecast":{"from":$t0,"points":[[$t0,150],[${t0 + 60 * min},150]]}"""), t0); assertEquals(emptySet<String>(), before.hits(l, m)); assertEquals("a bolus found late doesn't count", setOf(Sugar.key(l[1])), s.hits(l, m))
+        val none = Sugar(JSONObject("""{"last":null,"readings":[]}"""), t0); for (n in Sugar.NAMES) assertTrue(n, none.value(n) in listOf("", "mg/dL", "false"))
+    }
+    /** every formula in the ready-made shortcuts and screens works, with values and without any */
+    @Test fun readyMadeFormulas() {
+        val l = Regex("\\{=[^{}]*\\}").findAll(java.io.File("src/main/assets/ready.js").readText()).map { it.value.replace("\\n", "\n") }.toSet(); assertTrue("${l.size}", l.size > 25)
+        for (e in l) for (given in listOf("", "5")) try { Text.fill(e) { n -> if (n in listOf("mins", "left", "count", "glasses")) "3" else given } } catch (x: Exception) { fail("$e with “$given”: ${x.message}") }
+        assertEquals("on, 12 min left", Text.fill("{= boost = 'true' ? 'on, ' + default(boost_left, '?') + ' min left' : 'off'}") { if (it == "boost") "true" else "12" })
+    }
+}

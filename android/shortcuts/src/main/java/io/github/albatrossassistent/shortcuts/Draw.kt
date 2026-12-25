@@ -16,14 +16,14 @@ import org.json.JSONObject
 
 /** A screen of the user as a home screen widget, and the pictures widgets need. A widget can't slide or type: sliders show their value, text fields theirs. */
 object Draw {
-    fun curve(l: List<Double>, w: Int, h: Int, low: Double, high: Double, ink: Int): Bitmap {
+    fun curve(l: List<Double>, w: Int, h: Int, low: Double, high: Double, ink: Int, next: List<Double> = emptyList()): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); if (l.size < 2) return b
-        val range = high > low; var lo = l.min(); var hi = l.max(); if (range) { lo = minOf(lo, low); hi = maxOf(hi, high) }; if (hi - lo < 1e-9) { hi += 1; lo -= 1 }; val m = h * .08f
+        val range = high > low; var lo = (l + next).min(); var hi = (l + next).max(); if (range) { lo = minOf(lo, low); hi = maxOf(hi, high) }; if (hi - lo < 1e-9) { hi += 1; lo -= 1 }; val m = h * .08f
         fun y(v: Double) = (h - m - (v - lo) / (hi - lo) * (h - 2 * m)).toFloat()
-        fun x(i: Int) = m + i * (w - 2 * m) / (l.size - 1)
+        fun x(i: Int) = m + i * (w - 2 * m) / (l.size + next.size - 1)
         if (range) { p.color = 0x2B40C057; c.drawRoundRect(RectF(0f, y(high), w.toFloat(), y(low)), 12f, 12f, p) }
         p.style = Paint.Style.STROKE; p.strokeWidth = h / 28f; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = ink; c.drawPath(Path().apply { moveTo(x(0), y(l[0])); for (i in 1 until l.size) lineTo(x(i), y(l[i])) }, p)
-        p.style = Paint.Style.FILL; c.drawCircle(x(l.size - 1), y(l.last()), h / 18f, p); return b
+        p.style = Paint.Style.FILL; c.drawCircle(x(l.size - 1), y(l.last()), h / 18f, p); p.alpha = 150; for ((i, v) in next.withIndex()) if (i % 2 == 1) c.drawCircle(x(l.size + i), y(v), h / 40f, p); return b
     }
     private fun ring(f: Float, text: String, col: Int, ink: Int): Bitmap { val n = 260; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 24f; strokeCap = Paint.Cap.ROUND; color = 0x33888888 }; val r = RectF(20f, 20f, n - 20f, n - 20f)
         c.drawArc(r, 0f, 360f, false, p); if (f > 0) { p.color = col; c.drawArc(r, -90f, 360 * f, false, p) }; p.style = Paint.Style.FILL; p.color = ink; p.textAlign = Paint.Align.CENTER; p.textSize = 64f; c.drawText(text.take(6), n / 2f, n / 2f + 22f, p); return b }

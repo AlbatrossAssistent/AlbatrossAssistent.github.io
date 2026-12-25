@@ -1,6 +1,6 @@
 # Moonbase Shortcuts: feature list
 
-The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.1.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
+The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.2.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
 
 ## When (triggers)
 | | |
@@ -14,13 +14,16 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | by hand: app, quick tile, widget, home screen icon, button in a notification, pop-up or custom screen |
 | Now | public holidays (skip / only, with own days off), walking / running / cycling / driving / still (worked out on the phone, no Google service), music started / stopped, Wi-Fi or Bluetooth nearby, a spoken sentence (after a tap on the microphone), conditions of Tasker plug-ins |
 | Now | glucose, from Gluco: falls to / rises to a value, falls / rises fast, no new value, Gluco's alarm starts, every new value |
+| Now | something goes on or off, or has been so for some minutes: Boost, Ease-off, Auto mode, pump, sensor, glucose low / in range / high, 25 things of the phone, PC online / locked |
+| Now | new bolus, new meal, glucose preview goes below / above a value, sensor ends soon, little insulin or battery in the pump |
+| Later | a new file or photo, phone unused for hours |
 | Later | listening for a word all the time |
 | No | text copied to the clipboard in the background (since Android 10) |
 
 ## Only if (conditions)
 | | |
 |---|---|
-| Now | time window, weekdays, at a place, any value compared with any other, a formula, public holiday, a plug-in; all or any of them |
+| Now | time window, weekdays, at a place, any value compared with any other, a formula, public holiday, a plug-in, is something on (and for how long), between two numbers, an app is there or open, a shortcut runs or is switched on; all or any of them |
 
 ## Do (actions)
 | | |
@@ -28,20 +31,30 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now, show | notification with buttons, custom pop-up, question (text, number, yes/no, list), live chip (Android 16 Live Update, or a floating chip), own screen (full, pop-up, floating), short message, speak |
 | Now, phone | ring mode, Do not disturb, volumes, brightness, screen timeout, rotation, torch, vibrate, sounds, media keys, open app / web page / settings, alarm, timer, dial, text message (opened ready to send, or sent at once: at most ten in ten minutes), share, copy, any system setting, back / home / recents / lock / screenshot, tap a text or a spot on the screen, swipe, wallpaper, take a photo, record sound, actions of Tasker plug-ins, dismiss notifications, any Android intent |
 | Now, data | position, address, web request, files of its own, variables, lists, formulas, text and JSON functions, contacts, speech to text, scripts (JavaScript, no internet, 15 seconds) |
-| Now, order | if / else, repeat, for each, while, wait, wait until, stop, run another shortcut, switch a shortcut on or off |
+| Now, order | if / else, repeat, for each, while, wait, wait until, stop, run another shortcut or a sub-shortcut (hand over values, get one back), local variables (this run, this shortcut or all), switch a shortcut on or off |
 | Now, PC | everything Moonbase's shortcuts do on the PC: run a PC shortcut, open a program or page, media keys, volume, brightness, lock, sleep, shut down, speak, notify, cover the screen, tell Jarvis; also wake the PC |
-| Later | video, free-hand gestures with several points |
+| Later | weather, travel time, calendar entries, stopwatch, QR codes and text from photos, translating on the PC, Home Assistant, video, free-hand gestures with several points |
 | No | switching Wi-Fi, mobile data, Bluetooth, hotspot, location or flight mode by itself (it can open the switch), closing other apps, answering for the user in permission questions, showing anything over the lock screen except a full-screen page |
 
 ## Show it
 | | |
 |---|---|
 | Now | custom screens out of texts, buttons, switches, sliders, inputs, pictures, bars, gauges, curves and lists, in rows or placed freely, with up to nine pages; five widgets (one shortcut, all shortcuts, text, glucose, own screen); four quick tiles; home screen icons |
+| Now | any background and text colour, preview dots and marks on a curve, glucose text on a quick tile |
 | Now | English and German |
 | Later | sliders and text fields that work inside a widget (Android widgets have none) |
 
+## Building and trying
+| | |
+|---|---|
+| Now | test run with every step (for real, or only shown), try one step, what a text says right now, green / red dot on conditions, next times of clock triggers |
+| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text, 40 ready-made shortcuts |
+| Later | describing a shortcut in words, a watch app |
+
 ## Diabetes
 - The values come from the Gluco app on the same phone (glucose, trend, time in range, insulin on board, rate, today, reservoir, pump, sensor, loop mode). Gluco lets only apps with the same signature in. Shortcuts asks for Gluco's state and nothing else (`Gluco.kt`); it can't change a setting or an alarm there.
+- Boost, Ease-off and Auto mode are what Gluco last read on CamAPS FX's screen. Read too long ago, they are not known, never "off". The app can't switch them, on purpose.
+- The preview, the last 12 hours and the daily numbers need Gluco 1.8. The preview is an estimate.
 - A value older than 15 minutes counts as no value. A trigger fires once when its line is crossed and again only after the value has clearly come back (8 mg/dL).
 - These triggers are extras and may come minutes late. Gluco's alarms are the ones to rely on; the app says so where the trigger is set.
 - Values leave the phone only if one of the user's own steps sends them.

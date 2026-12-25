@@ -68,7 +68,27 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun setVar(n: String, v: String) { if (Run.NAME.matches(n)) Phone.setGlobal(n, v) }
         @JavascriptInterface fun dropVar(n: String) = Phone.setGlobal(n, null)
         @JavascriptInterface fun live(): String { val j = JSONObject(); for (n in Phone.LIVE) j.put(n, Phone.live(n) ?: ""); return j.toString() }
+        /** f: the shortcut or screen the text is in, so its own variables are known */
+        private fun near(f: String): (String) -> String? { val r = runCatching { JSONObject(f) }.getOrDefault(JSONObject()); val l = Run.list(r.optJSONArray("vars")).associate { it.optString("name") to it.optString("value") }; val o = r.optString("of").ifEmpty { r.optString("id") }; return { n -> Store.own(o, n) ?: l[n]?.let { Pop.fillOne(it) } } }
         @JavascriptInterface fun fill(s: String): String = Pop.fillOne(s)
+        @JavascriptInterface fun fillIn(s: String, f: String): String = Pop.fillOne(s, near(f))
+        /** is this condition true right now: 1, 0, or what is wrong with it */
+        @JavascriptInterface fun check(cond: String, f: String): String = try { val j = runCatching { JSONObject(f) }.getOrDefault(JSONObject()); j.remove("steps"); val r = Run(j, emptyMap(), Phone); if (r.check(JSONObject(cond))) "1" else "0" } catch (e: Exception) { e.message ?: "?" }
+        @JavascriptInterface fun test(f: String, dry: Boolean) { runCatching { Engine.test(JSONObject(f), dry) } }
+        @JavascriptInterface fun testLog(): String = Engine.testLog()
+        @JavascriptInterface fun testStop() = Engine.testStop()
+        /** the next times a clock trigger is due, as long as nothing changes */
+        @JavascriptInterface fun next(t: String): String { val j = JSONObject(t); var at = java.time.ZonedDateTime.now(); val h = if (j.optString("t") == "sun") Engine.here() else null; val out = JSONArray(); for (i in 1..3) { at = Clock.next(j, at, h) { DayOff.on(it).isNotEmpty() } ?: break; out.put(at.toInstant().toEpochMilli()) }; return out.toString() }
+        @JavascriptInterface fun share(t: String) = runOnUiThread { runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }; Unit }
+        @JavascriptInterface fun own(id: String): String = Store.ownAll(id).toString()
+        @JavascriptInterface fun setOwn(id: String, n: String, v: String) { if (Run.NAME.matches(n)) Phone.setOwn(id, n, v) }
+        @JavascriptInterface fun dropOwn(id: String, n: String) = Phone.setOwn(id, n, null)
+        @JavascriptInterface fun remember(id: String, json: String) = Store.remember(id, json)
+        @JavascriptInterface fun was(id: String): String = Store.was(id).toString()
+        @JavascriptInterface fun backups(): String = JSONArray(Store.backups()).toString()
+        @JavascriptInterface fun backup(day: String): String = Store.backup(day)
+        @JavascriptInterface fun pause(mins: Int) { Engine.pausedUntil = if (mins <= 0) 0L else System.currentTimeMillis() + mins * 60_000L; Engine.refresh() }
+        @JavascriptInterface fun paused(): String = if (Engine.paused) "${Engine.pausedUntil}" else ""
         @JavascriptInterface fun log(): String = Store.log().toString()
         @JavascriptInterface fun clearLog() = Store.clearLog()
         @JavascriptInterface fun allowed(): String = Allow.json(c).toString()

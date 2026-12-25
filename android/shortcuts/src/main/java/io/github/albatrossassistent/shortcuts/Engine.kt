@@ -28,23 +28,43 @@ object Store {
     @Volatile var db = JSONObject(); private set
     private val vars = ConcurrentHashMap<String, String>()
     private val log = ArrayDeque<JSONObject>()
+    private var owned = JSONObject(); private var old = JSONObject()
     private val io = Executors.newSingleThreadExecutor()
 
     fun open(c: Context) {
         dir = c.filesDir
         db = whole(read("db.json")); read("vars.json").let { j -> for (k in j.keys()) vars[k] = j.optString(k) }
+        owned = read("own.json"); old = read("old.json"); backup()
         read("log.json").optJSONArray("l")?.let { a -> for (i in 0 until a.length()) log += a.getJSONObject(i) }
     }
     private fun whole(j: JSONObject): JSONObject { for (k in listOf("flows", "screens", "places")) if (j.optJSONArray(k) == null) j.put(k, JSONArray()); if (j.optJSONArray("tiles") == null) j.put("tiles", JSONArray(listOf("", "", "", ""))); return j }
     private fun read(n: String): JSONObject = try { JSONObject(String(AtomicFile(File(dir, n)).readFully())) } catch (_: Exception) { JSONObject() }
     private fun write(n: String, s: String) = io.execute { val f = AtomicFile(File(dir, n)); try { val o = f.startWrite(); try { o.write(s.toByteArray()); f.finishWrite(o) } catch (e: Exception) { f.failWrite(o) } } catch (_: Exception) {} }
 
-    fun save(json: String) { db = whole(JSONObject(json)); write("db.json", db.toString()) }
+    fun save(json: String) { db = whole(JSONObject(json)); write("db.json", db.toString()); tidy(); backup() }
     fun flows() = Run.list(db.optJSONArray("flows"))
     fun flow(id: String) = flows().firstOrNull { it.optString("id") == id }
     fun screen(id: String) = Run.list(db.optJSONArray("screens")).firstOrNull { it.optString("id") == id }
     fun places() = Run.list(db.optJSONArray("places"))
     fun switchFlow(id: String, on: Boolean) { val f = flow(id) ?: throw Problem("That shortcut is gone"); f.put("on", on); write("db.json", db.toString()) }
+
+    // ---------- variables that belong to one shortcut (or screen) and its sub-shortcuts ----------
+    fun own(o: String, n: String): String? = synchronized(owned) { owned.optJSONObject(o)?.takeIf { it.has(n) }?.optString(n) }
+    fun ownAll(o: String): JSONObject = synchronized(owned) { JSONObject((owned.optJSONObject(o) ?: JSONObject()).toString()) }
+    fun setOwn(o: String, n: String, v: String?) = synchronized(owned) { if (o.isEmpty()) return@synchronized; val j = owned.optJSONObject(o) ?: JSONObject().also { owned.put(o, it) }; if (v == null) j.remove(n) else j.put(n, v.take(200_000)); if (j.length() == 0) owned.remove(o)
+        write("own.json", owned.toString()) }
+    /** shortcuts and screens that were deleted take theirs along */
+    fun tidy() = synchronized(owned) { val ids = (flows() + Run.list(db.optJSONArray("screens"))).map { it.optString("id") }.toSet(); val gone = owned.keys().asSequence().filter { it !in ids }.toList(); for (k in gone) owned.remove(k); if (gone.isNotEmpty()) write("own.json", owned.toString()) }
+
+    // ---------- how a shortcut was before, and a copy of everything each day ----------
+    fun was(id: String): JSONArray = synchronized(old) { old.optJSONArray(id) ?: JSONArray() }
+    /** keeps how it was before a change: the last ten */
+    fun remember(id: String, json: String) = synchronized(old) { val l = Run.list(old.optJSONArray(id)); if (l.firstOrNull()?.optString("json") == json) return@synchronized
+        old.put(id, JSONArray((listOf(JSONObject().put("t", System.currentTimeMillis()).put("json", json)) + l).take(10))); while (old.length() > 200) old.remove(old.keys().next()); write("old.json", old.toString()) }
+    private fun days() = File(dir, "backup").apply { mkdirs() }
+    private fun backup() { val f = File(days(), java.time.LocalDate.now().toString() + ".json"); if (f.exists() || flows().isEmpty()) return; val s = db.toString(); io.execute { runCatching { f.writeText(s); days().listFiles()!!.sortedByDescending { it.name }.drop(7).forEach { it.delete() } } } }
+    fun backups(): List<String> = days().list()?.map { it.removeSuffix(".json") }?.sortedDescending() ?: emptyList()
+    fun backup(day: String): String = if (Regex("\\d{4}-\\d\\d-\\d\\d").matches(day)) runCatching { File(days(), "$day.json").readText() }.getOrDefault("") else ""
 
     fun get(n: String): String? = vars[n]
     fun set(n: String, v: String?) { if (v == null) vars.remove(n) else vars[n] = v.take(200_000); write("vars.json", JSONObject(vars as Map<*, *>).toString()) }
@@ -73,12 +93,16 @@ object Engine {
     fun isRunning(id: String) = running.containsKey(id)
 
     /** after a change: what has to be watched, the clock, the places, what the home screen shows */
-    fun refresh() { soon { tick() ; Watcher.sync(app); Places.sync(app); Moving.sync(app); Gluco.look(app); Home.refresh(app) } }
+    fun refresh() { soon { States.sync(); tick(); Watcher.sync(app); Places.sync(app); Moving.sync(app); Gluco.look(app); Home.refresh(app) } }
     fun save(json: String) { tick(); Store.save(json); prefs().edit().putLong("checked", System.currentTimeMillis()).apply(); refresh() }
 
     private fun live() = Store.flows().filter { it.optBoolean("on", true) }
     fun triggers(): List<Pair<JSONObject, JSONObject>> = live().flatMap { f -> Run.list(f.optJSONArray("when")).filter { !it.optBoolean("off") }.map { f to it } }
     fun uses(vararg t: String) = triggers().any { it.second.optString("t") in t }
+
+    /** all triggers rest until then; by hand everything still runs */
+    var pausedUntil: Long get() = prefs().getLong("paused", 0L); set(v) { prefs().edit().putLong("paused", v).apply() }
+    val paused: Boolean get() = pausedUntil > System.currentTimeMillis()
 
     fun event(type: String, e: Map<String, String>) {
         for (f in triggers().filter { Fits.ok(it.second, type, e) }.map { it.first }.distinctBy { it.optString("id") })
@@ -89,15 +113,15 @@ object Engine {
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
         "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
         "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },
-        "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" })
+        "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "state" to { e -> "${States.said(e["what"] ?: "")} ${e["on"]}" }, "loop" to { _ -> "pump and preview" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" })
 
     fun start(id: String, via: String, vars: Map<String, String> = emptyMap()): Boolean { val f = Store.flow(id) ?: return false; start(f, via, vars, false); return true }
     /** auto: started by a trigger, so "only if" counts; by hand it always runs */
     private fun start(f: JSONObject, via: String, vars: Map<String, String>, auto: Boolean) {
-        val id = f.optString("id"); val name = f.optString("name", "Shortcut")
+        val id = f.optString("id"); val name = f.optString("name", "Shortcut"); if (auto && paused) return
         pool.execute {
             val run = Run(f, vars, Phone)
-            try { if (auto && !run.checks(f.optJSONArray("only"), f.optBoolean("any"))) return@execute } catch (e: Exception) { Store.note(name, via, false, "Only if: " + e.message); return@execute }
+            try { if (auto && !run.checks(f.optJSONArray("only"), f.optBoolean("any"))) { if (System.currentTimeMillis() - (held.put(id, System.currentTimeMillis()) ?: 0L) > 600_000) Store.note(name, via, true, "Not run: “Only if” wasn't true"); return@execute } } catch (e: Exception) { Store.note(name, via, false, "Only if: " + e.message); return@execute }
             if (tooOften(id)) { if (auto) { Store.note(name, via, false, "Started more than 40 times in a minute, so it was switched off"); runCatching { Store.switchFlow(id, false) }; Watcher.sync(app) }; return@execute }
             if (f.optString("again") == "restart") running.remove(id)?.cancel()
             if (running.putIfAbsent(id, run) != null) return@execute                    // it is running already
@@ -109,6 +133,20 @@ object Engine {
             finally { running.remove(id, run); if (lock.isHeld) lock.release(); Watcher.sync(app); Home.refresh(app) }
         }
     }
+    private val held = ConcurrentHashMap<String, Long>()
+
+    // ---------- trying things out in the editor ----------
+    @Volatile private var trial: Run? = null; private val steps = ArrayList<JSONObject>()
+    /** runs a shortcut (or one step) as it is in the editor, and keeps what each step did. dry: works everything out but does nothing */
+    fun test(f: JSONObject, dry: Boolean) { trial?.cancel(); synchronized(steps) { steps.clear() }
+        val run = Run(f, emptyMap(), Phone); run.dry = dry; trial = run; val began = System.currentTimeMillis()
+        fun say(j: JSONObject) = synchronized(steps) { if (trial === run) { if (steps.size > 400) steps.removeAt(0); steps += j.put("ms", System.currentTimeMillis() - began) } }
+        run.trace = { p, s, how, msg -> say(JSONObject().put("p", p).put("s", s).put("how", how).put("msg", msg)) }
+        pool.execute { try { run.go(); say(JSONObject().put("how", "end").put("vars", JSONObject(run.all()))) } catch (_: Stopped) { say(JSONObject().put("how", "end").put("msg", "Stopped").put("vars", JSONObject(run.all()))) } catch (e: Throwable) { say(JSONObject().put("how", "end").put("bad", true).put("msg", e.message ?: "It didn't work").put("vars", JSONObject(run.all()))) } }
+    }
+    fun testLog(): String = synchronized(steps) { JSONArray(steps).toString() }
+    fun testStop() { trial?.cancel() }
+
     private fun tooOften(id: String): Boolean = synchronized(recent) { val q = recent.getOrPut(id) { ArrayDeque() }; val now = System.currentTimeMillis(); while (q.isNotEmpty() && now - q.first() > 60_000) q.removeFirst(); q.addLast(now); q.size > 40 }
     fun stop(id: String) { running[id]?.cancel() }
     fun stopAll() { running.values.forEach { it.cancel() } }
@@ -120,7 +158,7 @@ object Engine {
 
     @Synchronized fun tick() {
         val now = ZonedDateTime.now(); val was = prefs().getLong("checked", 0L).let { if (it == 0L || it > now.toInstant().toEpochMilli()) now else java.time.Instant.ofEpochMilli(it).atZone(now.zone) }
-        val clock = triggers().filter { it.second.optString("t") in Clock.KINDS }; DayOff.prepare(); val off = { d: java.time.LocalDate -> DayOff.on(d).isNotEmpty() }; val h = if (clock.any { it.second.optString("t") == "sun" }) here() else null
+        val clock = (if (paused) emptyList() else triggers()).filter { it.second.optString("t") in Clock.KINDS }; DayOff.prepare(); val off = { d: java.time.LocalDate -> DayOff.on(d).isNotEmpty() }; val h = if (clock.any { it.second.optString("t") == "sun" }) here() else null
         prefs().edit().putLong("checked", now.toInstant().toEpochMilli()).commit()
         var next: ZonedDateTime? = null; val due = LinkedHashMap<String, JSONObject>()
         for ((f, t) in clock) {
@@ -129,7 +167,8 @@ object Engine {
             if (!n.isAfter(now)) { due[f.optString("id")] = f; n = Clock.next(t, now, h, off) ?: continue }
             if (next == null || n.isBefore(next)) next = n
         }
-        val cal = calendar(was, now, due); if (cal != null && (next == null || cal.isBefore(next))) next = cal
+        if (paused) next = java.time.Instant.ofEpochMilli(pausedUntil).atZone(now.zone).plusSeconds(1)
+        val cal = if (paused) null else calendar(was, now, due); if (cal != null && (next == null || cal.isBefore(next))) next = cal
         val am = app.getSystemService(AlarmManager::class.java)
         val pi = PendingIntent.getBroadcast(app, 1, Intent(app, ClockReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (next == null) am.cancel(pi) else { val at = next.toInstant().toEpochMilli(); if (Allow.exact(app)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }

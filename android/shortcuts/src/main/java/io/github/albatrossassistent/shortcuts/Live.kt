@@ -27,13 +27,13 @@ object Live {
         if (nm(c).getNotificationChannel(id) == null) nm(c).createNotificationChannel(NotificationChannel(id, Lang.t(name), imp).apply { if (how == "chip") { setSound(null, null); enableVibration(false); setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC } })
         return id
     }
-    fun runs(c: Context, flow: String, via: String, tag: String = ""): PendingIntent = PendingIntent.getBroadcast(c, (flow + via + tag).hashCode(), Intent(c, RunReceiver::class.java).setAction("run.$flow.$tag").putExtra("id", flow).putExtra("via", via).putExtra("tag", tag), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun runs(c: Context, flow: String, via: String, tag: String = "", vars: Map<String, String> = emptyMap()): PendingIntent = PendingIntent.getBroadcast(c, (flow + via + tag).hashCode(), Intent(c, RunReceiver::class.java).setAction("run.$flow.$tag").putExtra("id", flow).putExtra("via", via).putExtra("tag", tag).putExtra("vars", JSONObject(vars.filterValues { it.length < 2000 }).toString().let { if (it.length < 20_000) it else "{}" }), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun home(c: Context) = PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     private fun colour(s: String): Int? = runCatching { Color.parseColor(s) }.getOrNull()
 
     private fun Notification.Builder.buttons(c: Context, s: JSONObject, run: Run, tag: String) = apply {
-        for (b in Run.list(s.optJSONArray("buttons")).take(3)) { val t = run.str(b, "text"); if (t.isNotBlank()) addAction(Notification.Action.Builder(null, t, runs(c, b.optString("flow"), "button “$t”", tag)).build()) }
-        val tap = s.optString("tap"); setContentIntent(if (tap.isNotEmpty()) runs(c, tap, "tapped notification", tag) else home(c))
+        for (b in Run.list(s.optJSONArray("buttons")).take(3)) { val t = run.str(b, "text"); if (t.isNotBlank()) addAction(Notification.Action.Builder(null, t, runs(c, b.optString("flow"), "button “$t”", tag, Phone.hand(b.optString("flow"), run))).build()) }
+        val tap = s.optString("tap"); setContentIntent(if (tap.isNotEmpty()) runs(c, tap, "tapped notification", tag, Phone.hand(tap, run)) else home(c))
     }
     fun notify(c: Context, name: String, s: JSONObject, run: Run) {
         val tag = "n:" + run.str(s, "id").ifBlank { name }; val text = run.str(s, "text")
@@ -60,7 +60,7 @@ object Live {
             runCatching { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) }
         }
         nm(c).notify(tag, 6, b.build())
-        val f = s.optString("float", "auto"); if (f == "always" || (f == "auto" && !live && Allow.has(c, "overlay"))) Pop.pill(c, id, short.ifBlank { text }.ifBlank { run.str(s, "title") }, s.optString("color"), s.optString("tap"), secs)
+        val f = s.optString("float", "auto"); if (f == "always" || (f == "auto" && !live && Allow.has(c, "overlay"))) Pop.pill(c, id, short.ifBlank { text }.ifBlank { run.str(s, "title") }, s.optString("color"), s.optString("tap"), secs, Phone.hand(s.optString("tap"), run))
     }
     fun chipOff(c: Context, id: String) { nm(c).cancel("c:$id", 6); Pop.pillOff(id) }
 
@@ -73,5 +73,5 @@ object Live {
 
 /** a tap on a button of a notification or a widget */
 class RunReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { i.getStringExtra("tag")?.let { Live.drop(c, it) }; val id = i.getStringExtra("id") ?: return; if (id.isNotEmpty()) Engine.start(id, i.getStringExtra("via") ?: "button") }
+    override fun onReceive(c: Context, i: Intent) { i.getStringExtra("tag")?.let { Live.drop(c, it) }; val id = i.getStringExtra("id") ?: return; if (id.isNotEmpty()) Engine.start(id, i.getStringExtra("via") ?: "button", runCatching { JSONObject(i.getStringExtra("vars") ?: "{}").let { j -> j.keys().asSequence().associateWith { j.optString(it) } } }.getOrDefault(emptyMap())) }
 }

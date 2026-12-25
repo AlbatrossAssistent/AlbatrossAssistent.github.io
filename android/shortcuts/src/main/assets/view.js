@@ -21,13 +21,20 @@ function popup(d, done) {
   box.append(bs); return { box, focus: () => field && field.focus() };
 }
 
-/** numbers as a line, with a band for the good range */
+/** a background and what can be read on it: light or dark, and an own colour for the texts */
+function dress(box, s) {
+  const bg = okColor(s.color), fg = okColor(s.ink); box.classList.remove("onlight", "ondark"); box.style.background = bg; if (bg) box.classList.add(ink(bg) === "#fff" ? "ondark" : "onlight");
+  if (fg) box.style.setProperty("--fg", fg); else box.style.removeProperty("--fg"); box.style.color = bg || fg ? "var(--fg)" : "";
+}
+/** numbers as a line, with a band for the good range, dots for what probably comes next, and marks ("0.42:💉 2.5,…") */
 function chart(box, col) {
   const N = "http://www.w3.org/2000/svg", mk = (tag, a) => { const e = document.createElementNS(N, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
-  const g = mk("svg", { viewBox: "0 0 300 110", preserveAspectRatio: "none", "aria-hidden": "true" }), band = mk("rect", { x: 0, width: 300, rx: 6, class: "band" }), p = mk("path", { fill: "none", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }), t = el("div", "g-label ends"), a = el("span"), b = el("span"); p.style.stroke = col || "var(--blue)"; g.append(band, p); t.append(a, b); box.append(g, t);
-  return (text, low, high) => { const l = text.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).map(num), r = high > low; if (l.length < 2) { p.setAttribute("d", ""); band.setAttribute("height", 0); a.textContent = ""; b.textContent = "–"; return; }
-    let lo = Math.min(...l), hi = Math.max(...l); a.textContent = lo + " – " + hi; b.textContent = l[l.length - 1]; if (r) { lo = Math.min(lo, low); hi = Math.max(hi, high); } if (hi - lo < 1e-9) { hi++; lo--; } const y = (v) => 104 - (v - lo) / (hi - lo) * 98;
-    band.setAttribute("y", r ? y(high) : 0); band.setAttribute("height", r ? y(low) - y(high) : 0); p.setAttribute("d", l.map((v, i) => (i ? "L" : "M") + (4 + i * 292 / (l.length - 1)).toFixed(1) + " " + y(v).toFixed(1)).join("")); };
+  const g = mk("svg", { viewBox: "0 0 300 110", preserveAspectRatio: "none", "aria-hidden": "true" }), band = mk("rect", { x: 0, width: 300, rx: 6, class: "band" }), p = mk("path", { fill: "none", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }), t = el("div", "g-label ends"), a = el("span"), b = el("span"); p.style.stroke = col || "var(--blue)"; const nx = mk("path", { fill: "none", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-dasharray": "0.1 8", "vector-effect": "non-scaling-stroke" }), plot = el("div", "plot"), tags = el("div"); nx.style.stroke = p.style.stroke; g.append(band, p, nx); plot.append(g, tags); t.append(a, b); box.append(plot, t);
+  const list = (s) => String(s || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+  return (text, low, high, next, marks) => { const l = list(text).map(num), n = l.length > 1 ? list(next).map(num) : [], all = l.concat(n), r = high > low; tags.replaceChildren(); nx.setAttribute("d", ""); if (l.length < 2) { p.setAttribute("d", ""); band.setAttribute("height", 0); a.textContent = ""; b.textContent = "–"; return; }
+    let lo = Math.min(...all), hi = Math.max(...all); a.textContent = lo + " – " + hi; b.textContent = l[l.length - 1]; if (r) { lo = Math.min(lo, low); hi = Math.max(hi, high); } if (hi - lo < 1e-9) { hi++; lo--; } const y = (v) => 104 - (v - lo) / (hi - lo) * 98;
+    band.setAttribute("y", r ? y(high) : 0); band.setAttribute("height", r ? y(low) - y(high) : 0); const X = (i) => 4 + i * 292 / (all.length - 1), path = (q, from) => q.map((v, i) => (i ? "L" : "M") + X(from + i).toFixed(1) + " " + y(v).toFixed(1)).join(""); p.setAttribute("d", path(l, 0)); if (n.length) nx.setAttribute("d", path([l[l.length - 1], ...n], l.length - 1));
+    let near = -99, step = 0; for (const m of list(marks).slice(-12)) { const [, at, word] = /^([\d.]+):(.*)$/.exec(m) || [], i = num(at) * (l.length - 1); if (!word || !(i >= 0 && i < l.length)) continue; const e = el("span", "mark", word), v = l[Math.round(i)]; e.style.left = X(i) / 3 + "%"; const at100 = X(i) / 3; step = at100 - near < 14 ? step + 1 : 0; near = at100; e.style.top = Math.max(0, y(v) / 110 * 100 - 24) + step % 3 * 16 + "%"; tags.append(e); } };
 }
 
 /** api: fill([texts]) → [texts], set(name, value), run(flow, item), close(); page: the one to begin with, turned(n): another page is shown */
@@ -50,7 +57,7 @@ function screen(s, api) {
       if (it.k === "bar") { const l = el("div", "g-label"), t = el("span"), v = el("b"), tr = el("div", "tr"), i = el("i"); if (c) i.style.background = c; tr.append(i); l.append(t, v); box.append(l, tr); at(it.text, (x) => { t.textContent = x; }); draw = () => { v.textContent = val; i.style.width = Math.max(0, Math.min(100, num(val) / (max || 1) * 100)) + "%"; }; }
       else { const N = "http://www.w3.org/2000/svg", g = document.createElementNS(N, "svg"), arc = (col) => { const p = document.createElementNS(N, "circle"); for (const [k, x] of Object.entries({ cx: 50, cy: 50, r: 42, fill: "none", "stroke-width": 9, "stroke-linecap": "round", transform: "rotate(-90 50 50)" })) p.setAttribute(k, x); p.style.stroke = col; g.append(p); return p; }; g.setAttribute("viewBox", "0 0 100 100"); arc("var(--soft)"); const p = arc(c || "var(--blue)"), v = document.createElementNS(N, "text"); v.setAttribute("x", 50); v.setAttribute("y", 58); v.setAttribute("text-anchor", "middle"); g.append(v); const t = el("div", "g-label"); t.style.justifyContent = "center"; box.append(g, t); at(it.text, (x) => { t.textContent = x; }); draw = () => { const f = Math.max(0, Math.min(1, num(val) / (max || 1))); v.textContent = val.slice(0, 6); p.style.strokeDasharray = `${f * 263.9} 263.9`; p.style.visibility = f > 0 ? "" : "hidden"; }; }
       at(it.value, (x) => { val = x; draw(); }); at(it.max || "100", (x) => { max = num(x) || 100; draw(); }); }
-    else if (it.k === "chart") { const t = el("div", "g-label"), d = { v: "", low: 0, high: 0 }; box.append(t); const draw = chart(box, c), go2 = () => draw(d.v, d.low, d.high); at(it.text, (x) => { t.textContent = x; }); at(it.low, (x) => { d.low = num(x); go2(); }); at(it.high, (x) => { d.high = num(x); go2(); }); at(it.value, (x) => { d.v = x; go2(); }); }
+    else if (it.k === "chart") { const t = el("div", "g-label"), d = { v: "", low: 0, high: 0, next: "", marks: "" }; box.append(t); const draw = chart(box, c), go2 = () => draw(d.v, d.low, d.high, d.next, d.marks); at(it.text, (x) => { t.textContent = x; }); at(it.low, (x) => { d.low = num(x); go2(); }); at(it.high, (x) => { d.high = num(x); go2(); }); at(it.next, (x) => { d.next = x; go2(); }); at(it.marks, (x) => { d.marks = x; go2(); }); at(it.value, (x) => { d.v = x; go2(); }); }
     else if (it.k === "list") at(it.list, (x) => { box.replaceChildren(...x.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 200).map((l) => { const b = el(it.flow ? "button" : "div", "", l); if (it.flow) b.onclick = () => go(l); return b; })); });
     else if (it.k === "image") { const i = el("img"); i.alt = ""; box.append(i); at(it.url, (x) => { if (/^https:\/\//i.test(x)) { if (i.src !== x) i.src = x; i.hidden = false; } else i.hidden = true; }); }
     else if (it.k === "space") box.style.height = Math.max(0, Math.min(400, num(it.h))) + "px"; else continue;
@@ -60,7 +67,7 @@ function screen(s, api) {
   const refresh = () => { let r; try { r = api.fill(live.map((l) => l[0])); } catch { return; } live.forEach((l, i) => { if (r[i] !== l[2]) { l[2] = r[i]; l[1](String(r[i])); } }); fit(); };
   show(cur); refresh(); return { grid: wrap, refresh, boxes, fit };
 }
-root.View = { popup, screen, el };
+root.View = { popup, screen, el, dress, ink };
 
 // ---------- in a window of its own ----------
 const V = root.V, page = document.getElementById("page");
@@ -71,8 +78,8 @@ if (V && page) {
   else if (d.screen) {
     const close = () => V.done("{}"), s = screen(d.screen, { fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close });
     const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", word("Close")); x.onclick = close;
-    if (full) { page.className = "full"; if (okColor(d.screen.color)) { page.style.background = d.screen.color; if (ink(d.screen.color) === "#fff") document.documentElement.classList.remove("light"); else document.documentElement.classList.add("light"); } page.append(x, s.grid); }
-    else { const c = el("div", "card" + (d.as === "float" ? " float" : "")); c.append(x, s.grid); page.append(c); } s.fit();
+    if (full) { page.className = "full"; dress(page, d.screen); page.append(x, s.grid); }
+    else { const c = el("div", "card" + (d.as === "float" ? " float" : "")); dress(c, d.screen); c.append(x, s.grid); page.append(c); } s.fit();
     setInterval(() => { if (!document.hidden) { s.refresh(); size(); } }, 1000);
   }
   if (!full) { let was = 0; size = () => { const h = Math.ceil(page.scrollHeight) + 2; if (h !== was && h > 10) V.size(was = h); }; new ResizeObserver(size).observe(page); size(); }

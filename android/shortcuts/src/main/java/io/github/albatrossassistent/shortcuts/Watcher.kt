@@ -94,8 +94,11 @@ class Watcher : Service() {
         val am = getSystemService(AudioManager::class.java)
         if (Engine.uses("music") && !hears) { hears = true; music = am.isMusicActive; am.registerAudioPlaybackCallback(tunes, ui) } else if (!Engine.uses("music") && hears) { hears = false; am.unregisterAudioPlaybackCallback(tunes) }
         around.sync()
+        ui.removeCallbacks(states); if (States.watching()) ui.post(states)
         ui.removeCallbacks(look); if (Engine.uses("app")) ui.post(look)
     }
+    /** things that are on or off: looked at every few seconds while the screen is on, else once a minute */
+    private val states = object : Runnable { override fun run() { Engine.soon { States.look() }; if (States.watching()) ui.postDelayed(this, if (getSystemService(PowerManager::class.java).isInteractive) 8_000 else 60_000) } }
     // ---------- music: Android tells about every start and stop of a sound; a pause between two songs isn't the end ----------
     private var hears = false; private var music = false
     private val tunes = object : AudioManager.AudioPlaybackCallback() { override fun onPlaybackConfigChanged(l: MutableList<android.media.AudioPlaybackConfiguration>?) { ui.removeCallbacks(tune); ui.postDelayed(tune, 2500) } }
@@ -173,7 +176,7 @@ class Watcher : Service() {
         private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear")
         fun front(p: String) { me?.let { w -> w.ui.post { w.front(p) } } }
         fun running() = me != null
-        private fun needed() = Engine.uses(*NEEDS) || Engine.anyRunning()
+        private fun needed() = Engine.uses(*NEEDS) || States.watching() || Engine.anyRunning()
         fun sync(c: Context) { if (needed()) runCatching { c.startForegroundService(Intent(c, Watcher::class.java)) } else me?.rest() }
     }
 }

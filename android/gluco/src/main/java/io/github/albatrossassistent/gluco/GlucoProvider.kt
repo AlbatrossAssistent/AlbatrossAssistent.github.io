@@ -18,7 +18,8 @@ class GlucoProvider : ContentProvider() {
         val c = context!!
         val out = Bundle()
         when (method) {
-            "state" -> out.putString("json", Gluco.state(c).toString())
+            // "more" (Moonbase Shortcuts): the forecast and a longer look back too
+            "state" -> out.putString("json", Gluco.state(c).also { if (arg == "more") Gluco.more(c, it) }.toString())
             "live" -> out.putString("json", GlucoseLive.status(c).toString())
             "set" -> { try { Glucose.set(c, JSONObject(arg ?: "{}")); Glucose.resume(c) } catch (_: Exception) {}; out.putString("json", Gluco.state(c).toString()) }
             "test" -> Glucose.test(c)
@@ -46,6 +47,12 @@ class GlucoProvider : ContentProvider() {
 
 // everything about Gluco in one JSON: the engine's state, what it may do, the lock-screen notification, the always-on number
 object Gluco {
+    /** the forecast, the last 12 hours, and how today, yesterday and the last 7 days went. Only worked out from what is kept; nothing is changed */
+    fun more(c: android.content.Context, j: JSONObject) { runCatching { Forecast.json(c)?.let { j.put("forecast", it) } }; runCatching {
+        val now = System.currentTimeMillis(); val zone = java.time.ZoneId.systemDefault(); fun day(back: Long) = java.time.LocalDate.now(zone).minusDays(back).atStartOfDay(zone).toInstant().toEpochMilli()
+        val l = GlucoHistory.read(c, now - 8 * 86_400_000L, now)
+        j.put("curve", org.json.JSONArray(l.filter { now - it.first < 12 * 3_600_000L }.map { org.json.JSONArray().put(it.first).put(it.second) }))
+        j.put("stats", JSONObject().put("today", JSONObject(GlucoStats.of(l, day(0), now))).put("yesterday", JSONObject(GlucoStats.of(l, day(1), day(0)))).put("week", JSONObject(GlucoStats.of(l, now - 7 * 86_400_000L, now)))) } }
     fun state(c: android.content.Context): JSONObject = Glucose.state(c).put("perms", GlucoseHost.perms(c)).put("lock", GlucoseLive.status(c))
         .put("location", JSONObject().put("allowed", Places.allowed(c)).put("background", Places.background(c)))
         .put("screenShare", Glucose.prefs(c).let { p -> val hook = p.getString("hook", ""); !hook.isNullOrEmpty() && p.getString("screenShareHook", "") == hook })

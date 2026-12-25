@@ -53,6 +53,7 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <queries>
+        <provider android:authorities="androidx.car.app.connection" />
         <package android:name="io.github.albatrossassistent.glucoapp" />
         <package android:name="io.github.albatrossassistent.gluco" />
         <intent><action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" /></intent>

@@ -69,10 +69,10 @@ object Pop {
         try { while (!l.await(300, TimeUnit.MILLISECONDS)) { if (run.stopped) throw Stopped(); if (System.currentTimeMillis() > end) return null } } finally { shut(w) }
         return r
     }
-    fun screen(c: Context, id: String, how: String, lock: Boolean) {
+    fun screen(c: Context, id: String, how: String, lock: Boolean, vars: Map<String, String> = emptyMap()) {
         val s = Store.screen(id) ?: throw Problem("That screen is gone")
         open.values.filter { it.def.optString("id") == id }.forEach { shut(it.id) }          // picked now, before the new one is among them
-        show(c, JSONObject().put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s)) {}
+        show(c, JSONObject().put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s).put("vars", JSONObject(vars))) {}
     }
     fun closeAll() { open.keys.toList().forEach(::shut) }
     private fun shut(id: String) { ui.post { open.remove(id)?.close?.invoke() } }
@@ -93,13 +93,17 @@ object Pop {
         @JavascriptInterface fun def(): String = (w?.def ?: JSONObject()).toString()
         @JavascriptInterface fun light(): Boolean = Pages.light(Engine.app)
         @JavascriptInterface fun words(): String = JSONObject().also { j -> for (s in listOf("Cancel", "Yes", "No", "Close", "Page")) j.put(s, Lang.t(s)) }.toString()
-        @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it)) }).toString() }
-        @JavascriptInterface fun set(name: String, v: String) { if (Run.NAME.matches(name)) Engine.soon { Phone.setGlobal(name, v) } }
-        @JavascriptInterface fun run(flow: String, item: String) { Engine.start(flow, "screen", if (item.isEmpty()) emptyMap() else mapOf("item" to item)) }
+        @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it), ::mine) }).toString() }
+        /** nearest first: the shortcut that opened the screen, the screen's own variables */
+        private fun mine(n: String): String? { val d = w?.def ?: return null; return d.optJSONObject("vars")?.takeIf { it.has(n) }?.optString(n) ?: Store.own(d.optString("id"), n) }
+        @JavascriptInterface fun set(name: String, v: String) { if (!Run.NAME.matches(name)) return; val d = w?.def; val o = d?.optString("id") ?: ""
+            if (d?.optJSONObject("vars")?.has(name) == true) d.getJSONObject("vars").put(name, v) else if (o.isNotEmpty() && Store.own(o, name) != null) Phone.setOwn(o, name, v) else Engine.soon { Phone.setGlobal(name, v) } }
+        @JavascriptInterface fun run(flow: String, item: String) { val m = if (Store.flow(flow)?.optBoolean("sub") == true) w?.def?.optJSONObject("vars")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap() else emptyMap()
+            Engine.start(flow, "screen", if (item.isEmpty()) m else m + ("item" to item)) }
         @JavascriptInterface fun done(j: String) { w?.let { answer(it, JSONObject(j)) } }
         @JavascriptInterface fun size(dp: Int) { ui.post { size.invoke(dp) } }
     }
-    fun fillOne(s: String): String = try { Text.fill(s) { Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
+    fun fillOne(s: String, first: (String) -> String? = { null }): String = try { Text.fill(s) { first(it) ?: Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
 
     private fun dp(c: Context, v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
     @SuppressLint("ClickableViewAccessibility")
@@ -124,10 +128,10 @@ object Pop {
     private val pills = HashMap<String, View>()
     fun pillOff(id: String) { ui.post { pills.remove(id)?.let { v -> runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) } } } }
     @SuppressLint("SetTextI18n", "ClickableViewAccessibility")
-    fun pill(c: Context, id: String, text: String, color: String, tap: String, secs: Double) { if (Allow.has(c, "overlay")) ui.post {
+    fun pill(c: Context, id: String, text: String, color: String, tap: String, secs: Double, vars: Map<String, String> = emptyMap()) { if (Allow.has(c, "overlay")) ui.post {
         val old = pills[id] as? TextView; val t = old ?: TextView(c); val bg = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
         t.text = text.take(40); t.maxLines = 1; t.textSize = 13f; t.setTextColor(if (Color.luminance(bg) > .5f) Color.BLACK else Color.WHITE); t.setPadding(dp(c, 12f), dp(c, 5f), dp(c, 12f), dp(c, 5f)); t.background = GradientDrawable().apply { cornerRadius = dp(c, 20f).toFloat(); setColor(bg); setStroke(1, 0x44888888) }
-        t.setOnClickListener { if (tap.isNotEmpty()) Engine.start(tap, "chip") else pillOff(id) }
+        t.setOnClickListener { if (tap.isNotEmpty()) Engine.start(tap, "chip", vars) else pillOff(id) }
         if (old == null) { val lp = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(c, 6f + 34f * pills.size) }
             runCatching { c.getSystemService(WindowManager::class.java).addView(t, lp); pills[id] = t } }
         t.handler?.removeCallbacksAndMessages(id); if (secs > 0) ui.postDelayed({ if (pills[id] === t) pillOff(id) }, (secs * 1000).toLong())

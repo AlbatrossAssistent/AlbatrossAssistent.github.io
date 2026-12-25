@@ -7,6 +7,7 @@ const cut = (s, n) => C().cut(s, n), secs = (s) => C().secs(s), q = (s, n) => (s
 const Q = (s, n) => q(s, n) || "…";
 const days = (d) => { const a = (d && d.length ? d : [0, 1, 2, 3, 4, 5, 6]).slice().sort(), k = a.join(""); return k === "0123456" ? "jeden Tag" : k === "12345" ? "an Werktagen" : k === "06" ? "am Wochenende" : a.map((x) => (x + 6) % 7).sort().map((x) => TAGE[(x + 1) % 7]).join(", "); };
 const hol = (p) => p.hol === "skip" ? ", nicht an Feiertagen" : p.hol === "only" ? ", nur an Feiertagen" : "", an = (on) => on === "off" ? "aus" : "an", sun = (e) => e === "sunrise" ? "Sonnenaufgang" : "Sonnenuntergang", re = (on) => on === "gone" ? "außer Reichweite" : "in Reichweite", con = (on) => on === "disconnect" ? "getrennt" : "verbunden";
+const seit = (p) => Number(p.mins) ? ` seit ${p.mins} min` : "";
 const when = {
   time: (p) => `Um ${p.at}, ${days(p.days)}${hol(p)}`,
   every: (p) => `Alle ${p.mins} min` + (p.from && p.to ? `, ${p.from} bis ${p.to}` : ""),
@@ -44,8 +45,14 @@ const when = {
   plug: (p) => p.plug ? `${p.plug.label}: ${cut(p.plug.blurb, 40)}` : "Plug-in",
   var: (p) => `{${p.name || "…"}} ändert sich`,
   link: () => "Sein geheimer Link wird geöffnet",
+  state: (p) => `${C().STATES[p.s] || "…"}: ${an(p.on)}${seit(p)}`,
+  loop: (p) => ({ meal: "Neue Mahlzeit", soonlow: `Glukose in ${p.mins} min wahrscheinlich ${p.level} oder tiefer`, soonhigh: `Glukose in ${p.mins} min wahrscheinlich ${p.level} oder höher`, sensor: `Sensor endet in weniger als ${p.level} h`, reservoir: `Weniger als ${p.level} IE in der Pumpe`, pump: `Pumpenbatterie unter ${p.level} %` })[p.what] || "Neuer Bolus",
 };
 const cond = {
+  state: (p) => `${C().STATES[p.s] || "…"}: ${an(p.on)}${seit(p)}`,
+  range: (p) => `${cut(p.a, 30) || "…"} ${p.on === "out" ? "nicht " : ""}zwischen ${p.from || "…"} und ${p.to || "…"}`,
+  app: (p, x) => `${x.app(p.app)} ist ${p.on === "no" ? "nicht " : ""}${p.is === "open" ? "offen" : "auf diesem Handy"}`,
+  flow: (p, x) => `${x.flow(p.flow)} ${p.is === "on" ? `ist ${p.on === "no" ? "nicht " : ""}eingeschaltet` : `läuft ${p.on === "no" ? "nicht" : "gerade"}`}`,
   val: (p) => `${cut(p.a, 30) || "…"} ${C().OPS[p.op || "is"]}` + (["empty", "filled"].includes(p.op) ? "" : ` ${cut(p.b, 30) || "…"}`),
   time: (p) => `zwischen ${p.from} und ${p.to}`,
   days: (p) => days(p.days),
@@ -55,6 +62,7 @@ const cond = {
   expr: (p) => cut(p.e) || "eine Formel",
 };
 const steps = {
+  return: (p) => `${Q(p.value, 40)} zurückgeben`,
   notify: (p) => `Benachrichtigung ${q(p.title || p.text)}`,
   notifyoff: (p) => `Benachrichtigung ${Q(p.id)} entfernen`,
   popup: (p) => `Pop-up ${q(p.title || p.text)}`,

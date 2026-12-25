@@ -216,6 +216,11 @@ interface Host {
     fun live(name: String): String?                                                  // {battery}, {time} ...
     fun global(name: String): String?
     fun setGlobal(name: String, value: String?)
+    fun own(owner: String, name: String): String? = null                             // a variable that stays, but belongs to one shortcut
+    fun setOwn(owner: String, name: String, value: String?) {}
+    fun mins(state: String): Double? = null                                          // for how long something has been on (or off)
+    fun app(id: String, what: String): Boolean = false                               // installed, open
+    fun flowIs(id: String, what: String): Boolean = false                            // running, on
     fun act(s: JSONObject, run: Run)                                                 // every step that isn't about order or variables
     fun place(id: String): Boolean?
     fun holiday(d: LocalDate): String = ""                                           // its name, "" on an ordinary day
@@ -225,8 +230,19 @@ interface Host {
     fun sleep(ms: Long)
 }
 
-class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, private val depth: Int = 0, private val parent: Run? = null) {
-    val vars: MutableMap<String, String> = parent?.vars ?: java.util.concurrent.ConcurrentHashMap(given)
+/**
+ * Variables, nearest first: the shortcut's own local ones (listed in flow.vars, or handed to a sub-shortcut), those of this run (a
+ * sub-shortcut shares them with the one that started it, unless apart), those that stay but belong to this shortcut and its
+ * sub-shortcuts, those that stay for all, and the values of the phone.
+ */
+class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, private val depth: Int = 0, private val parent: Run? = null, apart: Boolean = false) {
+    val vars: MutableMap<String, String> = if (parent != null && !apart) parent.vars else java.util.concurrent.ConcurrentHashMap(if (parent == null) given else emptyMap())
+    private val mine: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap<String, String>()
+    val owner: String = flow.optString("of").ifEmpty { flow.optString("id") }
+    @Volatile var result = ""; private set
+    /** a test: each step tells what it did. dry: nothing is really done, only worked out */
+    @Volatile var trace: ((String, JSONObject, String, String) -> Unit)? = null
+    var dry = false
     @Volatile private var stop = false
     @Volatile var thread: Thread? = null
     private var steps = 0
@@ -234,12 +250,21 @@ class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, 
     val name: String get() = flow.optString("name", "Shortcut")
     fun cancel() { stop = true; thread?.interrupt() }
 
-    fun get(n: String): String? = vars[n] ?: host.global(n) ?: host.live(n)
+    init {
+        if (parent != null) for ((n, v) in given) mine[n] = v
+        for (v in list(flow.optJSONArray("vars"))) { val n = v.optString("name"); if (!NAME.matches(n)) continue
+            if (v.optString("keep") == "true") { if (host.own(owner, n) == null) host.setOwn(owner, n, runCatching { fill(v.optString("value")) }.getOrDefault("")) }
+            else mine[n] = given[n] ?: runCatching { fill(v.optString("value")) }.getOrDefault("") }
+    }
+    /** what a button of this shortcut hands on to the sub-shortcut it starts later */
+    fun all(): Map<String, String> = vars + mine
+    fun get(n: String): String? = mine[n] ?: vars[n] ?: host.own(owner, n) ?: host.global(n) ?: host.live(n)
     fun fill(s: String) = Text.fill(s, ::get)
     fun str(s: JSONObject, k: String, d: String = "") = fill(s.optString(k, d))
     fun num(s: JSONObject, k: String, d: Double): Double { val t = str(s, k); return if (t.isBlank()) d else Text.num(t) ?: throw Problem("“${t.take(40)}” isn't a number") }
     /** a value for the next steps: kept only during this run, unless the variable is one that stays */
-    fun put(n: String, v: String) { if (n.isBlank()) return; if (!NAME.matches(n)) throw Problem("“$n” can't be a variable's name: letters, digits and _ only"); if (n !in vars && host.global(n) != null) host.setGlobal(n, v) else vars[n] = v }
+    fun put(n: String, v: String) { if (n.isBlank()) return; if (!NAME.matches(n)) throw Problem("“$n” can't be a variable's name: letters, digits and _ only"); 
+        if (n in mine) mine[n] = v else if (n in vars || root().dry) vars[n] = v else if (host.own(owner, n) != null) host.setOwn(owner, n, v) else if (host.global(n) != null) host.setGlobal(n, v) else vars[n] = v }
 
     fun check(c: JSONObject): Boolean = when (c.optString("c")) {
         "time" -> Check.between(host.now().toLocalTime(), str(c, "from"), str(c, "to"))
@@ -247,51 +272,84 @@ class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, 
         "place" -> { val at = host.place(c.optString("place")) ?: false; at == (c.optString("on", "at") == "at") }
         "holiday" -> host.holiday(host.now().toLocalDate()).isNotEmpty() == (c.optString("on", "yes") == "yes")
         "plug" -> host.plug(c)
+        // nobody knows: then it is neither on nor off
+        "state" -> { val s = c.optString("s"); val v = host.live(s) ?: ""; val m = num(c, "mins", 0.0); v.isNotBlank() && Text.truth(v) == (c.optString("on", "on") == "on") && (m <= 0 || (host.mins(s) ?: -1.0) >= m) }
+        "range" -> { val v = Text.num(str(c, "a")); val lo = Text.num(str(c, "from")); val hi = Text.num(str(c, "to")); (v != null && v >= (lo ?: -Double.MAX_VALUE) && v <= (hi ?: Double.MAX_VALUE)) == (c.optString("on", "in") == "in") && v != null }
+        "app" -> host.app(c.optString("app"), c.optString("is", "installed")) == (c.optString("on", "yes") == "yes")
+        "flow" -> host.flowIs(c.optString("flow"), c.optString("is", "running")) == (c.optString("on", "yes") == "yes")
         "expr" -> Text.truth(Formula(c.optString("e"), ::get).value())
         else -> Check.compare(str(c, "a"), c.optString("op", "is"), str(c, "b"))
     }
     fun checks(a: JSONArray?, any: Boolean): Boolean { val l = list(a); return l.isEmpty() || if (any) l.any(::check) else l.all(::check) }
 
     /** the whole shortcut */
-    fun go() { thread = Thread.currentThread(); try { block(flow.optJSONArray("steps")) } catch (_: Enough) { } finally { thread = null } }
+    fun go() { thread = Thread.currentThread(); try { block(flow.optJSONArray("steps"), "") } catch (_: Enough) { } finally { thread = null } }
     private class Enough : Exception()                                               // the step "Stop here"
 
     private fun tick() { if (stopped) throw Stopped(); val top = root(); if (++top.steps > MAX) throw Problem("Stopped after $MAX steps: it looks like it goes round in circles") }
     private fun root(): Run = parent?.root() ?: this
-    private fun pause(ms: Long) { var left = ms; while (left > 0) { if (stopped) throw Stopped(); val n = min(left, 1000L); try { host.sleep(n) } catch (_: InterruptedException) { throw Stopped() }; left -= n } }
+    private fun pause(ms: Long) { if (root().dry) return; var left = ms; while (left > 0) { if (stopped) throw Stopped(); val n = min(left, 1000L); try { host.sleep(n) } catch (_: InterruptedException) { throw Stopped() }; left -= n } }
 
-    private fun block(a: JSONArray?) { for (s in list(a)) { tick(); if (s.optBoolean("off")) continue
-        try { step(s) } catch (e: Exception) {
+    private fun tell(p: String, s: JSONObject, how: String, msg: String = "") { val t = root().trace ?: return
+        val f = JSONObject(s.toString()); for (k in f.keys().asSequence().toList()) if (k != "code" && f.opt(k) is String) runCatching { f.put(k, fill(f.getString(k))) }; for (k in listOf("then", "else", "do")) f.remove(k); t(p, f, how, msg) }
+    private fun block(a: JSONArray?, path: String) { for ((i, s) in list(a).withIndex()) { tick(); val p = (if (depth > 0) "$depth:" else "") + path + i; if (s.optBoolean("off")) { tell(p, s, "off"); continue }
+        tell(p, s, "on")
+        try { step(s, "$path$i"); tell(p, s, "ok") } catch (e: Exception) {
+            if (e !is Stopped && e !is Enough) tell(p, s, "bad", e.message ?: "")
             if (e is Stopped || e is Enough) throw e
             if (e is InterruptedException || stopped) throw Stopped()
             if (!s.optBoolean("go")) { throw if (e is Problem) e else Problem(e.message ?: e.javaClass.simpleName) }          // "go on if this fails"
             vars["error"] = e.message ?: "failed"
         } } }
 
-    private fun step(s: JSONObject) {
+    private fun step(s: JSONObject, p: String) {
         when (s.optString("k")) {
             "note" -> {}
-            "if" -> block(if (checks(s.optJSONArray("conds"), s.optBoolean("any"))) s.optJSONArray("then") else s.optJSONArray("else"))
-            "repeat" -> { val n = num(s, "n", 1.0).toInt().coerceIn(0, 10000); for (i in 1..n) { vars["index"] = "$i"; tick(); block(s.optJSONArray("do")) } }
+            "if" -> { var way = ""; block(if (checks(s.optJSONArray("conds"), s.optBoolean("any"))) s.optJSONArray("then").also { way = "then" } else s.optJSONArray("else").also { way = "else" }, "$p.$way.") }
+            "repeat" -> { val n = num(s, "n", 1.0).toInt().coerceIn(0, 10000); for (i in 1..n) { vars["index"] = "$i"; tick(); block(s.optJSONArray("do"), "$p.do.") } }
             "each" -> { val sep = s.optString("sep").ifEmpty { "\n" }; val l = str(s, "list").split(sep).map { it.trim() }.filter { it.isNotEmpty() }; val v = s.optString("as").ifBlank { "item" }
-                for ((i, x) in l.withIndex()) { vars["index"] = "${i + 1}"; put(v, x); tick(); block(s.optJSONArray("do")) } }
-            "while" -> while (checks(s.optJSONArray("conds"), s.optBoolean("any"))) { tick(); block(s.optJSONArray("do")) }
+                for ((i, x) in l.withIndex()) { vars["index"] = "${i + 1}"; put(v, x); tick(); block(s.optJSONArray("do"), "$p.do.") } }
+            "while" -> while (checks(s.optJSONArray("conds"), s.optBoolean("any"))) { tick(); block(s.optJSONArray("do"), "$p.do."); if (root().dry) break }
             "wait" -> pause((num(s, "secs", 1.0) * 1000).toLong().coerceIn(0, 24 * 3600_000L))
-            "until" -> { val end = num(s, "max", 60.0); var gone = 0.0; vars["ok"] = "true"; while (!checks(s.optJSONArray("conds"), s.optBoolean("any"))) { if (gone >= end) { vars["ok"] = "false"; break }; pause(1000); gone++ } }
+            "until" -> { val end = if (root().dry) 0.0 else num(s, "max", 60.0); var gone = 0.0; vars["ok"] = "true"; while (!checks(s.optJSONArray("conds"), s.optBoolean("any"))) { if (gone >= end) { vars["ok"] = "false"; break }; pause(1000); gone++ } }
             "stop" -> throw Enough()
-            "set" -> { val n = s.optString("name").trim(); if (!NAME.matches(n)) throw Problem("Give the variable a name: letters, digits and _ only"); val v = str(s, "value"); if (s.optBoolean("keep")) { host.setGlobal(n, v); vars.remove(n) } else put(n, v) }
-            "unset" -> { val n = s.optString("name").trim(); vars.remove(n); host.setGlobal(n, null) }
+            "set" -> { val n = s.optString("name").trim(); if (!NAME.matches(n)) throw Problem("Give the variable a name: letters, digits and _ only"); val v = str(s, "value"); if (root().dry) put(n, v) else when (s.optString("keep")) { "true" -> { host.setGlobal(n, v); vars.remove(n); mine.remove(n) }; "own" -> { host.setOwn(owner, n, v); vars.remove(n); mine.remove(n) }; else -> put(n, v) } }
+            "unset" -> { val n = s.optString("name").trim(); val had = mine.remove(n) ?: vars.remove(n); if (had == null && !root().dry) { if (host.own(owner, n) != null) host.setOwn(owner, n, null) else host.setGlobal(n, null) } }
             "add" -> { val n = s.optString("name").trim(); val old = get(n) ?: ""; put(n, if (old.isEmpty()) str(s, "value") else old + "\n" + str(s, "value")) }
-            "run" -> { if (depth >= 8) throw Problem("Too many shortcuts inside each other"); val f = host.flow(s.optString("flow")) ?: throw Problem("The shortcut to run is gone"); Run(f, emptyMap(), host, depth + 1, this).go() }
-            else -> host.act(s, this)
+            "run" -> { if (depth >= 8) throw Problem("Too many shortcuts inside each other"); val f = host.flow(s.optString("flow")) ?: throw Problem("The shortcut to run is gone")
+                val r = Run(f, pairs(str(s, "with")), host, depth + 1, this, s.optBoolean("apart")); r.go(); s.optString("save").trim().let { if (it.isNotEmpty()) put(it, r.result) } }
+            "return" -> { result = str(s, "value"); throw Enough() }
+            else -> if (!root().dry) host.act(s, this)
         }
     }
     companion object {
         const val MAX = 20000
         val NAME = Regex("""[A-Za-z_]\w{0,40}""")
-        val ORDER = setOf("note", "if", "repeat", "each", "while", "wait", "until", "stop", "set", "unset", "add", "run")
+        val ORDER = setOf("note", "if", "repeat", "each", "while", "wait", "until", "stop", "set", "unset", "add", "run", "return")
+        /** "name = value", one per line */
+        fun pairs(t: String): Map<String, String> = t.lines().mapNotNull { l -> val n = l.substringBefore("=", "").trim(); if (NAME.matches(n)) n to l.substringAfter("=").trim() else null }.toMap()
         fun list(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
     }
+}
+
+// ---------- since when is it on ----------
+/** Remembers for each thing that can be on or off since when it is. mem is kept by States.kt */
+class Since(private val mem: JSONObject) {
+    /** start: when that is known better than "since it was noticed". An unknown value (null) changes nothing */
+    fun see(name: String, on: Boolean?, now: Long, start: Long? = null) {
+        if (on == null) return; val m = mem.optJSONObject(name)
+        if (m == null || m.optBoolean("v") != on) mem.put(name, JSONObject().put("v", on).put("at", start ?: now).put("first", m == null)) else if (start != null && abs(m.optLong("at") - start) > 90_000) m.put("at", start)
+    }
+    fun mins(name: String, now: Long): Double? = mem.optJSONObject(name)?.let { max(0.0, (now - it.optLong("at")) / 60_000.0) }
+    /** which triggers fire: once for each time it goes on (or off). What was so already when the app began to look doesn't count as a change */
+    fun hits(triggers: List<JSONObject>, now: Long, names: Collection<String>? = null): Set<String> {
+        val out = HashSet<String>(); val done = mem.optJSONObject("fired") ?: JSONObject().also { mem.put("fired", it) }; val keys = triggers.map(::key).toSet()
+        for (k in done.keys().asSequence().toList()) if (k !in keys && (names == null || k.split(":").getOrNull(1) in names)) done.remove(k)
+        for (t in triggers) { val k = key(t); val m = mem.optJSONObject(t.optString("s")) ?: continue; val wait = t.optDouble("mins", 0.0); if (m.optBoolean("v") != (t.optString("on", "on") == "on")) continue
+            val at = m.optLong("at"); if (now - at < wait * 60_000 || done.optLong(k) == at) continue; done.put(k, at); if (!m.optBoolean("first") || wait > 0) out += k }
+        return out
+    }
+    companion object { fun key(t: JSONObject) = "state:${t.optString("s")}:${t.optString("on", "on")}:${Text.show(t.optDouble("mins", 0.0))}" }
 }
 
 // ---------- which event fits which trigger ----------
@@ -322,6 +380,8 @@ object Fits {
             "wifinear", "btnear" -> on(t, e, "near") && t.optString("name").trim().equals(e["name"], true)
             "voice" -> t.optString("text").isNotBlank() && word(t.optString("text"), e["text"])
             "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
+            "state" -> Since.key(t) in (e["hit"] ?: "").split("\n")
+            "loop" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
             "boot", "shake" -> true
             else -> false
         }

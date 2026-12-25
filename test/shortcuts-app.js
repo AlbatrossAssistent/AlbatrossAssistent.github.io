@@ -11,12 +11,12 @@ test("every step in the editor is done by Kotlin, and the other way round", () =
   assert.deepEqual([...new Set([...act, ...order])].sort(), Object.keys(Cat.steps).sort());
 });
 test("every trigger is noticed somewhere", () => {
-  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  const all = kt("Watcher.kt") + kt("Places.kt") + kt("Reads.kt") + kt("MainActivity.kt") + kt("Engine.kt") + kt("Phone.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt"), clock = [...kt("Core.kt").match(/val KINDS = setOf\(([^)]*)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
   for (const t of Object.keys(Cat.when)) assert.ok(clock.includes(t) || ["link", "calendar"].includes(t) || new RegExp(`(?:event|spot)\\("${t}"|\\bon\\("${t}"`).test(all), t);
   for (const t of Object.keys(Cat.when)) if (!clock.includes(t) && t !== "link") assert.ok(new RegExp(`"${t}"`).test(kt("Core.kt").slice(kt("Core.kt").indexOf("object Fits"))), t + " in Fits");
 });
 test("choices offered are choices Kotlin knows", () => {
-  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
+  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
   // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
   for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
   for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
@@ -42,7 +42,7 @@ test("everything can be read in German too", () => {
   JSON.parse(asset("de.js").split("/*[*/")[1].split("/*]*/")[0]);
 });
 test("the ready-made shortcuts only use what exists", () => {
-  for (const r of READY) { for (const w of r.when) assert.ok(Cat.when[w.t], r.name); Cat.walk(r.steps, (s) => { const e = Cat.steps[s.k]; assert.ok(e, r.name + ": " + s.k); const known = new Set(["k", "off", "go", "any", "conds", ...e.f.map((f) => f[0]), ...(e.blocks || []).map((b) => b[0])]); for (const k of Object.keys(s)) assert.ok(known.has(k), `${r.name}: ${s.k}.${k}`); for (const [f, kind, , m] of e.f) if (kind === "pick" && s[f] !== undefined) assert.ok(s[f] in m.o, `${r.name}: ${s.k}.${f}=${s[f]}`); }); }
+  for (const r of READY) { for (const w of r.when) assert.ok(Cat.when[w.t], r.name); for (const x of r.subs || []) assert.ok(x.id && x.name && JSON.stringify(r).split(`"flow":"${x.id}"`).length > 1, r.name + ": " + x.id); Cat.walk([...r.steps, ...(r.subs || []).flatMap((x) => x.steps)], (s) => { const e = Cat.steps[s.k]; assert.ok(e, r.name + ": " + s.k); const known = new Set(["k", "off", "go", "any", "conds", ...e.f.map((f) => f[0]), ...(e.blocks || []).map((b) => b[0])]); for (const k of Object.keys(s)) assert.ok(known.has(k), `${r.name}: ${s.k}.${k}`); for (const [f, kind, , m] of e.f) if (kind === "pick" && s[f] !== undefined) assert.ok(s[f] in m.o, `${r.name}: ${s.k}.${f}=${s[f]}`); }); }
   assert.deepEqual(Cat.needsOf(READY.find((r) => r.name === "Lock the PC when I leave")).sort(), ["bglocation", "location"]);
 });
 test("nothing can silence a diabetes alarm", () => {
