@@ -64,6 +64,43 @@ class CoreTest {
         assertEquals(0.0, Geo.off(52.0, 13.0, JSONObject("""{"lat":52.0005,"lon":13.0,"r":100}""")), 0.0); assertEquals(1012.0, Geo.off(52.01, 13.0, JSONObject("""{"lat":52.0,"lon":13.0,"r":100}""")), 5.0)
     }
 
+    // ---------- glucose: the state as Gluco hands it over ----------
+    private val t0 = 1_798_200_000_000L; private val min = 60_000L
+    private fun sugar(vararg v: Int, ago: Int = 1, unit: String = "mgdl", more: (JSONObject) -> Unit = {}): Sugar { val n = v.size; val a = JSONArray(); v.forEachIndexed { i, x -> a.put(JSONArray().put(t0 - (ago + (n - 1 - i) * 5) * min).put(x)) }
+        return Sugar(JSONObject().put("last", v.last()).put("lastAt", t0 - ago * min).put("readings", a).put("lock", JSONObject().put("unit", unit)).also(more), t0) }
+    @Test fun glucose() {
+        val a = sugar(140, 130, 120, ago = 3); assertEquals("120", a.value("glucose")); assertEquals("-2", a.value("glucose_rate")); assertEquals("↓", a.value("glucose_arrow")); assertEquals("3", a.value("glucose_age")); assertEquals("140,130,120", a.value("glucose_curve")); assertEquals("130", a.value("glucose_average")); assertEquals("100", a.value("glucose_in_range"))
+        val m = sugar(90, 99, 108, unit = "mmol"); assertEquals("6.0", m.value("glucose")); assertEquals("+0.10", m.value("glucose_rate")); assertEquals("mmol/L", m.value("glucose_unit"))
+        // an old value is no value: nobody should act on it
+        val old = sugar(140, 130, 120, ago = 15); assertEquals("", old.value("glucose")); assertEquals("", old.value("glucose_arrow")); assertEquals("", old.value("glucose_rate")); assertEquals("120", old.value("glucose_last")); assertEquals("15", old.value("glucose_age"))
+        val none = Sugar(JSONObject("""{"last":null,"lastAt":0,"readings":[]}"""), t0); for (n in Sugar.NAMES) assertTrue(n, none.value(n) in listOf("", "mg/dL", "false"))
+        assertEquals("", Sugar(JSONObject(), t0).value("glucose"))
+        val c = sugar(120) { it.put("highSince", t0 - 42 * min).put("camapsScreen", JSONObject("""{"readings":{"activeInsulin":{"value":2.35,"seenAt":${t0 - 5 * min}},"infusionRate":{"value":1.1,"seenAt":${t0 - 31 * min}},"sensorEndsInMinutes":{"value":600,"seenAt":${t0 - 60 * min}},"pumpContactMinutesAgo":{"value":2,"seenAt":${t0 - 3 * min}}}}""")) }
+        assertEquals("2.35", c.value("insulin_active")); assertEquals("too old", "", c.value("insulin_rate")); assertEquals("9", c.value("sensor_hours")); assertEquals("5", c.value("pump_contact")); assertEquals("42", c.value("glucose_high_for")); assertEquals("", c.value("glucose_low_for"))
+    }
+    @Test fun glucoseTriggers() {
+        fun run(what: String, more: String, steps: List<Sugar>): String { val t = listOf(JSONObject("""{"t":"glucose","what":"$what"$more}""")); val mem = JSONObject(); return steps.joinToString("") { if (it.hits(t, mem).isEmpty()) "." else "x" } }
+        fun v(vararg x: Int) = x.map { sugar(it) }
+        assertEquals("once a crossing, not while it hovers", "..x....x", run("below", ""","level":100""", v(130, 110, 99, 101, 98, 95, 110, 97)))
+        assertEquals("already below when it is switched on: no start", "...x", run("below", ""","level":100""", v(90, 95, 120, 99)))
+        assertEquals("mmol/L means the same line", ".x", run("below", ""","level":5.5""", v(120, 98))); assertEquals(".x..x", run("above", ""","level":180""", v(150, 180, 175, 170, 190)))
+        assertEquals(".x.", run("falls", ""","rate":2""", listOf(sugar(120, 120, 120), sugar(130, 120, 110), sugar(130, 119, 108)))); assertEquals(".x", run("rises", ""","rate":0.11""", listOf(sugar(120, 120, 120), sugar(100, 110, 120))))
+        assertEquals(".x.", run("old", ""","mins":20""", listOf(sugar(120), sugar(120, ago = 20), sugar(120, ago = 25)))); assertEquals("an old value crosses nothing", "..", run("below", ""","level":100""", listOf(sugar(130), sugar(80, ago = 20))))
+        assertEquals(".x.", run("alarm", "", listOf(sugar(60), sugar(60) { it.put("alarming", true) }, sugar(60) { it.put("alarming", true) }))); assertEquals("..x", run("any", "", listOf(sugar(120, ago = 6), sugar(120, ago = 6), sugar(121, ago = 1))))
+    }
+    // ---------- holidays ----------
+    @Test fun holidays() {
+        assertEquals(LocalDate.of(2026, 4, 5), Holidays.easter(2026)); assertEquals(LocalDate.of(2027, 3, 28), Holidays.easter(2027)); fun on(d: String, cfg: String = "{}") = Holidays.on(LocalDate.parse(d), JSONObject(cfg)) { c, y -> if (c == "FR" && y == 2026) Holidays.read("""[{"date":"2026-07-14","localName":"Fête nationale","global":true,"types":["Public"]},{"date":"2026-04-03","localName":"Vendredi saint","global":false,"counties":["FR-57"],"types":["Public"]}]""") else null }
+        assertEquals("1. Weihnachtstag", on("2026-12-25")); assertEquals("", on("2026-12-24")); assertEquals("", on("2026-10-31")); assertEquals("Reformationstag", on("2026-10-31", """{"region":"BE_"}""".replace("BE_", "SN"))); assertEquals("Fronleichnam", on("2026-06-04", """{"region":"NW"}""")); assertEquals("Buß- und Bettag", on("2026-11-18", """{"region":"SN"}"""))
+        assertEquals("Fête nationale", on("2026-07-14", """{"country":"fr"}""")); assertEquals("", on("2026-04-03", """{"country":"FR"}""")); assertEquals("Vendredi saint", on("2026-04-03", """{"country":"FR","region":"57"}""")); assertEquals("", on("2027-07-14", """{"country":"FR"}"""))
+        assertEquals("Vacation", on("2026-08-05", """{"extra":[{"from":"2026-08-01","to":"2026-08-14","name":"Vacation"}]}""")); assertEquals("Day off", on("2026-08-01", """{"extra":[{"from":"2026-08-01","to":"","name":""}]}"""))
+        fun next(t: String, after: String) = Clock.next(JSONObject(t), at(after), null) { on(it.toString()).isNotEmpty() }?.toLocalDateTime()?.toString()
+        assertEquals("2026-12-28T07:00", next("""{"t":"time","at":"07:00","days":[1,2,3,4,5],"hol":"skip"}""", "2026-12-24T08:00:00")); assertEquals("2026-12-25T09:00", next("""{"t":"time","at":"09:00","hol":"only"}""", "2026-10-05T08:00:00"))
+    }
+    @Test fun words() {
+        assertTrue(Fits.ok(JSONObject("""{"t":"voice","text":"good night | sleep well"}"""), "voice", mapOf("text" to "Hey, sleep well now"))); assertFalse(Fits.ok(JSONObject("""{"t":"voice","text":"good night"}"""), "voice", mapOf("text" to "good morning")))
+    }
+
     private class Fake(val flows: Map<String, JSONObject> = emptyMap()) : Host {
         val did = ArrayList<String>(); val kept = HashMap<String, String>(); var slept = 0L; var at = ZonedDateTime.of(2026, 12, 25, 12, 0, 0, 0, ZoneId.of("Europe/Berlin"))
         override fun live(name: String) = if (name == "battery") "42" else null

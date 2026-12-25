@@ -20,6 +20,21 @@ const READY = [
   { name: "Shopping list", icon: "🛒", color: "#0B7285", about: "Asks what you need and keeps it in a list", when: [], steps: [{ k: "ask", what: "text", title: "What do you need?", save: "thing", must: true }, { k: "set", name: "shopping", value: "{= default(shopping, '') + (len(shopping) > 0 ? '\n' : '') + thing}", keep: true }, { k: "toast", text: "{= count(shopping)} things on the list" }] },
   { name: "Where did I park?", icon: "🅿️", color: "#5F3DC4", about: "Remembers the spot when the car's Bluetooth disconnects", when: [{ t: "bt", on: "disconnect", name: "my car" }], steps: [{ k: "locate", how: "best" }, { k: "set", name: "car", value: "{map}", keep: true }, { k: "notify", title: "Parking spot saved", text: "Within {accuracy} m, at {time}", how: "silent" }] },
   { name: "Read messages out loud", icon: "🎧", color: "#C2255C", about: "While headphones are on, new notifications are read to you", when: [{ t: "notif", title: "", text: "", app: "" }], only: [{ c: "val", a: "{headphones}", op: "is", b: "true" }], steps: [{ k: "say", text: "{trigger_title}: {= part(trigger_text, 1, 200)}" }] },
+  { name: "Glucose in the status bar", icon: "🩸", color: "#C2255C", about: "A live chip with each new value from Gluco. It goes away when no new one comes",
+    when: [{ t: "glucose", what: "any" }], steps: [{ k: "chip", id: "glucose", short: "{glucose} {glucose_arrow}", title: "{glucose} {glucose_unit} {glucose_arrow}", text: "At {time}, {glucose_rate} per minute. Insulin on board: {= default(insulin_active, '–')} U", clock: "none", secs: 900, color: "#C2255C", float: "auto" }] },
+  { name: "Glucose is falling", icon: "📉", color: "#E8590C", about: "Says it early when it falls fast. Not a replacement for Gluco's alarms",
+    when: [{ t: "glucose", what: "falls", rate: 2 }], steps: [{ k: "notify", title: "{glucose_last} {glucose_unit} and falling", text: "{glucose_rate} per minute. Keep an eye on it.", how: "loud", id: "falling" }, { k: "vibrate", pattern: "200,100,200" }] },
+  { name: "How is my glucose?", icon: "🗣️", color: "#862E9C", about: "Says the value, how old it is and the insulin on board", when: [], steps: [{ k: "if", conds: [{ a: "{glucose}", op: "filled" }], then: [{ k: "say", text: "Your glucose is {glucose}. {glucose_rate} per minute. The value is {glucose_age} minutes old." }], else: [{ k: "say", text: "There is no recent glucose value." }] }, { k: "if", conds: [{ a: "{insulin_active}", op: "filled" }], then: [{ k: "say", text: "{insulin_active} units of insulin are on board." }], else: [] }] },
+  { name: "Sensor ends soon", icon: "🩹", color: "#0B7285", about: "Reminds you in the morning when the sensor ends within a day", when: [{ t: "time", at: "08:00" }], only: [{ c: "val", a: "{sensor_hours}", op: "filled" }, { c: "val", a: "{sensor_hours}", op: "lt", b: "24" }], steps: [{ k: "notify", title: "The sensor ends in {sensor_hours} hours", text: "Have a new one ready.", how: "loud" }] },
 ];
-if (typeof module !== "undefined") module.exports = READY; else root.READY = READY;
+// Ready-made screens, by the button "New screen"
+const SCREENS = [
+  { name: "Diabetes", about: "The value, the last hours as a curve, insulin, sensor and pump", pages: 1, items: [
+    { k: "text", text: "{glucose} {glucose_arrow}", size: "xl", w: "3", align: "left" }, { k: "text", text: "{glucose_unit}\n{glucose_age} min", size: "s", w: "1", align: "right" },
+    { k: "chart", text: "Last five hours", value: "{glucose_curve}", low: "{= glucose_unit = 'mmol/L' ? 3.9 : 70}", high: "{= glucose_unit = 'mmol/L' ? 10 : 180}", w: "4" },
+    { k: "gauge", text: "In range, percent", value: "{glucose_in_range}", max: "100", w: "2", color: "#2B8A3E" }, { k: "gauge", text: "Insulin left, units", value: "{insulin_left}", max: "200", w: "2", color: "#1971C2" },
+    { k: "text", text: "Insulin on board: {= default(insulin_active, '–')} U\nRate: {= default(insulin_rate, '–')} U/h\nToday: {= default(insulin_today, '–')} U", size: "m", w: "4", align: "left" },
+    { k: "text", text: "Sensor: {= default(sensor_hours, '–')} h left. Pump battery: {= default(pump_battery, '–')} %", size: "s", w: "4", align: "left" }] },
+];
+READY.SCREENS = SCREENS; if (typeof module !== "undefined") module.exports = READY; else root.READY = READY;
 })(typeof window !== "undefined" ? window : globalThis);

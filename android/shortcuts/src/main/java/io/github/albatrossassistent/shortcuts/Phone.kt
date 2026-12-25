@@ -70,13 +70,15 @@ object Phone : Host {
     override fun setGlobal(name: String, value: String?) { val was = Store.get(name); if (was == value) return; Store.set(name, value); Engine.event("var", mapOf("name" to name, "value" to (value ?: ""), "before" to (was ?: ""))); Home.refresh(c) }
     override fun place(id: String) = Places.at(id)
     override fun flow(id: String) = Store.flow(id)
+    override fun holiday(d: LocalDate) = DayOff.on(d)
+    override fun plug(c: JSONObject) = Plug.ask(this.c, c)
     override fun now(): ZonedDateTime = ZonedDateTime.now()
     override fun sleep(ms: Long) = Thread.sleep(ms)
 
     // ---------- values ----------
     /** the names the page lists under Data, with what they are now */
     val LIVE = listOf("time", "date", "weekday", "hour", "minute", "battery", "charging", "battery_temp", "network", "wifi", "ip", "airplane", "bluetooth", "headphones", "screen", "locked", "app", "app_name", "volume", "volume_ring", "ringer", "dnd", "brightness", "dark",
-        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android")
+        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving") + Sugar.NAMES
 
     override fun live(name: String): String? = try { value(name) } catch (_: Exception) { "" }
     private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.getDefault()).format(ZonedDateTime.now())
@@ -115,7 +117,8 @@ object Phone : Host {
         "storage_free" -> gb(StatFs(Environment.getDataDirectory().path).availableBytes)
         "memory_free" -> gb(android.app.ActivityManager.MemoryInfo().also { sys<android.app.ActivityManager>().getMemoryInfo(it) }.availMem)
         "uptime" -> "${SystemClock.elapsedRealtime() / 3600_000} h"; "phone" -> Build.MODEL; "android" -> Build.VERSION.RELEASE
-        else -> null
+        "holiday" -> DayOff.on(LocalDate.now()); "moving" -> Moving.now()
+        else -> if (n in Sugar.NAMES) Gluco.value(c, n) else null
     }
     fun appName(p: String): String = try { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(p, 0)).toString() } catch (_: Exception) { p }
     @SuppressLint("MissingPermission") fun lastPlace(): Location? { if (!Allow.has(c, "location")) return null; val m = sys<LocationManager>(); return m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } }
@@ -136,8 +139,10 @@ object Phone : Host {
     }
 
     // ---------- steps ----------
-    fun toast(s: String) { ui.post { Toast.makeText(c, s.take(300), Toast.LENGTH_LONG).show() } }
-    private fun need(what: String, name: String) { if (!Allow.has(c, what)) throw Problem("Allow “$name” first (Settings, What it may do)") }
+    fun toast(s: String) = show(Lang.t(s))
+    /** the user's own words, never translated */
+    fun show(t: String) { ui.post { Toast.makeText(c, t.take(300), Toast.LENGTH_LONG).show() } }
+    fun need(what: String, name: String) { if (!Allow.has(c, what)) throw Problem("Allow “$name” first (Settings, What it may do)") }
     private fun open(i: Intent) {
         if (Engine.visible == 0) need("overlay", "Show over other apps")                 // Android stops apps in the background from opening something otherwise
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { throw Problem("No app on this phone can open that") } catch (_: SecurityException) { throw Problem("Android doesn't let this app open that") }
@@ -155,7 +160,7 @@ object Phone : Host {
             "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).put("ask", kind).put("preset", run.str(s, "preset"))
                     .put("options", org.json.JSONArray(run.str(s, "options").split("\n").map { it.trim() }.filter { it.isNotEmpty() })), run.num(s, "secs", 0.0), run)
                 run.vars["ok"] = yes(r != null && !r.optBoolean("cancel")); if (r != null && !r.optBoolean("cancel")) run.put(save.ifEmpty { "answer" }, r.optString("v")) else if (s.optBoolean("must")) throw Stopped() else run.put(save.ifEmpty { "answer" }, "") }
-            "toast" -> toast(run.str(s, "text"))
+            "toast" -> show(run.str(s, "text"))
             "chip" -> { need("notifications", "Notifications"); Live.chip(c, run.name, s, run) }
             "chipoff" -> Live.chipOff(c, run.str(s, "id").ifBlank { run.name })
             "screen" -> Pop.screen(c, s.optString("screen"), s.optString("as", "full"), s.optBoolean("lock"))
@@ -188,6 +193,15 @@ object Phone : Host {
             "nav" -> (Access.me ?: throw Problem("Switch on “Moonbase Shortcuts” under Accessibility first")).go(s.optString("what", "home"))
             "tap" -> { val t = run.str(s, "text"); val end = System.currentTimeMillis() + 5000               // a page that was just opened needs a moment
                 while (!(Access.me ?: throw Problem("Switch on “Moonbase Shortcuts” under Accessibility first")).tap(t)) { if (t.isBlank() || System.currentTimeMillis() > end) throw Problem("“$t” isn't on the screen"); if (run.stopped) throw Stopped(); Thread.sleep(300) } }
+            "swipe" -> gesture(s, run)
+            "wallpaper" -> More.wallpaper(c, s, run)
+            "photo" -> keep(Capture.ask(c, JSONObject().put("mode", "photo").put("lens", s.optString("lens", "back")).put("secs", run.num(s, "secs", 2.0)).put("name", run.str(s, "name")).put("gallery", s.optBoolean("gallery")), run, ::open).ifEmpty { throw Problem("No photo was taken") })
+            "record" -> keep(Capture.ask(c, JSONObject().put("mode", "record").put("secs", run.num(s, "secs", 60.0)).put("name", run.str(s, "name")).put("gallery", s.optBoolean("gallery")), run, ::open).ifEmpty { throw Problem("Nothing was recorded") })
+            "listen" -> { val t = Capture.ask(c, JSONObject().put("mode", "speech").put("title", run.str(s, "title")).put("lang", s.optString("lang")), run, ::open); run.vars["ok"] = yes(t.isNotEmpty()); run.put(save.ifEmpty { "answer" }, t) }
+            "smssend" -> More.sms(c, run.str(s, "number"), run.str(s, "text"), run)
+            "contact" -> More.contact(c, run.str(s, "name"), run, save)
+            "plugin" -> Plug.fire(c, s, run)
+            "js" -> Script.run(c, s.optString("code"), run, save)
             "clearnotif" -> { need("notifaccess", "Read notifications"); Notes.clear(s.optString("app"), run.str(s, "text")) }
             "intent" -> intent(s, run)
             "tile" -> {}
@@ -203,6 +217,13 @@ object Phone : Host {
             "pcwake" -> wake()
             else -> throw Problem("This version doesn't know the step “$k”. Update the app.")
         }
+    }
+    /** taps, holds and swipes; positions in percent of the screen */
+    private fun gesture(s: JSONObject, run: Run) {
+        val a = Access.me ?: throw Problem("Switch on “Moonbase Shortcuts” under Accessibility first"); fun p(k: String, d: Double) = run.num(s, k, d).coerceIn(0.0, 100.0)
+        val ok = when (s.optString("what", "up")) { "up" -> a.draw(50.0, 75.0, 50.0, 25.0, 250); "down" -> a.draw(50.0, 25.0, 50.0, 75.0, 250); "left" -> a.draw(85.0, 50.0, 15.0, 50.0, 250); "right" -> a.draw(15.0, 50.0, 85.0, 50.0, 250)
+            "tap" -> a.draw(p("x", 50.0), p("y", 50.0), null, null, 60); "hold" -> a.draw(p("x", 50.0), p("y", 50.0), null, null, 900); else -> a.draw(p("x", 50.0), p("y", 75.0), p("x2", 50.0), p("y2", 25.0), run.num(s, "ms", 300.0).toLong().coerceIn(30, 10_000)) }
+        if (!ok) throw Problem("Android didn't do that")
     }
     private fun filled(s: JSONObject, k: String, run: Run) = org.json.JSONArray(Run.list(s.optJSONArray(k)).map { JSONObject().put("text", run.str(it, "text")).put("flow", it.optString("flow")) })
     private fun <T> onMain(f: () -> T): T { if (Looper.myLooper() == Looper.getMainLooper()) return f(); var r: Result<T>? = null; val l = CountDownLatch(1); ui.post { r = runCatching(f); l.countDown() }; l.await(10, TimeUnit.SECONDS); return (r ?: throw Problem("The phone was too busy")).getOrThrow() }

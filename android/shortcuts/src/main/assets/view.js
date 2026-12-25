@@ -5,6 +5,7 @@
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const okColor = (c) => /^#[0-9a-f]{6}$/i.test(c || "") ? c : "";
 const ink = (c) => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 165 ? "#111" : "#fff"; };
+let word = (s) => s;                                                                  // the fixed words in the phone's language
 const num = (s) => { const n = parseFloat(String(s).replace(",", ".")); return isFinite(n) ? n : 0; };
 
 function popup(d, done) {
@@ -13,16 +14,29 @@ function popup(d, done) {
   const bs = el("div", "bs"), add = (t, main, f) => { const b = el("button", main ? "main" : "", t); if (main) { b.style.background = col; b.style.color = ink(col); } b.onclick = f; bs.append(b); };
   if (d.ask === "text" || d.ask === "number") {
     field = el("input", "in1"); field.value = d.preset || ""; if (d.ask === "number") field.inputMode = "decimal"; field.setAttribute("aria-label", d.title || "Answer"); box.append(field);
-    const ok = () => done({ v: field.value }); field.onkeydown = (e) => { if (e.key === "Enter") ok(); }; add("Cancel", false, () => done({ cancel: true })); add("OK", true, ok);
-  } else if (d.ask === "list") { const o = el("div", "opts"); for (const t of d.options || []) { const b = el("button", "", t); b.onclick = () => done({ v: t }); o.append(b); } box.append(o); add("Cancel", false, () => done({ cancel: true })); }
-  else if (d.ask === "yesno") { add("No", false, () => done({ v: "no" })); add("Yes", true, () => done({ v: "yes" })); }
+    const ok = () => done({ v: field.value }); field.onkeydown = (e) => { if (e.key === "Enter") ok(); }; add(word("Cancel"), false, () => done({ cancel: true })); add("OK", true, ok);
+  } else if (d.ask === "list") { const o = el("div", "opts"); for (const t of d.options || []) { const b = el("button", "", t); b.onclick = () => done({ v: t }); o.append(b); } box.append(o); add(word("Cancel"), false, () => done({ cancel: true })); }
+  else if (d.ask === "yesno") { add(word("No"), false, () => done({ v: "no" })); add(word("Yes"), true, () => done({ v: "yes" })); }
   else { const l = (d.buttons || []).filter((b) => b.text); if (!l.length) add("OK", true, () => done({ v: "OK" })); l.forEach((b, i) => add(b.text, i === 0, () => done({ v: b.text, flow: b.flow || "" }))); }
   box.append(bs); return { box, focus: () => field && field.focus() };
 }
 
-/** api: fill([texts]) → [texts], set(name, value), run(flow, item), close() */
+/** numbers as a line, with a band for the good range */
+function chart(box, col) {
+  const N = "http://www.w3.org/2000/svg", mk = (tag, a) => { const e = document.createElementNS(N, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
+  const g = mk("svg", { viewBox: "0 0 300 110", preserveAspectRatio: "none", "aria-hidden": "true" }), band = mk("rect", { x: 0, width: 300, rx: 6, class: "band" }), p = mk("path", { fill: "none", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }), t = el("div", "g-label ends"), a = el("span"), b = el("span"); p.style.stroke = col || "var(--blue)"; g.append(band, p); t.append(a, b); box.append(g, t);
+  return (text, low, high) => { const l = text.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).map(num), r = high > low; if (l.length < 2) { p.setAttribute("d", ""); band.setAttribute("height", 0); a.textContent = ""; b.textContent = "–"; return; }
+    let lo = Math.min(...l), hi = Math.max(...l); a.textContent = lo + " – " + hi; b.textContent = l[l.length - 1]; if (r) { lo = Math.min(lo, low); hi = Math.max(hi, high); } if (hi - lo < 1e-9) { hi++; lo--; } const y = (v) => 104 - (v - lo) / (hi - lo) * 98;
+    band.setAttribute("y", r ? y(high) : 0); band.setAttribute("height", r ? y(low) - y(high) : 0); p.setAttribute("d", l.map((v, i) => (i ? "L" : "M") + (4 + i * 292 / (l.length - 1)).toFixed(1) + " " + y(v).toFixed(1)).join("")); };
+}
+
+/** api: fill([texts]) → [texts], set(name, value), run(flow, item), close(); page: the one to begin with, turned(n): another page is shown */
 function screen(s, api) {
-  const grid = el("div", "grid"), live = []; let held = null;
+  const pages = Math.max(1, Math.min(9, num(s.pages) || 1)), wrap = el("div", "pages"), grids = Array.from({ length: pages }, () => el("div", s.free ? "free" : "grid")), live = [], boxes = []; let held = null, cur = Math.min(pages - 1, api.page || 0);
+  const fit = () => { if (s.free) for (const g of grids) if (!g.hidden) g.style.height = Math.max(120, ...[...g.children].map((b) => b.offsetTop + b.offsetHeight)) + "px"; };
+  const dots = el("div", "dots"), show = (n) => { cur = n; grids.forEach((g, i) => { g.hidden = i !== n; }); [...dots.children].forEach((b, i) => { b.className = i === n ? "on" : ""; b.setAttribute("aria-current", i === n ? "page" : "false"); }); fit(); };
+  wrap.append(...grids); if (pages > 1) { for (let i = 0; i < pages; i++) { const b = el("button", "", String(i + 1)); b.setAttribute("aria-label", word("Page") + " " + (i + 1)); b.onclick = () => { show(i); if (api.turned) api.turned(i); }; dots.append(b); } wrap.append(dots);
+    if (!api.still) { let x = 0, y = 0; wrap.addEventListener("touchstart", (e) => { x = e.target.closest('input[type="range"]') ? NaN : e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true }); wrap.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; if (Math.abs(dx) > 60 && Math.abs(dy) < 50) { const n = cur + (dx < 0 ? 1 : -1); if (n >= 0 && n < pages) show(n); } }, { passive: true }); } }
   const at = (t, f) => { live.push([String(t == null ? "" : t), f, null]); };
   for (const it of s.items || []) {
     const w = "w" + ([1, 2, 3, 4].includes(+it.w) ? it.w : 4), c = okColor(it.color), box = el("div", w + " g-" + it.k), go = (item) => { if (it.flow) api.run(it.flow, item || ""); };
@@ -36,13 +50,15 @@ function screen(s, api) {
       if (it.k === "bar") { const l = el("div", "g-label"), t = el("span"), v = el("b"), tr = el("div", "tr"), i = el("i"); if (c) i.style.background = c; tr.append(i); l.append(t, v); box.append(l, tr); at(it.text, (x) => { t.textContent = x; }); draw = () => { v.textContent = val; i.style.width = Math.max(0, Math.min(100, num(val) / (max || 1) * 100)) + "%"; }; }
       else { const N = "http://www.w3.org/2000/svg", g = document.createElementNS(N, "svg"), arc = (col) => { const p = document.createElementNS(N, "circle"); for (const [k, x] of Object.entries({ cx: 50, cy: 50, r: 42, fill: "none", "stroke-width": 9, "stroke-linecap": "round", transform: "rotate(-90 50 50)" })) p.setAttribute(k, x); p.style.stroke = col; g.append(p); return p; }; g.setAttribute("viewBox", "0 0 100 100"); arc("var(--soft)"); const p = arc(c || "var(--blue)"), v = document.createElementNS(N, "text"); v.setAttribute("x", 50); v.setAttribute("y", 58); v.setAttribute("text-anchor", "middle"); g.append(v); const t = el("div", "g-label"); t.style.justifyContent = "center"; box.append(g, t); at(it.text, (x) => { t.textContent = x; }); draw = () => { const f = Math.max(0, Math.min(1, num(val) / (max || 1))); v.textContent = val.slice(0, 6); p.style.strokeDasharray = `${f * 263.9} 263.9`; p.style.visibility = f > 0 ? "" : "hidden"; }; }
       at(it.value, (x) => { val = x; draw(); }); at(it.max || "100", (x) => { max = num(x) || 100; draw(); }); }
+    else if (it.k === "chart") { const t = el("div", "g-label"), d = { v: "", low: 0, high: 0 }; box.append(t); const draw = chart(box, c), go2 = () => draw(d.v, d.low, d.high); at(it.text, (x) => { t.textContent = x; }); at(it.low, (x) => { d.low = num(x); go2(); }); at(it.high, (x) => { d.high = num(x); go2(); }); at(it.value, (x) => { d.v = x; go2(); }); }
     else if (it.k === "list") at(it.list, (x) => { box.replaceChildren(...x.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 200).map((l) => { const b = el(it.flow ? "button" : "div", "", l); if (it.flow) b.onclick = () => go(l); return b; })); });
     else if (it.k === "image") { const i = el("img"); i.alt = ""; box.append(i); at(it.url, (x) => { if (/^https:\/\//i.test(x)) { if (i.src !== x) i.src = x; i.hidden = false; } else i.hidden = true; }); }
     else if (it.k === "space") box.style.height = Math.max(0, Math.min(400, num(it.h))) + "px"; else continue;
-    grid.append(box);
+    if (s.free) { box.style.left = Math.max(0, Math.min(95, num(it.x))) + "%"; box.style.top = Math.max(0, Math.min(4000, num(it.y))) + "px"; box.style.width = Math.max(5, Math.min(100, num(it.pw) || 50)) + "%"; }
+    boxes.push([box, it]); grids[Math.min(pages - 1, Math.max(0, num(it.p)))].append(box);
   }
-  const refresh = () => { let r; try { r = api.fill(live.map((l) => l[0])); } catch { return; } live.forEach((l, i) => { if (r[i] !== l[2]) { l[2] = r[i]; l[1](String(r[i])); } }); };
-  refresh(); return { grid, refresh };
+  const refresh = () => { let r; try { r = api.fill(live.map((l) => l[0])); } catch { return; } live.forEach((l, i) => { if (r[i] !== l[2]) { l[2] = r[i]; l[1](String(r[i])); } }); fit(); };
+  show(cur); refresh(); return { grid: wrap, refresh, boxes, fit };
 }
 root.View = { popup, screen, el };
 
@@ -50,13 +66,13 @@ root.View = { popup, screen, el };
 const V = root.V, page = document.getElementById("page");
 if (V && page) {
   document.documentElement.classList.toggle("light", V.light());
-  const d = JSON.parse(V.def()), full = d.as === "full"; let size = () => {};
+  const d = JSON.parse(V.def()), W = JSON.parse(V.words()); word = (s) => W[s] || s; const full = d.as === "full"; let size = () => {};
   if (d.kind === "popup") { const p = popup(d, (r) => V.done(JSON.stringify(r))); page.append(p.box); setTimeout(p.focus, 250); }
   else if (d.screen) {
     const close = () => V.done("{}"), s = screen(d.screen, { fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close });
-    const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", "Close"); x.onclick = close;
+    const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", word("Close")); x.onclick = close;
     if (full) { page.className = "full"; if (okColor(d.screen.color)) { page.style.background = d.screen.color; if (ink(d.screen.color) === "#fff") document.documentElement.classList.remove("light"); else document.documentElement.classList.add("light"); } page.append(x, s.grid); }
-    else { const c = el("div", "card" + (d.as === "float" ? " float" : "")); c.append(x, s.grid); page.append(c); }
+    else { const c = el("div", "card" + (d.as === "float" ? " float" : "")); c.append(x, s.grid); page.append(c); } s.fit();
     setInterval(() => { if (!document.hidden) { s.refresh(); size(); } }, 1000);
   }
   if (!full) { let was = 0; size = () => { const h = Math.ceil(page.scrollHeight) + 2; if (h !== was && h > 10) V.size(was = h); }; new ResizeObserver(size).observe(page); size(); }

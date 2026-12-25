@@ -18,7 +18,8 @@ import java.util.concurrent.Executors
 import kotlin.math.min
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); Engine.begin(this) }
+    /** the step "Script" has a process of its own (Script.kt): nothing of the engine starts there */
+    override fun onCreate() { super.onCreate(); if (!ScriptService.here()) Engine.begin(this) }
 }
 
 /** What the user made (shortcuts, screens, places) and the variables that stay: files only this app can read. Nothing is sent anywhere. */
@@ -72,7 +73,7 @@ object Engine {
     fun isRunning(id: String) = running.containsKey(id)
 
     /** after a change: what has to be watched, the clock, the places, what the home screen shows */
-    fun refresh() { soon { tick() ; Watcher.sync(app); Places.sync(app); Home.refresh(app) } }
+    fun refresh() { soon { tick() ; Watcher.sync(app); Places.sync(app); Moving.sync(app); Gluco.look(app); Home.refresh(app) } }
     fun save(json: String) { tick(); Store.save(json); prefs().edit().putLong("checked", System.currentTimeMillis()).apply(); refresh() }
 
     private fun live() = Store.flows().filter { it.optBoolean("on", true) }
@@ -87,7 +88,8 @@ object Engine {
         "place" to { e -> (if (e["on"] == "leave") "left " else "arrived at ") + e["name"] }, "kind" to { e -> (if (e["on"] == "leave") "left a " else "at a ") + e["id"] },
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
         "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
-        "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" })
+        "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },
+        "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" })
 
     fun start(id: String, via: String, vars: Map<String, String> = emptyMap()): Boolean { val f = Store.flow(id) ?: return false; start(f, via, vars, false); return true }
     /** auto: started by a trigger, so "only if" counts; by hand it always runs */
@@ -103,7 +105,7 @@ object Engine {
             later.postDelayed({ if (running[id] === run) Watcher.sync(app) }, 2000)      // a longer one: Android must not end the app meanwhile
             try { run.go(); Store.note(name, via, true, "") }
             catch (_: Stopped) { Store.note(name, via, true, "Stopped") }
-            catch (e: Throwable) { Store.note(name, via, false, e.message ?: e.javaClass.simpleName); if (visible > 0 || !auto) Phone.toast("$name: ${e.message}") }
+            catch (e: Throwable) { Store.note(name, via, false, e.message ?: e.javaClass.simpleName); if (visible > 0 || !auto) Phone.show("$name: ${Lang.t(e.message ?: "")}") }
             finally { running.remove(id, run); if (lock.isHeld) lock.release(); Watcher.sync(app); Home.refresh(app) }
         }
     }
@@ -118,13 +120,13 @@ object Engine {
 
     @Synchronized fun tick() {
         val now = ZonedDateTime.now(); val was = prefs().getLong("checked", 0L).let { if (it == 0L || it > now.toInstant().toEpochMilli()) now else java.time.Instant.ofEpochMilli(it).atZone(now.zone) }
-        val clock = triggers().filter { it.second.optString("t") in Clock.KINDS }; val h = if (clock.any { it.second.optString("t") == "sun" }) here() else null
+        val clock = triggers().filter { it.second.optString("t") in Clock.KINDS }; DayOff.prepare(); val off = { d: java.time.LocalDate -> DayOff.on(d).isNotEmpty() }; val h = if (clock.any { it.second.optString("t") == "sun" }) here() else null
         prefs().edit().putLong("checked", now.toInstant().toEpochMilli()).commit()
         var next: ZonedDateTime? = null; val due = LinkedHashMap<String, JSONObject>()
         for ((f, t) in clock) {
             // due since the last look, and not more than 10 minutes ago (the phone was off or asleep): run it now, once
-            var n = Clock.next(t, if (was.isBefore(now.minusMinutes(10))) now.minusMinutes(10) else was, h) ?: continue
-            if (!n.isAfter(now)) { due[f.optString("id")] = f; n = Clock.next(t, now, h) ?: continue }
+            var n = Clock.next(t, if (was.isBefore(now.minusMinutes(10))) now.minusMinutes(10) else was, h, off) ?: continue
+            if (!n.isAfter(now)) { due[f.optString("id")] = f; n = Clock.next(t, now, h, off) ?: continue }
             if (next == null || n.isBefore(next)) next = n
         }
         val cal = calendar(was, now, due); if (cal != null && (next == null || cal.isBefore(next))) next = cal

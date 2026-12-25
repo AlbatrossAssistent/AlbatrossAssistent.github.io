@@ -47,7 +47,9 @@ open class MainActivity : Activity() {
 
     private var saving = ""
     @Deprecated("the plain Activity has nothing newer") override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code == 3) { if (result == RESULT_OK && data != null) got("plug", try { val b = data.getBundleExtra(Plug.BUNDLE) ?: Bundle(); JSONObject().put("bundle", Plug.text(b)).put("blurb", (data.getStringExtra(Plug.BLURB) ?: "").take(200)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "This plug-in's settings can't be kept") }); return }
         val u = data?.data; if (result != RESULT_OK || u == null) return
+        if (code == 4) { Engine.soon { try { val f = More.file("", "picture", ".jpg"); contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { o -> val b = ByteArray(65536); var n = 0L; while (true) { val r = i.read(b); if (r < 0) break; n += r; if (n > 60_000_000) throw Problem("That picture is too big"); o.write(b, 0, r) } } }; if (More.picture(f, 200) == null) { f.delete(); throw Problem("That isn't a picture") }; got("pic", JSONObject().put("name", f.name)) } catch (e: Exception) { got("pic", JSONObject().put("error", e.message ?: "That file couldn't be read")) } }; return }
         if (code == 1) try { contentResolver.openOutputStream(u, "wt")!!.use { it.write(saving.toByteArray()) }; Phone.toast("Saved") } catch (_: Exception) { Phone.toast("It couldn't be saved there") }
         if (code == 2) try { val t = contentResolver.openInputStream(u)!!.use { i -> val b = i.readNBytesOld(8_000_000); String(b) }; got("file", JSONObject.quote(t)) } catch (_: Exception) { Phone.toast("That file couldn't be read") }
     }
@@ -79,7 +81,7 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun copy(t: String) = runOnUiThread { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Shortcuts", t)) }
         @JavascriptInterface fun pin(id: String) = runOnUiThread { if (!Home.pin(this@MainActivity, id)) Phone.toast("This home screen doesn't take icons from apps") }
         @JavascriptInterface fun addTile(n: Int) = runOnUiThread { Home.addTile(this@MainActivity, n) }
-        @JavascriptInterface fun phone(): String = JSONObject().put("sdk", Build.VERSION.SDK_INT).put("chips", Live.chips(c)).put("nfc", NfcAdapter.getDefaultAdapter(c) != null).put("watching", Watcher.running()).put("version", Update.version(c)).put("update", Update.json()).put("pc", Engine.prefs().getString("pcname", "")).put("pcset", !Engine.prefs().getString("pc", "").isNullOrEmpty()).put("pkg", packageName).toString()
+        @JavascriptInterface fun phone(): String = JSONObject().put("sdk", Build.VERSION.SDK_INT).put("holiday", DayOff.on(java.time.LocalDate.now())).put("chips", Live.chips(c)).put("nfc", NfcAdapter.getDefaultAdapter(c) != null).put("watching", Watcher.running()).put("version", Update.version(c)).put("update", Update.json()).put("pc", Engine.prefs().getString("pcname", "")).put("pcset", !Engine.prefs().getString("pc", "").isNullOrEmpty()).put("pkg", packageName).toString()
         @JavascriptInterface fun nfc() = runOnUiThread { NfcAdapter.getDefaultAdapter(this@MainActivity)?.enableReaderMode(this@MainActivity, { t: Tag -> got("nfc", JSONObject.quote(hex(t))); runOnUiThread { NfcAdapter.getDefaultAdapter(this@MainActivity)?.disableReaderMode(this@MainActivity) } }, 0x1F, null) }
 
         /** the PC: the code stays in this app's own storage */
@@ -93,6 +95,11 @@ open class MainActivity : Activity() {
 
         @JavascriptInterface fun export(name: String, json: String) { saving = json; runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), 1) } } }
         @JavascriptInterface fun import() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) }; Unit }
+        @JavascriptInterface fun pickPic() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 4) }; Unit }
+        @JavascriptInterface fun plugs(cond: Boolean): String = Plug.list(c, cond).toString()
+        @JavascriptInterface fun plugEdit(cond: Boolean, pkg: String, cls: String, bundle: String, blurb: String) = runOnUiThread { @Suppress("DEPRECATION") try { startActivityForResult(Intent(if (cond) Plug.EDIT_IF else Plug.EDIT).setClassName(pkg, cls).putExtra(Plug.CRUMB, "Moonbase Shortcuts").also { if (bundle.isNotEmpty()) it.putExtra(Plug.BUNDLE, Plug.bundle(bundle)).putExtra(Plug.BLURB, blurb) }, 3) } catch (_: Exception) { Phone.toast("The app of this plug-in is gone") } }
+        @JavascriptInterface fun speak() = runOnUiThread { startActivity(Intent(this@MainActivity, SpeakActivity::class.java)) }
+        @JavascriptInterface fun lang(): String = Lang.code()
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
         @JavascriptInterface fun checkUpdate() = Update.check(c, true)
         @JavascriptInterface fun update() = runOnUiThread { Update.install(this@MainActivity) }
@@ -108,7 +115,7 @@ open class MainActivity : Activity() {
 /** choosing what a new widget shows */
 class WidgetActivity : MainActivity() {
     private val id by lazy { intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) }
-    override val hash: String get() = "&widget=" + when (AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className) { InfoWidget::class.java.name -> "info"; else -> "one" }
+    override val hash: String get() = "&widget=" + when (AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className) { InfoWidget::class.java.name -> "info"; SugarWidget::class.java.name -> "sugar"; ScreenWidget::class.java.name -> "screen"; else -> "one" }
     override fun onCreate(b: Bundle?) { super.onCreate(b); setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); if (id == AppWidgetManager.INVALID_APPWIDGET_ID) finish() }
     override fun back() = finish()
     override fun widgetDone(j: String) { Home.configure(applicationContext, id, j); setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); finish() }

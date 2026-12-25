@@ -56,6 +56,16 @@ class Access : AccessibilityService() {
             "lock" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_LOCK_SCREEN else throw Problem("Locking needs Android 9"); "screenshot" -> if (Build.VERSION.SDK_INT >= 28) GLOBAL_ACTION_TAKE_SCREENSHOT else throw Problem("Screenshots need Android 9"); else -> GLOBAL_ACTION_HOME }
         if (!performGlobalAction(a)) throw Problem("Android didn't do that")
     }
+    /** draws a line (or holds a spot) in percent of the screen and waits until it is done */
+    fun draw(x: Double, y: Double, x2: Double?, y2: Double?, ms: Long): Boolean {
+        val m = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(it) }
+        fun w(v: Double) = (v / 100 * (m.widthPixels - 1)).toFloat()
+        fun h(v: Double) = (v / 100 * (m.heightPixels - 1)).toFloat()
+        val path = android.graphics.Path().apply { moveTo(w(x), h(y)); if (x2 != null && y2 != null) lineTo(w(x2), h(y2)) }; val done = java.util.concurrent.CountDownLatch(1); var ok = false
+        val back = object : GestureResultCallback() { override fun onCompleted(g: android.accessibilityservice.GestureDescription?) { ok = true; done.countDown() }; override fun onCancelled(g: android.accessibilityservice.GestureDescription?) = done.countDown() }
+        if (!dispatchGesture(android.accessibilityservice.GestureDescription.Builder().addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, ms)).build(), back, android.os.Handler(android.os.Looper.getMainLooper()))) return false
+        done.await(ms + 3000, java.util.concurrent.TimeUnit.MILLISECONDS); return ok
+    }
     fun tap(t: String): Boolean {
         if (t.isBlank()) return false
         val l = rootInActiveWindow?.findAccessibilityNodeInfosByText(t) ?: return false

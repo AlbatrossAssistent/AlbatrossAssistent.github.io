@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** What Android lets the app do. Nothing is asked for before a shortcut needs it. */
 object Allow {
-    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure")
+    val ALL = listOf("notifications", "location", "bglocation", "overlay", "usage", "notifaccess", "access", "policy", "settings", "exact", "battery", "bluetooth", "phone", "calendar", "activity", "secure", "gluco", "btnear", "camera", "mic", "contacts", "sms")
     private fun g(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -39,6 +39,9 @@ object Allow {
         "calendar" -> g(c, Manifest.permission.READ_CALENDAR)
         "activity" -> Build.VERSION.SDK_INT < 29 || g(c, Manifest.permission.ACTIVITY_RECOGNITION)
         "secure" -> g(c, Manifest.permission.WRITE_SECURE_SETTINGS)
+        "gluco" -> Gluco.ok(c)
+        "btnear" -> if (Build.VERSION.SDK_INT >= 31) g(c, Manifest.permission.BLUETOOTH_SCAN) else g(c, Manifest.permission.ACCESS_FINE_LOCATION)
+        "camera" -> g(c, Manifest.permission.CAMERA); "mic" -> g(c, Manifest.permission.RECORD_AUDIO); "contacts" -> g(c, Manifest.permission.READ_CONTACTS); "sms" -> g(c, Manifest.permission.SEND_SMS)
         else -> true
     }
     fun json(c: Context): JSONObject { val j = JSONObject(); for (a in ALL) j.put(a, has(c, a)); return j }
@@ -68,6 +71,13 @@ object Allow {
             "phone" -> q(Manifest.permission.READ_PHONE_STATE)
             "calendar" -> q(Manifest.permission.READ_CALENDAR)
             "activity" -> if (Build.VERSION.SDK_INT >= 29) q(Manifest.permission.ACTIVITY_RECOGNITION)
+            // nothing to ask for: Gluco has to be on the phone, and both apps have to come from the same place
+            "gluco" -> { val p = Gluco.pkg(a); val i = p?.let { a.packageManager.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/tag/android-app")); runCatching { a.startActivity(i) } }
+            "btnear" -> if (Build.VERSION.SDK_INT >= 31) q(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else ask(a, "location")
+            "camera" -> q(Manifest.permission.CAMERA)
+            "mic" -> q(Manifest.permission.RECORD_AUDIO)
+            "contacts" -> q(Manifest.permission.READ_CONTACTS)
+            "sms" -> q(Manifest.permission.SEND_SMS)
             "restricted" -> page(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)
         }
     }

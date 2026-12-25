@@ -1,0 +1,48 @@
+package io.github.albatrossassistent.shortcuts
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import org.json.JSONObject
+
+/**
+ * Diabetes values from the Gluco app on this phone, which reads them from CamAPS FX. Only ever asks for its state: nothing here can
+ * change a setting, stop an alarm or start one. Android lets only apps with the same signature in. The values stay on the phone.
+ */
+object Gluco {
+    private const val NEW = "io.github.albatrossassistent.glucoapp"; private const val OLD = "io.github.albatrossassistent.gluco"
+    private const val PERM = "io.github.albatrossassistent.permission.GLUCO"
+    private fun has(c: Context, p: String) = runCatching { c.packageManager.getPackageInfo(p, 0) }.isSuccess
+    fun pkg(c: Context): String? = if (has(c, NEW)) NEW else if (has(c, OLD)) OLD else null
+    fun ok(c: Context) = pkg(c) != null && c.checkSelfPermission(PERM) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    @Volatile private var got: Pair<Long, Sugar>? = null
+    /** the newest state; asked again after 20 seconds at the earliest, a page asks for many values at once */
+    @Synchronized fun now(c: Context, again: Boolean = false): Sugar? {
+        val t = System.currentTimeMillis(); got?.let { if (!again && t - it.first in 0..20_000) return it.second }
+        val s = if (!ok(c)) null else runCatching { c.contentResolver.call(Uri.parse("content://${pkg(c)}.link"), "state", null, null)?.getString("json")?.let { Sugar(JSONObject(it), t) } }.getOrNull()
+        got = s?.let { t to it }; return s
+    }
+    fun value(c: Context, name: String) = now(c)?.value(name) ?: ""
+
+    private fun waiting() = Engine.triggers().map { it.second }.filter { it.optString("t") == "glucose" }
+    private fun wanted(c: Context) = waiting().isNotEmpty() || Home.shows(c, Sugar.WORDS)
+    /** looks now, starts what fits, and plans the next look: shortly after the next value is due (they come every five minutes) */
+    @Synchronized fun look(c: Context) {
+        val am = c.getSystemService(AlarmManager::class.java); val pi = PendingIntent.getBroadcast(c, 21, Intent(c, SugarReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (!wanted(c) || pkg(c) == null) { am.cancel(pi); return }
+        val s = now(c, true); val t = System.currentTimeMillis()
+        if (s != null) {
+            val p = Engine.prefs(); val mem = runCatching { JSONObject(p.getString("sugar", "{}")!!) }.getOrDefault(JSONObject()); val hits = s.hits(waiting(), mem)
+            p.edit().putString("sugar", mem.toString()).commit()
+            if (hits.isNotEmpty()) Engine.event("glucose", mapOf("hit" to hits.joinToString("\n"), "value" to s.value("glucose_last"), "arrow" to s.value("glucose_arrow"), "rate" to s.value("glucose_rate"), "age" to s.value("glucose_age")))
+            Home.refresh(c)
+        }
+        val due = if (s?.last == null) t + 5 * Sugar.MIN else (s.lastAt + 5 * Sugar.MIN + 20_000).let { if (it < t + 45_000) t + Sugar.MIN * (if ((s.age ?: 0) > 30) 5 else 1) else minOf(it, t + 6 * Sugar.MIN) }
+        if (Allow.exact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, due, pi)
+    }
+}
+class SugarReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { val done = goAsync(); Engine.soon { try { Gluco.look(c.applicationContext) } finally { done.finish() } } } }

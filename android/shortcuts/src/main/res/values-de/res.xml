@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="l_run">Kurzbefehl starten</string>
+    <string name="l_one">Ein Kurzbefehl</string>
+    <string name="l_info">Text und Werte</string>
+    <string name="l_all">Alle Kurzbefehle</string>
+    <string name="l_sugar">Glukose (Gluco)</string>
+    <string name="l_screen">Meine Seite</string>
+    <string name="speak">Sprechen</string>
+    <string name="access">Damit können deine Kurzbefehle Zurück, Home und Letzte Apps drücken, den Bildschirm sperren, einen Screenshot machen, auf einen Text tippen, den du nennst, und sofort merken, welche App offen ist. Der Bildschirm wird nur gelesen, wenn ein Schritt nach diesem Text sucht. Nichts davon wird gespeichert oder gesendet.</string>
+</resources>

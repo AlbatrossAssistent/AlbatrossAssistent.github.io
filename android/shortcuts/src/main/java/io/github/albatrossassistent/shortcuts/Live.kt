@@ -24,7 +24,7 @@ object Live {
     private fun nm(c: Context) = c.getSystemService(NotificationManager::class.java)
     private fun channel(c: Context, how: String): String {
         val (id, name, imp) = when (how) { "silent" -> Triple("silent", "Quiet notifications", NotificationManager.IMPORTANCE_LOW); "loud" -> Triple("loud", "Notifications that pop up", NotificationManager.IMPORTANCE_HIGH); "chip" -> Triple("chip", "Live chips", NotificationManager.IMPORTANCE_DEFAULT); else -> Triple("normal", "Notifications", NotificationManager.IMPORTANCE_DEFAULT) }
-        if (nm(c).getNotificationChannel(id) == null) nm(c).createNotificationChannel(NotificationChannel(id, name, imp).apply { if (how == "chip") { setSound(null, null); enableVibration(false); setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC } })
+        if (nm(c).getNotificationChannel(id) == null) nm(c).createNotificationChannel(NotificationChannel(id, Lang.t(name), imp).apply { if (how == "chip") { setSound(null, null); enableVibration(false); setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC } })
         return id
     }
     fun runs(c: Context, flow: String, via: String, tag: String = ""): PendingIntent = PendingIntent.getBroadcast(c, (flow + via + tag).hashCode(), Intent(c, RunReceiver::class.java).setAction("run.$flow.$tag").putExtra("id", flow).putExtra("via", via).putExtra("tag", tag), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

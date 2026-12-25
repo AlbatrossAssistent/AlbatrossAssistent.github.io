@@ -234,7 +234,9 @@ For networks that block direct WebRTC connections, the Windows host can use a TU
 - Pop-ups, questions and your own screens are one page (`view.html`, `view.js`) in a window over the other apps. Live chips are Android 16's live notifications; on older phones a small floating chip takes their place.
 - **PC steps** go through the server like the website does, encrypted with the PC's code (`Pc.kt`), to `POST /pc/shortcuts` with `{action:"do", steps}`. Guests can't. The code stays in the app's own storage and out of its backup.
 - **Diabetes alarms:** no step changes the alarm volume or offers total silence, and notifications of Gluco, Moonbase and CamAPS FX are never dismissed.
-- Shortcuts, variables and the position stay on the phone. Two things ask outside, and say so: *A kind of place* (OpenStreetMap) and *Address of where I am* (Google).
+- Shortcuts, variables and the position stay on the phone. What asks outside says so: *A kind of place* (OpenStreetMap), *Address of where I am* (Google), holidays of other countries (date.nager.at gets the country and the year) and *Listen to me* (the phone's own speech recognition).
+- **Diabetes:** `Gluco.kt` reads Gluco's state over its signature-only provider, `Sugar.kt` turns it into values and triggers. Only the call "state" is allowed, a test checks that. Gluco keeps all alarms.
+- **German:** `assets/de.js` (every text; read by the pages and by `Lang.kt`) and `assets/de-lines.js` (the sentences in the lists). The test names a text that is missing.
 - Tests: `node --test test/shortcuts-app.js test/shortcuts-pc.js`, `gradle :shortcuts:testDebugUnitTest`, and `node test/shortcuts-pc.js --kotlin` lets the phone's own client talk to a real server. A new version: raise `android/shortcuts/version.properties` and push.
 
 ## Shortcuts: things your PC does by itself

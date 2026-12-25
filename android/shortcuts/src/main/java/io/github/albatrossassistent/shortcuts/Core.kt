@@ -189,11 +189,12 @@ object Geo {
 object Clock {
     val KINDS = setOf("time", "date", "every", "sun")
     /** the first time after `after` this trigger is due, or null */
-    fun next(t: JSONObject, after: ZonedDateTime, here: Pair<Double, Double>?): ZonedDateTime? {
-        val today = after.toLocalDate()
+    fun next(t: JSONObject, after: ZonedDateTime, here: Pair<Double, Double>?, holiday: (LocalDate) -> Boolean = { false }): ZonedDateTime? {
+        val today = after.toLocalDate(); val hol = t.optString("hol"); val far = if (hol == "only") 400L else if (hol == "skip") 40L else 8L
+        fun day(d: LocalDate) = when (hol) { "only" -> holiday(d); "skip" -> !holiday(d); else -> true }
         when (t.optString("t")) {
             "time" -> { val at = Check.mins(t.optString("at")) ?: return null; val days = Check.days(t)
-                return (0L..7L).map { today.plusDays(it) }.filter { it.dayOfWeek.value % 7 in days }.map { it.atTime(at / 60, at % 60).atZone(after.zone) }.firstOrNull { it.isAfter(after) } }
+                return (0L..far).asSequence().map { today.plusDays(it) }.filter { it.dayOfWeek.value % 7 in days && day(it) }.map { it.atTime(at / 60, at % 60).atZone(after.zone) }.firstOrNull { it.isAfter(after) } }
             "date" -> { val d = try { LocalDate.parse(t.optString("date")) } catch (_: Exception) { return null }; val at = Check.mins(t.optString("at")) ?: 540
                 if (!t.optBoolean("yearly")) return d.atTime(at / 60, at % 60).atZone(after.zone).takeIf { it.isAfter(after) }
                 return (0..8).mapNotNull { y -> try { LocalDate.of(today.year + y, d.month, d.dayOfMonth) } catch (_: Exception) { null } }.map { it.atTime(at / 60, at % 60).atZone(after.zone) }.firstOrNull { it.isAfter(after) } }
@@ -217,6 +218,8 @@ interface Host {
     fun setGlobal(name: String, value: String?)
     fun act(s: JSONObject, run: Run)                                                 // every step that isn't about order or variables
     fun place(id: String): Boolean?
+    fun holiday(d: LocalDate): String = ""                                           // its name, "" on an ordinary day
+    fun plug(c: JSONObject): Boolean = false                                         // a condition another app answers
     fun flow(id: String): JSONObject?
     fun now(): ZonedDateTime
     fun sleep(ms: Long)
@@ -242,6 +245,8 @@ class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, 
         "time" -> Check.between(host.now().toLocalTime(), str(c, "from"), str(c, "to"))
         "days" -> host.now().dayOfWeek.value % 7 in Check.days(c)
         "place" -> { val at = host.place(c.optString("place")) ?: false; at == (c.optString("on", "at") == "at") }
+        "holiday" -> host.holiday(host.now().toLocalDate()).isNotEmpty() == (c.optString("on", "yes") == "yes")
+        "plug" -> host.plug(c)
         "expr" -> Text.truth(Formula(c.optString("e"), ::get).value())
         else -> Check.compare(str(c, "a"), c.optString("op", "is"), str(c, "b"))
     }
@@ -311,9 +316,17 @@ object Fits {
             "var" -> t.optString("name") == e["name"]
             "ring" -> on(t, e, "silent")
             "calendar" -> word(t.optString("text"), e["title"])
+            "glucose" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
+            "moving" -> t.optString("on", "walk") == e["on"]
+            "music" -> on(t, e, "start") && word(t.optString("name"), e["title"] + " " + e["artist"])
+            "wifinear", "btnear" -> on(t, e, "near") && t.optString("name").trim().equals(e["name"], true)
+            "voice" -> t.optString("text").isNotBlank() && word(t.optString("text"), e["text"])
+            "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
             "boot", "shake" -> true
             else -> false
         }
     }
+    /** the same plug-in with the same settings */
+    fun plugKey(t: JSONObject): String = t.optJSONObject("plug").let { p -> (p?.optString("pkg") ?: "") + "/" + (p?.optString("cls") ?: "") + "#" + (p?.optString("bundle") ?: "").hashCode() }
     private val FIRST = mapOf("power" to "plugged", "net" to "lost", "airplane" to "on", "headset" to "in", "screen" to "on", "near" to "near", "call" to "ring", "flip" to "down")
 }

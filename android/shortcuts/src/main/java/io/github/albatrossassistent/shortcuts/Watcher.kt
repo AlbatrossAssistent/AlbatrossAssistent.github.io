@@ -64,13 +64,14 @@ class Watcher : Service() {
     override fun onDestroy() {
         me = null; runCatching { unregisterReceiver(got) }; getSystemService(SensorManager::class.java).unregisterListener(feel)
         val cm = getSystemService(ConnectivityManager::class.java); for (x in listOfNotNull(wifi, net)) runCatching { cm.unregisterNetworkCallback(x) }
+        if (hears) getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(tunes); around.stop()
         ui.removeCallbacksAndMessages(null); super.onDestroy()
     }
     private fun front() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "Waiting for triggers", NotificationManager.IMPORTANCE_MIN).apply { description = "Shows that shortcuts are being watched. You can switch this off."; setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(CH, Lang.t("Waiting for triggers"), NotificationManager.IMPORTANCE_MIN).apply { description = Lang.t("Shows that shortcuts are being watched. You can switch this off."); setShowBadge(false) })
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Shortcuts are ready").setContentIntent(open).setOngoing(true).setShowWhen(false).build()
+        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(Lang.t("Shortcuts are ready")).setContentIntent(open).setOngoing(true).setShowWhen(false).build()
         try { if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n) } catch (_: Exception) { stopSelf() }
     }
 
@@ -90,8 +91,17 @@ class Watcher : Service() {
         }
         val want = buildSet { if (Engine.uses("shake", "flip")) add(Sensor.TYPE_ACCELEROMETER); if (Engine.uses("light")) add(Sensor.TYPE_LIGHT); if (Engine.uses("near")) add(Sensor.TYPE_PROXIMITY); if (Engine.uses("steps") && Allow.has(this@Watcher, "activity")) add(Sensor.TYPE_STEP_COUNTER) }
         if (want != sensors) { val sm = getSystemService(SensorManager::class.java); sm.unregisterListener(feel); sensors = want; for (t in want) sm.getDefaultSensor(t)?.let { sm.registerListener(feel, it, if (t == Sensor.TYPE_ACCELEROMETER) 100_000 else SensorManager.SENSOR_DELAY_NORMAL) } }
+        val am = getSystemService(AudioManager::class.java)
+        if (Engine.uses("music") && !hears) { hears = true; music = am.isMusicActive; am.registerAudioPlaybackCallback(tunes, ui) } else if (!Engine.uses("music") && hears) { hears = false; am.unregisterAudioPlaybackCallback(tunes) }
+        around.sync()
         ui.removeCallbacks(look); if (Engine.uses("app")) ui.post(look)
     }
+    // ---------- music: Android tells about every start and stop of a sound; a pause between two songs isn't the end ----------
+    private var hears = false; private var music = false
+    private val tunes = object : AudioManager.AudioPlaybackCallback() { override fun onPlaybackConfigChanged(l: MutableList<android.media.AudioPlaybackConfiguration>?) { ui.removeCallbacks(tune); ui.postDelayed(tune, 2500) } }
+    private val tune = Runnable { val on = getSystemService(AudioManager::class.java).isMusicActive; if (on != music) { music = on; val s = Notes.song(); Engine.event("music", mapOf("on" to if (on) "start" else "stop", "title" to (s?.first ?: ""), "artist" to (s?.second ?: ""))) } }
+    private val around by lazy { Around(this, ui) }
+
     private fun on(n: Network, c: NetworkCapabilities, first: Long) {
         val name = (if (Build.VERSION.SDK_INT >= 31) (c.transportInfo as? WifiInfo)?.ssid else @Suppress("DEPRECATION") applicationContext.getSystemService(WifiManager::class.java).connectionInfo?.ssid)?.trim('"')?.takeIf { it != WifiManager.UNKNOWN_SSID } ?: ""
         val new = synchronized(wifis) { val had = wifis[n]; if (had == null || (had.isEmpty() && name.isNotEmpty())) { wifis[n] = name; had == null } else false }
@@ -106,7 +116,7 @@ class Watcher : Service() {
             when (i.action) {
                 Intent.ACTION_BATTERY_CHANGED -> { val n = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / maxOf(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); if (n >= 0 && n != level) { if (level >= 0) { Engine.event("battery", mapOf("from" to "$level", "to" to "$n")); Home.refresh(c) }; level = n } }
                 Intent.ACTION_POWER_CONNECTED -> on("power", "plugged"); Intent.ACTION_POWER_DISCONNECTED -> on("power", "unplugged")
-                Intent.ACTION_SCREEN_ON -> { on("screen", "on"); Home.refresh(c); if (Engine.uses("app")) { ui.removeCallbacks(look); ui.post(look) } }
+                Intent.ACTION_SCREEN_ON -> { on("screen", "on"); Home.refresh(c); Engine.soon { Gluco.look(c.applicationContext) }; if (Engine.uses("app")) { ui.removeCallbacks(look); ui.post(look) } }
                 Intent.ACTION_SCREEN_OFF -> { on("screen", "off"); ui.removeCallbacks(look) }
                 Intent.ACTION_USER_PRESENT -> on("screen", "unlock")
                 Intent.ACTION_AIRPLANE_MODE_CHANGED -> on("airplane", if (i.getBooleanExtra("state", false)) "on" else "off")
@@ -160,7 +170,7 @@ class Watcher : Service() {
     companion object {
         private const val CH = "watch"
         @SuppressLint("StaticFieldLeak") private var me: Watcher? = null
-        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring")
+        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear")
         fun front(p: String) { me?.let { w -> w.ui.post { w.front(p) } } }
         fun running() = me != null
         private fun needed() = Engine.uses(*NEEDS) || Engine.anyRunning()

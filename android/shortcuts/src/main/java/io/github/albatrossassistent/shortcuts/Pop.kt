@@ -38,7 +38,7 @@ import kotlin.math.abs
 /** The pages in assets/, served under an address that never leaves the phone. They can't open anything else. */
 object Pages {
     const val HOST = "appassets.androidplatform.net"
-    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "view.js", "catalog.js", "ready.js")
+    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "view.js", "catalog.js", "ready.js", "de.js", "de-lines.js")
     fun client(c: Context) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
             if (r.url.host == HOST) return false
@@ -92,6 +92,7 @@ object Pop {
         private val w get() = open[id]
         @JavascriptInterface fun def(): String = (w?.def ?: JSONObject()).toString()
         @JavascriptInterface fun light(): Boolean = Pages.light(Engine.app)
+        @JavascriptInterface fun words(): String = JSONObject().also { j -> for (s in listOf("Cancel", "Yes", "No", "Close", "Page")) j.put(s, Lang.t(s)) }.toString()
         @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it)) }).toString() }
         @JavascriptInterface fun set(name: String, v: String) { if (Run.NAME.matches(name)) Engine.soon { Phone.setGlobal(name, v) } }
         @JavascriptInterface fun run(flow: String, item: String) { Engine.start(flow, "screen", if (item.isEmpty()) emptyMap() else mapOf("item" to item)) }

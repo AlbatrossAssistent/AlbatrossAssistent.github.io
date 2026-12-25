@@ -8514,8 +8514,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-25.1";
+const APP_VERSION = "2026-12-25.2";
 const WHATS_NEW = [
+  ["2026-12-25.2", ["Moonbase Shortcuts 1.1: diabetes values from Gluco as triggers, widgets and a curve, sending texts, photos, recordings, contacts, scripts, Tasker plug-ins, holidays, freely placed screens with several pages, and German"]],
   ["2026-12-25.1", ["Moonbase Shortcuts: a new Android app that does things by itself. Triggers like time, place, notifications or battery, your own pop-ups, live chips, screens and widgets, and steps on your PC. Get it on Home under Moonbase, Get the apps"]],
   ["2026-12-24.1", ["New page Log: which device used your PC from afar, when and for how long, and what started, shut down or woke the PC, as far as Windows records it"]],
   ["2026-12-23.2", ["Tasks: open a session to read the whole conversation, and answer Claude right there. Claude only changes files when you allow it"]],
