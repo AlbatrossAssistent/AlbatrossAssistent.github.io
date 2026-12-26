@@ -16,6 +16,10 @@
     <!-- it updates itself (Update.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
@@ -41,5 +45,11 @@
         <provider android:name=".LinkProvider" android:authorities="${applicationId}.link" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <service android:name=".Recorder" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+        <receiver android:name=".AutoReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

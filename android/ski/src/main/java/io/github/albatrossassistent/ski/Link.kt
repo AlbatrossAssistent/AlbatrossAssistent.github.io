@@ -109,6 +109,8 @@ class LinkProvider : ContentProvider() {
             "pause" -> { if (Recorder.running) Recorder.pause(c, (arg?.toIntOrNull() ?: 0).coerceIn(0, 600)); o.putBoolean("ok", Recorder.running) }
             "go" -> { if (Recorder.running) Recorder.goOn(c); o.putBoolean("ok", Recorder.running) }
             "stop" -> { val on = Recorder.running; if (on) Recorder.stop(c); o.putBoolean("ok", on) }
+            // the ski area at a point ("lat,lon,accuracy"), from the map pieces: {area, on: lift, run or "", name}
+            "where" -> { val p = (arg ?: "").split(",").mapNotNull { it.trim().toDoubleOrNull() }; if (p.size >= 2 && p[0] in -90.0..90.0 && p[1] in -180.0..180.0) o.putString("json", Auto.here(c, p[0], p[1], p.getOrElse(2) { 30.0 }).toString()) }
         }; return o } finally { android.os.Binder.restoreCallingIdentity(id) }
     }
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null

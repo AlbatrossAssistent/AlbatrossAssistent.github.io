@@ -371,6 +371,7 @@ object Fits {
         return when (type) {
             "place" -> t.optString("place") == e["id"] && on(t, e, "arrive")
             "kind" -> t.optString("kind") == e["id"] && on(t, e, "arrive")
+            "skiarea" -> on(t, e, "arrive") && word(t.optString("name"), e["name"])
             "app" -> on(t, e, "open") && t.optString("app") == e["app"]
             "battery" -> { val l = t.optInt("level", 20); val a = e["from"]!!.toInt(); val b = e["to"]!!.toInt(); if (t.optString("dir", "below") == "below") a > l && b <= l else a < l && b >= l }
             "power", "net", "airplane", "headset", "screen", "near", "call", "flip" -> on(t, e, FIRST[type]!!)

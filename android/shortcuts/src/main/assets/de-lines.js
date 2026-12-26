@@ -18,6 +18,7 @@ const when = {
   ski: (p) => ({ end: "Der Skitag ist beendet", break: "Eine Skipause beginnt", goon: "Nach der Pause geht es weiter", run: "Eine Abfahrt beginnt", lift: "Eine Liftfahrt beginnt", top: `Schneller als ${p.level} auf Ski`, drop: `${p.level} bergab erreicht`, count: `${p.level} Abfahrten erreicht` })[p.what] || "Ein Skitag beginnt",
   boot: () => "Wenn das Handy gestartet ist",
   place: (p, x) => `${p.on === "leave" ? "Weg von" : "Ankunft bei"} ${x.place(p.place)}`,
+  skiarea: (p) => `${p.on === "leave" ? "Weggehen" : "Ankommen"}: ${q(p.name) ? "Skigebiet " + q(p.name) : "ein Skigebiet"}`,
   kind: (p) => `${p.on === "leave" ? "Weggehen" : "Ankommen"}: ${C().KIND[p.kind] || ""}`,
   app: (p, x) => `${x.app(p.app)} wird ${p.on === "close" ? "verlassen" : "geöffnet"}`,
   notif: (p, x) => `Benachrichtigung von ${p.app ? x.app(p.app) : "jeder App"}` + (p.title || p.text ? ` mit ${q(p.title || p.text)}` : ""),

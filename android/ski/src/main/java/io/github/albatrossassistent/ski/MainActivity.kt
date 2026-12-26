@@ -76,14 +76,14 @@ class MainActivity : Activity() {
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); asked(i) }
     /** Moonbase Shortcuts begins a day through a door of its own (StartDay, only for apps with the same signature) */
-    private fun asked(i: Intent?) { if (i?.component?.className?.endsWith(".StartDay") == true && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) ui.postDelayed({ if (Days.active(this).isEmpty() && ready("start")) begin() }, 400) }
+    private fun asked(i: Intent?) { if ((i?.component?.className?.endsWith(".StartDay") == true || i?.action == BEGIN) && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) ui.postDelayed({ if (Days.active(this).isEmpty() && ready("start")) begin() }, 400) }
     override fun onResume() {
         super.onResume(); web.onResume()
         // forgotten yesterday and no longer running: that day is over
         if (!Recorder.running && Days.active(this).let { it.isNotEmpty() && it != LocalDate.now().toString() }) Days.setActive(this, "")
         // the recording was cut off (the phone restarted, Android ended the app): go on with it
         if (Days.active(this).isNotEmpty() && !Recorder.running) { if (Recorder.allowed(this)) runCatching { Recorder.start(this) } else Days.setActive(this, "") }
-        Update.check(applicationContext) { runOnUiThread { Update.offer(this) } }; Backup.catchUp(this); World.check(applicationContext)
+        Update.check(applicationContext) { runOnUiThread { Update.offer(this) } }; Backup.catchUp(this); World.check(applicationContext); Auto.schedule(applicationContext)
         if (passes) nfcOn()
     }
     // ---------- ski passes (NFC) ----------
@@ -126,10 +126,13 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) {
         val w = want; want = ""
-        if (Recorder.allowed(this)) { Live.note = ""; if (w == "start") begin() else if (w == "locate") locate() }
+        if (code == 2) { Auto.schedule(applicationContext); if (!Auto.background(this)) runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }; return }
+        if (Recorder.allowed(this)) { Live.note = ""; if (w == "start") begin() else if (w == "locate") locate() else if (w == "auto") allowAuto() }
         else if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) Live.note = "Choose \"Precise\" location for Moonbase Ski in Android's settings: with the approximate one, speed and lifts can't be measured."
         else Live.note = "Allow the location for Moonbase Ski in Android's settings. It is only used while you record or ask for the map where you are."
     }
+    /** starting by itself needs the location all the time; Android asks for that apart, after the location itself */
+    private fun allowAuto() { if (!ready("auto")) return; if (Build.VERSION.SDK_INT >= 29 && !Auto.background(this)) requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2) }
     private fun begin() {
         Live.note = ""
         if (!gpsOn()) Live.note = "Location is off. Turn it on in Android's quick settings."
@@ -172,12 +175,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun pause(minutes: Int) { ui.post { Recorder.pause(c, minutes.coerceIn(0, 600)) } }
         @JavascriptInterface fun goOn() { ui.post { Recorder.goOn(c) } }
         @JavascriptInterface fun locate() { ui.post { if (ready("locate")) this@MainActivity.locate() } }
+        @JavascriptInterface fun auto(): String = Auto.json(c).toString()
+        @JavascriptInterface fun allowAuto() { ui.post { this@MainActivity.allowAuto() } }
         @JavascriptInterface fun nfc(): String = nfcState()
         @JavascriptInterface fun nfcStart(): String { ui.post { passes = true; nfcOn() }; return nfcState() }
         @JavascriptInterface fun nfcStop() { ui.post { passes = false; nfcOff() } }
         @JavascriptInterface fun nfcSettings() { ui.post { runCatching { startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS)) }.onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) } } } }
         @JavascriptInterface fun pref(k: String): String = if (k in Days.PREFS) Days.prefs(c).getString(k, "") ?: "" else ""
-        @JavascriptInterface fun setPref(k: String, v: String) { if (k in Days.PREFS) { Days.prefs(c).edit().putString(k, v.take(if (k == "passes") 8000 else 200)).apply(); if (k != "view" && k != "area") Backup.soon(c) } }
+        @JavascriptInterface fun setPref(k: String, v: String) { if (k in Days.PREFS) { Days.prefs(c).edit().putString(k, v.take(if (k == "passes") 8000 else 200)).apply(); if (k != "view" && k != "area") Backup.soon(c); if (k == "auto") { Days.prefs(c).edit().remove("autoNote").apply(); Auto.schedule(c) } } }
 
         @JavascriptInterface fun days(): String {
             val a = JSONArray()
@@ -269,6 +274,7 @@ class MainActivity : Activity() {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
         private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "world.png")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
+        const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val TIME = Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""")
         private val PLACE = Regex("""-?\d{1,2}(\.\d{1,6})?,-?\d{1,3}(\.\d{1,6})?""")

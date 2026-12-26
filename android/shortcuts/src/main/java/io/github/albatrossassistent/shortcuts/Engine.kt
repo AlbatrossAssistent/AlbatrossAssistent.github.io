@@ -119,7 +119,7 @@ object Engine {
             start(f, SAID[type]?.invoke(e) ?: type, e.mapKeys { "trigger_" + it.key } + ("trigger" to type), true)
     }
     private val SAID: Map<String, (Map<String, String>) -> String> = mapOf(
-        "place" to { e -> (if (e["on"] == "leave") "left " else "arrived at ") + e["name"] }, "kind" to { e -> (if (e["on"] == "leave") "left a " else "at a ") + e["id"] },
+        "place" to { e -> (if (e["on"] == "leave") "left " else "arrived at ") + e["name"] }, "skiarea" to { e -> (if (e["on"] == "leave") "left the ski area " else "arrived at the ski area ") + e["name"] }, "kind" to { e -> (if (e["on"] == "leave") "left a " else "at a ") + e["id"] },
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
         "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
         "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },

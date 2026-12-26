@@ -1661,6 +1661,10 @@ const DE = /*[*/{
   "An AI builds shortcuts and screens with you. Use your own key of any AI service: you pay that service for what you use.": "Eine KI baut mit dir Kurzbefehle und Bildschirme. Nimm deinen eigenen Schlüssel eines beliebigen KI-Dienstes: Du bezahlst dort, was du nutzt.",
   "Key": "Schlüssel",
   "The key stays on this phone and goes only to that service. It is never part of a backup or a shared shortcut.": "Der Schlüssel bleibt auf diesem Handy und geht nur an diesen Dienst. Er ist nie Teil einer Sicherung oder eines geteilten Kurzbefehls.",
+  "A ski area": "Ein Skigebiet",
+  "Its name has the words": "Sein Name enthält die Wörter",
+  "any ski area": "irgendein Skigebiet",
+  "Moonbase Ski's map on this phone tells which ski area you are in, from the position this app gets every minute or two. Nothing is sent anywhere. The steps get the ski area's name as {trigger_name}.": "Die Karte von Moonbase Ski auf diesem Handy sagt, in welchem Skigebiet du bist, aus der Position, die diese App alle ein, zwei Minuten bekommt. Nichts wird irgendwohin geschickt. Die Schritte bekommen den Namen des Skigebiets als {trigger_name}.",
   "Closer": "Näher",
   "Further away": "Weiter weg"
 }/*]*/;

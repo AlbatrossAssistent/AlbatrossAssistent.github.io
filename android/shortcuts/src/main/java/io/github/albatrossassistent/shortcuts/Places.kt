@@ -38,7 +38,7 @@ object Places {
     @SuppressLint("MissingPermission") @Synchronized
     fun sync(c: Context) {
         val geo = LocationServices.getGeofencingClient(c); val fused = LocationServices.getFusedLocationProviderClient(c)
-        val l = wanted(); val kinds = Engine.uses("kind"); val ok = Allow.has(c, "location")
+        val l = wanted(); val kinds = Engine.uses("kind", "skiarea"); val ok = Allow.has(c, "location")
         // the same as before: nothing to do (setting them up again would make Android look for the position again)
         val key = l.joinToString { "${it.optString("id")}:${it.optDouble("lat")}:${it.optDouble("lon")}:${it.optInt("r")}:${it.optJSONArray("shape")}" } + kinds + ok + Allow.has(c, "bglocation")
         if (key == last) return; last = key
@@ -70,6 +70,7 @@ object Places {
         val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else 100.0; if (acc > 300) return
         for (p in wanted()) { val off = Geo.off(l.latitude, l.longitude, p); if (off == 0.0) set(p.getString("id"), true) else if (off > max(50.0, acc)) set(p.getString("id"), false) }
         if (Engine.uses("kind")) kinds(l, acc)
+        if (Engine.uses("skiarea")) ski(l, acc)
     }
 
     private val KINDS = mapOf("supermarket" to "shop=supermarket", "bakery" to "shop=bakery", "convenience" to "shop=convenience shop=kiosk", "pharmacy" to "amenity=pharmacy", "doctor" to "amenity=doctors amenity=clinic amenity=dentist", "hospital" to "amenity=hospital",
@@ -90,6 +91,13 @@ object Places {
             if (got != null) for ((k, w) in KINDS) if (!kin.has(k) && w.any { it in got }) { kin.put(k, here); ev += k to "arrive" }
         }
         save(s.put("kin", kin)); for ((k, o) in ev) Engine.event("kind", mapOf("id" to k, "on" to o))
+    }
+    /** in a ski area, as Moonbase Ski's map has it: arriving and leaving by its name (left only when sure: 1.5 km away from all its lifts and pistes) */
+    @Synchronized private fun ski(l: Location, acc: Double) {
+        if (acc > 150) return; val c = Engine.app; val j = Ski.say(c, "where", "${l.latitude},${l.longitude},${acc.toInt()}")?.getString("json")?.let { JSONObject(it) } ?: return
+        val s = state(); val was = s.optString("skiarea"); val now = j.optString("area").ifEmpty { if (was.isNotEmpty() && j.optString("area").isEmpty() && acc < 60) "" else was }
+        if (now == was) return; save(s.put("skiarea", now))
+        if (was.isNotEmpty()) Engine.event("skiarea", mapOf("on" to "leave", "name" to was)); if (now.isNotEmpty()) Engine.event("skiarea", mapOf("on" to "arrive", "name" to now))
     }
     private fun tags(lat: Double, lon: Double): Set<String> {
         val q = """[out:json][timeout:15];is_in($lat,$lon)->.a;(way(pivot.a)[~"^(shop|amenity|leisure|railway|aeroway|tourism|public_transport|building)$"~"."];relation(pivot.a)[~"^(shop|amenity|leisure|railway|aeroway|tourism)$"~"."];node(around:30,$lat,$lon)[~"^(shop|amenity|leisure)$"~"."];);out tags;"""

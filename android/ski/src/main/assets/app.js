@@ -217,7 +217,8 @@ function skiHtml() {
   if (s.rec) h += `<button class="go" data-a="${s.brk ? "goon" : "break"}">${s.brk ? "Go on now" : "Take a break"}</button>`;
   if (s.rec) h += U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep recording</button><button class="go red" data-a="stop">Finish</button></div>` : `<button class="go soft" data-a="sure">Finish the day</button>`;
   else h += `<button class="go" data-a="start">${today ? "Continue recording" : "Start recording"}</button>`;
-  h += `<button class="row" data-a="auto" style="margin-top:10px"><div>Finish by itself<small>${esc(autoText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
+  if (api.auto) h += `<button class="row" data-a="starts" style="margin-top:10px"><div>Start by itself<small>${esc(startText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
+  h += `<button class="row" data-a="auto" style="margin-top:${api.auto ? 0 : 10}px"><div>Finish by itself<small>${esc(autoText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
   if (!s.rec && s.ended) h += `<div class="note">${esc(s.ended)}</div>`;
   if (U.told) h += `<div class="note">${esc(U.told)}</div>`;
   if (s.note) h += `<div class="note bad">${esc(s.note)}</div>`;
@@ -488,6 +489,21 @@ function breakSheet() {
   sheet(`<header><b>Take a break</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="note">Measuring stops and saves battery. It goes on by itself after the time you choose, or as soon as you are 250 m away.</div>
   ${[[0, "Until I go on"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]].map(([m, t], i) => `<button class="go ${i ? "soft" : ""}" data-break="${m}" style="margin-top:${i ? 10 : 18}px">${t}</button>`).join("")}`);
 }
+/** starting by itself (Auto.kt): the "auto" setting is "08:30-16:30", or "off:" and the times it had */
+const startTimes = () => (/(\d\d:\d\d)-(\d\d:\d\d)$/.exec(pf("auto")) || [0, "08:30", "16:30"]).slice(1), startOn = () => /^\d\d:\d\d-\d\d:\d\d$/.test(pf("auto"));
+const startText = () => startOn() ? "On a lift or piste between " + startTimes().join(" and ") : "Off";
+function startSheet() {
+  U.sheet = "starts"; const [a, b] = startTimes(), on = startOn(), st = ask("auto") || {}, set = (v) => `data-start="${v}"`;
+  sheet(`<header><b>Start by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
+  <div class="row" style="margin-top:8px"><div>Start by itself<small>When you are on a lift or a piste</small></div><button class="sm ${on ? "on" : ""}" ${set("on")}>On</button><button class="sm ${on ? "" : "on"}" ${set("off")}>Off</button></div>
+  <div class="row"><div>From<small>The phone only looks between these times</small></div><input class="sm time" id="stA" type="time" value="${esc(a)}" aria-label="From"></div>
+  <div class="row"><div>Until</div><input class="sm time" id="stB" type="time" value="${esc(b)}" aria-label="Until"></div>
+  ${on && !st.background ? `<div class="row"><div>Location all the time<small>Android lets Moonbase Ski start only with the location allowed "all the time"</small></div><button class="sm" data-a="allowauto">Allow</button></div>` : ""}
+  ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
+  <div class="foot">Between these times the phone looks where it is every few minutes (every 10 minutes away from the slopes, so the battery lasts), with the map that is on the phone. When you are on a lift or a piste and moving, today's recording begins. Once a day, and not after you recorded today already.</div>`);
+  const t = () => { const x = $("#stA").value, y = $("#stB").value; if (/^\d\d:\d\d$/.test(x) && /^\d\d:\d\d$/.test(y) && x < y) { api.setPref("auto", (startOn() ? "" : "off:") + x + "-" + y); startSheet(); paint(); } };
+  $("#stA").onchange = t; $("#stB").onchange = t;
+}
 function autoSheet() {
   U.sheet = "auto"; const on = (k, v, t) => `<button class="sm ${(k === "still" ? still() : pf(k)) === v ? "on" : ""}" data-set="${k}" data-val="${v}">${t}</button>`, sw = (k) => on(k, "1", "On") + (pf(k) === "1" ? on(k, "0", "Off") : `<button class="sm on" data-set="${k}" data-val="0">Off</button>`);
   sheet(`<header><b>Finish by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
@@ -551,6 +567,7 @@ async function act(a) {
   else if (a === "set") setSheet(); else if (a === "close") { closePasses(); U.sheet = ""; U.delA = ""; sheet(""); } else if (a === "areas") { U.found = null; areasSheet(); }
   else if (a === "metric" || a === "imperial") { U.mph = a === "imperial"; api.setPref("mph", U.mph ? "1" : "0"); setSheet(); paint(); }
   else if (a === "here") here();
+  else if (a === "starts") startSheet(); else if (a === "allowauto") api.allowAuto();
   else if (a === "passes") openPasses(); else if (a === "nfcon") api.nfcSettings();
   else if (a === "back") { U.day = null; go("log"); } else if (a === "replay") go("map"); else if (a === "unsel") { U.sel = null; paintCard(); }
   else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "noroute") noRoute();
@@ -568,6 +585,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.set) { api.setPref(d.set, d.val); autoSheet(); return paint(); }
+  if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);
   if (d.lv && U.route) { const r = U.route; r.level = +d.lv; api.setPref("level", d.lv); ski(r); if (r.leg && U.st.online) { clearTimeout(r.again); const id = ++r.id; r.again = setTimeout(() => online(r, id), 700); } /* the valleys may change with the level */ if (r.show === "ski" || r.res) r.show = r.res ? "ski" : r.show; U.cardRoute = ""; drawRoute(false); return paintCard(); }
@@ -593,6 +611,7 @@ function tick() {
     if (on("lifts") || on("alps") || on("rest")) { if (on("lifts")) skiList = null; U.live = null; around = null; live(true); if (map) map.renew(); if (U.view === "log" && !U.day) sums().then(() => U.view === "log" && !U.day && paint()); }
   }
   if (!was.online !== !s.online && map) map.renew();
+  if (U.sheet === "starts" && !$("#sheet").hidden && api.auto) { const k = api.auto(); if (k !== U.autoK) { U.autoK = k; startSheet(); } }
   if (U.sheet === "pass" && !$("#sheet").hidden && api.nfc) { const n = api.nfc(); if (n !== U.nfc) { U.nfc = n === "on" ? api.nfcStart() : n; passSheet(); } } // NFC switched in the phone's settings
   if (JSON.stringify(A) !== JSON.stringify(B)) { if (U.sheet === "set" && !$("#sheet").hidden) setSheet(); else if (U.view === "ski" && (U.fresh || U.told)) paint(); }
   if (U.view === "ski" && s.rec) { const v = $("#v"), d = $("#doing"); if (v) v.textContent = kmh(!s.brk && Date.now() / 1000 - s.t < 8 ? s.v || 0 : 0); if (d) d.innerHTML = doing(); }
