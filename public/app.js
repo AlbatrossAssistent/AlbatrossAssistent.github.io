@@ -8514,8 +8514,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-25.6";
+const APP_VERSION = "2026-12-26.1";
 const WHATS_NEW = [
+  ["2026-12-26.1", ["Remote desktop on iPhone and iPad: closing the options panel or tapping the picture no longer ends full screen"]],
   ["2026-12-25.6", ["Pictures and stickers in WhatsApp: see them in the chat, tap a picture to enlarge it, and send your own pictures or stickers after a review"]],
   ["2026-12-25.5", ["Moonbase Shortcuts 1.4: AI help builds and changes shortcuts and screens with you, with your own key of any AI service or the AI on your PC. A map in the app to pick places, draw areas and put on your screens. Moonbase Ski is connected: speed, runs and lifts as values and triggers, and buttons to begin, rest and finish. Needs Moonbase Ski 1.11"]],
   ["2026-12-25.4", ["Moonbase Shortcuts 1.3: weather and rain, travel time, calendar entries, a stopwatch, scanning codes and text, the AI on your PC, Home Assistant, a trigger for new photos, sharing by QR code, a glucose report as a PDF, and shortcuts described in words. The quick tile menu works again"]],

@@ -508,6 +508,29 @@ window.albatrossSelfTest = async function (w) {
       ]);
     } finally { w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
   });
+  await tryIt("remote desktop on iPad: in full screen the panel and the picture never focus a text field, which would end full screen", async () => {
+    const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
+    let full = null;
+    try {
+      ev("connected = false");
+      w.pcCall = async (path, msg) => { if (path === "/pc/desk") sent.push(msg); return {}; };
+      Object.defineProperty(w.navigator, "userAgent", { configurable: true, get: () => "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)" });
+      Object.defineProperty(d, "fullscreenElement", { configurable: true, get: () => full });
+      w.setView("remote");
+      const stage = d.querySelector("#rdStage"), field = d.querySelector("#rdType"), tab = d.querySelector("#rdTab");
+      const change = () => d.dispatchEvent(new w.Event("fullscreenchange"));
+      // a hidden or background window doesn't fire focus events by itself: run the screen's handler then
+      const focused = () => { stage.dispatchEvent(new w.FocusEvent("focus")); return d.activeElement; };
+      stage.focus(); if (focused() !== field) return "outside full screen the field should take the keys";
+      tab.click(); full = d.querySelector("#remotePage"); change();
+      if (d.activeElement === field) return "entering full screen kept the field focused";
+      tab.click(); if (focused() === field) return "closing the panel focused the field";
+      stage.dispatchEvent(new w.KeyboardEvent("keydown", { key: "z", code: "KeyY", bubbles: true, cancelable: true })); await sleep(0);
+      if (!sent.some((m) => m.t === "text" && m.text === "z")) return "an attached keyboard stopped typing in full screen";
+      full = null; change();
+      return d.activeElement === field || "the field did not come back after full screen";
+    } finally { delete w.navigator.userAgent; delete d.fullscreenElement; w.setView("home"); await sleep(0); w.pcCall = savedCall; ev("connected = " + wasConnected); }
+  });
   await tryIt("remote game mode: a locked pointer sends movements, buttons and wheel where the PC's pointer is, with physical keys", async () => {
     const savedCall = w.pcCall, wasConnected = ev("connected"), sent = [];
     let locked = false;

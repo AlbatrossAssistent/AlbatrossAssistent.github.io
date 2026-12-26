@@ -3469,6 +3469,8 @@ window.AlbatrossGerman = {
   "The picture is open in WhatsApp on the PC, but sending it was not confirmed. Check it there.": "Das Bild ist in WhatsApp auf dem PC geöffnet, aber das Senden wurde nicht bestätigt. Sieh dort nach.",
   "Reload the Moonbase Chrome extension (1.12.0 or later) for pictures and stickers.": "Lade die Moonbase-Chrome-Erweiterung neu (1.12.0 oder neuer), um Bilder und Sticker zu nutzen.",
   "Pictures and stickers in WhatsApp: see them in the chat, tap a picture to enlarge it, and send your own pictures or stickers after a review": "Bilder und Sticker in WhatsApp: Sieh sie im Chat, tippe auf ein Bild, um es zu vergrößern, und sende eigene Bilder oder Sticker nach einer Prüfung",
+  "Safari leaves full screen while the keyboard is open": "Safari beendet den Vollbildmodus, solange die Tastatur offen ist",
+  "Remote desktop on iPhone and iPad: closing the options panel or tapping the picture no longer ends full screen": "Remote-Desktop auf iPhone und iPad: Das Schließen der Optionen oder ein Tippen auf das Bild beendet den Vollbildmodus nicht mehr",
   "WhatsApp chats": "WhatsApp-Chats",
   "WhatsApp for Windows → Get link code": "WhatsApp für Windows → Link-Code abrufen",
   "When": "Wann",

@@ -138,6 +138,7 @@ const I = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
 const RD_CSS = `
 body.remote-view #remotePage { --rd-options-top: max(6px, var(--st)); position: fixed; inset: 0; height: 100dvh; height: var(--rd-visible-height, 100dvh); box-sizing: border-box; z-index: 90; padding: 6px; gap: 0; background: var(--bg); }
 body.remote-view #remotePage:fullscreen { height: 100%; width: 100%; }
+body.remote-view #remotePage:-webkit-full-screen { height: 100%; width: 100%; }
 #rdDrawer .rd-bar { flex-wrap: wrap; }
 .rd-windows { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rd-windows[hidden] { display: none; }
@@ -294,15 +295,21 @@ function shell() {
   $("#rdTab").onclick = () => drawer();
   wireShare();
   wireWindows();
-  page().querySelector('[data-rd="full"]').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : page().requestFullscreen?.())?.catch(() => {}); };
+  page().querySelector('[data-rd="full"]').onclick = () => {
+    const d = document, p = page();
+    try { (fullEl() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (p.requestFullscreen || p.webkitRequestFullscreen)?.call(p))?.catch?.(() => {}); } catch {}
+  };
   // in full screen the whole keyboard goes to the PC: Win, Alt+Tab, Ctrl+W and the rest stop acting on this computer (Chrome, Edge,
   // the Moonbase app). Esc still reaches the PC: hold it to leave full screen. Outside full screen no browser can take those keys.
-  document.removeEventListener("fullscreenchange", R.onFullKeys);
+  for (const type of ["fullscreenchange", "webkitfullscreenchange"]) document.removeEventListener(type, R.onFullKeys);
   R.onFullKeys = () => {
+    const field = $("#rdType"), stage = $("#rdStage");
+    if (noField()) { if (document.activeElement === field) stage.focus({ preventScroll: true }); }
+    else if (!fullEl() && document.activeElement === stage) field.focus({ preventScroll: true });
     const on = R.keyLock();
     if (on && !R.keyTold) { R.keyTold = true; toast("Full screen: Win, Alt+Tab and every other key go to the PC. Hold Esc to leave"); }
   };
-  document.addEventListener("fullscreenchange", R.onFullKeys);
+  for (const type of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(type, R.onFullKeys);
   page().querySelector('[data-rd="cover"]').onclick = () => {
     R.coverWant = !R.coverWant;
     try { localStorage.setItem("burrow.rdCover", JSON.stringify(R.coverWant)); } catch {}
@@ -322,6 +329,7 @@ function shell() {
   $("#rdSas").onclick = () => { send({ t: "sas" }); $("#rdStage").focus({ preventScroll: true }); };
   page().querySelector('[data-rd="kbd"]').onclick = () => {
     const t = $("#rdType");
+    if (noField()) toast("Safari leaves full screen while the keyboard is open");
     t.inputMode = "text"; drawer(false); t.focus({ preventScroll: true });
   };
   page().querySelectorAll("[data-combo]").forEach((b) => (b.onclick = () => { send({ t: "combo", combo: b.dataset.combo }); $("#rdStage").focus({ preventScroll: true }); }));
@@ -337,6 +345,10 @@ function shell() {
   wireInput();
 }
 
+const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+// Safari on iPhone and iPad leaves full screen the moment a text field gets the focus, even the hidden one that takes the keys for the
+// PC (WebKit bug 185617). There the picture itself keeps the focus in full screen: an attached keyboard still types on the PC.
+const noField = () => !!fullEl() && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 // the drawer: open or closed (Esc on the tab or a click on the screen closes it)
 function drawer(open) {
   const d = $("#rdDrawer"), t = $("#rdTab"); if (!d || !t) return;
@@ -365,7 +377,7 @@ function wireWindows() {
       for (const w of result.windows || []) select.add(new Option(w.title, w.key));
       select.disabled = select.length <= 1;
       status.textContent = select.disabled ? "No open windows found." : "";
-      if (!select.disabled) select.focus();
+      if (!select.disabled && !noField()) select.focus();
     } catch (e) { if (request === generation) status.textContent = errorText(e); }
   };
   select.onchange = () => { bring.disabled = !select.value; };
@@ -1213,7 +1225,7 @@ function wireInput() {
   const ta = $("#rdType"), physical = $("#rdPhysical");
   let raw = false, composing = false, deadKey = false, pendingCommit = "";
   ta.inputMode = "none";
-  st.addEventListener("focus", () => ta.focus({ preventScroll: true }));
+  st.addEventListener("focus", () => { if (!noField()) ta.focus({ preventScroll: true }); });
   const setRaw = (on) => {
     releaseKeys(); raw = on;
     physical.setAttribute("aria-pressed", String(raw)); physical.textContent = "Physical keys: " + (raw ? "on" : "off");
@@ -1528,7 +1540,7 @@ window.remoteClose = function () {
   R.closeWindows?.();
   stopWatching();
   if (R.app) { pcCall("/pc/desk", { t: "app", action: "close" }).catch(() => {}); R.app = null; R.screens = []; R.screen = null; }
-  if (document.fullscreenElement === page()) document.exitFullscreen().catch(() => {});
+  if (fullEl() === page()) try { (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {}); } catch {}
 };
 // the VS Code tool: the remote desktop page showing only VS Code's window, in this screen's shape
 window.remoteAppMode = () => R.app;
