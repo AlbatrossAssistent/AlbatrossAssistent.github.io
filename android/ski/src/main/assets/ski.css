@@ -78,3 +78,4 @@ h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 34px 0 4px;
 .pcard { margin-top: 12px; padding: 14px 16px 16px; border-radius: 16px; border: 1px solid var(--line); } .pcard > b { display: block; font-size: 17px; margin-bottom: 6px; }
 .pcard > div { display: flex; gap: 12px; padding: 6px 0; font-size: 14px; border-bottom: 1px solid var(--line); } .pcard > div span { flex: none; width: 104px; color: var(--muted); } .pcard > div em { font-style: normal; flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pcard .find { margin-top: 12px; } .ph { margin: 22px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#labels.flat .lb.fd::before { content: ""; display: inline-block; width: 10px; height: 9px; margin-right: 5px; vertical-align: -1px; background: #8a5230; clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%); }

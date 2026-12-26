@@ -10,8 +10,8 @@
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
-  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, edge: [1, 1, 1], route: 0xf76707, types: { air: 0x7048e8, cabin: 0xd6246e, chair: 0x0a8f9e, drag: 0x8a5230, belt: 0x6b7280 }, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
-  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, edge: [0.93, 0.94, 0.96], route: 0xff8a1e, types: { air: 0xa58bff, cabin: 0xff5c9c, chair: 0x35d0df, drag: 0xd49a6a, belt: 0xa3adba }, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
+  light: { sky: 0xe4eefa, lit: [0.985, 0.99, 1.0], dark: [0.42, 0.57, 0.80], line: [0.30, 0.40, 0.56], wood: [[0.10, 0.25, 0.19], [0.50, 0.70, 0.47]], rock: [[0.28, 0.24, 0.25], [0.74, 0.66, 0.58]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, edge: [1, 1, 1], route: 0xf76707, runs: { novice: 0x2f9e5f, easy: 0x1c7ed6, intermediate: 0xe03131, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe8890c, "": 0x7d8896 }, track: [0xffc078, 0x9c2a00], ride: 0x6b7280 },
+  dark: { sky: 0x060a12, lit: [0.50, 0.57, 0.70], dark: [0.04, 0.07, 0.14], line: [0.60, 0.67, 0.78], wood: [[0.02, 0.07, 0.05], [0.17, 0.33, 0.21]], rock: [[0.07, 0.055, 0.05], [0.38, 0.31, 0.27]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, edge: [0.93, 0.94, 0.96], route: 0xff8a1e, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x9a4a12, 0xffd8a8], ride: 0x9aa3af },
 };
 // the 2D map: the look of the painted piste maps of the Alps, the same in both themes
 const PAPER = { sky: 0xeef2f7, lit: [1.0, 1.0, 1.0], dark: [0.47, 0.55, 0.78], line: [0.45, 0.52, 0.66], wood: [[0.05, 0.17, 0.10], [0.27, 0.45, 0.25]], rock: [[0.33, 0.30, 0.30], [0.80, 0.76, 0.72]], sea: [[0.70, 0.82, 0.94], [0.52, 0.67, 0.86]], lift: 0x1f232b };
@@ -23,8 +23,6 @@ const LOOK = {
   cable_car: { up: 34, span: 900, sag: .04, half: 5, gap: 0, v: 10, car: "cabin", size: 2.1 }, chair_lift: { up: 10, span: 125, sag: .02, half: 2.7, gap: 42, v: 4.5, car: "chair", size: 1 },
   drag_lift: { up: 7, span: 95, sag: .01, half: 1.3, gap: 26, v: 3, car: "bar", size: 1 }, magic_carpet: { up: 0, v: 1 }, funicular: { up: 0, v: 9, car: "cabin", size: 2.1 },
 };
-/** the colour group of a lift: away from the colours of the pistes (green, blue, red, black, orange) */
-const GROUP = { cable_car: "air", funicular: "air", gondola: "cabin", mixed_lift: "cabin", chair_lift: "chair", magic_carpet: "belt" }, group = (t) => GROUP[t] || "drag";
 for (const k of ["t-bar", "j-bar", "platter", "rope_tow"]) LOOK[k] = LOOK.drag_lift;
 
 // ---------- shapes ----------
@@ -93,6 +91,13 @@ function segIndex(m, cells, hide) { const idx = new Uint32Array(m * 6); let k = 
 const rgb = (hex) => { const c = new T.Color(); c.setHex(hex, T.LinearSRGBColorSpace); return [c.r, c.g, c.b]; };   // the line shader writes screen colours
 
 const css = (hex) => "#" + hex.toString(16).padStart(6, "0");
+// the pistes nearby are painted into a picture of their tile of ground (PS x PS), as wide as they are: from the bottom up the orange ski
+// routes, the black, red, blue and green pistes. Each colour is one layer (its edges first, then its fill), so pistes of one colour flow
+// into each other and a piste of another colour lies cleanly on top, with its edge between them: nothing is drawn twice or flickers
+const PS = 1024, LAYERS = [["freeride"], [""], ["advanced", "expert", "extreme"], ["intermediate"], ["easy"], ["novice"]];
+/** a piste's width in metres: OpenStreetMap draws most pistes as a line down their middle */
+const WIDE = { novice: 34, easy: 34, intermediate: 32, advanced: 28, expert: 26, extreme: 22, freeride: 9, "": 16 };
+const NONE = new T.DataTexture(new Uint8Array(4), 1, 1, T.RGBAFormat); NONE.needsUpdate = true;
 const ER = 6371.0088, GLOBE = [2.8e6, 3.2e6], WW = 4096, WH = 2048, BASE = 150;      // the Earth in km; the globe fades in between those distances; world.png's size; steps a side of the ground between the ski areas
 const KY = RAD * 6371008.8, KEY = (i, j) => (i + 5000) * 20000 + j + 10000;
 const MESH = [128, 128, 256], CELLS = [16, 4, 1], DROP = [900, 300, 90];         // of each level: steps a side, parts a side that can give way to finer tiles, depth of its skirt
@@ -188,24 +193,24 @@ class Map3D {
     S.from.forEach((k, i) => { const o = m + i; pos[o * 3] = pos[k * 3]; pos[o * 3 + 1] = pos[k * 3 + 1] - DROP[t.z]; pos[o * 3 + 2] = pos[k * 3 + 2]; uv[o * 2] = uv[k * 2]; uv[o * 2 + 1] = uv[k * 2 + 1]; });
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.setIndex(S.all);
     const tex = new T.DataTexture(t.d, Ground.N + 1, Ground.N + 1, T.RGBAFormat); tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
-    t.mesh = new T.Mesh(g, this.snow(tex, t)); t.tex = tex; t.group = new T.Group(); t.group.add(t.mesh); t.group.visible = false; this.scene.add(t.group); this.place(t);
+    t.mesh = new T.Mesh(g, this.snow(tex, t)); t.tex = tex; t.group = new T.Group(); t.group.add(t.mesh); t.group.visible = false; this.scene.add(t.group); this.place(t); if (t.z === 2) this.pisteOn(t.k);
   }
   /** the ground's colours: forest in the valleys, rock where it is steep, snow above, in soft light from the north-west, with faint height lines, and haze far away */
   snow(tex, t) {
     const v = (a) => ({ value: new T.Vector3(...a) }), L = Ground.LV[t.z], w = L.b * KY * Math.cos(t.lat * RAD), md = (x) => ((x % WRAP) + WRAP) % WRAP;
     const m = new T.ShaderMaterial({
-      uniforms: { n: { value: tex }, sea: v([0, 0, 0]), lit: v([0, 0, 0]), dark: v([0, 0, 0]), ink: v([0, 0, 0]), w0: v([0, 0, 0]), w1: v([0, 0, 0]), r0: v([0, 0, 0]), r1: v([0, 0, 0]), paper: { value: 0 }, geo: { value: new T.Vector4((t.i + 1) * L.a, t.j * L.b, L.a, L.b) }, raise: { value: [2.6, 1.6, 1][t.z] }, fogC: HAZE.c, fog: HAZE.r,
+      uniforms: { n: { value: tex }, sea: v([0, 0, 0]), lit: v([0, 0, 0]), dark: v([0, 0, 0]), ink: v([0, 0, 0]), w0: v([0, 0, 0]), w1: v([0, 0, 0]), r0: v([0, 0, 0]), r1: v([0, 0, 0]), paper: { value: 0 }, pist: { value: NONE }, pon: { value: 0 }, geo: { value: new T.Vector4((t.i + 1) * L.a, t.j * L.b, L.a, L.b) }, raise: { value: [2.6, 1.6, 1][t.z] }, fogC: HAZE.c, fog: HAZE.r,
         span: { value: new T.Vector4(w, L.a * KY, L.b * KX, L.a * KY) }, wo: { value: new T.Vector2(md(t.j * L.b * KX), md(-(t.i + 1) * L.a * KY)) } },
-      vertexShader: `uniform vec4 geo, span; uniform vec2 wo; varying vec2 u, wp; varying float h, vD, tree, gone;
+      vertexShader: `uniform vec4 geo, span; uniform vec2 wo; varying vec2 u, wp, pu; varying float h, vD, tree, gone;
         void main() {
-          u = uv; h = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p;
+          u = uv; pu = vec2(position.x / span.x + .5, position.z / span.y + .5); h = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p;
           wp = wo + vec2(position.x / span.x + .5, position.z / span.y + .5) * span.zw;          // metres on one pattern for all tiles: east, south
           // where the forest ends: lower towards the poles, higher in dry North America, lower in snowy Japan
           float la = abs(geo.x - uv.y * geo.z), lo = geo.y + uv.x * geo.w;
           tree = clamp(4700. - 60. * la + 900. * smoothstep(-121., -116., lo) * (1. - smoothstep(-104., -98., lo)) - 1050. * smoothstep(125., 133., lo) * (1. - smoothstep(148., 155., lo)), 350., 3600.);
           gone = 0.;
         }`,
-      fragmentShader: `uniform sampler2D n; uniform vec3 sea, lit, dark, ink, w0, w1, r0, r1, fogC; uniform vec2 fog; uniform float raise, paper; varying vec2 u, wp; varying float h, vD, tree, gone;
+      fragmentShader: `uniform sampler2D n, pist; uniform vec3 sea, lit, dark, ink, w0, w1, r0, r1, fogC; uniform vec2 fog; uniform float raise, paper, pon; varying vec2 u, wp, pu; varying float h, vD, tree, gone;
         float ring(float e) { float f = h / e, w = fwidth(f); return (1. - smoothstep(0., 1.3, abs(fract(f - .5) - .5) / max(w, 1e-6))) * (1. - smoothstep(.12, .45, w)); }
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         // the pattern repeats every 7200 m (wp is kept small for the phone's GPU): n squares of it a side
@@ -251,7 +256,10 @@ class Map3D {
           wood *= mix(1., smoothstep(.3, .52, noise(wp / 240., 30.) * .7 + noise(wp / 80., 90.) * .3), .8 * (1. - smoothstep(25., 70., fw)));        // clearings, only where they don't turn into speckles
           c *= 1. + (noise(wp / 24., 300.) - .5) * .05 * (1. - smoothstep(3., 10., fw));                                  // grain in the snow up close
           vec3 snow = c; c = mix(c, wood > .02 ? forest(snow, green, fw) : green, .86 * wood); c = mix(c, mix(r0, r1, s), .85 * rock);
-          if (rock > .02) c = mix(c, r0 * .72, rock * .5 * hatch(m.xy / max(length(m.xy), 1e-3), fw)); c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD)) * (1. - paper)); c = mix(c, sea, 1. - smoothstep(.3, 1.5, h));
+          if (rock > .02) c = mix(c, r0 * .72, rock * .5 * hatch(m.xy / max(length(m.xy), 1e-3), fw));
+          // the pistes, as wide as they are, in the light of the slope; a sharp edge up close (the picture is about 5 m a point)
+          if (pon > 0.) { vec4 q = texture2D(pist, pu); if (q.a > .004) { float fa = fwidth(q.a), al = mix(clamp((q.a - .5) / max(fa * 1.3, 1e-3) + .5, 0., 1.), q.a, smoothstep(.1, .35, fa));
+            c = mix(c, q.rgb / q.a * mix(.66 + .42 * s, .86 + .16 * s, paper), al * pon * mix(.92, 1., paper)); } } c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD)) * (1. - paper)); c = mix(c, sea, 1. - smoothstep(.3, 1.5, h));
           gl_FragColor = vec4(mix(c, fogC, max(gone, smoothstep(fog.x, fog.y, vD))), 1.);
         }`,
     });
@@ -266,8 +274,31 @@ class Map3D {
     for (const z of [0, 1, 2]) for (const t of this.tiles[z].values()) if (t.mesh) { this.tint(t.mesh.material); t.hide = "-"; }
     for (const m of [this.mTower, this.mArm, this.mHall, ...Object.values(this.mCars)]) m.visible = !on;
     if (on) { this.back = this.to.tilt; this.to.az = this.at.az = 0; this.to.tilt = this.at.tilt = 90; } else this.to.tilt = this.at.tilt = Math.min(60, this.back || 50);
-    this.clamp(); this.worldPaper(); this.laid = 0; this.picked = 0; this.gy = null; this.dirty = 2;
+    this.lb.classList.toggle("flat", on); this.clamp(); this.worldPaper(); this.laid = 0; this.picked = 0; this.gy = null; this.dirty = 2;
   }
+  /** a near tile's ground shows its painted pistes, if they are there */
+  pisteOn(k) { const t = this.tiles[2].get(k), c = this.near.get(k); if (!t || !t.mesh) return; const u = t.mesh.material.uniforms, x = c && c.ptex; u.pist.value = x || NONE; u.pon.value = x ? (this.track ? .4 : 1) : 0; this.dirty = 2; }
+  /** paints a near chunk's pistes (c.runs: [{diff, area, g: [[lat, lon]…]}]) into a picture of its tile */
+  paint(c) {
+    const L = Ground.LV[2], cv = this.pcv || (this.pcv = Object.assign(document.createElement("canvas"), { width: PS, height: PS })), x = cv.getContext("2d", { willReadFrequently: true });
+    const m = (L.a * KY + L.b * KY * Math.cos(c.lat * RAD)) / 2 / PS, top = (c.i + 1) * L.a, left = c.j * L.b, X = (g) => (g[1] - left) / L.b * PS, Y = (g) => (top - g[0]) / L.a * PS;
+    x.clearRect(0, 0, PS, PS); x.lineJoin = x.lineCap = "round"; const C = this.C, e = Math.max(1.3, 2.6 / m);
+    const path = (r) => { x.beginPath(); r.g.forEach((g, i) => (i ? x.lineTo(X(g), Y(g)) : x.moveTo(X(g), Y(g)))); if (r.area) x.closePath(); };
+    for (const kinds of LAYERS) {
+      const list = c.runs.filter((r) => kinds.includes(r.diff) || (!kinds[0] && !(r.diff in WIDE))); if (!list.length) continue;
+      const hex = C.runs[kinds[0]] != null ? C.runs[kinds[0]] : C.runs[""], black = this.black(kinds[0]), col = new T.Color(hex), edge = black ? css(new T.Color(...C.edge).getHex()) : "#" + col.clone().multiplyScalar(.62).getHexString(), dash = kinds[0] === "freeride";
+      for (const pass of [0, 1]) for (const r of list) {
+        const w = (WIDE[r.diff] != null ? WIDE[r.diff] : 16) / m; path(r); x.setLineDash(dash ? [w * 2.2, w * 1.6] : []);
+        if (pass === 0) { x.strokeStyle = edge; x.lineWidth = (r.area ? 0 : w) + e * 2; x.stroke(); }
+        else { x.fillStyle = x.strokeStyle = css(hex); if (r.area) x.fill(); else { x.lineWidth = w; x.stroke(); } }
+      }
+    }
+    x.setLineDash([]); const d = x.getImageData(0, 0, PS, PS).data;
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a < 255) { d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; } }     // premultiplied: the edges blend without dark seams
+    const t = new T.DataTexture(new Uint8Array(d.buffer), PS, PS, T.RGBAFormat); t.flipY = false; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    if (c.ptex) c.ptex.dispose(); c.ptex = t; this.pisteOn(KEY(c.i, c.j));
+  }
+  unpaint(c) { if (!c.ptex) return; c.ptex.dispose(); c.ptex = null; this.pisteOn(KEY(c.i, c.j)); }
   drop(z, t) { this.tiles[z].delete(t.k); if (t.group) { this.scene.remove(t.group); t.mesh.geometry.index = null; t.mesh.geometry.dispose(); t.mesh.material.dispose(); t.tex.dispose(); } }
 
   /** which tiles and lifts belong on the screen now: loads, shows, hides and forgets */
@@ -314,10 +345,11 @@ class Map3D {
       const s = new Set(); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const q = this.near.get(KEY(c.i * 4 + y, c.j * 4 + x)); if (q && on.has(q)) s.add((3 - y) * 4 + x); }
       const k = [...s].join(); if (k !== c.hide) { c.hide = k; for (const m of c.lines) m.geometry.setIndex(segIndex(m.userData.m, m.userData.cells, s)); this.dirty = 2; }
     }
+    let painted = 0; for (const c of this.near.values()) { if (c.group.visible && !c.ptex && c.runs && painted++ < 1) this.paint(c); else if (!c.group.visible && c.ptex && now - c.used > 8000) this.unpaint(c); }
     if (turned) { const all = (k) => [...on].flatMap((c) => c[k]); this.lifts = all("lifts"); this.towers = all("towers"); this.halls = all("halls"); this.relabel(all("labels")); this.built = 0; this.dirty = 2; }
     for (const [m, most] of [[this.near, 34], [this.far, 44]]) if (m.size > most) for (const [k, c] of [...m].filter(([, c]) => !c.group.visible && now - c.used > 6000).sort((a, b) => a[1].used - b[1].used).slice(0, m.size - most)) { m.delete(k); this.forget(c); }
   }
-  forget(c) { this.scene.remove(c.group); for (const l of c.lines) { l.geometry.dispose(); l.material.dispose(); this.lines.delete(l); } for (const l of c.labels || []) if (l.el) l.el.remove(); }
+  forget(c) { if (c.ptex) { c.ptex.dispose(); c.ptex = null; this.pisteOn(KEY(c.i, c.j)); } this.scene.remove(c.group); for (const l of c.lines) { l.geometry.dispose(); l.material.dispose(); this.lines.delete(l); } for (const l of c.labels || []) if (l.el) l.el.remove(); }
   slopes(i, j) { if (this.has(1, i, j)) return true; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (this.has(2, i * 4 + y, j * 4 + x)) return true; return false; }
   chunk(z, i, j) {
     const L = Ground.LV[z], c = { i, j, lat: (i + .5) * L.a, lon: (j + .5) * L.b, group: new T.Group(), lines: [], lifts: [], towers: [], halls: [], labels: [], places: [], hide: "", used: performance.now() }; c.P = Area.proj(c.lat, c.lon); c.box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b];
@@ -346,19 +378,16 @@ class Map3D {
   async makeNear(k, i, j, now) {
     if (now - (this.failed.get("n" + k) || -1e9) < 6000) return; this.making = true; let c = null;
     try {
-      const L = Ground.LV[2], box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b], got = Area.within(await this.o.pieces(Area.pieceNames(...box)), box);
+      const L = Ground.LV[2], box = [i * L.a, j * L.b, (i + 1) * L.a, (j + 1) * L.b], wide = [box[0] - .001, box[1] - .0015, box[2] + .001, box[3] + .0015], all = await this.o.pieces(Area.pieceNames(...wide)), got = Area.within(all, box);
       // a lift belongs to the tile its middle is in
       const mine = got.lifts.filter((l) => { const x = (l.b[0] + l.b[2]) / 2, y = (l.b[1] + l.b[3]) / 2; return x >= box[0] && x < box[2] && y >= box[1] && y < box[3]; });
       // the ground under all of it has to be here first
       const need = new Map([[k, [i, j]]]); for (const l of mine) for (let a = Math.floor(l.b[0] / L.a); a <= Math.floor(l.b[2] / L.a); a++) for (let b = Math.floor(l.b[1] / L.b); b <= Math.floor(l.b[3] / L.b); b++) if (this.has(2, a, b)) need.set(KEY(a, b), [a, b]);
       await Promise.all([...need.values()].map(([a, b]) => this.load(2, a, b)));
-      c = this.chunk(2, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), strips = [[], [], []];
-      for (const r of got.runs) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 24, 2, box)) strips[r.area ? 0 : this.black(r.diff) ? 2 : 1].push({ p, col: () => col }); }
-      if (strips[0].length) this.line(c, strips[0], { px: 1, world: 1.5, alpha: .22, bias: .00025, order: 1 });
-      if (strips[1].length) this.line(c, strips[1], { px: 1.7, world: 6, bias: .0003, order: 2, run: true });
-      if (strips[2].length) this.line(c, strips[2], { px: 3.8, world: 10, bias: .0003, order: 2, run: true, ring: .36, ringC: this.C.edge });
+      c = this.chunk(2, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1]));
+      c.runs = Area.within(all, wide).runs.map((r) => ({ diff: r.diff, area: r.area, g: r.g })); this.paint(c);
       this.buildLifts(c, mine.map((l) => Area.lift(l, pts(l.g), pts(l.y), c.h)).filter(Boolean)); this.labelsOf(c, got, pts);
-      this.near.set(k, c); this.fade(); this.picked = 0;
+      this.near.set(k, c); this.pisteOn(k); this.fade(); this.picked = 0;
     } catch (e) { if (c) this.forget(c); this.failed.set("n" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lifts", e); }
     this.making = false;
   }
@@ -369,21 +398,21 @@ class Map3D {
       await this.load(z, z ? i : Math.floor(i / 4), z ? j : Math.floor(j / 4));
       c = this.chunk(1, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), runs = [], lifts = [], blacks = [];
       for (const r of got.runs) if (!r.area) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 130, 5, box)) (this.black(r.diff) ? blacks : runs).push({ p, cell: p.cell, col: () => col }); }
-      for (const l of got.lifts) if (l.type !== "magic_carpet") { const col = rgb(this.C.types[group(l.type)]); for (const p of this.drape(c, pts(l.g), 220, 14, box)) lifts.push({ p, cell: p.cell, col: () => col }); }
+      for (const l of got.lifts) if (l.type !== "magic_carpet") { const col = rgb(this.C.lift); for (const p of this.drape(c, pts(l.g), 220, 14, box)) lifts.push({ p, cell: p.cell, col: () => col }); }
       if (runs.length) this.line(c, runs, { px: 1.5, world: 6, order: 2, run: true, pull: 60, far: true }); if (blacks.length) this.line(c, blacks, { px: 3.2, world: 10, order: 2, run: true, pull: 60, far: true, ring: .36, ringC: this.C.edge }); if (lifts.length) { this.line(c, lifts, { px: 1.7, world: 2, order: 3, pull: 70, far: true, only: "3d" }); const ink = rgb(PAPER.lift); this.line(c, lifts.map((q) => ({ p: q.p, cell: q.cell, col: () => ink })), { px: 1.6, world: 3, order: 3, pull: 70, far: true, only: "flat" }); }
       this.far.set(k, c); this.fade(); this.picked = 0;
     } catch (e) { if (c) this.forget(c); this.failed.set("f" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lines", e); }
     this.drawing = false;
   }
   /** with a day's track on the map the pistes step back */
-  fade() { for (const m of this.lines) if (m.userData.line.run) { m.material.uniforms.fade.value = this.track ? .6 : 0; m.material.uniforms.paper.value.setRGB(...this.C.lit.map((v, i) => v * .7 + this.C.dark[i] * .3)); } }
+  fade() { for (const k of this.near.keys()) this.pisteOn(k); for (const m of this.lines) if (m.userData.line.run) { m.material.uniforms.fade.value = this.track ? .6 : 0; m.material.uniforms.paper.value.setRGB(...this.C.lit.map((v, i) => v * .7 + this.C.dark[i] * .3)); } }
   /** lifts, built by themselves: stations, pylons, cables; c: the chunk they belong to */
   buildLifts(c, list) {
     const C = this.C, strips = [], rails = [], towers = [], halls = []; c.lifts = [];
     for (const L of list) {
       const k = LOOK[L.type] || LOOK.chair_lift, s = Area.cum(L.line), len = s[s.length - 1], pt = (d) => Area.along(L.line, s, d);
       const dir = (d) => { const a = pt(Math.max(0, d - 6)), b = pt(Math.min(len, d + 6)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-      const o = { id: L.id, L, k, s, len, path: null, hex: C.types[group(L.type)] }, cable = rgb(o.hex);
+      const o = { id: L.id, L, k, s, len, path: null, hex: C.lift }, cable = rgb(o.hex);
       if (!k.up) {                                                              // on the ground: carpets and funiculars
         const p = this.drape(c, L.line, 15, 3)[0]; rails.push({ p, col: () => cable });
         if (L.type === "funicular") { o.path = { d: p.map((_, i) => len * i / (p.length - 1)), g: p, up: p.map(() => 4) }; o.cars = 2; }
@@ -524,7 +553,7 @@ class Map3D {
     for (const f of got.places) {
       const p = pts(f.g), m = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]), l = c.P.ll(...m); if (l[0] < c.box[0] || l[0] >= c.box[2] || l[1] < c.box[1] || l[1] >= c.box[3]) continue;
       const q = { id: f.id, name: f.name, kind: f.kind, x0: m[0], y0: m[1], g: c.h(...m), slope: near.some(([g, s, b]) => m[0] > b[0] && m[1] > b[1] && m[0] < b[2] && m[1] < b[3] && Area.near(g, s, m[0], m[1])[0] < 140) };
-      c.places.push(q); c.labels.push({ t: q.name, c: "fd", ch: c, x0: q.x0, y0: q.y0, g: q.g, up: 5, w: q.slope ? 50 : 8, near: q.slope ? 5200 : 2200 });
+      c.places.push(q); c.labels.push({ t: q.name, c: "fd", ch: c, x0: q.x0, y0: q.y0, g: q.g, up: 5, w: q.slope ? 50 : 8, near: q.slope ? 5200 : 2200, nearF: q.slope ? 9000 : 4500 });
     }
     this.numbers(c, got, pts);
   }
@@ -543,12 +572,12 @@ class Map3D {
   /** where a label is in the world */
   spot(l, v) { if (this.gOn && l.lat != null) return this.onGlobe(l.lat, l.lon, 4, v); if (l.ch) return v.set(l.ch.ox + l.x0 * l.ch.sx, l.g + l.up * this.s, l.ch.oz - l.y0); const p = this.P.xy(l.lat, l.lon); return v.set(p[0], (this.ground(l.lat, l.lon) || 0) + l.up, -p[1]); }
   layLabels() {
-    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), G = this.gOn, cam = G ? this.gcam : this.cam, eye = cam.position, max = d > 14000 ? 13 : d > 7000 ? 14 : 22, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
+    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), G = this.gOn, cam = G ? this.gcam : this.cam, eye = cam.position, max = this.flat ? (d > 7000 ? 30 : 44) : d > 14000 ? 13 : d > 7000 ? 14 : 22, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
     // from far away the ski areas, the big ones first; a wide region's name only while it fits on the screen
     const areas = d > 6500 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500)) : [], rows = (d > 13500 ? areas : this.labels.concat(areas.slice(0, 5))).filter((l) => !l.flat || this.flat), now = new Set(rows);
     for (const l of this.up || []) if (!now.has(l) && l.el) { l.on = false; l.el.classList.remove("on"); }
     for (const l of rows) {
-      let show = n < max && (!l.near || d < l.near);
+      let show = n < max && (!l.near || d < (this.flat && l.nearF || l.near));
       if (show) {
         this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
         if (q.z > 1 || (G ? v.dot(eye) < ER * ER * 1.001 : far > d * 3 + 30000) || y < 60 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (y < 190 && x + Math.min(170, l.t.length * 6.4 + 26) / 2 > this.W - 66) || (!G && !this.flat && d < 60000 && this.hides(eye, v))) show = false;
@@ -729,6 +758,7 @@ class Map3D {
     if (now - (this.laid || 0) > 220) { this.laid = now; this.layLabels(); } this.moveLabels();
   }
 }
-Map3D.colour = (type, light) => css((light ? THEME.light : THEME.dark).types[group(type)]);
+Map3D.colour = (type, light) => css((light ? THEME.light : THEME.dark).lift);
+Map3D.runColour = (diff, light) => css((light ? THEME.light : THEME.dark).runs[diff]);
 window.Map3D = Map3D;
 })();
