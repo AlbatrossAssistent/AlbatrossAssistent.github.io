@@ -1,0 +1,21 @@
+/* AI games → Party (party.js) */
+.pt { display: flex; flex-direction: column; gap: 14px; } .pt-seg { align-self: center; flex-wrap: wrap; width: fit-content; }
+.pt-card { display: flex; flex-direction: column; gap: 16px; align-items: center; text-align: center; padding: 22px 18px; border: 1px solid var(--line); border-radius: 22px; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.pt-note, .pt-small { color: var(--muted); font-size: 13.5px; line-height: 1.45; max-width: 520px; } .pt-small { font-size: 12.5px; min-height: 1.3em; }
+.pt-q { font-size: clamp(20px, 4.6vw, 27px); font-weight: 650; letter-spacing: -.3px; line-height: 1.25; max-width: 560px; min-height: 2.5em; display: flex; align-items: center; }
+.pt-see { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.pt-see video { width: 190px; aspect-ratio: 4/3; object-fit: cover; border-radius: 16px; transform: scaleX(-1); background: #000; }
+.pt-dial { width: min(300px, 74vw); color: var(--fg); } .pt-needle { transform-origin: 110px 112px; transform: rotate(-64deg); transition: transform .35s cubic-bezier(.3,1.5,.5,1); }
+.pt-say { font-size: 16px; min-height: 2.8em; } .pt-say b { display: block; font-size: 30px; letter-spacing: .5px; } .pt-calm b { color: var(--ok); } .pt-mid b { color: var(--warn); } .pt-wild b { color: var(--bad); }
+.pt-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.pt-teams { display: flex; gap: 10px; } .pt-teams div { min-width: 104px; padding: 8px 14px; border-radius: 16px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; } .pt-teams div.on { border-color: var(--accent); color: var(--fg); } .pt-teams b { display: block; font-size: 28px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.pt-word { min-height: 92px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; color: var(--muted); } .pt-word b { color: var(--fg); font-size: clamp(26px, 7vw, 42px); letter-spacing: -.5px; line-height: 1.15; overflow-wrap: anywhere; }
+.pt-time { width: 100%; max-width: 420px; height: 8px; border-radius: 9px; background: var(--soft); overflow: hidden; } .pt-time i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--accent); transition: width .2s linear; } .pt-time i.low { background: var(--bad); }
+.pt-digits { display: inline-flex; gap: 6px; } .pt-digits i { font: 650 18px/1 ui-monospace, Consolas, monospace; padding: 7px 10px; border-radius: 9px; background: var(--soft); color: var(--fg); } .pt-word .pt-digits i { font-size: 34px; padding: 12px 15px; border-radius: 14px; }
+.pt-tries { display: flex; flex-direction: column; gap: 6px; } .pt-tries > div { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; } .pt-tries small { width: 14px; }
+.pt-hint { display: flex; flex-direction: column; gap: 6px; font-size: 14px; } .pt-hint div { display: flex; gap: 6px; justify-content: center; } .pt-hint .btn { min-width: 44px; min-height: 40px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .pt-needle { transition: none; } }
+.pt-eye video { width: min(300px, 70vw); } .pt-see video.pt-back { transform: none; } .pt-ask { min-height: 84px; }
+.pt-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .pt-chips span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 99px; background: var(--soft); font-size: 13.5px; } .pt-chips i { font-style: normal; color: var(--muted); font-size: 12px; padding-right: 6px; }
+.pt-chips button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; } .pt-chips button:hover { background: var(--soft); color: var(--fg); }
+.pt-hold { min-width: 200px; min-height: 56px; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .pt-held { transform: scale(.96); opacity: .8; }

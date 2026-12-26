@@ -1,0 +1,95 @@
+/* The progress cards while a picture or a 3D model is made (gencards.js) */
+.gc { --gc-hue: 220; }
+.gc .gc-stage { position: relative; overflow: hidden; isolation: isolate; background: hsl(var(--gc-hue) 32% 9%); }
+.gc .gc-paint, .gc .gc-prev, .gc .gc-vox, .gc .gc-cut, .gc .gc-clay, .gc .gc-pic3 { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gc .gc-grain { position: absolute; inset: 0; pointer-events: none; opacity: .18; mix-blend-mode: overlay;
+  background-image: radial-gradient(circle at 20% 30%, #fff 0 .5px, transparent .8px), radial-gradient(circle at 70% 60%, #fff 0 .5px, transparent .8px); background-size: 3px 3px, 5px 5px; }
+.gc .gc-prev { object-fit: contain; transition: filter .5s ease-out, opacity .38s; }
+.gc .gc-prev.out { opacity: 0; }
+.gc .gc-sweep { position: absolute; inset: -20% -60%; pointer-events: none; opacity: 0; background: linear-gradient(105deg, transparent 42%, #ffffff30 50%, transparent 58%); }
+.gc .gc-sweep.go { animation: gcSweep .9s ease-out; }
+@keyframes gcSweep { from { opacity: 1; transform: translateX(-40%); } to { opacity: 0; transform: translateX(40%); } }
+.gc .gc-size { position: absolute; right: 12px; bottom: 10px; font: 600 11px/1 system-ui, sans-serif; color: #fff9; background: #0006; padding: 5px 8px; border-radius: 99px; backdrop-filter: blur(8px); transition: opacity .4s; }
+.gc.has-preview .gc-size { opacity: 0; }
+.gc.gc-pic.drawing:not(.has-preview) .gc-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 60px hsl(var(--gc-hue) 90% 60% / .25); animation: gcBreathe 2.4s ease-in-out infinite alternate; }
+@keyframes gcBreathe { from { opacity: .35; } to { opacity: 1; } }
+
+/* the phases: Prompt · Model · Drawing · Finishing */
+.gc-phases { display: flex; gap: 4px; padding: 10px 14px 0; font-size: 11.5px; color: var(--muted); }
+.gc-phases span { flex: 1; text-align: center; padding: 4px 0; border-radius: 99px; transition: background .25s, color .25s; white-space: nowrap; }
+.gc-phases span.done { color: var(--fg); opacity: .65; }
+.gc-phases span.done::before { content: "✓ "; color: #30d158; }
+.gc-phases span.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); font-weight: 650; }
+
+/* the caption */
+.gc-caption { padding: 10px 16px 13px; display: flex; flex-direction: column; gap: 7px; }
+.gc-line { display: flex; align-items: baseline; gap: 10px; }
+.gc-line strong { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; color: var(--fg); }
+.gc-value, .gc-sub small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gc-sub .gc-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gc-sub .gc-time { white-space: nowrap; }
+.gc-track { height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; position: relative; }
+.gc-track i { position: absolute; inset: 0; width: 35%; border-radius: inherit; transform-origin: left;
+  background: linear-gradient(90deg, hsl(var(--gc-hue) 90% 60%), var(--accent)); box-shadow: 0 0 12px hsl(var(--gc-hue) 90% 60% / .6); }
+.gc-track.measured i { width: 100%; transition: transform .35s ease-out; }
+.gc-track:not(.measured) i { animation: genTravel 1.8s ease-in-out infinite alternate; }
+
+/* ---------- 3D ---------- */
+.gc-3d { --gc-hue: 200; }
+.gc-3d .gc-studio { background: radial-gradient(110% 80% at 50% 25%, #3b4150, #14161b 70%); }
+.gc-3d .gc-floor { position: absolute; left: -30%; right: -30%; bottom: -8%; height: 46%; pointer-events: none; opacity: .55;
+  background-image: linear-gradient(#ffffff16 1px, transparent 1px), linear-gradient(90deg, #ffffff16 1px, transparent 1px); background-size: 34px 34px;
+  transform: perspective(380px) rotateX(62deg); transform-origin: bottom; -webkit-mask-image: linear-gradient(transparent, #000 60%); mask-image: linear-gradient(transparent, #000 60%); }
+.gc-3d .gc-pic3 { background: center / contain no-repeat; transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1), filter .5s; }
+.gc-3d .gc-cut { object-fit: contain; opacity: 0; transition: opacity .6s, transform .8s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 18px 24px #0008); }
+.gc-3d .gc-vox, .gc-3d .gc-clay, .gc-3d .gc-paint { opacity: 0; transition: opacity .7s; }
+.gc-3d .gc-clay { cursor: grab; }
+.gc-3d[data-show="paint"] .gc-paint { opacity: 1; }
+.gc-3d[data-show="picture"] .gc-pic3 { opacity: 1; }
+.gc-3d:not([data-show="picture"]) .gc-pic3 { opacity: 0; transform: scale(.92); }
+.gc-3d[data-show="cut"] .gc-cut { opacity: 1; animation: gcLift 2.6s ease-in-out infinite alternate; }
+@keyframes gcLift { from { transform: translateY(0) scale(.96); } to { transform: translateY(-3%) scale(.98); } }
+.gc-3d[data-show="voxels"] .gc-vox { opacity: 1; }
+.gc-3d[data-show~="clay"] .gc-clay, .gc-3d[data-show="done"] .gc-clay { opacity: 1; }
+.gc-3d[data-show="cut"] .gc-floor, .gc-3d[data-show="voxels"] .gc-floor, .gc-3d[data-show~="clay"] .gc-floor { opacity: .8; }
+/* while the clay shape is baked and painted: a glow passes over it */
+.gc-3d .gc-glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.gc-3d[data-show~="paint"]:not([data-show="paint"]) .gc-glow { opacity: 1; background: linear-gradient(100deg, transparent 35%, hsl(35 100% 70% / .16) 48%, hsl(200 100% 75% / .12) 52%, transparent 65%); background-size: 260% 100%; animation: gcPaint 3.2s linear infinite; mix-blend-mode: screen; }
+@keyframes gcPaint { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+.gc-3d[data-show="cut"] .gc-glow { opacity: 1; background: linear-gradient(transparent 46%, #7fd3ff40 50%, transparent 54%); background-size: 100% 300%; animation: gcScan 2.2s ease-in-out infinite alternate; }
+@keyframes gcScan { from { background-position: 0 0; } to { background-position: 0 100%; } }
+.gc-3d .gc-badge { position: absolute; left: 12px; top: 12px; font: 600 11.5px/1 system-ui, sans-serif; color: #fffd; background: #0007; padding: 6px 10px; border-radius: 99px; backdrop-filter: blur(10px); }
+.gc-3d .gc-badge:empty { display: none; }
+/* the timeline: Picture · Cut out · Shape · Mesh · Bake · Paint */
+.gc-timeline { display: flex; gap: 6px; padding: 12px 14px 0; }
+.gc-seg { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); text-align: center; }
+.gc-seg i { height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.gc-seg b { display: block; height: 100%; background: linear-gradient(90deg, #64d2ff, var(--accent)); transform: scaleX(0); transform-origin: left; transition: transform .4s ease-out; }
+.gc-seg.on { color: var(--fg); font-weight: 650; }
+.gc-seg.on i { box-shadow: 0 0 10px #64d2ff80; }
+.gc-seg.done { color: var(--fg); opacity: .7; }
+.gc-seg span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the 3D model in a chat message: it turns right there */
+.m3d { position: relative; width: 512px; max-width: 100%; aspect-ratio: 1 / 1; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(110% 80% at 50% 25%, #3b4150, #14161b 70%); box-shadow: var(--shadow); }
+.m3d .m3d-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .6s; }
+.m3d.live .m3d-poster { opacity: 0; pointer-events: none; }
+.m3d .m3d-view { position: absolute; inset: 0; }
+.m3d .m3d-go { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 99px; border: 1px solid #ffffff30; background: #0009; color: #fff; font: inherit; font-weight: 650; cursor: pointer; backdrop-filter: blur(14px); box-shadow: 0 10px 30px #0007; transition: transform .15s; }
+.m3d .m3d-go:hover { transform: scale(1.04); }
+.m3d .m3d-go svg { width: 22px; height: 22px; }
+.m3d .m3d-go small { font-weight: 500; opacity: .75; }
+.m3d.live .m3d-go, .m3d.loading .m3d-go { display: none; }
+.m3d .m3d-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.m3d .m3d-bar > * { pointer-events: auto; }
+.m3d .m3d-info { flex: 1; min-width: 0; font-size: 12px; color: #fffc; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m3d .m3d-bar button { height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid #ffffff26; background: #000a; color: #fff; font: inherit; font-size: 12.5px; cursor: pointer; backdrop-filter: blur(10px); }
+.m3d .m3d-bar button:hover { background: #222c; }
+.m3d .m3d-load { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: #fff; font-size: 13px; text-align: center; display: none; }
+.m3d.loading .m3d-load { display: block; }
+.m3d .m3d-load i { display: block; width: 160px; height: 4px; border-radius: 4px; background: #fff3; margin: 8px auto 0; overflow: hidden; }
+.m3d .m3d-load i b { display: block; height: 100%; width: 0; background: #64d2ff; transition: width .2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gc .gc-sweep.go, .gc-3d[data-show="cut"] .gc-cut, .gc-3d .gc-glow, .gc-track:not(.measured) i { animation: none !important; }
+}

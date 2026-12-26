@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Albatross wallpaper (dark): deep ribbons of colour over near-black, so Liquid Glass has something to bend -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070d"/><stop offset="1" stop-color="#030306"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c63e0"/><stop offset="1" stop-color="#0d2466"/></linearGradient>
+    <linearGradient id="b" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b2f86"/><stop offset="1" stop-color="#3a1240"/></linearGradient>
+    <linearGradient id="c" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5a35c8"/><stop offset="1" stop-color="#1e1250"/></linearGradient>
+    <linearGradient id="d" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0d8a8a"/><stop offset="1" stop-color="#06343c"/></linearGradient>
+    <linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c2622a"/><stop offset="1" stop-color="#3d1a0c"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M-80 180C220 60 420 300 700 220S1180 -20 1700 120V-60H-80Z" fill="url(#a)" opacity=".75"/>
+  <path d="M-80 330C260 230 480 470 820 380S1300 150 1700 300V170C1320 40 1100 250 760 300S260 120 -80 230Z" fill="url(#c)" opacity=".55"/>
+  <path d="M1700 520C1420 420 1240 640 960 600S520 420 260 520 -80 640 -80 640V760C240 620 520 720 860 720S1380 520 1700 650Z" fill="url(#b)" opacity=".5"/>
+  <path d="M-80 860C220 720 520 880 820 820S1340 640 1700 780V1060H-80Z" fill="url(#d)" opacity=".6"/>
+  <path d="M900 1060C1000 900 1240 860 1700 900V1060Z" fill="url(#e)" opacity=".5"/>
+  <path d="M-80 470C180 400 380 560 600 520S940 380 1080 420" fill="none" stroke="#8fb4ff" stroke-width="1.5" opacity=".35"/>
+  <path d="M520 960C760 860 1060 900 1300 820S1600 760 1700 790" fill="none" stroke="#9fe6e0" stroke-width="1.5" opacity=".3"/>
+</svg>
