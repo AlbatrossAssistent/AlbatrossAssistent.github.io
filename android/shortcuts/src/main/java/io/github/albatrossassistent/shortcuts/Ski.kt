@@ -42,10 +42,21 @@ class SkiDay(val j: JSONObject) {
             if (b.on && a.on && !b.rest && a.j.optString("day") == b.j.optString("day")) {
                 val x = a.j.optJSONObject("at"); val y = b.j.optJSONObject("at"); fun k(s: JSONObject?) = s?.let { it.optString("kind") + "|" + it.optString("name") + "|" + it.optString("diff") } ?: ""
                 if (k(x) != k(y)) { x?.let { s -> OFF[s.optString("kind")]?.let { o += Triple(it, s.optString("name"), s.optString("diff")) } }; y?.let { s -> ON[s.optString("kind")]?.let { o += Triple(it, s.optString("name"), s.optString("diff")) } } }
-                val m0 = (a.v("still") / 60).toInt(); val m1 = (b.v("still") / 60).toInt(); if (m1 > m0) o += Triple("still", "$m0", "$m1") }
+                val m0 = (a.v("still") / 60).toInt(); val m1 = (b.v("still") / 60).toInt(); if (m1 > m0) o += Triple("still", "$m0", "$m1")
+                // the top of a lift that went up, a piste never skied, waiting at a lift, the top speed of this run, the time you'd be down, sudden stops
+                if (x?.optString("kind") == "lift" && k(x) != k(y) && x.has("h0") && !b.j.isNull("high") && b.v("high") > x.optDouble("h0") + 30) o += Triple("summit", x.optString("name"), b.value("ski_height"))
+                if (y?.optString("kind") == "run" && k(x) != k(y) && y.optBoolean("new")) o += Triple("newpiste", y.optString("name"), y.optString("diff"))
+                val q0 = (a.v("wait") / 60).toInt(); val q1 = (b.v("wait") / 60).toInt(); if (q1 > q0) o += Triple("queue", "$q0", "$q1")
+                val f0 = a.kmh(a.v("runTop")).roundToInt(); val f1 = b.kmh(b.v("runTop")).roundToInt(); if (f1 > f0) o += Triple("fast", "$f0", "$f1")
+                if (a.j.has("eta") && b.j.has("eta") && a.j.optInt("eta") != b.j.optInt("eta")) o += Triple("clock", "${a.j.optInt("eta")}", "${b.j.optInt("eta")}")
+                if (b.j.optInt("falls") > a.j.optInt("falls")) o += Triple("fall", "", "") }
             return o }
         private val ON = mapOf("lift" to "lifton", "run" to "pisteon", "hut" to "hut"); private val OFF = mapOf("lift" to "liftoff", "run" to "pisteoff", "hut" to "hutoff")
         val SPOTS = ON.values + OFF.values
+        /** what the steps get with the newer events */
+        fun more(what: String, a: String, b: String, s: SkiDay): Map<String, String> = when (what) {
+            "summit" -> mapOf("name" to a, "height" to b); "newpiste" -> mapOf("name" to a, "piste" to level(b)); "queue" -> mapOf("name" to s.j.optString("waitLift"), "mins" to b)
+            "clock" -> mapOf("down" to "${s.j.optInt("down")}"); "fast" -> mapOf("speed" to b); else -> emptyMap() }
         /** a piste's difficulty as the trigger names it */
         fun level(d: String) = when (d) { "novice" -> "beginner"; "easy" -> "easy"; "intermediate" -> "medium"; "advanced", "expert", "extreme" -> "difficult"; "freeride" -> "route"; else -> "" }
     }
@@ -70,7 +81,7 @@ object Ski {
     @Synchronized fun look(c: Context, s: SkiDay? = now(c)) {
         if (s == null) return; got = System.currentTimeMillis() to s
         val p = Engine.prefs(); val old = p.getString("ski", null)?.let { SkiDay(JSONObject(it)) }; p.edit().putString("ski", s.j.toString()).commit()
-        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b) + (if (what in SkiDay.SPOTS) mapOf("name" to a, "piste" to if (what.startsWith("piste")) SkiDay.level(b) else "", "kind" to if (what.startsWith("hut")) b else "") else emptyMap()) + mapOf("runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
+        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b) + (if (what in SkiDay.SPOTS) mapOf("name" to a, "piste" to if (what.startsWith("piste")) SkiDay.level(b) else "", "kind" to if (what.startsWith("hut")) b else "") else emptyMap()) + SkiDay.more(what, a, b, s) + mapOf("runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
         States.ski(s) { start(c, it) }; if (Home.shows(c, SkiDay.WORDS)) Home.refresh(c)
     }
     fun act(c: Context, s: JSONObject, run: Run, open: (Intent) -> Unit) {
@@ -82,4 +93,7 @@ object Ski {
         got = null; if (r?.getBoolean("ok") != true) throw Problem("No day on skis is being recorded")
     }
 }
-class SkiReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { val j = i.getStringExtra("json") ?: return; val done = goAsync(); Engine.soon { try { runCatching { Ski.look(c.applicationContext, SkiDay(JSONObject(j))) } } finally { done.finish() } } } }
+class SkiReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) {
+    // Moonbase Ski's test page: one made-up event, as if it had happened
+    i.getStringExtra("test")?.let { t -> val done = goAsync(); Engine.soon { try { runCatching { val o = JSONObject(t); Engine.event("ski", o.keys().asSequence().associateWith { o.optString(it) } + ("test" to "1")) } } finally { done.finish() } }; return }
+    val j = i.getStringExtra("json") ?: return; val done = goAsync(); Engine.soon { try { runCatching { Ski.look(c.applicationContext, SkiDay(JSONObject(j))) } } finally { done.finish() } } } }

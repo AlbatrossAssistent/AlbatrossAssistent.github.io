@@ -31,6 +31,25 @@ class AiTest {
         assertEquals(emptyList<String>(), k(run)); assertEquals(listOf("run", "count"), k(run.replace("\"runs\":2", "\"runs\":3"))); assertEquals(listOf("break"), k(run.replace("\"break\":false", "\"break\":true"))); assertEquals(listOf("end"), k(run.replace("\"on\":true", "\"on\":false"))); assertEquals(listOf("start"), k(run, day("""{"on":false}""")))
         val e = SkiDay.news(a, day(run.replace("20.0", "25.0"))).single(); assertEquals(Triple("top", "72", "90"), e); fun fit(l: Int) = Fits.ok(JSONObject("""{"t":"ski","what":"top","level":$l}"""), "ski", mapOf("on" to e.first, "from" to e.second, "to" to e.third))
         assertTrue(fit(80)); assertFalse(fit(72)); assertFalse(fit(100)) }
+    @Test fun skiMore() { fun st(extra: String) = day(if (extra.isEmpty()) run else run.replace("{", "{$extra,"))
+        val lift = """"at":{"kind":"lift","name":"Gratbahn","diff":"","h0":1400.0}"""
+        assertTrue(SkiDay.news(st(lift), day(run.replace("1500.2", "1700.0"))).contains(Triple("summit", "Gratbahn", "1700")))
+        assertFalse(SkiDay.news(st(lift), day(run.replace("1500.2", "1410.0"))).any { it.first == "summit" })                                 // a lift down isn't a top
+        assertTrue(SkiDay.news(st(""""wait":100"""), st(""""wait":700""")).contains(Triple("queue", "1", "11")))
+        assertTrue(SkiDay.news(st(""""runTop":10"""), st(""""runTop":20""")).contains(Triple("fast", "36", "72")))
+        assertTrue(SkiDay.news(st(""""eta":960"""), st(""""eta":975""")).contains(Triple("clock", "960", "975")))
+        assertTrue(SkiDay.news(st(""""falls":0"""), st(""""falls":1""")).contains(Triple("fall", "", "")))
+        assertTrue(SkiDay.news(st(""), st(""""at":{"kind":"run","name":"Kandahar","diff":"advanced","new":true}""")).contains(Triple("newpiste", "Kandahar", "advanced")))
+        fun fit(t: String, e: Map<String, String>) = Fits.ok(JSONObject(t), "ski", e)
+        assertTrue(fit("""{"t":"ski","what":"queue","qmins":10}""", mapOf("on" to "queue", "from" to "9", "to" to "11", "name" to "Gratbahn"))); assertFalse(fit("""{"t":"ski","what":"queue","qmins":15}""", mapOf("on" to "queue", "from" to "9", "to" to "11")))
+        assertTrue(fit("""{"t":"ski","what":"fast","speed":60}""", mapOf("on" to "fast", "from" to "36", "to" to "72"))); assertFalse(fit("""{"t":"ski","what":"fast","speed":80}""", mapOf("on" to "fast", "from" to "36", "to" to "72")))
+        // down by 16:30 with 15 to spare: when the time you'd be down passes 16:15
+        assertTrue(fit("""{"t":"ski","what":"lastlift","close":"16:30","margin":15}""", mapOf("on" to "clock", "from" to "974", "to" to "975"))); assertFalse(fit("""{"t":"ski","what":"lastlift","close":"16:30","margin":15}""", mapOf("on" to "clock", "from" to "960", "to" to "970")))
+        assertTrue(fit("""{"t":"ski","what":"summit","name":"grat"}""", mapOf("on" to "summit", "name" to "Gratbahn"))); assertTrue(fit("""{"t":"ski","what":"fall"}""", mapOf("on" to "fall")))
+        assertTrue(fit("""{"t":"ski","what":"newpiste","piste":"difficult"}""", mapOf("on" to "newpiste", "piste" to "difficult"))); assertFalse(fit("""{"t":"ski","what":"newpiste","piste":"easy"}""", mapOf("on" to "newpiste", "piste" to "difficult")))
+        // a test from Moonbase Ski runs whatever names and colours the trigger asks for
+        val test = mapOf("on" to "pisteon", "name" to "Test", "piste" to "medium", "test" to "1"); assertTrue(fit("""{"t":"ski","what":"pisteon","piste":"easy","name":"Kandahar"}""", test)); assertFalse(fit("""{"t":"ski","what":"pisteon","piste":"easy","name":"Kandahar"}""", test - "test"))
+        assertEquals(mapOf("name" to "Gratbahn", "height" to "1700"), SkiDay.more("summit", "Gratbahn", "1700", day(run))) }
     @Test fun skiSpots() { val a = day(run.replace("{", """{"still":30,""")); fun at(k: String, n: String, d: String) = run.replace("{", """{"at":{"kind":"$k","name":"$n","diff":"$d"},""")
         val on = SkiDay.news(a, day(at("lift", "Gratbahn", ""))); assertEquals(listOf(Triple("lifton", "Gratbahn", "")), on)
         assertEquals(listOf(Triple("liftoff", "Gratbahn", ""), Triple("pisteon", "Talabfahrt", "advanced")), SkiDay.news(day(at("lift", "Gratbahn", "")), day(at("run", "Talabfahrt", "advanced"))))

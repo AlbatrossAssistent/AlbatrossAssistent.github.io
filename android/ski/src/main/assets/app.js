@@ -544,10 +544,47 @@ function setSheet() {
   ${api.hear ? `<div class="row"><div>Listen<small>Plays one now, also with the sounds off</small></div><button class="sm" data-hear="start">Start</button><button class="sm" data-hear="message">Message</button><button class="sm" data-hear="fanfare">Fanfare</button></div>` : ""}
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
+  ${api.testCheck ? '<button class="row" data-a="tests"><div>Test<small>The sounds, the voice, starting and finishing by itself, every Moonbase Shortcuts trigger</small></div></button>' : ""}
   ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
   ${packsHtml()}${backupHtml()}
   <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
   <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS.</div>`);
+}
+
+// ---------- Settings > Test: the sounds, the voice, starting and finishing by itself, and every trigger of Moonbase Shortcuts ----------
+const TESTS = [["start", "A day begins"], ["end", "The day is finished"], ["break", "Break (button)"], ["goon", "On after a break"], ["run", "A run begins"], ["lift", "A lift ride begins"], ["top", "New top speed"], ["still", "Standing still"],
+  ["lifton", "On a lift"], ["liftoff", "Off a lift"], ["summit", "Top of a lift"], ["queue", "Waiting at a lift"], ["pisteon", "Onto a piste"], ["pisteoff", "Off a piste"], ["newpiste", "A new piste"], ["hut", "At a hut"], ["hutoff", "Leaving a hut"],
+  ["fast", "Fast on a run"], ["clock", "Last lift soon"], ["fall", "Sudden stop"]];
+/** a made-up event that passes every limit a shortcut may have set (from 0 to very much) */
+const testEvent = (k) => ({ on: k, from: "0", to: k === "clock" ? "1440" : k === "still" || k === "queue" ? "600" : "999999", name: "Test", piste: "medium", kind: "restaurant", height: "2300", down: "12", runs: "3", lifts: "4", top: "72", drop: "1200", test: "1" });
+const dist = (m) => (m < 1000 ? Math.round(m / 10) * 10 + " m" : txt(far(m)));
+function checkLines(c) {
+  if (c.busy) return ["Looking where you are…"];
+  const o = [], start = c.on ? "on, " + String(c.window || "").replace("-", " to ") + (c.inside ? ", now within these times" : ", now outside these times, so it doesn't look") : "off";
+  o.push("Start by itself: " + start);
+  o.push("Location: " + (!c.location ? "not allowed" : c.background ? "allowed all the time" : "only while the app is open, so it can't start by itself"));
+  o.push("Exact alarms: " + (c.exact ? "allowed" : "not allowed, so it looks less often"));
+  if (c.done) o.push("Today was recorded already: it starts only once a day");
+  if (c.recording) o.push("A day is being recorded now");
+  if (c.acc == null) o.push("The phone didn't find where it is" + (c.error ? " (" + c.error + ")" : ""));
+  else if (!c.lines || c.m < 0) o.push("No lifts or pistes on the map around you");
+  else {
+    o.push(`${dist(c.m)} from the ${c.kind === "lift" ? "lift" : "piste"}${c.name ? " " + c.name : ""}${c.area ? " (" + c.area + ")" : ""}, position ±${Math.round(c.acc)} m`);
+    o.push(c.close ? "Near enough: it would start here" : "Not near enough: it starts within about 60 m");
+    o.push("Finish when leaving: " + (!c.leave ? "off" : c.m < 200 ? "on, and you are in the ski area" : "on, and you are away from the slopes: while recording it would finish after 8 minutes like this"));
+  }
+  if (c.note) o.push("Last look: " + c.note);
+  return o;
+}
+function testSheet() {
+  U.sheet = "test"; const c = U.check, sc = api.shortcuts ? api.shortcuts() : false;
+  sheet(`<header><b>Test</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
+  <div class="row" style="margin-top:8px"><div>Sounds<small>Also with the sounds off</small></div><button class="sm" data-hear="start">Start</button><button class="sm" data-hear="message">Message</button><button class="sm" data-hear="fanfare">Fanfare</button></div>
+  <div class="row"><div>Voice<small>How the guide by voice sounds</small></div><button class="sm" data-a="tvoice">Speak</button></div>
+  <div class="row"><div>Start and finish by itself<small>Looks where you are now and checks what they need</small></div><button class="sm" data-a="tcheck">${c && !c.busy ? "Again" : "Check"}</button></div>
+  ${c ? `<div class="note">${checkLines(c).map(esc).join("<br>")}</div>` : ""}
+  <div class="row col"><div>Moonbase Shortcuts<small>${sc ? "Sends a made-up event: the shortcuts waiting for it run now, whatever names, colours or numbers they ask for" : "Moonbase Shortcuts isn't on this phone"}</small></div>${sc ? `<div class="chips tests">${TESTS.map(([k, t]) => `<button class="sm" data-test="${k}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
+  ${U.sent ? `<div class="note">${esc(U.sent)}</div>` : ""}`);
 }
 
 // ---------- ski passes (NFC, Pass.kt) ----------
@@ -596,7 +633,8 @@ async function act(a) {
   else if (a === "starts") startSheet(); else if (a === "allowauto") api.allowAuto();
   else if (a === "passes") openPasses(); else if (a === "nfcon") api.nfcSettings();
   else if (a === "back") { U.day = null; go("log"); } else if (a === "replay") go("map"); else if (a === "unsel") { U.sel = null; paintCard(); }
-  else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "noroute") { if (U.nav && U.nav.on && api.navStop) { api.navStop(); U.nav = null; } noRoute(); }
+  else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "tests") { U.check = null; U.sent = ""; testSheet(); } else if (a === "tvoice") { if (api.testVoice) api.testVoice(); } else if (a === "tcheck") { U.check = { busy: true }; api.testCheck(); testSheet(); }
+  else if (a === "noroute") { if (U.nav && U.nav.on && api.navStop) { api.navStop(); U.nav = null; } noRoute(); }
   else if (a === "navgo") { if (U.route) navGo(U.route); } else if (a === "navstop") { if (api.navStop) api.navStop(); U.nav = null; if (U.route) paintRoute(); }
   else if (a === "play") { if (play) stopPlay(); else startPlay(); }
   else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; go("log"); }
@@ -612,6 +650,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.hear) { if (api.hear) api.hear(d.hear); return; }
+  if (d.test) { const n = (TESTS.find((x) => x[0] === d.test) || [0, d.test])[1]; U.sent = api.testEvent(JSON.stringify(testEvent(d.test))) ? `Sent “${n}” to Moonbase Shortcuts.` : "Moonbase Shortcuts didn't take it. Is version 1.8 or newer on this phone?"; return testSheet(); }
   if (d.set) { api.setPref(d.set, d.val); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
   if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
@@ -631,6 +670,7 @@ document.addEventListener("click", (e) => {
 let checked = 0;
 function tick() {
   if (document.hidden) return;
+  if (U.sheet === "test" && U.check && U.check.busy) { const c = ask("testChecked"); if (c && !c.busy) { U.check = c; testSheet(); } }
   if (U.nav && api.nav) { const n = ask("nav") || {}; if (n.said !== U.nav.said || n.on !== U.nav.on) { U.nav = n.on ? n : null; if (U.route) paintRoute(); } } if (Date.now() - checked > 60000) { checked = Date.now(); api.checkMap(); } const was = U.st, s = U.st = ask("state") || {};
   if (was.rec !== s.rec || !!was.brk !== !!s.brk || was.ended !== s.ended || was.note !== s.note || was.id !== s.id || JSON.stringify(was.update) !== JSON.stringify(s.update)) { if (was.id !== s.id) U.live = null; paint(); }
   const B = s.backup || {}, A = was.backup || {};

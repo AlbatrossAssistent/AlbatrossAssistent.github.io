@@ -37,16 +37,16 @@ import kotlin.math.min
 
 /** The lifts and pistes of the map pieces around a point, enough to tell whether somebody is on one. Pure, for the tests. */
 class Slopes(pieces: List<JSONObject>) {
-    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "")
-    class Hit(val kind: String, val name: String, val area: String, val m: Double, val diff: String = "")
+    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "", val id: String = "")
+    class Hit(val kind: String, val name: String, val area: String, val m: Double, val diff: String = "", val id: String = "")
     val lines = ArrayList<Line>()
     /** restaurants and huts: an outline or one point */
     val huts = ArrayList<Line>()
     init {
         val seen = HashSet<String>()
         for (p in pieces) {
-            p.optJSONArray("l")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("l" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("lift", r.optString(2), r.optString(4), it) } } }
-            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1).ifEmpty { r.optString(2) }, "", it, r.optString(3)) } } }
+            p.optJSONArray("l")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("l" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("lift", r.optString(2), r.optString(4), it, "", "l" + r.opt(0)) } } }
+            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1).ifEmpty { r.optString(2) }, "", it, r.optString(3), "r" + r.opt(0)) } } }
             p.optJSONArray("p")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("p" + r.opt(0))) line(r.optJSONArray(3), 2)?.let { huts += Line(r.optString(2), r.optString(1), "", it) } } }
         }
     }
@@ -61,10 +61,16 @@ class Slopes(pieces: List<JSONObject>) {
                 val dx = bx - ax; val dy = by - ay; val n = dx * dx + dy * dy; val t = if (n > 0) max(0.0, min(1.0, -(ax * dx + ay * dy) / n)) else 0.0
                 best = min(best, hypot(ax + dx * t, ay + dy * t))
             }
-            if (l.kind == "lift") { if (best < (lift?.m ?: Double.MAX_VALUE)) lift = Hit("lift", l.name, l.area, best); if (l.area.isNotEmpty() && best < ad) { ad = best; area = l.area } }
-            else if (best < (run?.m ?: Double.MAX_VALUE)) run = Hit("run", l.name, "", best, l.diff)
+            if (l.kind == "lift") { if (best < (lift?.m ?: Double.MAX_VALUE)) lift = Hit("lift", l.name, l.area, best, "", l.id); if (l.area.isNotEmpty() && best < ad) { ad = best; area = l.area } }
+            else if (best < (run?.m ?: Double.MAX_VALUE)) run = Hit("run", l.name, "", best, l.diff, l.id)
         }
-        return listOfNotNull(lift, run).map { Hit(it.kind, it.name, area, it.m, it.diff) }.sortedBy { it.m }
+        return listOfNotNull(lift, run).map { Hit(it.kind, it.name, area, it.m, it.diff, it.id) }.sortedBy { it.m }
+    }
+    /** the nearest bottom station of a lift: its name and metres */
+    fun bottom(lat: Double, lon: Double): Pair<String, Double>? {
+        val ky = 111195.0; val kx = ky * cos(Math.toRadians(lat)); var best: Pair<String, Double>? = null
+        for (l in lines) if (l.kind == "lift") { val m = hypot((l.g[0][1] - lon) * kx, (l.g[0][0] - lat) * ky); if (m < (best?.second ?: Double.MAX_VALUE)) best = l.name to m }
+        return best
     }
     /** the nearest restaurant or hut, metres from the point (0 inside its outline); diff is its kind */
     fun hut(lat: Double, lon: Double): Hit? {
@@ -160,6 +166,28 @@ object Auto {
         val p = Days.prefs(c); if (Recorder.running || Days.active(c).isNotEmpty() || Days.track(c, LocalDate.now().toString()).exists() || p.getString("autoDay", "") == LocalDate.now().toString()) return
         val h = Slopes(Slopes.names(l.latitude, l.longitude).mapNotNull { piece(c, it) }).near(l.latitude, l.longitude).firstOrNull()
         if (close(h, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)) { p.edit().putBoolean("autoNear", true).apply(); alarm(c, System.currentTimeMillis() + 1500) }
+    }
+    /** Settings > Test: everything starting and finishing by itself depends on, now; checked holds the answer */
+    @Volatile var checked: JSONObject? = null
+    @SuppressLint("MissingPermission")
+    fun check(c: Context) {
+        checked = JSONObject().put("busy", true)
+        work.execute {
+            val o = JSONObject()
+            runCatching {
+                val p = Days.prefs(c); val today = LocalDate.now().toString(); val w = window(pref(c)); val n = ZonedDateTime.now(); val m = n.hour * 60 + n.minute
+                val am = c.getSystemService(AlarmManager::class.java)
+                o.put("on", w != null).put("window", pref(c).substringAfter("off:")).put("inside", w != null && m in w.first until w.second).put("location", Recorder.allowed(c)).put("background", background(c))
+                    .put("exact", Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()).put("done", Days.track(c, today).exists() || p.getString("autoDay", "") == today).put("recording", Recorder.running).put("note", p.getString("autoNote", "") ?: "")
+                    .put("leave", p.getString("leave", "") != "0")
+                val l = where(c, true)
+                if (l != null) {
+                    val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0; val s = Slopes(Slopes.names(l.latitude, l.longitude).mapNotNull { piece(c, it) }); val h = s.near(l.latitude, l.longitude).firstOrNull()
+                    o.put("acc", acc).put("kind", h?.kind ?: "").put("name", h?.name ?: "").put("m", h?.m ?: -1.0).put("close", close(h, acc)).put("lines", s.lines.size).put("area", h?.area ?: "")
+                }
+            }.onFailure { o.put("error", it.message ?: "failed") }
+            checked = o
+        }
     }
     /** a notification that begins the day with one tap */
     private fun ask(c: Context, what: String) {

@@ -195,6 +195,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun navStart(plan: String) { ui.post { runCatching { Nav.start(c, plan); follow(true) } } }
         @JavascriptInterface fun navStop() { ui.post { Nav.stop(); follow(false) } }
         @JavascriptInterface fun nav(): String = Nav.json()
+        // Settings > Test
+        @JavascriptInterface fun testEvent(json: String): Boolean = Link.test(c, json)
+        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the chairlift Gratbahn. In 150 metres: ski the red piste 12.") }
+        @JavascriptInterface fun testCheck() { Auto.check(c) }
+        @JavascriptInterface fun testChecked(): String = Auto.checked?.toString() ?: ""
+        @JavascriptInterface fun shortcuts(): Boolean = runCatching { c.packageManager.getPackageInfo("io.github.albatrossassistent.shortcuts", 0); true }.getOrDefault(false)
         @JavascriptInterface fun allowAuto() { ui.post { this@MainActivity.allowAuto() } }
         @JavascriptInterface fun nfc(): String = nfcState()
         @JavascriptInterface fun nfcStart(): String { ui.post { passes = true; nfcOn() }; return nfcState() }

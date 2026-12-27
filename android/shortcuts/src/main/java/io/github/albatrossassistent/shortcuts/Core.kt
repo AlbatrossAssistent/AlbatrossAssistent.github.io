@@ -393,9 +393,23 @@ object Fits {
             "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
             "state" -> Since.key(t) in (e["hit"] ?: "").split("\n")
             "loop" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
-            "ski" -> t.optString("what", "start").let { w -> if (w == "stop" || w == "longstop") e["on"] == "still" && (if (w == "stop") t.optDouble("mins", 5.0) else t.optDouble("long", 30.0)).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }
-                else if (w in SkiDay.SPOTS) w == e["on"] && word(t.optString("name"), e["name"]) && (!w.startsWith("piste") || t.optString("piste", "any").let { it == "any" || it == "" || it == e["piste"] })
-                else w == e["on"] && (w !in setOf("top", "drop", "count") || t.optDouble("level", 0.0).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }) }
+            "ski" -> t.optString("what", "start").let { w ->
+                // a test from Moonbase Ski passes every name and colour; numbers go from 0 to very much, past every limit
+                val any = e["test"] == "1"
+                fun cross(l: Double) = (e["from"]?.toDoubleOrNull() ?: 0.0) < l && (e["to"]?.toDoubleOrNull() ?: 0.0) >= l
+                fun named() = any || word(t.optString("name"), e["name"])
+                fun colour() = any || t.optString("piste", "any").let { it == "any" || it == "" || it == e["piste"] }
+                when (w) {
+                    "stop", "longstop" -> e["on"] == "still" && cross(if (w == "stop") t.optDouble("mins", 5.0) else t.optDouble("long", 30.0))
+                    "queue" -> e["on"] == "queue" && cross(t.optDouble("qmins", 10.0)) && named()
+                    "fast" -> e["on"] == "fast" && cross(t.optDouble("speed", 60.0))
+                    "lastlift" -> e["on"] == "clock" && cross((Check.mins(t.optString("close", "16:30")) ?: 990) - t.optDouble("margin", 15.0))
+                    "summit" -> e["on"] == "summit" && named()
+                    "newpiste" -> e["on"] == "newpiste" && named() && colour()
+                    "fall" -> e["on"] == "fall"
+                    in SkiDay.SPOTS -> w == e["on"] && named() && (!w.startsWith("piste") || colour())
+                    else -> w == e["on"] && (w !in setOf("top", "drop", "count") || cross(t.optDouble("level", 0.0)))
+                } }
             "boot", "shake" -> true
             else -> false
         }

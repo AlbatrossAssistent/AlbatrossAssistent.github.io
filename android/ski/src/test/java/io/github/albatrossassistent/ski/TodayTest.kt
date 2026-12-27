@@ -17,4 +17,12 @@ class TodayTest {
     @Test fun badLines() { val d = Today(); d.add("#p,1700000000.0"); d.add(""); d.add("17000"); d.add("1700000001.0,47,11,1000,90.0,5,"); d.add("1700000002.0,47,11,1000,40.0,80,"); assertEquals(0.0, d.top, .0); assertEquals(0, d.runs) }
     @Test fun barometerComesLater() { val d = Today(); d.go(1000.0, 1000.0, 30, 0.0, baro = false); d.go(1000.0, 1000.0, 30, 0.0); assertEquals(0, d.runs + d.lifts); assertEquals(0.0, d.drop, 1.0) }
     @Test fun theWayStaysShort() { val d = Today(); d.go(3000.0, 1000.0, 9000, 20.0); assertTrue(d.line.size <= 4001); val w = d.way(500); assertEquals(500, w.size); assertEquals(d.line.last()[0], w.last()[0], 0.0) }
+    @Test fun suddenStopsAndTheRun() {
+        val t = Today(); var s = 100.0; fun at(m: Double, v: Double) { t.add(String.format(java.util.Locale.US, "%.1f,%.6f,10.3,1500,%.2f,5", s, 47.0 + m / 111195.0, v)); s += 1 }
+        var m = 0.0; repeat(10) { m += 9; at(m, 9.0) }; assertEquals(9.0, t.runTop, 0.0)
+        at(m + 4, 4.0); at(m + 5, 0.3); repeat(29) { at(m + 5, 0.1) }; assertEquals(0, t.stops); at(m + 5, 0.0); assertEquals(1, t.stops)   // a hard stop and 30 s still
+        val u = Today(); s = 100.0; fun at2(m: Double, v: Double) { u.add(String.format(java.util.Locale.US, "%.1f,%.6f,10.3,1500,%.2f,5", s, 47.0 + m / 111195.0, v)); s += 1 }
+        repeat(10) { at2(it * 9.0, 9.0) }; repeat(6) { at2(90.0 + it * 3, 3.0 - it * .4) }; repeat(40) { at2(108.0, 0.1) }; assertEquals("slowing down slowly is no sudden stop", 0, u.stops)
+        assertEquals(t.slowFrom > 0, true); assertEquals(1500.0, t.dayLow, 1.0)
+    }
 }

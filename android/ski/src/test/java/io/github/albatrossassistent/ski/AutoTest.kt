@@ -47,6 +47,10 @@ class AutoTest {
         assertTrue(Auto.close(hit(47.0205, 10.31), 15.0)); assertFalse(Auto.close(hit(47.0207, 10.31), 15.0)); assertTrue(Auto.close(hit(47.0207, 10.31), 95.0)); assertFalse(Auto.close(hit(47.0205, 10.31), 150.0)); assertFalse(Auto.close(null, 5.0))
     }
     @Test fun tunes() { assertEquals(((150 + 150 + 230 + 420) * 22050 / 1000).toDouble(), Sound.pcm(Sound.START).size.toDouble(), 4.0); val p = Sound.pcm(Sound.TOP); assertTrue(p.any { it > 10000 }); assertEquals(0, p[0].toInt()) }
+    @Test fun bottomsAndIds() {
+        val s = Slopes(listOf(piece)); val b = s.bottom(47.0003, 10.3)!!; assertEquals("Gratbahn", b.first); assertEquals(33.4, b.second, 1.0)
+        assertEquals("l1", s.near(47.005, 10.305)[0].id); assertEquals("r2", s.near(47.0202, 10.31)[0].id)
+    }
     @Test fun window() {
         val z = ZoneId.of("Europe/Vienna"); fun at(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 27, h, m, 0, 0, z)
         assertEquals(510 to 990, Auto.window("08:30-16:30")); assertNull(Auto.window("16:30-08:30")); assertNull(Auto.window("")); assertNull(Auto.window("8:70-9:00"))
