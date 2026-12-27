@@ -125,7 +125,11 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun lang(): String = Lang.code()
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
         /** AI help. n: which question it was; rules: the page's own list of what exists; the page checks what comes back */
-        @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(rules, JSONArray(talk))) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
+        @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(n, rules, JSONArray(talk)) { t, k -> got("aistep$n", JSONObject().put("t", t).put("k", k)) }).put("blind", Ai.blind()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
+        @JavascriptInterface fun aiStop(n: Int) = Engine.soon { Ai.stop(n) }
+        @JavascriptInterface fun buzz(kind: String, secs: Double) = Buzz.go(c, kind, secs)
+        /** draws a pop-up or a screen behind this window, with made-up values, and says what is wrong with it. The answer: look$n */
+        @JavascriptInterface fun look(n: Int, def: String) = runOnUiThread { try { Look.at(this@MainActivity, web, JSONObject(def)) { got("look$n", it) } } catch (e: Exception) { got("look$n", JSONObject().put("error", e.message ?: "")) } }
         @JavascriptInterface fun aiState(): String = Ai.state().toString()
         @JavascriptInterface fun aiSet(maker: String, url: String, key: String) = Engine.soon { got("aiset", try { JSONObject().put("models", Ai.connect(maker, url, key)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
         @JavascriptInterface fun aiModels() = Engine.soon { got("aimodels", try { JSONObject().put("models", Ai.models()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }

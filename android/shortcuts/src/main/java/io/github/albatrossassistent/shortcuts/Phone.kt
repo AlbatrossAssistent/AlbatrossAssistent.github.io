@@ -156,6 +156,7 @@ object Phone : Host {
     }
     private fun level(run: Run, s: JSONObject, k: String = "level") = run.num(s, k, 50.0).roundToInt().coerceIn(0, 100)
 
+    private fun dress(d: JSONObject, s: JSONObject) { d.put("style", s.optString("style", "plain")).put("bg", s.optString("bg")).put("hold", s.optDouble("hold", 0.0).let { if (it.isNaN()) 0.0 else it }).put("buzz", s.optString("buzz", "auto")) }
     override fun act(s: JSONObject, run: Run) {
         val save = s.optString("save").trim()
         fun keep(v: String) { if (save.isNotEmpty()) run.put(save, v) }
@@ -163,8 +164,8 @@ object Phone : Host {
             // show
             "notify" -> { need("notifications", "Notifications"); Live.notify(c, run.name, s, run) }
             "notifyoff" -> Live.off(c, run.str(s, "id").ifBlank { run.name })
-            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
-            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).put("ask", kind).put("preset", run.str(s, "preset"))
+            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s) }.put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
+            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s) }.put("ask", kind).put("preset", run.str(s, "preset"))
                     .put("options", org.json.JSONArray(run.str(s, "options").split("\n").map { it.trim() }.filter { it.isNotEmpty() })), run.num(s, "secs", 0.0), run)
                 run.vars["ok"] = yes(r != null && !r.optBoolean("cancel")); if (r != null && !r.optBoolean("cancel")) run.put(save.ifEmpty { "answer" }, r.optString("v")) else if (s.optBoolean("must")) throw Stopped() else run.put(save.ifEmpty { "answer" }, "") }
             "toast" -> show(run.str(s, "text"))

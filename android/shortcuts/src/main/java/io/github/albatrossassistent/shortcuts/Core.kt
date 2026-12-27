@@ -14,7 +14,7 @@ import kotlin.math.*
 // The parts without Android in them: texts with {variables}, formulas, conditions, running the steps, and when a time is due next.
 // Tested on the PC (src/test).
 
-class Problem(message: String) : Exception(message)
+open class Problem(message: String) : Exception(message)
 class Stopped : Exception("stopped")
 
 // ---------- texts and formulas ----------

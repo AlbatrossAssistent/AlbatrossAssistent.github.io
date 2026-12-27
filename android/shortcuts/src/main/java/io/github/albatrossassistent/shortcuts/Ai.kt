@@ -40,10 +40,34 @@ object Ai {
     fun forget() { p().edit().remove("ai").apply() }
 
     /** talk: [{role: user or assistant, content}], the last one from the user */
-    fun ask(rules: String, talk: JSONArray): String {
-        val j = conf(); if (j.optString("url").isEmpty()) return Extra.ai(rules, talk, "", true)
+    fun ask(n: Int, rules: String, talk: JSONArray, tell: (String, String) -> Unit): String {
+        val j = conf(); if (j.optString("url").isEmpty()) return Extra.ai(rules, AiTalk.words(talk), "", true)
         val m = j.optString("maker"); val model = j.optString("model").ifEmpty { throw Problem("Choose a model first (Settings, AI help)") }
-        return AiTalk.answer(m, call(m, j.optString("url") + if (m == "anthropic") "/messages" else "/chat/completions", open(j.optString("key")), AiTalk.question(m, model, rules, talk).toString()))
+        val url = j.optString("url") + if (m == "anthropic") "/messages" else "/chat/completions"; val key = open(j.optString("key"))
+        var pics = !blind() && AiTalk.hasPics(talk); val saw = pics; var think = m == "anthropic" && AiTalk.thinks(model)
+        try { while (true) try {
+            val r = stream(n, m, url, key, AiTalk.question(m, model, rules, if (pics) talk else AiTalk.words(talk), think).toString(), tell); if (saw && !pics) p().edit().putString("ai_blind", model).apply(); return r
+        } catch (e: AiTalk.Said) { if (e.st !in listOf(400, 404, 415, 422)) throw e; if (think && e.raw.contains("thinking", true)) think = false else if (pics) pics = false else throw e } } finally { stopped.remove(n) }
+    }
+    /** this model can't look at pictures: found out by trying */
+    fun blind() = conf().let { it.optString("url").isEmpty() || p().getString("ai_blind", "") == it.optString("model") }
+    private val going = java.util.concurrent.ConcurrentHashMap<Int, HttpURLConnection>(); private val stopped = java.util.Collections.synchronizedSet(HashSet<Int>())
+    fun stop(n: Int) { stopped += n; going.remove(n)?.disconnect() }
+
+    /** the answer as it is being written; tell gets the new letters of the text and of the thoughts, a few times a second */
+    private fun stream(n: Int, m: String, url: String, key: String, body: String, tell: (String, String) -> Unit): String {
+        val h = URL(url).openConnection() as HttpURLConnection; val host = URL(url).host; going[n] = h; val end = System.currentTimeMillis() + 15 * 60_000
+        try {
+            h.instanceFollowRedirects = false; h.connectTimeout = 15_000; h.readTimeout = 300_000; h.setRequestProperty("User-Agent", "MoonbaseShortcuts"); h.setRequestProperty("Content-Type", "application/json"); h.setRequestProperty("Accept", "text/event-stream, application/json")
+            for ((k, v) in AiTalk.headers(m, key)) h.setRequestProperty(k, v)
+            h.requestMethod = "POST"; h.doOutput = true; if (n in stopped) throw Problem("Stopped"); h.outputStream.use { it.write(body.toByteArray()) }
+            val st = h.responseCode; if (st >= 300) { val t = (if (st >= 400) h.errorStream else h.inputStream)?.use { AiTalk.read(it) } ?: ""; throw AiTalk.Said(st, t, AiTalk.trouble(st, t, key)) }
+            tell("", ""); val s = AiTalk.Stream(m, key); var last = 0L; val r = h.inputStream.bufferedReader(); val whole = StringBuilder()
+            while (true) { val l = r.readLine() ?: break; if (n in stopped) throw Problem("Stopped"); if (System.currentTimeMillis() > end) throw Problem("The answer took too long")
+                if (!s.begun && whole.length < 12_000_000 && !l.startsWith("data:") && !l.startsWith("event:") && !l.startsWith(":")) whole.append(l).append('\n')
+                s.line(l); if (s.ended) break; val now = System.currentTimeMillis(); if (now - last > 200) { last = now; s.fresh().let { (t, k) -> if (t.isNotEmpty() || k.isNotEmpty()) tell(t, k) } } }
+            return if (!s.begun && whole.trimStart().startsWith("{")) AiTalk.answer(m, whole.toString()) else s.end()      // a server that doesn't know about streams answers in one piece
+        } catch (_: java.io.IOException) { throw Problem(if (n in stopped) "Stopped" else "“$host” didn't answer") } finally { going.remove(n); h.disconnect() }
     }
 
     private fun call(m: String, url: String, key: String, body: String?): String {
@@ -96,15 +120,50 @@ object AiTalk {
         fun age(m: JSONObject): Long = m.optLong("created", 0L).let { if (it > 0) it else runCatching { java.time.OffsetDateTime.parse(m.optString("created_at")).toEpochSecond() }.getOrDefault(0L) }
         return JSONArray(l.filter { it.optString("id").isNotEmpty() && !NOT.containsMatchIn(it.optString("id")) }.sortedByDescending(::age).map { m -> JSONObject().put("id", m.optString("id").removePrefix("models/")).put("name", m.optString("display_name").ifEmpty { m.optString("name") }.ifEmpty { m.optString("id").removePrefix("models/") }) })
     }
-    fun question(maker: String, model: String, rules: String, talk: JSONArray): JSONObject {
-        val q = JSONObject().put("model", model)
-        if (maker == "anthropic") return q.put("max_tokens", 16_000).put("system", JSONArray().put(JSONObject().put("type", "text").put("text", rules).put("cache_control", JSONObject().put("type", "ephemeral")))).put("messages", talk)
+    class Said(val st: Int, val raw: String, m: String) : Problem(m)
+    fun hasPics(talk: JSONArray) = Run.list(talk).any { (it.optJSONArray("pics")?.length() ?: 0) > 0 }
+    /** the same talk without its pictures */
+    fun words(talk: JSONArray) = JSONArray(Run.list(talk).map { JSONObject().put("role", it.optString("role")).put("content", it.optString("content")) })
+    /** Claude models that decide themselves how long to think; older ones refuse the setting */
+    fun thinks(model: String) = !Regex("claude-(3|2|instant)|-4-[015](\\b|-)|-4-20\\d{6}").containsMatchIn(model)
+    private fun say(maker: String, m: JSONObject): JSONObject {
+        val pics = m.optJSONArray("pics") ?: return m; val l = JSONArray()
+        for (i in 0 until pics.length()) { val u = pics.optString(i); if (!u.startsWith("data:image/jpeg;base64,")) continue
+            l.put(if (maker == "anthropic") JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", u.substringAfter(','))) else JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", u))) }
+        return JSONObject().put("role", m.optString("role")).put("content", l.put(JSONObject().put("type", "text").put("text", m.optString("content"))))
+    }
+    fun question(maker: String, model: String, rules: String, asked: JSONArray, think: Boolean = false): JSONObject {
+        val q = JSONObject().put("model", model).put("stream", true); val talk = JSONArray(Run.list(asked).map { say(maker, it) }); if (think) q.put("thinking", JSONObject().put("type", "adaptive").put("display", "summarized"))
+        if (maker == "anthropic") return q.put("max_tokens", if (think) 32_000 else 16_000).put("system", JSONArray().put(JSONObject().put("type", "text").put("text", rules).put("cache_control", JSONObject().put("type", "ephemeral")))).put("messages", talk)
         val l = JSONArray().put(JSONObject().put("role", "system").put("content", rules)); for (m in Run.list(talk)) l.put(m); return q.put("messages", l)
     }
     fun answer(maker: String, text: String): String {
         val j = try { JSONObject(text) } catch (_: Exception) { throw Problem("The service's answer couldn't be read") }
         val (why, t) = if (maker == "anthropic") j.optString("stop_reason") to Run.list(j.optJSONArray("content")).filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
             else { val c = j.optJSONArray("choices")?.optJSONObject(0); val m = c?.optJSONObject("message"); val x = m?.opt("content"); (if (m != null && !m.isNull("refusal") && m.optString("refusal").isNotEmpty()) "refusal" else c?.optString("finish_reason") ?: "") to if (x is JSONArray) Run.list(x).filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") } else x as? String ?: "" }
+        return end(why, t)
+    }
+    /** reads what a service sends while it writes ("data: {…}", one a line). Anthropic and the OpenAI style differ */
+    class Stream(private val maker: String, private val key: String) {
+        private val text = StringBuilder(); private val thought = StringBuilder(); private var why = ""; private var a = 0; private var b = 0
+        var ended = false; private set
+        var begun = false; private set
+        fun line(l: String) {
+            if (!l.startsWith("data:")) return; begun = true; val d = l.substring(5).trim(); if (d == "[DONE]") { ended = true; return }
+            val j = try { JSONObject(d) } catch (_: Exception) { return }
+            if (j.optJSONObject("error") != null) throw Problem(trouble(if (d.contains("overloaded") || d.contains("api_error")) 529 else 400, d, key)); if (text.length + thought.length > 4_000_000) throw Problem("The service's answer is too long")
+            if (maker == "anthropic") { val x = j.optJSONObject("delta"); when (j.optString("type")) {
+                "content_block_start" -> if (thought.isNotEmpty() && j.optJSONObject("content_block")?.optString("type") == "thinking") thought.append("\n\n")
+                "content_block_delta" -> when (x?.optString("type")) { "text_delta" -> text.append(x.optString("text")); "thinking_delta" -> thought.append(x.optString("thinking")) }
+                "message_delta" -> (x?.opt("stop_reason") as? String)?.let { why = it }; "message_stop" -> ended = true } }
+            else { val c = j.optJSONArray("choices")?.optJSONObject(0) ?: return; val x = c.optJSONObject("delta"); (x?.opt("content") as? String)?.let { text.append(it) }; ((x?.opt("reasoning_content") ?: x?.opt("reasoning")) as? String)?.let { thought.append(it) }
+                if ((x?.opt("refusal") as? String)?.isNotEmpty() == true) why = "refusal"; (c.opt("finish_reason") as? String)?.let { if (it.isNotEmpty() && why != "refusal") why = it } }
+        }
+        /** what is new since the last time: text, thoughts */
+        fun fresh(): Pair<String, String> { val r = text.substring(a) to thought.substring(b); a = text.length; b = thought.length; return r }
+        fun end(): String { if (!ended && why.isEmpty()) throw Problem("The connection broke off in the middle of the answer"); return end(why, text.toString()) }
+    }
+    private fun end(why: String, t: String): String {
         if (why == "refusal" || why == "content_filter") throw Problem("The AI didn't want to answer this. Try other words"); if (why == "max_tokens" || why == "length") throw Problem("The answer was too long and was cut off. Ask for something smaller"); if (why == "model_context_window_exceeded") throw Problem("The talk has become too long. Begin a new one")
         return t.substringAfter("</think>").trim().ifEmpty { throw Problem("The AI gave no answer") }
     }

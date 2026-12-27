@@ -42,4 +42,24 @@ class AiTest {
         val p = mapOf("on" to "pisteon", "name" to "Talabfahrt 1", "piste" to SkiDay.level("advanced")); assertEquals("difficult", p["piste"])
         assertTrue(fit("""{"t":"ski","what":"pisteon"}""", p)); assertTrue(fit("""{"t":"ski","what":"pisteon","piste":"difficult","name":"tal"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteon","piste":"easy"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteoff"}""", p))
         assertTrue(fit("""{"t":"ski","what":"lifton","name":"grat"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))); assertFalse(fit("""{"t":"ski","what":"lifton","name":"Idalp"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))) }
+
+    private fun stream(maker: String, vararg l: String): Pair<AiTalk.Stream, String> { val s = AiTalk.Stream(maker, "KEY"); for (x in l) s.line(x); return s to s.end() }
+    @Test fun written() {
+        val (a, t) = stream("anthropic", "event: x", """data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hm"}}""", """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\"a\""}}""", """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":":1}"}}""", """data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}""", """data: {"type":"message_stop"}""")
+        assertEquals("{\"a\":1}", t); assertTrue(a.ended); assertEquals("{\"a\":1}" to "hm", a.fresh()); assertEquals("" to "", a.fresh())
+        val (o, u) = stream("openai", """data: {"choices":[{"delta":{"content":null,"reasoning_content":"why"}}]}""", """data: {"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}""", """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""", """data: {"choices":[],"usage":{}}""", "data: [DONE]"); assertEquals("hi", u); assertEquals("why", o.fresh().second)
+        fails("broke off") { stream("openai", """data: {"choices":[{"delta":{"content":"half"}}]}""") }; fails("cut off") { stream("own", """data: {"choices":[{"delta":{"content":"x"},"finish_reason":"length"}]}""") }
+        fails("overloaded") { stream("anthropic", """data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}""") }; fails("want to answer") { stream("anthropic", """data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}""", """data: {"type":"message_stop"}""") }
+    }
+    @Test fun picturesInATalk() {
+        val t = JSONArray("""[{"role":"user","content":"look","pics":["data:image/jpeg;base64,AAA","file:///x"]}]"""); val a = AiTalk.question("anthropic", "m", "R", t, true); val c = a.getJSONArray("messages").getJSONObject(0).getJSONArray("content")
+        assertEquals(2, c.length()); assertEquals("AAA", c.getJSONObject(0).getJSONObject("source").getString("data")); assertEquals("adaptive", a.getJSONObject("thinking").getString("type")); assertTrue(a.getBoolean("stream"))
+        val o = AiTalk.question("openai", "m", "R", t); assertEquals("image_url", o.getJSONArray("messages").getJSONObject(1).getJSONArray("content").getJSONObject(0).getString("type")); assertFalse(o.has("thinking")); assertTrue(AiTalk.hasPics(t)); assertFalse(AiTalk.words(t).toString().contains("AAA"))
+        for (m in listOf("claude-opus-5-6", "claude-haiku-5-5", "claude-sonnet-4-6", "claude-opus-4-8")) assertTrue(m, AiTalk.thinks(m)); for (m in listOf("claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-opus-4-1")) assertFalse(m, AiTalk.thinks(m))
+    }
+    @Test fun vibration() {
+        for (k in listOf("tick", "done", "steady", "pulse", "rising")) for (soft in listOf(true, false)) for (s in listOf(0.0, .3, 1.5, 30.0, 1e9)) { val w = Buzz.wave(k, s, soft)!!; assertEquals(w.times.size, w.strong.size); assertTrue(k, w.times.all { it > 0 } && w.strong.all { it in 0..255 } && w.again < w.times.size) }
+        val r = Buzz.wave("rising", 1.5, true)!!; assertEquals(r.strong.toList(), r.strong.sorted()); assertTrue(r.times.dropLast(1).sum() in 1480L..1500L); assertNull(Buzz.wave("none", 1.0, true))
+        assertEquals("72 % ", Look.made("{battery} % {glucose}", JSONObject("""{"battery":"72"}""")))
+    }
 }

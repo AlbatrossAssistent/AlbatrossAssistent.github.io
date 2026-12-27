@@ -59,7 +59,7 @@ object Pages {
 /** Pop-ups, questions, the user's own screens and floating chips: one page (view.html) in a window over the other apps, or full screen. */
 object Pop {
     private val ui = Handler(Looper.getMainLooper())
-    private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false }
+    private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false; @Volatile var up = "" }
     private val open = ConcurrentHashMap<String, Win>()
     private var n = 0
 
@@ -76,7 +76,10 @@ object Pop {
         show(c, JSONObject().put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s).put("vars", JSONObject(vars))) {}
     }
     fun closeAll() { open.keys.toList().forEach(::shut) }
-    private fun shut(id: String) { ui.post { open.remove(id)?.close?.invoke() } }
+    private fun shut(id: String) { ui.post { open.remove(id)?.let { letGo(it); it.close() } } }
+    /** a button that works while it is held: what has to run when it is let go runs even if the window goes away first */
+    private fun letGo(w: Win) { val f = synchronized(w) { w.up.also { w.up = "" } }; Buzz.off(Engine.app); if (f.isNotEmpty()) Engine.start(f, "screen", hand(w, f)) }
+    private fun hand(w: Win, flow: String): Map<String, String> = if (Store.flow(flow)?.optBoolean("sub") == true) w.def.optJSONObject("vars")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap() else emptyMap()
 
     private fun show(c: Context, def: JSONObject, done: (JSONObject) -> Unit): String {
         val id = "w" + synchronized(this) { ++n }; val w = Win(id, def, done); val full = def.optString("as") == "full"; val can = Allow.has(c, "overlay")
@@ -99,8 +102,10 @@ object Pop {
         private fun mine(n: String): String? { val d = w?.def ?: return null; return d.optJSONObject("vars")?.takeIf { it.has(n) }?.optString(n) ?: Store.own(d.optString("id"), n) }
         @JavascriptInterface fun set(name: String, v: String) { if (!Run.NAME.matches(name)) return; val d = w?.def; val o = d?.optString("id") ?: ""
             if (d?.optJSONObject("vars")?.has(name) == true) d.getJSONObject("vars").put(name, v) else if (o.isNotEmpty() && Store.own(o, name) != null) Phone.setOwn(o, name, v) else Engine.soon { Phone.setGlobal(name, v) } }
-        @JavascriptInterface fun run(flow: String, item: String) { val m = if (Store.flow(flow)?.optBoolean("sub") == true) w?.def?.optJSONObject("vars")?.let { j -> j.keys().asSequence().associateWith { j.optString(it) } } ?: emptyMap() else emptyMap()
+        @JavascriptInterface fun run(flow: String, item: String) { val m = w?.let { hand(it, flow) } ?: emptyMap()
             Engine.start(flow, "screen", if (item.isEmpty()) m else m + ("item" to item)) }
+        @JavascriptInterface fun buzz(kind: String, secs: Double) = Buzz.go(Engine.app, kind, secs)
+        @JavascriptInterface fun held(up: String) { val x = w ?: return; if (up.isEmpty()) letGo(x) else synchronized(x) { x.up = up } }
         /** what a map on the screen shows; only for a screen that has one */
         @JavascriptInterface fun map(what: String): String = if (w?.def?.optString("kind") == "screen") Maps.data(what).toString() else "{}"
         @JavascriptInterface fun done(j: String) { w?.let { answer(it, JSONObject(j)) } }
@@ -159,6 +164,6 @@ object Pop {
         }
         override fun onStart() { super.onStart(); Engine.visible++ }
         override fun onStop() { Engine.visible--; super.onStop() }
-        override fun onDestroy() { val x = w; if (x != null && isFinishing && open.remove(x.id) != null) x.done(JSONObject().put("cancel", true)); web?.destroy(); super.onDestroy() }
+        override fun onDestroy() { val x = w; if (x != null && isFinishing && open.remove(x.id) != null) { letGo(x); x.done(JSONObject().put("cancel", true)) }; web?.destroy(); super.onDestroy() }
     }
 }

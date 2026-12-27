@@ -57,7 +57,7 @@ object Draw {
             "text" -> text(text, when (o.optString("size")) { "s" -> 12f; "l" -> 21f; "xl" -> 36f; else -> 15f }, col ?: ink)
             "button" -> RemoteViews(c.packageName, R.layout.w_button).apply { setTextViewText(R.id.text, listOf(o.optString("icon"), text).filter { it.isNotEmpty() }.joinToString(" ")); if (col != null) { setInt(R.id.text, "setBackgroundColor", col); setTextColor(R.id.text, if (Color.luminance(col) > .5f) Color.BLACK else Color.WHITE) }; if (flow.isNotEmpty()) setOnClickPendingIntent(R.id.text, Live.runs(c, flow, "widget")) }
             "switch" -> { val v = o.optString("var"); val on = Text.truth(Store.get(v) ?: ""); text((if (on) "☑ " else "☐ ") + text, 15f).apply { setOnClickPendingIntent(R.id.text, PendingIntent.getBroadcast(c, 50_000 + n, Intent(c, TurnReceiver::class.java).setAction("turn.$n").putExtra("var", v).putExtra("on", !on).putExtra("flow", flow), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) } }
-            "slider", "input" -> text(text + ": " + (Store.get(o.optString("var")) ?: "–"), 14f)
+            "slider", "input", "stepper", "choice" -> text(text + ": " + (Store.get(o.optString("var")) ?: "–"), 14f)
             "bar" -> t("value").let { pic(bar(part(it).coerceIn(0f, 1f), col ?: 0xFF4C6EF5.toInt()), text, it) }
             "gauge" -> t("value").let { pic(ring(part(it).coerceIn(0f, 1f), it, col ?: 0xFF4C6EF5.toInt(), ink), text) }
             "chart" -> { val l = t("value").split(",", "\n", ";").mapNotNull { Text.num(it.trim()) }; pic(curve(l, 600, 200, num(t("low")).toDouble(), num(t("high")).toDouble(), col ?: ink, tint = o.optString("tint") == "true"), text) }

@@ -44,7 +44,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | | |
 |---|---|
 | Now | custom screens out of texts, buttons, switches, sliders, inputs, pictures, bars, gauges, curves, maps and lists, in rows or placed freely, with up to nine pages; five widgets (one shortcut, all shortcuts, text, glucose, own screen); four quick tiles; home screen icons |
-| Now | any background and text colour, preview dots and marks on a curve, glucose text on a quick tile |
+| Now | six styles (glass, outline, neon, paper, big blocks, simple), colour gradients and letters, any background and text colour, preview dots and marks on a curve, glucose text on a quick tile |
+| Now | buttons in eight looks, five shapes and four sizes: a tap, a long press, hold until full (with vibration that goes on), or working while held and again when let go; plus and minus, choice, swipe pad; pop-ups with styles and held buttons |
 | Now | English and German |
 | Later | sliders and text fields that work inside a widget (Android widgets have none) |
 
@@ -52,7 +53,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | | |
 |---|---|
 | Now | test run with every step (for real, or only shown), try one step, what a text says right now, green / red dot on conditions, next times of clock triggers |
-| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 48 ready-made shortcuts, AI help that builds and changes shortcuts and screens (own key of any AI service, or the AI on the PC; a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
+| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 48 ready-made shortcuts, AI help that builds, tests, looks at and corrects shortcuts and screens, and shows what it is doing (own key of any AI service, or the AI on the PC; a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
 | Later | a watch app |
 
 ## Diabetes

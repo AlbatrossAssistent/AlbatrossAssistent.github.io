@@ -18,7 +18,7 @@ test("every trigger is noticed somewhere", () => {
 test("choices offered are choices Kotlin knows", () => {
   const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt") + kt("Ski.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
   // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
-  for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
+  for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k) && !["style", "buzz"].includes(f)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
   for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
   for (const op of Object.keys(Cat.OPS)) assert.match(kt("Core.kt"), new RegExp(`"${op}"`));
 });
@@ -33,6 +33,7 @@ test("each entry makes a fresh one and says it in a line", () => {
 test("everything can be read in German too", () => {
   const DE = require(M + "assets/de.js"), L = require(M + "assets/de-lines.js"), need = new Set(), add = (s) => { s = String(s || "").trim(); if (/[A-Za-z]{2}/.test(s)) need.add(s); }, plain = (s) => s.replace(/\{[^}]*\}/g, "").match(/[A-Za-z]{3}/);
   for (const e of [Cat.when, Cat.cond, Cat.steps, Cat.items].flatMap(Object.values)) { [e.n, e.g, e.h].forEach(add); for (const [, n] of e.blocks || []) add(n); for (const [, kind, l, m = {}] of e.f) { [l, m.ph, m.any].forEach(add); Object.values(m.o || {}).forEach(add); if (typeof m.d === "string" && !["code", "pick"].includes(kind) && /[A-Z]/.test(m.d)) add(m.d); } }
+  for (const [, , l, m = {}] of Cat.LOOK) { add(l); Object.values(m.o || {}).forEach(add); }
   Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); for (const m of (asset("app.js") + asset("ai.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
   const deep = (o) => { for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") deep(v); else if (typeof v === "string" && !["k", "t", "c", "op", "icon", "color"].includes(k) && /^[^a-z]|\s/.test(v) && plain(v)) add(v); }; deep(READY); deep(READY.SCREENS);
   for (const f of fs.readdirSync(K)) for (const m of kt(f).matchAll(/(?:Problem|toast|Lang\.t)\("((?:[^"\\]|\\.)*)"\)/g)) add(m[1].replace(/\$\{[^}]*\}|\$\w+/g, "%").replace(/\\"/g, '"'));
@@ -76,7 +77,7 @@ test("AI help: the key goes only to its service, and only the listed ones are th
 /** ai.js in a page of its own, with what it needs from app.js */
 function page(db, over = {}) {
   const vm = require("node:vm"), T = (s, ...a) => a.reduce((x, y) => x.replace("%", y), s), c = { Cat, db, T, TM: T, J: (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } }, by: (l, id) => l.find((x) => x.id === id), copy: (o) => JSON.parse(JSON.stringify(o)), subsOf: (id) => db.flows.filter((f) => f.of === id), main: () => db.flows.filter((f) => !f.sub), appsList: () => [{ id: "com.spotify.music", name: "Spotify" }], VARS: {}, ONOFF: {}, window: {}, M: { live: () => "{}", vars: () => "{}" }, ...over };
-  let n = 0; c.newId = () => "n" + ++n; vm.createContext(c); vm.runInContext(asset("ai.js") + "\n;Object.assign(globalThis, { planOf, seenFlow, seenScreen, rulesForAi, KEPT, sane });", c); return c;
+  let n = 0; c.newId = () => "n" + ++n; vm.createContext(c); vm.runInContext(asset("ai.js") + "\n;Object.assign(globalThis, { planOf, seenFlow, seenScreen, rulesForAi, KEPT, sane, mistakes, madeUp, unsaid, screensOf });", c); return c;
 }
 const plain = (o) => JSON.parse(JSON.stringify(o));
 test("AI help: private things stay on the phone and come back unharmed", () => {
@@ -94,4 +95,20 @@ test("AI help: only what the catalog knows gets in", () => {
 test("the map: where a point is, and back again", () => {
   const m = require(M + "assets/map.js"); for (const [a, b] of [[0, 0], [52.5163, 13.3777], [-33.86, 151.21], [84, -179]]) { assert.ok(Math.abs(m.LAT(m.Y(a)) - a) < 1e-9); assert.ok(Math.abs(m.LON(m.X(b)) - b) < 1e-9); }
   assert.equal(Math.floor(m.X(13.3777) * 2 ** 10), 550); assert.equal(Math.floor(m.Y(52.5163) * 2 ** 10), 335); assert.equal(m.edge({ lat: 1, lon: 2, r: 100 }).length, 2);
+});
+test("styles, ways to press and vibrations the editor offers are drawn and felt", () => {
+  const v = asset("view.js"), css = asset("app.css"), look = kt("Look.kt"), o = (l, f) => Object.keys(l.find((x) => x[0] === f)[3].o), b = Cat.items.button.f;
+  for (const st of o(Cat.LOOK, "style").slice(1)) { assert.ok(v.match(/const STYLES = \[([^\]]*)/)[1].includes(`"${st}"`), st); assert.ok(css.includes(".st-" + st), st); } assert.deepEqual(o(Cat.steps.popup.f, "style"), o(Cat.LOOK, "style"));
+  for (const x of o(b, "look").slice(1)) assert.ok(css.includes(".lk-" + x + ".g-button"), x); for (const x of o(b, "shape").slice(1)) assert.ok(css.includes(".sh-" + x), x); for (const x of ["s", "l", "xl"]) assert.ok(css.includes(".z-" + x), x); for (const x of o(Cat.items.text.f, "font").slice(1)) assert.ok(css.includes(".fo-" + x), x);
+  for (const x of o(b, "buzz").slice(2)) assert.ok(look.includes(`"${x}" ->`), x); for (const k of Object.keys(Cat.items)) assert.ok(v.includes(`it.k === "${k}"`), k);
+  // a finger on a button must never push away the vibration of an alarm
+  assert.ok(!/USAGE_ALARM|USAGE_NOTIFICATION/.test(look)); assert.match(look, /USAGE_TOUCH/);
+});
+test("AI help: it finds its own mistakes, and neither they nor the pictures hold values of the phone", () => {
+  const db = { flows: [], screens: [], places: [] }, c = page(db, { VARS: { battery: "x" } }), raw = JSON.stringify({ say: "x", screen: { name: "S", style: "neon", font: "evil", color: "#112233", items: [{ k: "button", text: "Go", press: "hold", secs: 99, look: "wrong" }, { k: "slider", text: "V" }, { k: "text", text: "{battery} {nonsense}" }], subs: [{ name: "Lost", steps: [{ k: "toast", text: "hi" }] }] } });
+  const p = c.planOf(raw, [], null, ""), bad = c.mistakes(p).join("\n"); assert.equal(p.screen.style, "neon"); assert.equal(p.screen.font, "normal"); assert.equal(p.screen.items[0].secs, 30);
+  for (const x of ["button.look", "does nothing", "slider", "{nonsense}", '"Lost" is used by nothing']) assert.ok(bad.includes(x), x + " in " + bad); assert.ok(!bad.includes("{battery}"));
+  assert.equal(c.unsaid("“118 secret” isn't a number, “mine”", '"mine"'), "“…” isn't a number, “mine”");
+  const d = c.screensOf(p)[0]; assert.equal(d.sample.battery, "72"); assert.ok("nonsense" in d.sample); assert.ok(!/Pop\.fillOne|Phone\.live|Store\./.test(kt("Look.kt")));
+  assert.deepEqual(plain(c.planOf('{"say":"hm","see":["screen PC",5]}', [], null, "")).see, ["screen PC"]);
 });

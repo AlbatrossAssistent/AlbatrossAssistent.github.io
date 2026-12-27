@@ -149,7 +149,9 @@ object Engine {
     @Volatile private var trial: Run? = null; private val steps = ArrayList<JSONObject>()
     /** runs a shortcut (or one step) as it is in the editor, and keeps what each step did. dry: works everything out but does nothing */
     fun test(f: JSONObject, dry: Boolean) { trial?.cancel(); synchronized(steps) { steps.clear() }
-        val run = Run(f, emptyMap(), Phone); run.dry = dry; trial = run; val began = System.currentTimeMillis()
+        // sub-shortcuts of a draft aren't in the store yet: they come along in "with"
+        val more = Run.list(f.optJSONArray("with")).associateBy { it.optString("id") }; val host: Host = if (more.isEmpty()) Phone else object : Host by Phone { override fun flow(id: String) = more[id] ?: Phone.flow(id) }
+        val run = Run(f, emptyMap(), host); run.dry = dry; trial = run; val began = System.currentTimeMillis()
         fun say(j: JSONObject) = synchronized(steps) { if (trial === run) { if (steps.size > 400) steps.removeAt(0); steps += j.put("ms", System.currentTimeMillis() - began) } }
         run.trace = { p, s, how, msg -> say(JSONObject().put("p", p).put("s", s).put("how", how).put("msg", msg)) }
         pool.execute { try { run.go(); say(JSONObject().put("how", "end").put("vars", JSONObject(run.all()))) } catch (_: Stopped) { say(JSONObject().put("how", "end").put("msg", "Stopped").put("vars", JSONObject(run.all()))) } catch (e: Throwable) { say(JSONObject().put("how", "end").put("bad", true).put("msg", e.message ?: "It didn't work").put("vars", JSONObject(run.all()))) } }
