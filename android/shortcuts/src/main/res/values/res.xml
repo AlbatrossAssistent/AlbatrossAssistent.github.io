@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_bg">#3B5BDB</color>
+    <color name="icon_bg">#FFC21A</color>
     <color name="w_back">#F2FFFFFF</color><color name="w_text">#111111</color><color name="w_soft">#6F6F75</color>
     <string name="l_run">Run a shortcut</string>
     <string name="l_one">One shortcut</string>
