@@ -38,7 +38,16 @@ class SkiDay(val j: JSONObject) {
             if (b.on && a.on && a.has() && b.has() && a.j.optString("day") == b.j.optString("day")) {
                 if (b.j.optInt("runs") > a.j.optInt("runs")) o += Triple("run", "", ""); if (b.j.optInt("lifts") > a.j.optInt("lifts")) o += Triple("lift", "", "")
                 for (k in listOf("top", "drop", "runs")) if (b.j.optDouble(k) > a.j.optDouble(k)) o += Triple(if (k == "runs") "count" else k, a.value("ski_$k"), b.value("ski_$k")) }
+            // on a lift, a piste or at a hut (from Ski's map): the name, and the piste's level or the kind of hut
+            if (b.on && a.on && !b.rest && a.j.optString("day") == b.j.optString("day")) {
+                val x = a.j.optJSONObject("at"); val y = b.j.optJSONObject("at"); fun k(s: JSONObject?) = s?.let { it.optString("kind") + "|" + it.optString("name") + "|" + it.optString("diff") } ?: ""
+                if (k(x) != k(y)) { x?.let { s -> OFF[s.optString("kind")]?.let { o += Triple(it, s.optString("name"), s.optString("diff")) } }; y?.let { s -> ON[s.optString("kind")]?.let { o += Triple(it, s.optString("name"), s.optString("diff")) } } }
+                val m0 = (a.v("still") / 60).toInt(); val m1 = (b.v("still") / 60).toInt(); if (m1 > m0) o += Triple("still", "$m0", "$m1") }
             return o }
+        private val ON = mapOf("lift" to "lifton", "run" to "pisteon", "hut" to "hut"); private val OFF = mapOf("lift" to "liftoff", "run" to "pisteoff", "hut" to "hutoff")
+        val SPOTS = ON.values + OFF.values
+        /** a piste's difficulty as the trigger names it */
+        fun level(d: String) = when (d) { "novice" -> "beginner"; "easy" -> "easy"; "intermediate" -> "medium"; "advanced", "expert", "extreme" -> "difficult"; "freeride" -> "route"; else -> "" }
     }
 }
 
@@ -61,7 +70,7 @@ object Ski {
     @Synchronized fun look(c: Context, s: SkiDay? = now(c)) {
         if (s == null) return; got = System.currentTimeMillis() to s
         val p = Engine.prefs(); val old = p.getString("ski", null)?.let { SkiDay(JSONObject(it)) }; p.edit().putString("ski", s.j.toString()).commit()
-        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b, "runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
+        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b) + (if (what in SkiDay.SPOTS) mapOf("name" to a, "piste" to if (what.startsWith("piste")) SkiDay.level(b) else "", "kind" to if (what.startsWith("hut")) b else "") else emptyMap()) + mapOf("runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
         States.ski(s) { start(c, it) }; if (Home.shows(c, SkiDay.WORDS)) Home.refresh(c)
     }
     fun act(c: Context, s: JSONObject, run: Run, open: (Intent) -> Unit) {

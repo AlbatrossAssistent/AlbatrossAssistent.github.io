@@ -37,17 +37,20 @@ import kotlin.math.min
 
 /** The lifts and pistes of the map pieces around a point, enough to tell whether somebody is on one. Pure, for the tests. */
 class Slopes(pieces: List<JSONObject>) {
-    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>)
-    class Hit(val kind: String, val name: String, val area: String, val m: Double)
+    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "")
+    class Hit(val kind: String, val name: String, val area: String, val m: Double, val diff: String = "")
     val lines = ArrayList<Line>()
+    /** restaurants and huts: an outline or one point */
+    val huts = ArrayList<Line>()
     init {
         val seen = HashSet<String>()
         for (p in pieces) {
             p.optJSONArray("l")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("l" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("lift", r.optString(2), r.optString(4), it) } } }
-            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1), "", it) } } }
+            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1).ifEmpty { r.optString(2) }, "", it, r.optString(3)) } } }
+            p.optJSONArray("p")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("p" + r.opt(0))) line(r.optJSONArray(3), 2)?.let { huts += Line(r.optString(2), r.optString(1), "", it) } } }
         }
     }
-    private fun line(q: JSONArray?): List<DoubleArray>? { if (q == null || q.length() < 4) return null; var a = 0L; var b = 0L; val g = ArrayList<DoubleArray>(); var i = 0; while (i + 1 < q.length()) { a += q.optLong(i); b += q.optLong(i + 1); g += doubleArrayOf(a / 1e5, b / 1e5); i += 2 }; return g }
+    private fun line(q: JSONArray?, least: Int = 4): List<DoubleArray>? { if (q == null || q.length() < least) return null; var a = 0L; var b = 0L; val g = ArrayList<DoubleArray>(); var i = 0; while (i + 1 < q.length()) { a += q.optLong(i); b += q.optLong(i + 1); g += doubleArrayOf(a / 1e5, b / 1e5); i += 2 }; return g }
     /** the nearest lift and the nearest piste, metres from the point; the ski area: that of the nearest lift within 3 km */
     fun near(lat: Double, lon: Double): List<Hit> {
         val ky = 111195.0; val kx = ky * cos(Math.toRadians(lat)); var lift: Hit? = null; var run: Hit? = null; var area = ""; var ad = 3000.0
@@ -59,9 +62,24 @@ class Slopes(pieces: List<JSONObject>) {
                 best = min(best, hypot(ax + dx * t, ay + dy * t))
             }
             if (l.kind == "lift") { if (best < (lift?.m ?: Double.MAX_VALUE)) lift = Hit("lift", l.name, l.area, best); if (l.area.isNotEmpty() && best < ad) { ad = best; area = l.area } }
-            else if (best < (run?.m ?: Double.MAX_VALUE)) run = Hit("run", l.name, "", best)
+            else if (best < (run?.m ?: Double.MAX_VALUE)) run = Hit("run", l.name, "", best, l.diff)
         }
-        return listOfNotNull(lift, run).map { Hit(it.kind, it.name, area, it.m) }.sortedBy { it.m }
+        return listOfNotNull(lift, run).map { Hit(it.kind, it.name, area, it.m, it.diff) }.sortedBy { it.m }
+    }
+    /** the nearest restaurant or hut, metres from the point (0 inside its outline); diff is its kind */
+    fun hut(lat: Double, lon: Double): Hit? {
+        val ky = 111195.0; val kx = ky * cos(Math.toRadians(lat)); var best: Hit? = null
+        for (h in huts) {
+            val p = h.g.map { doubleArrayOf((it[1] - lon) * kx, (it[0] - lat) * ky) }; var m = hypot(p[0][0], p[0][1]); var inside = false
+            if (p.size > 2) for (k in p.indices) {
+                val a = p[if (k == 0) p.size - 1 else k - 1]; val b = p[k]; val dx = b[0] - a[0]; val dy = b[1] - a[1]; val n = dx * dx + dy * dy
+                val t = if (n > 0) max(0.0, min(1.0, -(a[0] * dx + a[1] * dy) / n)) else 0.0; m = min(m, hypot(a[0] + dx * t, a[1] + dy * t))
+                if ((a[1] > 0) != (b[1] > 0) && a[0] - a[1] * dx / dy > 0) inside = !inside
+            }
+            if (inside) m = 0.0
+            if (m < (best?.m ?: Double.MAX_VALUE)) best = Hit("hut", h.name, "", m, h.kind)
+        }
+        return best
     }
     companion object {
         /** the pieces (of half a degree) within about 2 km of a point */

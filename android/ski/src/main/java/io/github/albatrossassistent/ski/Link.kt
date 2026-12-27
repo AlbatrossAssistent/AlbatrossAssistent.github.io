@@ -33,6 +33,9 @@ class Today {
     var high = Double.NaN; private set; var speed = 0.0; private set; var from = 0.0; private set; var to = 0.0; private set
     private var done = 0.0; private var mark = Double.NaN; private var way = 0; private var h = Double.NaN; private var baro = false
     private var la = Double.NaN; private var lo = Double.NaN; private var at = 0.0
+    /** the newest position, and since when it stays within 30 m */
+    var nowLat = Double.NaN; private set; var nowLon = Double.NaN; private set; var nowAcc = 99.0; private set; var stillFrom = 0.0; private set
+    private var sa = Double.NaN; private var so = Double.NaN
     /** metres down so far, with the run that is going on */
     val drop: Double get() = done + if (way < 0 && !h.isNaN()) max(0.0, mark0 - h) else 0.0
     private var mark0 = Double.NaN                                              // where the run that is going on began
@@ -45,6 +48,7 @@ class Today {
         val t = p[0].toDoubleOrNull() ?: return; val a = p[1].toDoubleOrNull() ?: return; val b = p[2].toDoubleOrNull() ?: return; val acc = p[5].toDoubleOrNull() ?: 99.0
         if (acc > 40 || t <= to) return
         if (from == 0.0) from = t; to = t
+        nowLat = a; nowLon = b; nowAcc = acc; if (sa.isNaN() || meters(sa, so, a, b) > 30) { sa = a; so = b; stillFrom = t }
         val v = p[4].toDoubleOrNull() ?: 0.0; speed = if (v < 60) v else speed
         if (acc < 20 && v < 60) top = max(top, v)
         if (la.isNaN()) { la = a; lo = b; at = t; line.add(doubleArrayOf(a, b)) } else { val d = meters(la, lo, a, b); if (d > step && d / max(1.0, t - at) < 60) { far += d; la = a; lo = b; at = t; line.add(doubleArrayOf(a, b)) } else if (d > step && t - at > 60) { la = a; lo = b; at = t; if (line.size == 1) line.clear(); line.add(doubleArrayOf(a, b)) } }
@@ -62,18 +66,40 @@ class Today {
     companion object { fun meters(a: Double, b: Double, c: Double, d: Double): Double { val r = Math.PI / 180; return 2 * 6371e3 * asin(sqrt(min(1.0, sin((c - a) * r / 2).pow(2) + cos(a * r) * cos(c * r) * sin((d - b) * r / 2).pow(2)))) } }
 }
 
+/**
+ * Where somebody is now: on a lift, on a piste (diff: its difficulty) or at a hut (diff: restaurant, hut...). Pure, for the tests. A
+ * change counts once it is seen twice in a row, so that the edge of a piste doesn't go on and off.
+ */
+class Spot {
+    var now: JSONObject? = null; private set
+    private var was = ""; private var seen = ""
+    fun clear() { now = null; was = ""; seen = "" }
+    /** going: "lift" or "run", from the height; still: seconds within 30 m. True when it changed */
+    fun take(s: Slopes, lat: Double, lon: Double, acc: Double, going: String, still: Double): Boolean {
+        if (acc >= 60) return false
+        val hits = s.near(lat, lon); val lift = hits.find { it.kind == "lift" && Auto.on(it, acc) }; val run = hits.find { it.kind == "run" && it.m < max(30.0, min(45.0, acc + 15)) }
+        val hut = s.hut(lat, lon)?.takeIf { still >= 60 && it.m < max(25.0, min(45.0, acc)) }
+        val h = hut ?: if (lift != null && run != null) (if (going == "run") run else if (going == "lift") lift else if (run.m < lift.m) run else lift) else lift ?: run
+        val k = if (h == null) "" else h.kind + "|" + h.name + "|" + h.diff
+        if (k == was) { seen = k; return false }
+        if (k != seen) { seen = k; return false }
+        was = k; now = h?.let { JSONObject().put("kind", it.kind).put("name", it.name).put("diff", it.diff) }; return true
+    }
+}
+
 /** what Moonbase Shortcuts may know: the day that is recorded, or today's when it is finished. It never touches the files */
 object Link {
     const val PERM = "io.github.albatrossassistent.permission.SKI"
     private const val APP = "io.github.albatrossassistent.shortcuts"
     private val work = Executors.newSingleThreadExecutor()
     private var file = ""; private var read = 0L; private var today = Today()
+    private val spot = Spot(); private var slopes: Pair<String, Slopes>? = null
 
     private fun id(c: Context) = Days.active(c).ifEmpty { LocalDate.now().toString() }
     /** reads on from where it stopped the last time; a line still being written waits for the next time */
     @Synchronized private fun day(c: Context): Today? {
         val f: File = Days.track(c, id(c)); if (!f.exists()) return null
-        if (f.path != file || f.length() < read) { file = f.path; read = 0; today = Today() }
+        if (f.path != file || f.length() < read) { file = f.path; read = 0; today = Today(); spot.clear() }
         RandomAccessFile(f, "r").use { r ->
             while (true) { r.seek(read); val b = ByteArray(1 shl 16); val n = r.read(b); if (n <= 0) break; var e = n; while (e > 0 && b[e - 1] != '\n'.code.toByte()) e--; if (e == 0) break; String(b, 0, e, Charsets.US_ASCII).split('\n').forEach { today.add(it) }; read += e }
         }
@@ -83,16 +109,25 @@ object Link {
         val on = Recorder.running && Days.active(c).isNotEmpty(); val rest = on && Breaks.on(c); val t = day(c)
         val j = JSONObject().put("on", on).put("break", rest).put("since", if (on) Days.prefs(c).getLong("began", 0L) else 0L).put("breakSince", if (rest) Breaks.since(c) else 0L).put("mph", Days.prefs(c).getString("mph", "") == "1").put("ready", Recorder.allowed(c))
         if (t != null && t.to > 0) j.put("day", id(c)).put("top", t.top).put("far", t.far).put("drop", t.drop).put("runs", t.runs).put("lifts", t.lifts).put("secs", t.to - t.from).put("going", if (on && !rest) t.going else "").put("speed", if (on && !rest && System.currentTimeMillis() / 1000.0 - t.to < 15) t.speed else 0.0).put("high", if (t.high.isNaN()) JSONObject.NULL else t.high)
+        if (on && !rest && t != null && t.stillFrom > 0) { j.put("still", max(0.0, System.currentTimeMillis() / 1000.0 - t.stillFrom)); spot.now?.let { j.put("at", it) } }
         // a finished day: the exact numbers, once the app has worked them out
         if (!on && t != null) runCatching { val s = JSONObject(File(Days.dir(c), id(c) + ".sum").readText()); if (abs(s.optDouble("end") - t.to) < 120) j.put("top", s.getDouble("max")).put("far", s.getDouble("far")).put("drop", s.getDouble("drop")).put("runs", s.getInt("runs")).put("lifts", s.getInt("lifts")).put("exact", true) }
         return j
     }
     @Synchronized fun track(c: Context): JSONArray = JSONArray(day(c)?.way(500)?.map { JSONArray().put(it[0]).put(it[1]) } ?: emptyList<JSONArray>())
 
+    /** what somebody is on now, from the map pieces around them (in the world map, or downloaded once) */
+    private fun look(c: Context) {
+        if (!Recorder.running || Breaks.on(c)) return; val t = day(c) ?: return; val now = System.currentTimeMillis() / 1000.0
+        if (t.nowLat.isNaN() || now - t.to > 120) return
+        val names = Slopes.names(t.nowLat, t.nowLon); val k = names.joinToString()
+        val s = slopes?.takeIf { it.first == k }?.second ?: names.mapNotNull { Auto.piece(c, it) }.let { p -> Slopes(p).also { if (p.size == names.size) slopes = k to it } }
+        synchronized(this) { spot.take(s, t.nowLat, t.nowLon, t.nowAcc, t.going, now - t.stillFrom) }
+    }
     private var told = ""
     /** says to Moonbase Shortcuts that something is different now; nothing else on the phone can hear it */
     fun tell(c: Context) { val a = c.applicationContext; work.execute { runCatching {
-        a.packageManager.getPackageInfo(APP, 0); val s = state(a); val k = listOf("on", "break", "runs", "lifts").joinToString { s.optString(it) } + (s.optDouble("top", 0.0) * 3.6).toInt() + "," + (s.optDouble("drop", 0.0) / 50).toInt()
+        a.packageManager.getPackageInfo(APP, 0); look(a); val s = state(a); val k = listOf("on", "break", "runs", "lifts").joinToString { s.optString(it) } + (s.optDouble("top", 0.0) * 3.6).toInt() + "," + (s.optDouble("drop", 0.0) / 50).toInt() + "," + s.optJSONObject("at") + "," + min(600, (s.optDouble("still", 0.0) / 60).toInt())
         if (k != told) { told = k; a.sendBroadcast(Intent().setComponent(ComponentName(APP, "$APP.SkiReceiver")).putExtra("json", s.toString())) } } } }
 }
 

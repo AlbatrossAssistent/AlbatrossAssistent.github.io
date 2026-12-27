@@ -31,4 +31,15 @@ class AiTest {
         assertEquals(emptyList<String>(), k(run)); assertEquals(listOf("run", "count"), k(run.replace("\"runs\":2", "\"runs\":3"))); assertEquals(listOf("break"), k(run.replace("\"break\":false", "\"break\":true"))); assertEquals(listOf("end"), k(run.replace("\"on\":true", "\"on\":false"))); assertEquals(listOf("start"), k(run, day("""{"on":false}""")))
         val e = SkiDay.news(a, day(run.replace("20.0", "25.0"))).single(); assertEquals(Triple("top", "72", "90"), e); fun fit(l: Int) = Fits.ok(JSONObject("""{"t":"ski","what":"top","level":$l}"""), "ski", mapOf("on" to e.first, "from" to e.second, "to" to e.third))
         assertTrue(fit(80)); assertFalse(fit(72)); assertFalse(fit(100)) }
+    @Test fun skiSpots() { val a = day(run.replace("{", """{"still":30,""")); fun at(k: String, n: String, d: String) = run.replace("{", """{"at":{"kind":"$k","name":"$n","diff":"$d"},""")
+        val on = SkiDay.news(a, day(at("lift", "Gratbahn", ""))); assertEquals(listOf(Triple("lifton", "Gratbahn", "")), on)
+        assertEquals(listOf(Triple("liftoff", "Gratbahn", ""), Triple("pisteon", "Talabfahrt", "advanced")), SkiDay.news(day(at("lift", "Gratbahn", "")), day(at("run", "Talabfahrt", "advanced"))))
+        assertEquals(emptyList<Triple<String, String, String>>(), SkiDay.news(day(at("run", "A", "easy")), day(at("run", "A", "easy").replace("\"break\":false", "\"break\":true"))).filter { it.first in SkiDay.SPOTS })
+        val still = SkiDay.news(a, day(run.replace("{", """{"still":400,"""))).single(); assertEquals(Triple("still", "0", "6"), still)
+        fun fit(t: String, e: Map<String, String>) = Fits.ok(JSONObject(t), "ski", e)
+        val s = mapOf("on" to "still", "from" to "0", "to" to "6")
+        assertTrue(fit("""{"t":"ski","what":"stop"}""", s)); assertFalse(fit("""{"t":"ski","what":"longstop"}""", s)); assertTrue(fit("""{"t":"ski","what":"longstop","long":6}""", s)); assertFalse(fit("""{"t":"ski","what":"stop","mins":7}""", s))
+        val p = mapOf("on" to "pisteon", "name" to "Talabfahrt 1", "piste" to SkiDay.level("advanced")); assertEquals("difficult", p["piste"])
+        assertTrue(fit("""{"t":"ski","what":"pisteon"}""", p)); assertTrue(fit("""{"t":"ski","what":"pisteon","piste":"difficult","name":"tal"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteon","piste":"easy"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteoff"}""", p))
+        assertTrue(fit("""{"t":"ski","what":"lifton","name":"grat"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))); assertFalse(fit("""{"t":"ski","what":"lifton","name":"Idalp"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))) }
 }

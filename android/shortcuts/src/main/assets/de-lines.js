@@ -5,6 +5,7 @@ const TAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const C = () => root.Cat || (typeof require !== "undefined" ? require("./catalog.js") : null);
 const cut = (s, n) => C().cut(s, n), secs = (s) => C().secs(s), q = (s, n) => (s ? `„${cut(s, n)}“` : "");
 const Q = (s, n) => q(s, n) || "…";
+const PISTE = { beginner: "eine Anfängerpiste", easy: "eine leichte Piste", medium: "eine mittlere Piste", difficult: "eine schwere Piste", route: "eine Skiroute" }, PISTE2 = { beginner: "einer Anfängerpiste", easy: "einer leichten Piste", medium: "einer mittleren Piste", difficult: "einer schweren Piste", route: "einer Skiroute" };
 const days = (d) => { const a = (d && d.length ? d : [0, 1, 2, 3, 4, 5, 6]).slice().sort(), k = a.join(""); return k === "0123456" ? "jeden Tag" : k === "12345" ? "an Werktagen" : k === "06" ? "am Wochenende" : a.map((x) => (x + 6) % 7).sort().map((x) => TAGE[(x + 1) % 7]).join(", "); };
 const hol = (p) => p.hol === "skip" ? ", nicht an Feiertagen" : p.hol === "only" ? ", nur an Feiertagen" : "", an = (on) => on === "off" ? "aus" : "an", sun = (e) => e === "sunrise" ? "Sonnenaufgang" : "Sonnenuntergang", re = (on) => on === "gone" ? "außer Reichweite" : "in Reichweite", con = (on) => on === "disconnect" ? "getrennt" : "verbunden";
 const seit = (p) => Number(p.mins) ? ` seit ${p.mins} min` : "";
@@ -15,7 +16,7 @@ const when = {
   date: (p) => `${p.date || "Ein Datum"} um ${p.at}` + (p.yearly ? ", jedes Jahr" : ""),
   calendar: (p) => `${p.before || 0} min vor ${p.text ? "Terminen mit " + q(p.text) : "jedem Kalendertermin"}`,
   glucose: (p) => ({ above: `Glukose steigt auf ${p.level}`, falls: "Glukose fällt schnell", rises: "Glukose steigt schnell", old: `Seit ${p.mins} min kein Glukosewert`, alarm: "Glucos Alarm beginnt", any: "Jeder neue Glukosewert" })[p.what] || `Glukose fällt auf ${p.level}`,
-  ski: (p) => ({ end: "Der Skitag ist beendet", break: "Eine Skipause beginnt", goon: "Nach der Pause geht es weiter", run: "Eine Abfahrt beginnt", lift: "Eine Liftfahrt beginnt", top: `Schneller als ${p.level} auf Ski`, drop: `${p.level} bergab erreicht`, count: `${p.level} Abfahrten erreicht` })[p.what] || "Ein Skitag beginnt",
+  ski: (p) => ({ stop: `Auf Ski ${p.mins || 5} min stillstehen`, longstop: `Eine lange Pause: ${p.long || 30} min stillstehen`, lifton: `In ${q(p.name) ? "den Lift " + q(p.name) : "einen Lift"} einsteigen`, liftoff: `Aus ${q(p.name) ? "dem Lift " + q(p.name) : "einem Lift"} aussteigen`, pisteon: `Auf ${PISTE[p.piste] || "eine Piste"}${q(p.name) ? " " + q(p.name) : ""}`, pisteoff: `Weg von ${PISTE2[p.piste] || "einer Piste"}${q(p.name) ? " " + q(p.name) : ""}`, hut: `Bei ${q(p.name) || "einer Hütte oder einem Restaurant"}`, hutoff: `Weg von ${q(p.name) || "einer Hütte oder einem Restaurant"}`, end: "Der Skitag ist beendet", break: "Eine Skipause beginnt", goon: "Nach der Pause geht es weiter", run: "Eine Abfahrt beginnt", lift: "Eine Liftfahrt beginnt", top: `Schneller als ${p.level} auf Ski`, drop: `${p.level} bergab erreicht`, count: `${p.level} Abfahrten erreicht` })[p.what] || "Ein Skitag beginnt",
   boot: () => "Wenn das Handy gestartet ist",
   place: (p, x) => `${p.on === "leave" ? "Weg von" : "Ankunft bei"} ${x.place(p.place)}`,
   skiarea: (p) => `${p.on === "leave" ? "Weggehen" : "Ankommen"}: ${q(p.name) ? "Skigebiet " + q(p.name) : "ein Skigebiet"}`,

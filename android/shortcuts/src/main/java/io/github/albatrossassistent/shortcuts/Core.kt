@@ -393,7 +393,9 @@ object Fits {
             "plug" -> on(t, e, "yes") && plugKey(t) == e["id"]
             "state" -> Since.key(t) in (e["hit"] ?: "").split("\n")
             "loop" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
-            "ski" -> t.optString("what", "start").let { w -> w == e["on"] && (w !in setOf("top", "drop", "count") || t.optDouble("level", 0.0).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }) }
+            "ski" -> t.optString("what", "start").let { w -> if (w == "stop" || w == "longstop") e["on"] == "still" && (if (w == "stop") t.optDouble("mins", 5.0) else t.optDouble("long", 30.0)).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }
+                else if (w in SkiDay.SPOTS) w == e["on"] && word(t.optString("name"), e["name"]) && (!w.startsWith("piste") || t.optString("piste", "any").let { it == "any" || it == "" || it == e["piste"] })
+                else w == e["on"] && (w !in setOf("top", "drop", "count") || t.optDouble("level", 0.0).let { (e["from"]?.toDoubleOrNull() ?: 0.0) < it && (e["to"]?.toDoubleOrNull() ?: 0.0) >= it }) }
             "boot", "shake" -> true
             else -> false
         }

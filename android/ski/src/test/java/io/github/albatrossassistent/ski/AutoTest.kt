@@ -25,6 +25,23 @@ class AutoTest {
         assertFalse(Auto.on(s.near(47.0205, 10.31)[0], 15.0))                                  // 55 m away: beside it, not on it
         assertEquals(listOf("94_20"), Slopes.names(47.2, 10.3)); assertEquals(listOf("93_20", "94_20"), Slopes.names(47.0, 10.3))
     }
+    @Test fun hutsAndSpot() {
+        val p = JSONObject(piece.toString()).put("p", JSONArray().put(JSONArray(listOf(3, "Gratalm", "restaurant", line(47.03 to 10.3, 47.03 to 10.301, 47.0307 to 10.301, 47.0307 to 10.3)))).put(JSONArray(listOf(4, "Skihütte", "hut", line(47.04 to 10.3)))))
+        val s = Slopes(listOf(p, p)); assertEquals(2, s.huts.size); assertEquals("easy", s.near(47.0202, 10.31)[0].diff)
+        val a = s.hut(47.0303, 10.3005)!!; assertEquals("Gratalm", a.name); assertEquals("restaurant", a.diff); assertEquals(0.0, a.m, .01)   // inside its outline
+        assertEquals(22.7, s.hut(47.0302, 10.3013)!!.m, 1.0); val b = s.hut(47.0401, 10.3)!!; assertEquals("Skihütte", b.name); assertEquals(11.1, b.m, 1.0)
+        val sp = Spot(); fun take(la: Double, lo: Double, still: Double = 0.0, acc: Double = 10.0, going: String = "") = sp.take(s, la, lo, acc, going, still)
+        assertFalse(take(47.005, 10.305)); assertNull(sp.now); assertTrue(take(47.005, 10.305)); assertEquals("lift", sp.now!!.getString("kind")); assertEquals("Gratbahn", sp.now!!.getString("name")); assertFalse(take(47.005, 10.305))
+        assertFalse(take(47.0202, 10.31)); assertFalse(take(47.005, 10.305)); assertFalse(take(47.0202, 10.31)); assertTrue(take(47.0202, 10.31))   // twice in a row, not twice at all
+        assertEquals("run", sp.now!!.getString("kind")); assertEquals("easy", sp.now!!.getString("diff"))
+        assertFalse(take(47.0303, 10.3005, 30.0)); assertTrue(take(47.0303, 10.3005, 30.0)); assertNull(sp.now)                       // passing by a hut is no visit
+        take(47.0303, 10.3005, 90.0); assertTrue(take(47.0303, 10.3005, 95.0)); assertEquals("Gratalm", sp.now!!.getString("name"))
+        assertFalse(take(47.005, 10.305, acc = 80.0)); assertFalse(take(47.005, 10.305, acc = 80.0)); assertEquals("hut", sp.now!!.getString("kind"))
+    }
+    @Test fun standingStill() {
+        val t = Today(); t.add("100.0,47.0,10.3,1500,0,5"); t.add("130.0,47.0001,10.3,1500,0,5"); assertEquals(100.0, t.stillFrom, 0.0); t.add("160.0,47.001,10.3,1500,3,5"); assertEquals(160.0, t.stillFrom, 0.0); assertEquals(47.001, t.nowLat, 1e-9)
+        t.add("170.0,47.002,10.3,1500,3,80"); assertEquals(160.0, t.stillFrom, 0.0)                                                    // too unsure to count
+    }
     @Test fun window() {
         val z = ZoneId.of("Europe/Vienna"); fun at(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 27, h, m, 0, 0, z)
         assertEquals(510 to 990, Auto.window("08:30-16:30")); assertNull(Auto.window("16:30-08:30")); assertNull(Auto.window("")); assertNull(Auto.window("8:70-9:00"))
