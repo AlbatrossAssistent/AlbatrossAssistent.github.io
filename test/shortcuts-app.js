@@ -112,3 +112,7 @@ test("AI help: it finds its own mistakes, and neither they nor the pictures hold
   const d = c.screensOf(p)[0]; assert.equal(d.sample.battery, "72"); assert.ok("nonsense" in d.sample); assert.ok(!/Pop\.fillOne|Phone\.live|Store\./.test(kt("Look.kt")));
   assert.deepEqual(plain(c.planOf('{"say":"hm","see":["screen PC",5]}', [], null, "")).see, ["screen PC"]);
 });
+test("every part of a screen can be changed by a tap on it, also in what the AI made", () => {
+  const app = asset("app.js"), ai = asset("ai.js"), css = asset("app.css"); assert.match(app, /if \(d\.free\) \{ tapParts\([^;]+; placing\([^;]+edit\); \} else tapParts\(ph, view, edit\)/); assert.match(ai, /tapParts\(ph, v,/);
+  assert.ok(!/editOne\(Cat\.items/.test(app.replace(/function editPart[\s\S]*?\n\}/, "")), "a way into a part without move, copy and delete"); assert.match(css, /\.phone\.pick1 \.grid > \* > \*[^{]*\{ pointer-events: none/);
+});

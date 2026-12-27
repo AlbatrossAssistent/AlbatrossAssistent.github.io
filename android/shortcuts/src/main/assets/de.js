@@ -1777,7 +1777,13 @@ const DE = /*[*/{
   "The AI is ready": "Die KI ist fertig",
   "The AI had to stop": "Die KI musste aufhören",
   "Tap to look at it": "Tippe, um es anzusehen",
-  "This model doesn't work with your key. Choose another one": "Dieses Modell geht mit deinem Schlüssel nicht. Wähle ein anderes"
+  "This model doesn't work with your key. Choose another one": "Dieses Modell geht mit deinem Schlüssel nicht. Wähle ein anderes",
+  "Tap a part to change it.": "Tippe auf ein Teil, um es zu ändern.",
+  "To another page": "Auf eine andere Seite",
+  "To which page?": "Auf welche Seite?",
+  "There is a newer version below": "Weiter unten gibt es eine neuere Fassung",
+  "Take it over and change this part?": "Übernehmen und dieses Teil ändern?",
+  "Use this and change it": "Übernehmen und ändern"
 }/*]*/;
 if (typeof module !== "undefined") module.exports = DE; else if (root.M ? root.M.lang() === "de" : false) root.DE = DE;
 })(typeof window !== "undefined" ? window : globalThis);

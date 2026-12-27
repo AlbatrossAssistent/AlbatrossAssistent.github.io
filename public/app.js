@@ -8514,8 +8514,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-27.3";
+const APP_VERSION = "2026-12-27.4";
 const WHATS_NEW = [
+  ["2026-12-27.4", ["Moonbase Shortcuts 1.7.3: tap any part in the picture of a screen to change it, also on a screen the AI just made"]],
   ["2026-12-27.3", ["Moonbase Shortcuts 1.7.2: a new icon, a dark bolt on yellow, so you can tell it from Moonbase on the home screen"]],
   ["2026-12-27.2", ["Moonbase Shortcuts 1.7.1: the AI goes on working while you use another app or the screen is off, and tells you when it's ready. Only models that work with your key are offered, the loading circle turns smoothly, and holding a button vibrates without a break, rising until it's full"]],
   ["2026-12-27.1", ["Moonbase Shortcuts 1.7: the AI tests its drafts, looks at its screens and pop-ups and corrects them, and you see what it is thinking, writing and testing. New styles, gradients, button shapes and letters. Buttons to hold with vibration the whole time, buttons that work while held, plus and minus, a choice and a swipe pad"]],
