@@ -103,7 +103,22 @@ class MainActivity : Activity() {
         ui.post { web.evaluateJavascript("window.skiPass && window.skiPass(" + JSONObject.quote(o.toString()) + ")", null) }
     }
     override fun onPause() { nfcOff(); web.onPause(); super.onPause() }
-    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    /** while guiding and nothing is recorded: positions once a second for the voice, as long as the app is open */
+    private var guideEar: LocationListener? = null
+    @SuppressLint("MissingPermission")
+    private fun follow(on: Boolean) {
+        val lm = getSystemService(LocationManager::class.java); guideEar?.let { lm.removeUpdates(it) }; guideEar = null
+        if (!on || Recorder.running || !Recorder.allowed(this)) return
+        val l = object : LocationListener {
+            override fun onLocationChanged(x: android.location.Location) { Live.take(x); Nav.take(this@MainActivity, x); if (!Nav.on) follow(false) }
+            override fun onProviderDisabled(p: String) {}
+            override fun onProviderEnabled(p: String) {}
+            @Deprecated("older Androids call it") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+        }
+        guideEar = l; runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, l, mainLooper) }
+    }
+    override fun onDestroy() {
+        guideEar?.let { getSystemService(LocationManager::class.java).removeUpdates(it) }; (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     private fun back() { web.evaluateJavascript("window.back ? window.back() : false") { if (it != "true") moveTaskToBack(true) } }
     @Deprecated("Android 12 and older") override fun onBackPressed() = back()
 
@@ -176,6 +191,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun goOn() { ui.post { Recorder.goOn(c) } }
         @JavascriptInterface fun locate() { ui.post { if (ready("locate")) this@MainActivity.locate() } }
         @JavascriptInterface fun auto(): String = Auto.json(c).toString()
+        @JavascriptInterface fun hear(what: String) { Sound.play(c, if (what == "start") Sound.START else if (what == "fanfare") Sound.TOP else if (what == "message") Sound.MESSAGE else Sound.top(c), true) }
+        @JavascriptInterface fun navStart(plan: String) { ui.post { runCatching { Nav.start(c, plan); follow(true) } } }
+        @JavascriptInterface fun navStop() { ui.post { Nav.stop(); follow(false) } }
+        @JavascriptInterface fun nav(): String = Nav.json()
         @JavascriptInterface fun allowAuto() { ui.post { this@MainActivity.allowAuto() } }
         @JavascriptInterface fun nfc(): String = nfcState()
         @JavascriptInterface fun nfcStart(): String { ui.post { passes = true; nfcOn() }; return nfcState() }

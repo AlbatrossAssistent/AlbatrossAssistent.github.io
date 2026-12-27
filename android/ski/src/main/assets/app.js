@@ -380,7 +380,27 @@ async function plan() {
   if (U.st.online && (!r.res || d > 3000)) online(r, id);
 }
 /** the way on skis at the level chosen; when there is none, at the easiest level that has one */
-function ski(r) { r.res = null; r.used = null; if (r.g) for (let lv = r.level; lv <= 3 && !r.res; lv++) { const x = Route.find(r.g, r.start, r.goal, lv); if (x) { r.res = x; r.used = lv; } } r.none = !r.res; }
+function ski(r) {
+  r.res = null; r.used = null;
+  // at the level chosen; when there is no such way, harder pistes only where there is no other way, as little as possible
+  if (r.g) { r.res = Route.find(r.g, r.start, r.goal, r.level) || Route.find(r.g, r.start, r.goal, r.level, true); if (r.res) r.used = Math.max(r.level, ...r.res.steps.filter((s) => s.kind === "run").map((s) => s.level)); }
+  r.none = !r.res;
+}
+/** the pistes harder than chosen on a way: "300 m red" */
+const harder = (s) => { const lv = U.route.level, m = new Map(); for (const t of s.steps) if (t.kind === "run" && t.level > lv) m.set(t.level, (m.get(t.level) || 0) + t.len); return [...m].sort((a, b) => a[0] - b[0]).map(([l, x]) => far(x) + " " + LEVELS[l][1].toLowerCase()).join(", "); };
+const COLOUR = { novice: "green", easy: "blue", intermediate: "red", advanced: "black", expert: "black", extreme: "black", freeride: "ski route" };
+/** what the voice says for a step */
+function sayStep(t, lv) {
+  if (t.kind === "lift") return "Take the " + (KINDS[t.type] || "lift").toLowerCase() + (t.name ? " " + t.name : "") + (t.down ? ", down" : "") + ".";
+  if (t.kind === "run") { const c = COLOUR[t.diff] || "", n = t.name || (t.ref ? "number " + t.ref : ""); return (t.level > lv ? "Careful, there is no easier way here. " : "") + (c === "ski route" ? "Take the ski route" : "Ski the " + (c ? c + " " : "") + "piste") + (n ? " " + n : "") + "."; }
+  return "Walk " + Math.max(10, Math.round(t.len / 10) * 10) + " metres.";
+}
+/** the plan for the voice (Nav.kt): the way's points and where each step begins on it */
+function navGo(r) {
+  const s = r.res; if (!s || !r.P || !api.navStart) return;
+  api.navStart(JSON.stringify({ to: r.to ? r.to.name : "the goal", secs: s.secs, pts: s.line.map((p) => r.P.ll(p[0], p[1]).map((v) => +v.toFixed(6))), steps: s.steps.map((t) => ({ at: Math.max(0, t.i0 || 0), say: sayStep(t, r.level) })) }));
+  U.nav = { on: true }; paintRoute();
+}
 function drawRoute(frame) {
   const r = U.route; if (!map) return; const pts = !r ? null : r.show === "car" && r.car ? r.car.pts : r.show === "bus" && r.bus && r.bus[0] ? r.bus[0].pts : r.res && r.show === "ski" ? r.res.line.map(([x, y, k]) => [...r.P.ll(x, y), k]) : null;
   map.setRoute(pts); if (pts && frame) { paintCard(); const c = $("#mapCard"), h = c && c.getBoundingClientRect(); map.frameRoute(pts, h && h.height ? (innerHeight - h.top) / innerHeight : 0); }
@@ -434,7 +454,7 @@ const MODE = { BUS: "Bus", COACH: "Coach", TRAM: "Tram", SUBWAY: "Metro", RAIL: 
 /** the steps of a way on skis, one row each */
 const rows = (steps) => steps.map((t) =>
         t.kind === "lift" ? `<div><span><i class="d" style="background:${Map3D.colour(t.type, light)}"></i>${esc(t.name || KINDS[t.type] || "Lift")}${t.down ? " (down)" : ""}</span><small>${mins(t.secs)}</small></div>`
-        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Piste")}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("");
+        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Piste")}${U.route && t.level > U.route.level ? ' <small class="warn">no easier way</small>' : ""}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("");
 /** the bus and train ways, up to three */
 const busRows = (r) => `<div class="steps">${r.bus.map((t, i) => `<div style="display:block"><b>${clock(t.start)}–${clock(t.end)}</b> <small>${mins(t.secs)}${t.changes ? " · " + t.changes + (t.changes === 1 ? " change" : " changes") : ""}</small><br><small style="white-space:normal">${t.legs.filter((l) => l.mode !== "WALK").map((l) => esc((MODE[l.mode] || "Bus") + (l.name ? " " + l.name : "") + " " + clock(l.start) + " " + l.from + " → " + l.to)).join("<br>")}</small></div>`).join("")}</div>`;
 const needs = (lv) => (U.route && lv > U.route.level ? ` · <span class="warn">needs ${LEVELS[lv][1].toLowerCase()}</span>` : "");
@@ -447,7 +467,10 @@ function paintRoute() {
     if (tabs.length > 1) h += `<div class="chips way">${tabs.map(([k, t]) => `<button class="sm${r.show === k ? " on" : ""}" data-show="${k}">${t}</button>`).join("")}</div>`;
     if (r.busy) h += '<p style="margin-top:10px">Finding the way</p>';
     else if (r.show === "ski" && r.res) {
-      const s = r.res; h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on pistes and lifts${needs(r.used)}</p><div class="steps">${rows(s.steps)}</div>`;
+      const s = r.res, hd = harder(s), nv = U.nav && U.nav.on;
+      h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on pistes and lifts${hd ? ` · <span class="warn">${esc(hd)}, no easier way</span>` : ""}</p>`;
+      if (api.navStart) h += nv ? `<div class="note" style="margin-top:8px">${esc(U.nav.said || "Guiding you by voice")}</div><div class="chips rt"><button class="sm" data-a="navstop">Stop the voice</button></div>` : '<div class="chips rt"><button class="sm on" data-a="navgo">Guide me by voice</button></div>';
+      h += `<div class="steps">${rows(s.steps)}</div>`;
     } else if (r.show === "car" && r.car) {
       const L = r.leg; h += `<p style="margin-top:10px"><b>${mins(r.car.secs)}</b> · ${txt(far(r.car.len))} by car, without traffic${L ? needs(L.lv) : ""}</p>`;
       if (L) h += `<div class="steps">${L.skiA ? rows(L.skiA.steps) : ""}<div><span>Car to ${esc(L.y.self ? r.to.name : L.y.name)}</span><small>${mins(r.car.drive)}</small></div>${L.skiB ? `<div><span>Park, to the lift</span><small>${mins(PARK)}</small></div>` + rows(L.skiB.steps) : ""}</div>`;
@@ -516,7 +539,9 @@ function autoSheet() {
 function setSheet() {
   U.sheet = "set"; const up = (U.st.update || {});
   sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
-  <div class="row"><div>Sounds<small>A short tune when the day begins, a fanfare for a new top speed on the next lift or stop</small></div><button class="sm ${pf("sounds") !== "0" ? "on" : ""}" data-set="sounds" data-val="1">On</button><button class="sm ${pf("sounds") === "0" ? "on" : ""}" data-set="sounds" data-val="0">Off</button></div>
+  <div class="row"><div>Sounds<small>A short tune when the day begins, and one for a new top speed on the next lift or stop</small></div><button class="sm ${pf("sounds") !== "0" ? "on" : ""}" data-set="sounds" data-val="1">On</button><button class="sm ${pf("sounds") === "0" ? "on" : ""}" data-set="sounds" data-val="0">Off</button></div>
+  <div class="row"><div>New top speed</div><button class="sm ${pf("tone") !== "fanfare" ? "on" : ""}" data-set="tone" data-val="">Message tone</button><button class="sm ${pf("tone") === "fanfare" ? "on" : ""}" data-set="tone" data-val="fanfare">Fanfare</button></div>
+  ${api.hear ? `<div class="row"><div>Listen<small>Plays one now, also with the sounds off</small></div><button class="sm" data-hear="start">Start</button><button class="sm" data-hear="message">Message</button><button class="sm" data-hear="fanfare">Fanfare</button></div>` : ""}
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
   ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
@@ -571,7 +596,8 @@ async function act(a) {
   else if (a === "starts") startSheet(); else if (a === "allowauto") api.allowAuto();
   else if (a === "passes") openPasses(); else if (a === "nfcon") api.nfcSettings();
   else if (a === "back") { U.day = null; go("log"); } else if (a === "replay") go("map"); else if (a === "unsel") { U.sel = null; paintCard(); }
-  else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "noroute") noRoute();
+  else if (a === "rto" || a === "rfrom") { if (U.sel && U.sel.at) routeEnd(a === "rto" ? "to" : "from", spot(U.sel)); } else if (a === "rme") { const p = myPlace(); if (p && U.route) pickSpot(p); } else if (a === "noroute") { if (U.nav && U.nav.on && api.navStop) { api.navStop(); U.nav = null; } noRoute(); }
+  else if (a === "navgo") { if (U.route) navGo(U.route); } else if (a === "navstop") { if (api.navStop) api.navStop(); U.nav = null; if (U.route) paintRoute(); }
   else if (a === "play") { if (play) stopPlay(); else startPlay(); }
   else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; go("log"); }
   else if (a === "backup") { api.backup(); } else if (a === "restore") { api.restore(); }
@@ -585,6 +611,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "homeBtn") { if (U.day) map.frameTrack(); else if (map) { const w = map.where(), a = middle(), f = a && frameOf(a); if (f && (w.dist < f.dist * .7 || w.tilt > 75)) goArea(a); else map.go(w.lat > 43.2 && w.lat < 48.8 && w.lon > 4.8 && w.lon < 16.8 ? alps() : { dist: 400000, az: 0, tilt: 64 }); } return; }
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
+  if (d.hear) { if (api.hear) api.hear(d.hear); return; }
   if (d.set) { api.setPref(d.set, d.val); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
   if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
@@ -603,7 +630,8 @@ document.addEventListener("click", (e) => {
 });
 let checked = 0;
 function tick() {
-  if (document.hidden) return; if (Date.now() - checked > 60000) { checked = Date.now(); api.checkMap(); } const was = U.st, s = U.st = ask("state") || {};
+  if (document.hidden) return;
+  if (U.nav && api.nav) { const n = ask("nav") || {}; if (n.said !== U.nav.said || n.on !== U.nav.on) { U.nav = n.on ? n : null; if (U.route) paintRoute(); } } if (Date.now() - checked > 60000) { checked = Date.now(); api.checkMap(); } const was = U.st, s = U.st = ask("state") || {};
   if (was.rec !== s.rec || !!was.brk !== !!s.brk || was.ended !== s.ended || was.note !== s.note || was.id !== s.id || JSON.stringify(was.update) !== JSON.stringify(s.update)) { if (was.id !== s.id) U.live = null; paint(); }
   const B = s.backup || {}, A = was.backup || {};
   if (B.restored !== A.restored && A.restored != null) { drawn = null; U.live = null; U.areas = ask("areas") || []; U.mph = api.pref("mph") === "1"; U.fresh = U.fresh && fresh(); U.told = B.note; if (U.view === "map") openMap(); else go(U.view); }

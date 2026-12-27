@@ -160,7 +160,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     }
 
     override fun onLocationChanged(l: Location) {
-        Live.take(l)
+        Live.take(l); Nav.take(this, l)
         if (over(l)) return
         if (Breaks.on(this)) return look(l)
         write(l, if (!baro.isNaN() && System.currentTimeMillis() - baroAt < 10_000) String.format(Locale.US, "%.1f", baro) else "")
@@ -183,7 +183,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             if (sure < 60f && sure > maxOf(8.3f, cheered + .55f)) { cheered = sure; cheer = true; Days.prefs(this).edit().putString("cheer", Days.active(this) + "," + sure).apply() }
         }
         val slow = !l.hasSpeed() || l.speed < 1.2f; if (!slow) slowSince = 0 else if (slowSince == 0L) slowSince = l.time
-        if (cheer && ((slowSince > 0 && l.time - slowSince > 12_000) || Link.riding())) { cheer = false; Sound.play(this, Sound.TOP) }
+        if (cheer && ((slowSince > 0 && l.time - slowSince > 12_000) || Link.riding())) { cheer = false; Sound.play(this, Sound.top(this)) }
     }
     private var saidAt = 0L
     private fun say() {
@@ -284,7 +284,7 @@ object Days {
     fun prefs(c: Context) = c.getSharedPreferences("ski", Context.MODE_PRIVATE)!!
     fun active(c: Context): String = prefs(c).getString("active", "") ?: ""
     /** what the page may keep (pref, setPref) and the backup holds */
-    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds")
+    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds", "tone")
     fun setActive(c: Context, id: String) { val was = active(c); prefs(c).edit().putString("active", id).commit(); if (id.isEmpty() && was.isNotEmpty()) Backup.soon(c) }
     fun dir(c: Context) = File(c.filesDir, "days").also { it.mkdirs() }
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }

@@ -17,6 +17,9 @@ object Sound {
     private const val RATE = 22050
     /** notes: frequency in Hz (0: silence) and milliseconds */
     val START = listOf(392.0 to 150, 392.0 to 150, 783.99 to 230, 587.33 to 420)
+    /** a new top speed: a short message tone (the default), or the fanfare ("tone" setting) */
+    val MESSAGE = listOf(783.99 to 100, 1046.5 to 100, 1318.51 to 340)
+    fun top(c: Context) = if (Days.prefs(c).getString("tone", "") == "fanfare") TOP else MESSAGE
     val TOP = listOf(523.25 to 120, 659.25 to 120, 783.99 to 120, 1046.5 to 200, 0.0 to 70, 783.99 to 120, 1046.5 to 650)
     fun on(c: Context) = Days.prefs(c).getString("sounds", "") != "0"
     /** the samples: a soft bell (a sine and two overtones) that fades, without clicks at the ends */
@@ -33,8 +36,9 @@ object Sound {
         }
         return o
     }
-    fun play(c: Context, notes: List<Pair<Double, Int>>) {
-        if (!on(c)) return
+    /** test: plays also with the sounds switched off */
+    fun play(c: Context, notes: List<Pair<Double, Int>>, test: Boolean = false) {
+        if (!test && !on(c)) return
         Thread { runCatching {
             val d = pcm(notes)
             val t = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())

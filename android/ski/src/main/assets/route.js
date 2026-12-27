@@ -3,7 +3,8 @@
 //   graph({lifts, runs}, P, height?) -> a graph in metres of P (area.js's proj); runs go downhill (as OpenStreetMap draws them, or by the
 //   height when it is known), lifts uphill, and gondolas, cable cars and funiculars also down. Nearby pistes and lift stations are joined.
 //   find(graph, from [x, y], to {x, y} | {lift: id}, level) -> {secs, len, steps, line} or null when skis and lifts don't get there.
-//   level: the hardest pistes allowed, 0 green, 1 blue, 2 red, 3 black (and everything else).
+//   level: the hardest pistes allowed, 0 green, 1 blue, 2 red, 3 black (and everything else). soft: harder ones may be used where there is
+//   no other way, but as little as possible (each second on them counts many times over).
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(root.Area || require("./area.js")); else root.Route = make(root.Area); })(this, function (Area) {
 const RANK = { novice: 0, easy: 1, intermediate: 2, advanced: 3, expert: 3, extreme: 3, freeride: 3 }, rank = (d) => (RANK[d] != null ? RANK[d] : 2);   // a piste without a level counts as red
 const SKI = [6, 8, 9, 8];                                       // metres a second on the way down, with the stops, by level
@@ -74,7 +75,8 @@ function valleys(g) {
 }
 /** two pieces of the same piste: a name in common ("Idalpe" and "Idalpe, Mittelstation") */
 const names = (t) => (t.name || t.ref || "").split(/\s*[,;]\s*/).filter(Boolean), alike = (a, b) => { const n = names(b), m = names(a); return !n.length && !m.length ? a.diff === b.diff : m.some((x) => n.includes(x)); };
-function find(g, from, to, level = 3) {
+const HARD = 40;                                                 // a second on a piste one level too hard counts like 40, two levels 320, three 2560
+function find(g, from, to, level = 3, soft = false) {
   const N = g.x.length; if (!N) return null; const start = N, goal = N + 1, cost = new Float64Array(N + 2).fill(Infinity), back = new Int32Array(N + 2).fill(-1), via = new Int32Array(N + 2).fill(-1);
   // the start: the points of pistes and stations nearest to it, on foot
   const first = starts(g, from), last = goals(g, to); if (!first.length || !last.size) return null;
@@ -82,24 +84,27 @@ function find(g, from, to, level = 3) {
   while (q.size) {
     const [c, n] = q.pop(); if (c > cost[n]) continue; if (n === goal) break;
     if (last.has(n)) { const e = c + last.get(n) / WALK; if (e < cost[goal]) { cost[goal] = e; back[goal] = n; q.push(e, goal); } }
-    for (const k of g.out[n]) { const e = g.edges[k]; if (!allowed(g, e, level)) continue; const v = c + e.secs; if (v < cost[e.b]) { cost[e.b] = v; back[e.b] = n; via[e.b] = k; q.push(v, e.b); } }
+    for (const k of g.out[n]) {
+      const e = g.edges[k], ok = allowed(g, e, level); if (!ok && !soft) continue;
+      const v = c + (ok ? e.secs : e.secs * (1 + HARD * Math.pow(8, g.things[e.what].level - level - 1))); if (v < cost[e.b]) { cost[e.b] = v; back[e.b] = n; via[e.b] = k; q.push(v, e.b); }
+    }
   }
   if (back[goal] < 0) return null;
   const path = []; for (let n = back[goal]; n !== start && n >= 0; n = back[n]) path.push(n); path.reverse();
   // the steps: one for each piste or lift, short walks between them left out
-  const steps = [], line = [[from[0], from[1], "walk"]]; let len = 0;
+  const steps = [], line = [[from[0], from[1], "walk"]]; let len = 0, secs = path.length ? cost[path[0]] + cost[goal] - cost[back[goal]] : cost[goal];
   for (let i = 0; i < path.length; i++) {
     const n = path[i], k = via[n], e = k >= 0 ? g.edges[k] : null, t = e && e.what >= 0 ? g.things[e.what] : null, kind = t ? t.kind : "walk";
-    line.push([g.x[n], g.y[n], kind]); if (!e) continue; len += e.len;
+    line.push([g.x[n], g.y[n], kind]); if (!e) continue; len += e.len; secs += e.secs;
     const s = steps[steps.length - 1], same = s && t && s.kind === t.kind && (t.kind === "lift" ? s.what === e.what : s.what === e.what || alike(t, s));      // one piece of a piste after another: one step
     if (same && t.kind === "run" && t.level > s.level) { s.level = t.level; s.diff = t.diff; }
     if (same || (!t && s)) { s.secs += e.secs; s.len += e.len; if (!t) s.walk = (s.walk || 0) + e.len; continue; }
-    steps.push(Object.assign({ what: e.what, secs: e.secs, len: e.len }, t || { kind: "walk" }, t && t.kind === "lift" ? { down: g.lifts.find((l) => l.id === t.id && l.t === e.a) != null } : {}));
+    steps.push(Object.assign({ what: e.what, secs: e.secs, len: e.len, i0: line.length - 2 }, t || { kind: "walk" }, t && t.kind === "lift" ? { down: g.lifts.find((l) => l.id === t.id && l.t === e.a) != null } : {}));
   }
   const end = to.lift != null ? null : [to.x, to.y]; if (end) line.push([end[0], end[1], "walk"]);
   // a bit of piste under 60 m between others goes into the step before
   const out = []; for (const s of steps) { const p = out[out.length - 1]; if (p && s.kind === "run" && p.kind === "run" && (s.len < 60 || alike(s, p))) { p.secs += s.secs; p.len += s.len; if (s.level > p.level) { p.level = s.level; p.diff = s.diff; } continue; } out.push(s); }
-  return { secs: cost[goal], len, steps: out.filter((s) => s.kind !== "walk" || s.len > 60), line };
+  return { secs, len, steps: out.filter((s) => s.kind !== "walk" || s.len > 60), line };
 }
 return { graph, find, reach, valleys, rank };
 });

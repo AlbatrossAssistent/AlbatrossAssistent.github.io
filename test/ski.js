@@ -152,6 +152,15 @@ test("the whole world (world.png): sea, land and mountains where they are, and t
   const sea = px(3, 4), low = px(9, 4), high = px(12, 4); assert.ok(sea[2] > sea[0] && sea[3] === 0); assert.ok(low[1] > low[0] && low[1] > low[2] && low[3] > 128); assert.ok(high[0] > 200 && high[3] === 255);
   assert.ok(px(7, 4)[3] > 0 && px(7, 4)[3] < 128 && px(8, 4)[3] > 128); close(G.treeLine(46, 10), 1940, 1); assert.ok(G.treeLine(80, 0) >= 350);
 });
+test("too easy a level: harder pistes only where there is no other way, and the least hard of them", () => {
+  const R = require(A + "route.js"), h = (x, y) => y;
+  const g = R.graph({ lifts: [], runs: [{ name: "Top", diff: "novice", line: [[0, 2000], [0, 1000]] }, { name: "Wall", diff: "advanced", line: [[0, 1000], [0, 0]] }, { name: "Detour", diff: "intermediate", line: [[0, 1000], [700, 500], [0, 0]] }] }, null, h);
+  assert.equal(R.find(g, [0, 2000], { x: 0, y: 0 }, 0), null, "no way at green only");
+  const r = R.find(g, [0, 2000], { x: 0, y: 0 }, 0, true); assert.deepEqual(r.steps.map((s) => s.name), ["Top", "Detour"], "red rather than black, green as far as it goes");
+  const q = R.find(g, [0, 2000], { x: 0, y: 0 }, 3); assert.deepEqual(q.steps.map((s) => s.name), ["Top", "Wall"], "at black the short way");
+  const sum = r.steps.reduce((a, s) => a + s.secs, 0); assert.ok(r.secs >= sum - 1 && r.secs < sum + 120, "the time is the real one (with the short walks), not the counted");
+  assert.ok(r.steps[0].i0 < r.steps[1].i0 && r.steps[1].i0 < r.line.length); assert.ok(Math.abs(r.line[r.steps[1].i0][1] - 1000) < 60, "the second step begins where the first ends");
+});
 test("the way on pistes and lifts: downhill only, at the level chosen, the gondola also down", () => {
   const R = require(A + "route.js"), h = (x, y) => y;                             // the mountain rises to the north
   const up = (id, type) => ({ id, name: "Lift " + id, type, line: [[0, 0], [0, 2000]], len: 2000 });
