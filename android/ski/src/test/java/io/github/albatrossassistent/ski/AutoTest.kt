@@ -42,11 +42,16 @@ class AutoTest {
         val t = Today(); t.add("100.0,47.0,10.3,1500,0,5"); t.add("130.0,47.0001,10.3,1500,0,5"); assertEquals(100.0, t.stillFrom, 0.0); t.add("160.0,47.001,10.3,1500,3,5"); assertEquals(160.0, t.stillFrom, 0.0); assertEquals(47.001, t.nowLat, 1e-9)
         t.add("170.0,47.002,10.3,1500,3,80"); assertEquals(160.0, t.stillFrom, 0.0)                                                    // too unsure to count
     }
+    @Test fun nearEnoughToBegin() {
+        val s = Slopes(listOf(piece)); fun hit(la: Double, lo: Double) = s.near(la, lo)[0]
+        assertTrue(Auto.close(hit(47.0205, 10.31), 15.0)); assertFalse(Auto.close(hit(47.0207, 10.31), 15.0)); assertTrue(Auto.close(hit(47.0207, 10.31), 95.0)); assertFalse(Auto.close(hit(47.0205, 10.31), 150.0)); assertFalse(Auto.close(null, 5.0))
+    }
+    @Test fun tunes() { assertEquals(((150 + 150 + 230 + 420) * 22050 / 1000).toDouble(), Sound.pcm(Sound.START).size.toDouble(), 4.0); val p = Sound.pcm(Sound.TOP); assertTrue(p.any { it > 10000 }); assertEquals(0, p[0].toInt()) }
     @Test fun window() {
         val z = ZoneId.of("Europe/Vienna"); fun at(h: Int, m: Int) = ZonedDateTime.of(2026, 12, 27, h, m, 0, 0, z)
         assertEquals(510 to 990, Auto.window("08:30-16:30")); assertNull(Auto.window("16:30-08:30")); assertNull(Auto.window("")); assertNull(Auto.window("8:70-9:00"))
         assertEquals(at(8, 30), Auto.next("08:30-16:30", at(6, 0), false))
-        assertEquals(at(10, 3), Auto.next("08:30-16:30", at(10, 0), true)); assertEquals(at(10, 10), Auto.next("08:30-16:30", at(10, 0), false))
+        assertEquals(at(10, 2), Auto.next("08:30-16:30", at(10, 0), true)); assertEquals(at(10, 10), Auto.next("08:30-16:30", at(10, 0), false))
         assertEquals(at(8, 30).plusDays(1), Auto.next("08:30-16:30", at(17, 0), false)); assertNull(Auto.next("", at(10, 0), false))
     }
 }

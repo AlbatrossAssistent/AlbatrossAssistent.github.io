@@ -5,19 +5,21 @@
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js")); else root.Analyze = make(root.Area); })(this, function (Area) {
 // speed along the line in m/s: [slowest believable ride, fastest, people also ride it down]
 const KIND = { gondola: [1.3, 9, 1], cable_car: [1.5, 14, 1], funicular: [1.5, 16, 1], mixed_lift: [1.3, 8, 1], chair_lift: [1, 7, 1], drag_lift: [.9, 6, 0], "t-bar": [.9, 6, 0], "j-bar": [.9, 6, 0], platter: [.9, 6, 0], rope_tow: [.5, 5, 0], magic_carpet: [.3, 2.5, 0] };
-const STAY = 180, MEAL = 300, LONG = 600;      // seconds: standing still, a restaurant visit, a break that ends a run
+const STAY = 90, MEAL = 300, LONG = 600;       // seconds: standing still (a break, also on the piste), a restaurant visit, a break that ends a run
 
 /** the recorder's lines: seconds, lat, lon, altitude, speed, accuracy, barometer altitude (empty = unknown) */
 function parse(text) {
   const out = []; out.marks = [];
   for (const l of text.split("\n")) {
-    if (l[0] === "#") { const m = /^#([pr]),(\d+(?:\.\d+)?)$/.exec(l.trim()); if (m) out.marks.push([m[1], +m[2]]); continue; }       // a break: #p starts it, #r ends it
+    if (l[0] === "#") { const m = /^#([pre]),(\d+(?:\.\d+)?)$/.exec(l.trim()); if (m && m[1] === "e") { out.end = Math.min(out.end || Infinity, +m[2]); continue; } if (m) out.marks.push([m[1], +m[2]]); continue; }       // a break: #p starts it, #r ends it
     const c = l.split(","); if (c.length < 7) continue;                       // a line cut off by a flat battery
     const n = (i) => (c[i].trim() === "" ? NaN : +c[i]), f = { t: n(0), lat: n(1), lon: n(2), alt: n(3), v: n(4), acc: n(5), baro: n(6) };
     if (!(f.t > 0) || !isFinite(f.lat) || !isFinite(f.lon)) continue;
     if (out.length && f.t <= out[out.length - 1].t) continue;
     out.push(f);
   }
+  // the day finished by itself after the bus or car ride away (#e): what came after it doesn't count
+  if (out.end) { const keep = out.filter((f) => f.t <= out.end); keep.marks = out.marks; return keep; }
   return out;
 }
 const median = (a) => { const s = a.filter(isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
@@ -201,15 +203,15 @@ function runStats(D, a, b) {
 }
 const lines = new WeakMap();
 function pistes(D, area, a, b) {
-  const { x, y } = D, hit = new Map(), every = Math.max(1, Math.round((b - a) / 120)); let n = 0;
+  const { x, y } = D, hit = new Map(), every = Math.max(1, Math.round((b - a) / 120)); let n = 0, on = 0;
   if (!lines.has(area)) lines.set(area, area.runs.filter((r) => !r.area).map((r) => ({ r, s: Area.cum(r.line), b: Area.bounds(r.line, 40) })));
   for (let i = a; i <= b; i += every) {
     let best = null, bd = 38; n++;
     for (const q of lines.get(area)) { if (x[i] < q.b[0] || y[i] < q.b[1] || x[i] > q.b[2] || y[i] > q.b[3]) continue; const d = Area.near(q.r.line, q.s, x[i], y[i])[0]; if (d < bd) { bd = d; best = q.r; } }
-    if (best) { const name = best.name || best.ref, k = name + "|" + best.diff, e = hit.get(k) || { name, diff: best.diff, n: 0 }; e.n++; hit.set(k, e); }
+    if (best) { on++; const name = best.name || best.ref, k = name + "|" + best.diff, e = hit.get(k) || { name, diff: best.diff, n: 0 }; e.n++; hit.set(k, e); }
   }
   const all = [...hit.values()], main = all.slice().sort((p, q) => q.n - p.n)[0];
-  return { names: [...new Set(all.filter((e) => e.name && e.n >= Math.max(2, n * .14)).map((e) => e.name))].slice(0, 3), diff: main ? main.diff : "" };
+  return { share: on / Math.max(1, n), names: [...new Set(all.filter((e) => e.name && e.n >= Math.max(2, n * .14)).map((e) => e.name))].slice(0, 3), diff: main ? main.diff : "" };
 }
 
 function day(fixes, area, height) {
@@ -233,7 +235,7 @@ function day(fixes, area, height) {
       if (l && food && l.place === food && t[s.a] - t[l.b] < 420) { l.b = s.b; continue; }
       here.push({ type: food ? "food" : "rest", a: s.a, b: s.b, place: food, line: line && !s.own, own: s.own });
     }
-    S.push(...here.filter((s) => s.type === "food" || s.own || (!s.line && t[s.b] - t[s.a] >= LONG)));
+    S.push(...here.filter((s) => s.type === "food" || s.own || !s.line));                       // a stop on the piste is a break too
   }
   const fixed = L.concat(S).sort(by);
   // the queue: from coming to a stop near the station until boarding
@@ -255,14 +257,18 @@ function day(fixes, area, height) {
       const r = runStats(D, c, d), dur = t[d] - t[c];
       if (r.drop < 20 || r.max < 2.5) continue;
       if (r.far > 2500 && r.drop / r.far < .03 && r.far / dur > 6) continue;     // the bus or car along the valley
-      runs.push(Object.assign({ type: "run", a: c, b: d }, r, area ? pistes(D, area, c, d) : { names: [], diff: "" }));
+      const ps = area ? pistes(D, area, c, d) : { names: [], diff: "", share: 1 };
+      if (area && area.runs.length && ps.share < .2 && r.drop / Math.max(1, r.far) < .12) continue;   // away from the pistes and as gentle as a road: the bus or car
+      runs.push(Object.assign({ type: "run", a: c, b: d }, r, ps));
     }
   }
   const T = st.time;
   for (const s of fixed.concat(runs).sort(by)) {
     const o = { type: s.type, a: s.a, b: s.b, t0: t[s.a], t1: t[s.b], dur: t[s.b] - t[s.a] };
     if (s.type === "run") {
-      Object.assign(o, { no: ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle });
+      // after a short stop on the way down it is the same run, not a new one
+      const prev = segs[segs.length - 1], same = prev && prev.type === "rest" && prev.dur < LONG && segs.length > 1 && segs[segs.length - 2].type === "run";
+      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
       Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });

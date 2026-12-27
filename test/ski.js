@@ -57,12 +57,21 @@ test("wild GPS readings don't make a top speed; broken lines are skipped", () =>
 test("a break taken with the button counts, however short, and at a restaurant it is that visit", () => {
   const s = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: [[0, 1500], [300, 900], [350, 0]] }, { rest: 240 }, { ski: [[350, 0], [100, -900], [0, -1500]] }]), run = s.truth[1], L = s.text.trim().split("\n"), t = (l) => +l.split(",")[0];
   const cut = (a, b) => An.parse(L.filter((l) => t(l) <= a).concat("#p," + a.toFixed(1), "#r," + b.toFixed(1), L.filter((l) => t(l) >= b)).join("\n"));
-  assert.equal(kinds(An.day(An.parse(s.text), area, height)), "lift:Gipfelbahn run", "a short stop is part of the run");
+  const w = An.day(An.parse(s.text), area, height); assert.equal(kinds(w), "lift:Gipfelbahn run rest run", "a stop on the piste is a break"); assert.equal(w.segs[1].no, w.segs[3].no, "and the same run goes on after it"); assert.equal(w.stats.runs, 1); assert.ok(w.stats.time.rest > 150);
   const d = An.day(cut(run.t1 + 10, run.t1 + 230), area, height); assert.equal(kinds(d), "lift:Gipfelbahn run rest run"); close(d.segs[2].dur, 230, 30);
   const m = sim(area, height, full), f = m.truth[3], M = m.text.trim().split("\n"), q = An.parse(M.filter((l) => t(l) <= f.t0 + 60).concat("#p," + (f.t0 + 60), "#r," + f.t1, M.filter((l) => t(l) >= f.t1)).join("\n"));
   const e = An.day(q, area, height); assert.equal(kinds(e), "lift:Gipfelbahn run lift:Gipfelbahn food:Adlerhorst run"); close(e.segs[3].dur, 2700, 90);
 });
 const deg = (l) => { const P = Area.proj(area.lat0, area.lon0); return l.map(([x, y]) => { const [a, b] = P.ll(x, y); return [b, a]; }); };
+test("the day finished by itself after the bus: what came after #e doesn't count", () => {
+  const s = sim(area, height, full), L = s.text.trim().split("\n"), at = s.truth[2].t1, all = An.parse(s.text), cut = An.parse(s.text + "\n#e," + at.toFixed(1));
+  assert.ok(cut.length < all.length); assert.ok(cut[cut.length - 1].t <= at); assert.equal(cut[0].t, all[0].t);
+  assert.equal(kinds(An.day(cut, area, height)), kinds(An.day(An.parse(L.filter((l) => +l.split(",")[0] <= at).join("\n")), area, height)));
+});
+test("down a road away from the pistes is the bus, not a run", () => {
+  const road = [[0, -1500], [-800, -1700], [-1600, -1900], [-2400, -2100]];   // 2.5 km and 180 m down, beside no piste
+  const b = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: T }, { ski: road, v: 12 }]), k = kinds(An.day(An.parse(b.text), area, height)); assert.equal(k, "lift:Gipfelbahn run", k);
+});
 test("a box out of our pieces: lifts, pistes, restaurants and pylons, each once", () => {
   const { pack, cells, rows, add } = require("../tools/ski-data.js"), feat = (props, l) => rows({ properties: Object.assign({ status: "operating" }, props), geometry: { type: "LineString", coordinates: deg(l) } })[0];
   const l1 = feat({ type: "lift", liftType: "gondola", name: "Auf", occupancy: 10, sources: [{ type: "openstreetmap", id: "way/5" }], skiAreas: [{ properties: { name: "Testberg" } }, { properties: { name: "Grossraum" } }] }, [[0, 1000], [0, -1000]]);

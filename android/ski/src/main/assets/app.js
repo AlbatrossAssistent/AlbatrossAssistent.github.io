@@ -483,24 +483,24 @@ const hitsHtml = () => { const f = U.found; if (!f) return ""; if (f.bad) return
   return (f.ski.length ? "<h2>Ski areas</h2>" + f.ski.map(skiRow).join("") : "") + (f.wait ? (f.ski.length ? "" : '<div class="note">Searching</div>') : none ? '<div class="note">Nothing found. Try another name or a village.</div>' : "") + (f.places.length && !f.wait ? "<h2>The lifts near a place</h2>" : "") + (f.wait ? [] : f.places).map((x, i) => `<button class="row" data-hit="${i}"><div><b>${esc(x.name || x.display_name)}</b><small>${esc(x.display_name)}</small></div></button>`).join(""); };
 // ---------- breaks, and a day that finishes by itself ----------
 const pf = (k) => api.pref(k) || "", still = () => pf("still") || "240", hours = (m) => (m < 60 ? m + " min" : m / 60 + (+m === 60 ? " hour" : " hours"));
-const autoText = () => [pf("at") && "at " + pf("at"), pf("leave") === "1" && "when you leave the ski area", pf("battery") === "1" && "at 10 % battery", "after " + hours(still()) + " without moving"].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase());
+const autoText = () => [pf("at") && "at " + pf("at"), pf("leave") !== "0" && "when you leave the ski area", pf("battery") === "1" && "at 10 % battery", "after " + hours(still()) + " without moving"].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase());
 function breakSheet() {
   U.sheet = "break";
   sheet(`<header><b>Take a break</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="note">Measuring stops and saves battery. It goes on by itself after the time you choose, or as soon as you are 250 m away.</div>
   ${[[0, "Until I go on"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]].map(([m, t], i) => `<button class="go ${i ? "soft" : ""}" data-break="${m}" style="margin-top:${i ? 10 : 18}px">${t}</button>`).join("")}`);
 }
 /** starting by itself (Auto.kt): the "auto" setting is "08:30-16:30", or "off:" and the times it had */
-const startTimes = () => (/(\d\d:\d\d)-(\d\d:\d\d)$/.exec(pf("auto")) || [0, "08:30", "16:30"]).slice(1), startOn = () => /^\d\d:\d\d-\d\d:\d\d$/.test(pf("auto"));
-const startText = () => startOn() ? "On a lift or piste between " + startTimes().join(" and ") : "Off";
+const startTimes = () => (/(\d\d:\d\d)-(\d\d:\d\d)$/.exec(pf("auto")) || [0, "08:00", "17:00"]).slice(1), startOn = () => pf("auto") === "" || /^\d\d:\d\d-\d\d:\d\d$/.test(pf("auto"));
+const startText = () => startOn() ? "Near a lift or piste between " + startTimes().join(" and ") : "Off";
 function startSheet() {
   U.sheet = "starts"; const [a, b] = startTimes(), on = startOn(), st = ask("auto") || {}, set = (v) => `data-start="${v}"`;
   sheet(`<header><b>Start by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
-  <div class="row" style="margin-top:8px"><div>Start by itself<small>When you are on a lift or a piste</small></div><button class="sm ${on ? "on" : ""}" ${set("on")}>On</button><button class="sm ${on ? "" : "on"}" ${set("off")}>Off</button></div>
+  <div class="row" style="margin-top:8px"><div>Start by itself<small>As soon as you are near a lift or a piste</small></div><button class="sm ${on ? "on" : ""}" ${set("on")}>On</button><button class="sm ${on ? "" : "on"}" ${set("off")}>Off</button></div>
   <div class="row"><div>From<small>The phone only looks between these times</small></div><input class="sm time" id="stA" type="time" value="${esc(a)}" aria-label="From"></div>
   <div class="row"><div>Until</div><input class="sm time" id="stB" type="time" value="${esc(b)}" aria-label="Until"></div>
   ${on && !st.background ? `<div class="row"><div>Location all the time<small>Android lets Moonbase Ski start only with the location allowed "all the time"</small></div><button class="sm" data-a="allowauto">Allow</button></div>` : ""}
   ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
-  <div class="foot">Between these times the phone looks where it is every few minutes (every 10 minutes away from the slopes, so the battery lasts), with the map that is on the phone. When you are on a lift or a piste and moving, today's recording begins. Once a day, and not after you recorded today already.</div>`);
+  <div class="foot">Between these times the phone looks where it is every 2 minutes near the slopes and every 10 minutes away from them (so the battery lasts), with the map that is on the phone, and at once when another app asks for the position. Within about 60 m of a lift or a piste today's recording begins, with a short tune. Once a day, and not after you recorded today already.</div>`);
   const t = () => { const x = $("#stA").value, y = $("#stB").value; if (/^\d\d:\d\d$/.test(x) && /^\d\d:\d\d$/.test(y) && x < y) { api.setPref("auto", (startOn() ? "" : "off:") + x + "-" + y); startSheet(); paint(); } };
   $("#stA").onchange = t; $("#stB").onchange = t;
 }
@@ -508,7 +508,7 @@ function autoSheet() {
   U.sheet = "auto"; const on = (k, v, t) => `<button class="sm ${(k === "still" ? still() : pf(k)) === v ? "on" : ""}" data-set="${k}" data-val="${v}">${t}</button>`, sw = (k) => on(k, "1", "On") + (pf(k) === "1" ? on(k, "0", "Off") : `<button class="sm on" data-set="${k}" data-val="0">Off</button>`);
   sheet(`<header><b>Finish by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
   <div class="row" style="margin-top:8px"><div>At a time<small>When the lifts close, for example</small></div><input class="sm time" id="atT" type="time" value="${esc(pf("at"))}" aria-label="Time"><button class="sm ${pf("at") ? "" : "on"}" data-set="at" data-val="">Off</button></div>
-  <div class="row"><div>When I leave the ski area<small>10 minutes after you are away from its lifts and pistes</small></div>${sw("leave")}</div>
+  <div class="row"><div>When I leave the ski area<small>8 minutes after you left its lifts and pistes, by bus or car too. What came after doesn't count</small></div><button class="sm ${pf("leave") !== "0" ? "on" : ""}" data-set="leave" data-val="1">On</button><button class="sm ${pf("leave") === "0" ? "on" : ""}" data-set="leave" data-val="0">Off</button></div>
   <div class="row"><div>When the battery is low<small>At 10 %, so the phone lasts until you are home</small></div>${sw("battery")}</div>
   <div class="row col"><div>Without moving for<small>A long lunch is fine: a break you take with the button never ends the day before 4 hours</small></div><div class="chips">${[["60", "1 h"], ["120", "2 h"], ["240", "4 h"]].map(([v, t]) => on("still", v, t)).join("")}</div></div>`);
   $("#atT").onchange = (e) => { if (/^\d\d:\d\d$/.test(e.target.value)) { api.setPref("at", e.target.value); autoSheet(); paint(); } };
@@ -516,6 +516,7 @@ function autoSheet() {
 function setSheet() {
   U.sheet = "set"; const up = (U.st.update || {});
   sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
+  <div class="row"><div>Sounds<small>A short tune when the day begins, a fanfare for a new top speed on the next lift or stop</small></div><button class="sm ${pf("sounds") !== "0" ? "on" : ""}" data-set="sounds" data-val="1">On</button><button class="sm ${pf("sounds") === "0" ? "on" : ""}" data-set="sounds" data-val="0">Off</button></div>
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
   ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
@@ -584,7 +585,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "homeBtn") { if (U.day) map.frameTrack(); else if (map) { const w = map.where(), a = middle(), f = a && frameOf(a); if (f && (w.dist < f.dist * .7 || w.tilt > 75)) goArea(a); else map.go(w.lat > 43.2 && w.lat < 48.8 && w.lon > 4.8 && w.lon < 16.8 ? alps() : { dist: 400000, az: 0, tilt: 64 }); } return; }
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
   if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
-  if (d.set) { api.setPref(d.set, d.val); autoSheet(); return paint(); }
+  if (d.set) { api.setPref(d.set, d.val); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
   if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);

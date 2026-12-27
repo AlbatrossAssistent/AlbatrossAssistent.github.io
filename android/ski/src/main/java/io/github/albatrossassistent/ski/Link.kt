@@ -122,12 +122,18 @@ object Link {
         if (t.nowLat.isNaN() || now - t.to > 120) return
         val names = Slopes.names(t.nowLat, t.nowLon); val k = names.joinToString()
         val s = slopes?.takeIf { it.first == k }?.second ?: names.mapNotNull { Auto.piece(c, it) }.let { p -> Slopes(p).also { if (p.size == names.size) slopes = k to it } }
+        if (t.nowAcc < 60) far = if (s.lines.isEmpty()) null else (s.near(t.nowLat, t.nowLon).minOfOrNull { it.m } ?: Double.MAX_VALUE) to System.currentTimeMillis()
         synchronized(this) { spot.take(s, t.nowLat, t.nowLon, t.nowAcc, t.going, now - t.stillFrom) }
     }
+    @Volatile private var far: Pair<Double, Long>? = null
+    /** metres from the nearest lift or piste, a moment ago; null when the map doesn't know */
+    fun slopeDistance(): Double? = far?.takeIf { System.currentTimeMillis() - it.second < 90_000 }?.first
+    /** on a lift now: the map says so, or the height goes up */
+    fun riding(): Boolean = synchronized(this) { spot.now?.optString("kind") == "lift" } || today.going == "lift"
     private var told = ""
     /** says to Moonbase Shortcuts that something is different now; nothing else on the phone can hear it */
     fun tell(c: Context) { val a = c.applicationContext; work.execute { runCatching {
-        a.packageManager.getPackageInfo(APP, 0); look(a); val s = state(a); val k = listOf("on", "break", "runs", "lifts").joinToString { s.optString(it) } + (s.optDouble("top", 0.0) * 3.6).toInt() + "," + (s.optDouble("drop", 0.0) / 50).toInt() + "," + s.optJSONObject("at") + "," + min(600, (s.optDouble("still", 0.0) / 60).toInt())
+        look(a); a.packageManager.getPackageInfo(APP, 0); val s = state(a); val k = listOf("on", "break", "runs", "lifts").joinToString { s.optString(it) } + (s.optDouble("top", 0.0) * 3.6).toInt() + "," + (s.optDouble("drop", 0.0) / 50).toInt() + "," + s.optJSONObject("at") + "," + min(600, (s.optDouble("still", 0.0) / 60).toInt())
         if (k != told) { told = k; a.sendBroadcast(Intent().setComponent(ComponentName(APP, "$APP.SkiReceiver")).putExtra("json", s.toString())) } } } }
 }
 

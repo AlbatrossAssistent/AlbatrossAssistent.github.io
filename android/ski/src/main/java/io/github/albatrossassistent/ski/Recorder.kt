@@ -64,7 +64,9 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             val n = note("Waiting for GPS")
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NOTE, n)
         } catch (_: Exception) {
-            // started again by Android in the background, where location isn't allowed: it goes on when the app is opened
+            // started again by Android in the background, where location isn't allowed: it goes on when the app is opened. A day that began
+            // by itself asks with a notification instead, and isn't left half begun
+            if (i?.getBooleanExtra(AUTO, false) == true) { Days.setActive(this, ""); Auto.refused(this) }
             stopSelf(); return START_NOT_STICKY
         }
         if (running) { if (i?.action == PAUSE) work.post { pause() } else if (i?.action == GO_ON) work.post { goOn() }; return START_STICKY }
@@ -85,6 +87,8 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             val sm = getSystemService(SensorManager::class.java)
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 500_000, work) }
             Link.tell(this)
+            val p = Days.prefs(this); cheered = (p.getString("cheer", "") ?: "").split(",").let { if (it.size == 2 && it[0] == id) it[1].toFloatOrNull() ?: 0f else 0f }
+            if (System.currentTimeMillis() - p.getLong("began", 0L) < 90_000) Sound.play(this, Sound.START)      // the day has just begun
         } catch (e: Exception) {
             Live.note = "Recording couldn't start: " + (e.message ?: "no GPS on this device")
             Days.setActive(this, ""); finish()
@@ -143,10 +147,14 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     private fun over(l: Location): Boolean {
         val p = Days.prefs(this); val h = here; val wait = ((p.getString("still", "") ?: "").toIntOrNull() ?: 240).let { if (Breaks.on(this)) maxOf(it, 240) else it }
         if (h == null || l.distanceTo(h) > 150 + l.accuracy) here = l
-        else if (l.time - h.time > wait * 60_000L) { done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving."); return true }
-        if (p.getString("leave", "") == "1" && l.accuracy < 60) {
-            if (World.slopes(this, l.latitude, l.longitude) ?: Days.inArea(this, l.latitude, l.longitude)) { inside = true; outSince = 0 }
-            else if (inside) { if (outSince == 0L) outSince = l.time else if (l.time - outSince > 600_000) { done("Finished by itself: you left the ski area."); return true } }
+        else if (l.time - h.time > wait * 60_000L) { mark("e", h.time); done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving."); return true }
+        // left the ski area: away from its lifts and pistes for 8 minutes, by bus or car too; what came after it doesn't count
+        if (p.getString("leave", "") != "0" && l.accuracy < 60) {
+            val m = Link.slopeDistance(); val v = if (l.hasSpeed()) l.speed else 0f
+            val back = if (m != null) m < 60 || (m < 200 && v < 7f) else World.slopes(this, l.latitude, l.longitude) ?: Days.inArea(this, l.latitude, l.longitude)
+            val away = if (m != null) m > 1000 || (m > 200 && v > 2f) || (m > 60 && v > 7f) else !back
+            if (back) { inside = true; outSince = 0 } else if (inside && away && outSince == 0L) outSince = l.time
+            if (outSince > 0 && l.time - outSince > 480_000) { mark("e", outSince); done("Finished by itself: you left the ski area."); return true }
         }
         return false
     }
@@ -156,7 +164,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         if (over(l)) return
         if (Breaks.on(this)) return look(l)
         write(l, if (!baro.isNaN() && System.currentTimeMillis() - baroAt < 10_000) String.format(Locale.US, "%.1f", baro) else "")
-        say()
+        cheerCheck(l); say()
     }
     private fun write(l: Location, b: String) {
         val line = String.format(Locale.US, "%.1f,%.6f,%.6f,%s,%s,%s,%s\n", l.time / 1000.0, l.latitude, l.longitude,
@@ -166,6 +174,17 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         if (l.hasSpeed() && l.hasAccuracy() && l.accuracy < 20 && l.speed > 1 && l.speed < 60) top = maxOf(top, l.speed)
     }
     private var here: Location? = null
+    // ---------- a new top speed: the fanfare waits for the lift or a stop, so that nobody listens to it while skiing fast ----------
+    private val fast = ArrayDeque<Float>(); private var cheered = 0f; private var cheer = false; private var slowSince = 0L
+    private fun cheerCheck(l: Location) {
+        if (l.hasSpeed() && l.hasAccuracy() && l.accuracy < 20) {
+            fast.addLast(l.speed); if (fast.size > 3) fast.removeFirst()
+            val sure = if (fast.size == 3) fast.min() else 0f                              // three in a row: not one wrong reading
+            if (sure < 60f && sure > maxOf(8.3f, cheered + .55f)) { cheered = sure; cheer = true; Days.prefs(this).edit().putString("cheer", Days.active(this) + "," + sure).apply() }
+        }
+        val slow = !l.hasSpeed() || l.speed < 1.2f; if (!slow) slowSince = 0 else if (slowSince == 0L) slowSince = l.time
+        if (cheer && ((slowSince > 0 && l.time - slowSince > 12_000) || Link.riding())) { cheer = false; Sound.play(this, Sound.TOP) }
+    }
     private var saidAt = 0L
     private fun say() {
         if (System.currentTimeMillis() - saidAt < 15_000) return
@@ -216,9 +235,10 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         @Volatile var running = false
         fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         /** begins (or goes on with) today's recording; only from the open app */
-        fun start(c: Context) {
+        private const val AUTO = "auto"
+        fun start(c: Context, auto: Boolean = false) {
             if (Days.active(c).isEmpty()) { Days.prefs(c).edit().putLong("began", System.currentTimeMillis()).remove("ended").commit(); Breaks.end(c); Days.setActive(c, LocalDate.now().toString()) }
-            c.startForegroundService(Intent(c, Recorder::class.java))
+            c.startForegroundService(Intent(c, Recorder::class.java).putExtra(AUTO, auto))
         }
         /** minutes = 0: until the button, or until somebody moves away */
         fun pause(c: Context, minutes: Int) { if (!running || Breaks.on(c)) return; Breaks.begin(c, minutes); c.startService(Intent(c, Recorder::class.java).setAction(PAUSE)) }
@@ -264,7 +284,7 @@ object Days {
     fun prefs(c: Context) = c.getSharedPreferences("ski", Context.MODE_PRIVATE)!!
     fun active(c: Context): String = prefs(c).getString("active", "") ?: ""
     /** what the page may keep (pref, setPref) and the backup holds */
-    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto")
+    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds")
     fun setActive(c: Context, id: String) { val was = active(c); prefs(c).edit().putString("active", id).commit(); if (id.isEmpty() && was.isNotEmpty()) Backup.soon(c) }
     fun dir(c: Context) = File(c.filesDir, "days").also { it.mkdirs() }
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }
