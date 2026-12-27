@@ -62,4 +62,19 @@ class AiTest {
         val r = Buzz.wave("rising", 1.5, true)!!; assertEquals(r.strong.toList(), r.strong.sorted()); assertTrue(r.times.dropLast(1).sum() in 1480L..1500L); assertNull(Buzz.wave("none", 1.0, true))
         assertEquals("72 % ", Look.made("{battery} % {glucose}", JSONObject("""{"battery":"72"}""")))
     }
+
+    @Test fun risingNeverStops() {
+        for (strength in listOf(true, false)) for (secs in listOf(.3, 1.5, 30.0)) { val w = Buzz.wave("rising", secs, strength)!!; assertTrue(w.strong.all { it >= 60 }); assertTrue(w.again >= 0); assertEquals(255, w.strong.last()); assertTrue(w.strong.toList().zipWithNext().all { (a, b) -> b - a in 0..45 || !strength }) }
+        // Android 16's limits: at least 16 points, 20 ms to 1 s each, 16 s in all
+        for (ms in listOf(200L, 1500L, 3000L, 30_000L)) for (size in listOf(16, 32)) { val l = Buzz.climb(60f, 220f, ms, size, 20, 1000, 16_000); assertTrue("$ms ${l.size}", l.size in 2..maxOf(size, 17)); assertTrue(l.all { it.ms in 20..1000 && it.hz in 60f..220f && it.strong in 0f..1f }); assertTrue(l.sumOf { it.ms } <= 16_000)
+            assertEquals(l.map { it.hz }, l.map { it.hz }.sorted()); assertEquals(220f, l.last().hz, .5f); assertEquals(1f, l.last().strong, .001f); if (ms < 15_000) assertEquals(ms.toDouble(), l.sumOf { it.ms }.toDouble(), 20.0) }
+    }
+    @Test fun onlyModelsThatWork() {
+        fun ids(m: String, t: String) = Run.list(AiTalk.models(t, m)).map { it.getString("id") }
+        assertEquals(listOf("gpt-5.5", "o4-mini"), ids("openai", """{"data":[{"id":"gpt-5.5"},{"id":"gpt-5-pro"},{"id":"gpt-5-codex"},{"id":"o4-mini"},{"id":"omni-moderation-latest"},{"id":"gpt-image-1"},{"id":"gpt-3.5-turbo-instruct"}]}"""))
+        assertEquals(listOf("gemini-3-flash"), ids("google", """{"data":[{"id":"models/gemini-3-flash"},{"id":"models/gemini-embedding-001"},{"id":"models/learnlm"}]}"""))
+        assertEquals(listOf("a"), ids("mistral", """{"data":[{"id":"a","capabilities":{"completion_chat":true}},{"id":"b","capabilities":{"completion_chat":false}}]}""")); assertEquals(listOf("a"), ids("groq", """{"data":[{"id":"a","active":true},{"id":"b","active":false}]}"""))
+        assertEquals(listOf("a"), ids("openrouter", """{"data":[{"id":"a","architecture":{"output_modalities":["text"]}},{"id":"b","architecture":{"output_modalities":["image"]}}]}"""))
+        assertTrue(AiTalk.refused(404, "")); assertTrue(AiTalk.refused(403, "no access to model x")); assertFalse(AiTalk.refused(401, "model")); assertFalse(AiTalk.refused(429, "model")); assertFalse(AiTalk.refused(400, "credit too low"))
+    }
 }

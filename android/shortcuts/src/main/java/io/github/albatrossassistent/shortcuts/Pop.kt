@@ -53,7 +53,7 @@ object Pages {
         }
     }
     fun light(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
-    @SuppressLint("SetJavaScriptEnabled") fun web(c: Context, bg: Int) = WebView(c).apply { setBackgroundColor(bg); settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; isVerticalScrollBarEnabled = false; overScrollMode = WebView.OVER_SCROLL_NEVER; webViewClient = client(c.applicationContext) }
+    @SuppressLint("SetJavaScriptEnabled") fun web(c: Context, bg: Int) = WebView(c).apply { setBackgroundColor(bg); settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; isVerticalScrollBarEnabled = false; overScrollMode = WebView.OVER_SCROLL_NEVER; isHapticFeedbackEnabled = false; webViewClient = client(c.applicationContext) }
 }
 
 /** Pop-ups, questions, the user's own screens and floating chips: one page (view.html) in a window over the other apps, or full screen. */

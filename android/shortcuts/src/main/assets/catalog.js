@@ -82,7 +82,7 @@ const cond = {
 const COLOR = ["color", "color", "Colour"], POS = ["pos", "pick", "Where", { o: { center: "Middle", top: "Top", bottom: "Bottom" }, d: "center" }];
 const SAVE = (d, l) => ["save", "var", l || "Keep the answer as", { d }];
 const STYLES = { plain: "Simple", glass: "Glass", outline: "Outline", neon: "Neon", paper: "Paper", big: "Big blocks" }, STYLE = ["style", "pick", "Style", { o: STYLES, d: "plain" }];
-const BUZZ = { auto: "Fits by itself", none: "None", tick: "Short tick", steady: "Steady", rising: "Getting stronger", pulse: "Pulsing" };
+const BUZZ = { auto: "Fits by itself", none: "None", tick: "Short tick", steady: "Steady", rising: "Rising without a break", pulse: "Pulsing" };
 const HOLD = [["hold", "dec", "The buttons have to be held for (seconds, 0: a tap is enough)", { d: 0, min: 0, max: 30, more: true }], ["buzz", "pick", "Vibration while holding", { o: BUZZ, d: "auto", more: true, show: (p) => +p.hold > 0 }], ["bg", "color", "Background", { more: true }]];
 const steps = {
   notify: { n: "Notification", g: "Show", f: [["title", "text", "Title"], ["text", "long", "Text"], ["buttons", "buttons", "Buttons (up to 3)", { max: 3 }], ["tap", "flow", "A tap on it runs", { any: "opens this app" }], ["how", "pick", "How", { o: { normal: "Normal", loud: "Pops up", silent: "Quiet" }, d: "normal" }], ["stay", "bool", "Can't be swiped away"], COLOR, ["id", "text", "Name (the same name replaces it)", { ph: "this shortcut", more: true }]], need: ["notifications"], s: (p) => `Notification ${q(p.title || p.text)}` },

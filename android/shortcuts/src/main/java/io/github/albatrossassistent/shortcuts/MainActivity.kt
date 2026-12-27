@@ -34,11 +34,12 @@ open class MainActivity : Activity() {
         web.loadUrl("https://${Pages.HOST}/index.html?theme=${if (light) "light" else "dark"}$hash")
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
     }
-    override fun onStart() { super.onStart(); Engine.visible++ }
+    override fun onStart() { super.onStart(); Engine.visible++; AiWork.seen(this) }
+    @Volatile private var working = false                                             // this window's page is waiting for the AI: it mustn't go to sleep
     override fun onStop() { Engine.visible--; super.onStop() }
     override fun onResume() { super.onResume(); web.onResume(); Places.forget(); Engine.refresh(); Update.check(applicationContext) { runOnUiThread { if (javaClass == MainActivity::class.java) Update.offer(this) } }; js("back2front()") }
-    override fun onPause() { web.onPause(); NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this); super.onPause() }
-    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    override fun onPause() { if (!working) web.onPause(); NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this); super.onPause() }
+    override fun onDestroy() { if (working) { Ai.stopAll(); AiWork.now(applicationContext, "") }; (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
     protected open fun back() { web.evaluateJavascript("window.back ? window.back() : false") { if (it != "true") moveTaskToBack(true) } }
     @Deprecated("Android 12 and older") override fun onBackPressed() = back()
     private fun js(s: String) = runOnUiThread { web.evaluateJavascript("window.got && $s", null) }
@@ -126,6 +127,10 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
         /** AI help. n: which question it was; rules: the page's own list of what exists; the page checks what comes back */
         @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(n, rules, JSONArray(talk)) { t, k -> got("aistep$n", JSONObject().put("t", t).put("k", k)) }).put("blind", Ai.blind()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
+        @JavascriptInterface fun aiWork(stage: String) { working = stage.isNotEmpty(); AiWork.now(c, stage.take(100)); if (!working) runOnUiThread { if (Engine.visible <= 0 && !isDestroyed) web.onPause() } }
+        @JavascriptInterface fun aiReady(good: Boolean) { AiWork.ready(c, good) }
+        @JavascriptInterface fun aiGuess(key: String): String = AiTalk.guess(key.trim())
+        @JavascriptInterface fun aiTry(id: String) = Engine.soon { got("aitry", try { Ai.tryOut(id) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
         @JavascriptInterface fun aiStop(n: Int) = Engine.soon { Ai.stop(n) }
         @JavascriptInterface fun buzz(kind: String, secs: Double) = Buzz.go(c, kind, secs)
         /** draws a pop-up or a screen behind this window, with made-up values, and says what is wrong with it. The answer: look$n */
@@ -133,7 +138,6 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun aiState(): String = Ai.state().toString()
         @JavascriptInterface fun aiSet(maker: String, url: String, key: String) = Engine.soon { got("aiset", try { JSONObject().put("models", Ai.connect(maker, url, key)) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
         @JavascriptInterface fun aiModels() = Engine.soon { got("aimodels", try { JSONObject().put("models", Ai.models()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
-        @JavascriptInterface fun aiModel(id: String) = Ai.model(id)
         @JavascriptInterface fun aiForget() = Ai.forget()
         @JavascriptInterface fun would(j: String): String = runCatching { Engine.would(JSONObject(j)).toString() }.getOrDefault("[]")
         /** the QR code for a shortcut as a picture; "" when it is too large for one */

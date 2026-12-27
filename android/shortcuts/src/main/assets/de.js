@@ -1768,7 +1768,16 @@ const DE = /*[*/{
   "What it found": "Was sie gefunden hat",
   "Let the AI fix it": "Von der KI beheben lassen",
   "Try it out": "Ausprobieren",
-  "Finds mistakes before you see them. That takes a few more questions for a draft, so it costs more and takes longer.": "Findet Fehler, bevor du sie siehst. Das braucht ein paar Fragen mehr je Entwurf, kostet also mehr und dauert länger."
+  "Finds mistakes before you see them. That takes a few more questions for a draft, so it costs more and takes longer.": "Findet Fehler, bevor du sie siehst. Das braucht ein paar Fragen mehr je Entwurf, kostet also mehr und dauert länger.",
+  "Rising without a break": "Ansteigend ohne Pause",
+  "Trying it out…": "Wird ausprobiert…",
+  "What the service offers for your key. The one you choose is tried out with one short question.": "Was der Dienst für deinen Schlüssel anbietet. Das gewählte wird mit einer kurzen Frage ausprobiert.",
+  "This is a key of %": "Das ist ein Schlüssel von %",
+  "The AI is working": "Die KI arbeitet",
+  "The AI is ready": "Die KI ist fertig",
+  "The AI had to stop": "Die KI musste aufhören",
+  "Tap to look at it": "Tippe, um es anzusehen",
+  "This model doesn't work with your key. Choose another one": "Dieses Modell geht mit deinem Schlüssel nicht. Wähle ein anderes"
 }/*]*/;
 if (typeof module !== "undefined") module.exports = DE; else if (root.M ? root.M.lang() === "de" : false) root.DE = DE;
 })(typeof window !== "undefined" ? window : globalThis);

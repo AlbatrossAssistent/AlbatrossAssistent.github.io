@@ -31,11 +31,16 @@ object Ai {
         val old = conf(); val key = t.ifEmpty { if (old.optString("url") == base) open(old.optString("key")) else "" }
         if (key.isEmpty() && m != "own") throw Problem("The key is missing"); if (key.any { it.code !in 33..126 }) throw Problem("That doesn't look like a key")
         val l = models(m, base, key)
-        p().edit().putString("ai", JSONObject().put("maker", m).put("url", base).put("key", if (key.isEmpty()) "" else lock(key)).put("model", if (old.optString("url") == base) old.optString("model") else "").toString()).apply()
+        p().edit().putString("ai", JSONObject().put("maker", m).put("url", base).put("key", if (key.isEmpty()) "" else lock(key)).put("model", if (old.optString("url") == base && Run.list(l).any { it.optString("id") == old.optString("model") }) old.optString("model") else "").toString()).apply()
         return l
     }
-    fun models(): JSONArray { val j = conf(); return models(j.optString("maker"), j.optString("url"), open(j.optString("key"))) }
-    private fun models(m: String, base: String, key: String): JSONArray = AiTalk.models(call(m, base + (if (m == "anthropic") "/models?limit=1000" else "/models"), key, null))
+    fun models(): JSONArray { val j = conf(); val no = j.optJSONArray("no")?.toString() ?: ""; return JSONArray(Run.list(models(j.optString("maker"), j.optString("url"), open(j.optString("key")))).filter { JSONObject.quote(it.optString("id")) !in no }) }
+    /** takes a model only if it answers one short question with this key. True: the service refuses it, so it isn't listed again */
+    fun tryOut(id: String): JSONObject { val j = conf(); val m = j.optString("maker"); val name = id.trim().take(200)
+        try { call(m, j.optString("url") + if (m == "anthropic") "/messages" else "/chat/completions", open(j.optString("key")), AiTalk.question(m, name, "Answer with one word.", JSONArray().put(JSONObject().put("role", "user").put("content", "Say OK"))).toString()) }
+        catch (e: AiTalk.Said) { val gone = AiTalk.refused(e.st, e.raw); if (gone) p().edit().putString("ai", conf().put("no", (conf().optJSONArray("no") ?: JSONArray()).put(name)).toString()).apply(); return JSONObject().put("error", if (gone) "This model doesn't work with your key. Choose another one" else e.message).put("gone", gone) }
+        model(name); return JSONObject().put("ok", true) }
+    private fun models(m: String, base: String, key: String): JSONArray = AiTalk.models(if (m == "openrouter") try { call(m, "$base/models/user", key, null) } catch (e: AiTalk.Said) { if (e.st == 401 || e.st == 403) throw e; call(m, "$base/models", key, null) } else call(m, base + (if (m == "anthropic") "/models?limit=1000" else "/models"), key, null), m)
     fun model(id: String) { p().edit().putString("ai", conf().put("model", id.trim().take(200)).toString()).apply() }
     fun forget() { p().edit().remove("ai").apply() }
 
@@ -53,6 +58,7 @@ object Ai {
     fun blind() = conf().let { it.optString("url").isEmpty() || p().getString("ai_blind", "") == it.optString("model") }
     private val going = java.util.concurrent.ConcurrentHashMap<Int, HttpURLConnection>(); private val stopped = java.util.Collections.synchronizedSet(HashSet<Int>())
     fun stop(n: Int) { stopped += n; going.remove(n)?.disconnect() }
+    fun stopAll() { for (n in going.keys.toList()) stop(n) }
 
     /** the answer as it is being written; tell gets the new letters of the text and of the thoughts, a few times a second */
     private fun stream(n: Int, m: String, url: String, key: String, body: String, tell: (String, String) -> Unit): String {
@@ -78,7 +84,7 @@ object Ai {
             if (body != null) { h.requestMethod = "POST"; h.doOutput = true; h.setRequestProperty("Content-Type", "application/json") }
             val st = try { if (body != null) h.outputStream.use { it.write(body.toByteArray()) }; h.responseCode } catch (_: java.io.IOException) { throw Problem("“${URL(url).host}” didn't answer") }
             val text = try { (if (st >= 400) h.errorStream else h.inputStream)?.use { AiTalk.read(it) } ?: "" } catch (_: java.io.IOException) { throw Problem("“${URL(url).host}” didn't answer") }
-            if (st >= 300) throw Problem(AiTalk.trouble(st, text, key)); return text
+            if (st >= 300) throw AiTalk.Said(st, text, AiTalk.trouble(st, text, key)); return text
         } finally { h.disconnect() }
     }
 
@@ -115,10 +121,17 @@ object AiTalk {
 
     private val NOT = Regex("embed|whisper|tts|dall-e|image|imagen|moderation|audio|realtime|transcri|speech|rerank|guard|babbage|davinci|veo|sora|ocr|aqa|robotics|music|lyria", RegexOption.IGNORE_CASE)
     /** the models one can talk to, the newest first where the service says how old they are */
-    fun models(text: String): JSONArray {
+    private val TALKS = mapOf("openai" to Regex("^(ft:)?(gpt-|chatgpt|o\\d)"), "google" to Regex("^(models/)?(gemini|gemma)"))
+    private val ELSEWHERE = Regex("-pro\\b|codex|instruct|deep-research|computer-use|search")            // OpenAI answers these only in another way
+    /** what the service itself says about a model: whether it can talk, and whether it is switched on */
+    private fun able(maker: String, m: JSONObject): Boolean { val id = m.optString("id"); val out = m.optJSONObject("architecture")?.optJSONArray("output_modalities")
+        return m.optJSONObject("capabilities")?.opt("completion_chat") != false && m.opt("active") != false && (out == null || "\"text\"" in out.toString()) && TALKS[maker]?.containsMatchIn(id) != false && !(maker == "openai" && ELSEWHERE.containsMatchIn(id)) }
+    /** the service says no to this model, not to the question, the key or the moment */
+    fun refused(st: Int, raw: String) = st == 404 || st in listOf(400, 403, 422) && raw.contains("model", true)
+    fun models(text: String, maker: String = ""): JSONArray {
         val j = try { JSONObject(text) } catch (_: Exception) { throw Problem("The service's answer couldn't be read") }; val l = Run.list(j.optJSONArray("data") ?: j.optJSONArray("models"))
         fun age(m: JSONObject): Long = m.optLong("created", 0L).let { if (it > 0) it else runCatching { java.time.OffsetDateTime.parse(m.optString("created_at")).toEpochSecond() }.getOrDefault(0L) }
-        return JSONArray(l.filter { it.optString("id").isNotEmpty() && !NOT.containsMatchIn(it.optString("id")) }.sortedByDescending(::age).map { m -> JSONObject().put("id", m.optString("id").removePrefix("models/")).put("name", m.optString("display_name").ifEmpty { m.optString("name") }.ifEmpty { m.optString("id").removePrefix("models/") }) })
+        return JSONArray(l.filter { it.optString("id").isNotEmpty() && !NOT.containsMatchIn(it.optString("id")) && able(maker, it) }.sortedByDescending(::age).map { m -> JSONObject().put("id", m.optString("id").removePrefix("models/")).put("name", m.optString("display_name").ifEmpty { m.optString("name") }.ifEmpty { m.optString("id").removePrefix("models/") }) })
     }
     class Said(val st: Int, val raw: String, m: String) : Problem(m)
     fun hasPics(talk: JSONArray) = Run.list(talk).any { (it.optJSONArray("pics")?.length() ?: 0) > 0 }

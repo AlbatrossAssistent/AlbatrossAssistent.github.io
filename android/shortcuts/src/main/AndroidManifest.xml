@@ -102,6 +102,9 @@
         <service android:name=".Watcher" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Waits for the triggers of the user's own automations (battery, screen, sensors, apps), which Android only tells a running app" />
         </service>
+        <service android:name=".AiWork" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Finishes the answer of the AI the user has just asked, while another app is in front" />
+        </service>
         <service android:name=".Notes" android:exported="true" android:label="Moonbase Shortcuts" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
