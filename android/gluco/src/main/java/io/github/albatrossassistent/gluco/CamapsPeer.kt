@@ -22,7 +22,7 @@ import javax.crypto.spec.SecretKeySpec
  * only the 16 digits are typed in, and the patient's phone then looks for the spare phone on the home network by itself. The code
  * is never sent: it only makes the key (AES-GCM) that seals every message, so someone watching the network can neither send nor
  * read anything. (Someone who sees the spare phone's screen could pair: keep it where only you see it, or make a new code.)
- * A message also carries its time and must be newer than the last one, so a recording of one is no use.
+ * A message also carries its time and is answered once only, so a recording of one is no use.
  */
 internal object CamapsPeer {
     const val PORT = 48620
@@ -88,19 +88,34 @@ internal object CamapsPeer {
     internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall") ||
         Regex("^(close|pic):[dnx][0-9a-f]{12}$").matches(state)
 
+    /**
+     * Every sealed message counts once, for two minutes around its time. The phone sends several at the same moment (what the
+     * spare is doing, its notifications, the graph…) and they can overtake each other on the way: until 1.9.0 only one newer than
+     * the last was answered, so the overtaken ones were dropped and their data never arrived.
+     */
+    internal class Once {
+        private val seen = HashMap<String, Long>()
+        /** [seal]: the message's own random number (its AES-GCM nonce; changing it makes the message unreadable) */
+        @Synchronized fun accept(at: Long, seal: String, now: Long): Boolean {
+            if (at < now - 120_000L || at > now + 120_000L) return false
+            seen.values.removeAll { it < now - 120_000L }
+            return seen.putIfAbsent(seal, at) == null
+        }
+    }
+
     class Server(private val c: Context, private val onSignal: (String) -> String?) {
         @Volatile private var running = false
         private var socket: ServerSocket? = null
-        private var newest = 0L
+        private val once = Once()
         fun start() {
             if (running) return
             running = true
             Thread {
                 try {
                     // also reachable from the internet (IPv6 port sharing in the router): each caller gets its own short-lived
-                    // thread, at most 6 at once, 3 s each; one that doesn't send a sealed message in time is dropped
+                    // thread, at most 10 at once, 3 s each; one that doesn't send a sealed message in time is dropped
                     val s = ServerSocket(PORT); socket = s
-                    val slots = java.util.concurrent.Semaphore(6)
+                    val slots = java.util.concurrent.Semaphore(10)
                     while (running) {
                         val client = try { s.accept() } catch (_: Exception) { break }
                         if (!slots.tryAcquire()) { try { client.close() } catch (_: Exception) {}; continue }
@@ -112,7 +127,6 @@ internal object CamapsPeer {
                 running = false
             }.start()
         }
-        @Synchronized private fun fresher(at: Long): Boolean { if (at <= newest) return false; newest = at; return true }
         fun stop() { running = false; try { socket?.close() } catch (_: Exception) {}; socket = null }
 
         private fun handle(client: Socket) {
@@ -128,7 +142,7 @@ internal object CamapsPeer {
             val plain = try { decrypt(code(c), used, iv, ct) } catch (_: javax.crypto.AEADBadTagException) { used = digitsId(code(c)); decrypt(code(c), used, iv, ct) }
             val j = JSONObject(plain)
             val at = j.getLong("t"); val state = j.getString("s")
-            if (Math.abs(System.currentTimeMillis() - at) > 120_000L || !fresher(at) || !known(state)) return
+            if (!once.accept(at, line.trim().substringBefore('.'), System.currentTimeMillis()) || !known(state)) return
             p(c).edit().putLong("heardAt", System.currentTimeMillis()).apply()
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
@@ -216,7 +230,7 @@ internal object CamapsPeer {
         for (host in open) for (i in listOf(id, digitsId(code)).distinct()) if (pair(c, host, PORT.toString(), i, code) == null) return null
         return "Found the spare phone, but the code didn't match: check the 16 digits"
     }
-    fun forget(c: Context) = p(c).edit().remove("spare").remove("pending").remove("addrs").remove("lastAddr").apply()
+    fun forget(c: Context) = p(c).edit().remove("spare").remove("pending").remove("addrs").remove("lastAddr").remove("dataAt").remove("dataValues").apply().also { SpareValues.clear(c) }
 
     /** Throws when the spare phone can't be reached or didn't accept the message (wrong code or a clock that is far off). */
     fun sendNow(c: Context, state: String): String {
@@ -237,7 +251,7 @@ internal object CamapsPeer {
             catch (_: java.io.IOException) { try { s.close() } catch (_: Exception) {}; null }
         } ?: throw IllegalStateException("can't reach it at ${(listOf(ip) + others(c, ip)).joinToString(" or ")} (this phone: ${ip(c) ?: "not on Wi-Fi"}${tailscale()?.let { ", Tailscale $it" } ?: ""}). Both phones must be on the same Wi-Fi, or both on Tailscale")
         sock.use { s ->
-            s.soTimeout = 4000
+            s.soTimeout = 8000
             s.getOutputStream().apply { write((b64(iv) + "." + b64(ct) + "\n").toByteArray()); flush() }
             val answer = s.getInputStream().bufferedReader().readLine() ?: ""
             if (answer != "ok" && !answer.startsWith("ok ")) throw IllegalStateException("wrong code")
@@ -264,7 +278,11 @@ internal object CamapsPeer {
     /** the patient's phone: fetch the spare phone's readings of CamAPS's graph (basal, markers) and keep them if newer than ours */
     fun fetchChart(c: Context): Boolean {
         val (_, _, id, code) = spare(c) ?: return false
-        return CamapsWide.import(c, JSONObject(open(code, id, sendNow(c, "chart"))))
+        val j = JSONObject(open(code, id, sendNow(c, "chart")))
+        // an older Gluco on the spare phone sends no "values": the page then says it needs the update
+        p(c).edit().putLong("dataAt", System.currentTimeMillis()).putBoolean("dataValues", j.has("values")).apply()
+        val values = SpareValues.import(c, j.optJSONObject("values"))
+        return CamapsWide.import(c, j) || values
     }
 
     /** the patient's phone: the spare phone's notifications and CamAPS message box (SpareNotes), as JSON */
@@ -281,7 +299,7 @@ internal object CamapsPeer {
     fun state(c: Context, companion: Boolean): JSONObject {
         val j = JSONObject().put("paired", paired(c)).put("pending", pending(c)).put("sentAt", p(c).getLong("sentAt", 0))
             .put("error", p(c).getString("error", "")).put("heardAt", p(c).getLong("heardAt", 0))
-            .put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0))
+            .put("dataAt", p(c).getLong("dataAt", 0)).put("dataValues", p(c).getBoolean("dataValues", true)).put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0))
             .put("addrs", p(c).getString("addrs", "")).put("tailscale", tailscale() ?: "")
             .put("outside", p(c).getString("outside", "")).put("myIpv6", outside(c) ?: "").put("lastAddr", p(c).getString("lastAddr", ""))
         if (companion) j.put("qr", qr(c) ?: JSONObject.NULL).put("code", spaced(code(c)))

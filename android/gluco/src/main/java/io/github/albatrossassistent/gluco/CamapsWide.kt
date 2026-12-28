@@ -145,7 +145,7 @@ internal object CamapsWide {
         val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val j = JSONObject().put("readOk", readAt(c))
         for (k in SHARED) p.getString(k, null)?.let { j.put(k, it) }
-        return j
+        return j.put("values", SpareValues.export(c))
     }
     /** the spare phone's readings: taken when newer than this phone's own, so the basal and markers show here too */
     fun import(c: Context, j: JSONObject): Boolean {

@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         io.github.albatrossassistent.app.UpdateNotice.start(this)    // "update ready" notifications
         // black or white only, as the phone is set (dark or light)
         val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val bg = if (light) Color.WHITE else Color.BLACK
+        val bg = if (light) Color.rgb(244, 247, 252) else Color.rgb(11, 16, 25)     // as gluco.html's --bg
         window.statusBarColor = bg; window.navigationBarColor = bg
         if (light) window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         web = WebView(this).apply { setBackgroundColor(bg) }
@@ -91,7 +91,14 @@ class MainActivity : Activity() {
 
     // the update check has finished: the page shows the "update available" screen right away
     private fun refresh() { runOnUiThread { if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }
-    private fun say(t: String) { runOnUiThread { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) } }
+    /** [kind]: ok, bad or busy: the colour, picture and sound of the message on the page. In the background: a toast. */
+    private fun say(t: String, kind: String = "ok") { runOnUiThread {
+        if (shown && !isDestroyed) web.evaluateJavascript("(window.note?note(" + JSONObject.quote(t) + "," + JSONObject.quote(kind) + "):0,window.paintSoft?paintSoft():window.paint&&paint())", null)
+        else { android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show(); if (!isDestroyed) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
+    } }
+
+    // the answers that mean it did not work
+    private val badNews = Regex("[Cc]ouldn't|can't|didn't|[Nn]othing|says:|needs Gluco|is locked|itself")
 
     inner class Bridge {
         private val c get() = this@MainActivity
@@ -100,7 +107,7 @@ class MainActivity : Activity() {
         // the move to the new Gluco (Move): install it, open it, switch the old one off, remove the old one
         @JavascriptInterface fun moveInstall() { runOnUiThread { GlucoUpdate.install(this@MainActivity, move = true) } }
         @JavascriptInterface fun moveOpen() { runOnUiThread { Move.openOther(c, if (Move.isNew(c)) Move.OLD else Move.NEW) } }
-        @JavascriptInterface fun moveOldOff() { Thread { val ok = Move.retireOld(c, now = true); say(if (ok) "The old Gluco is switched off" else "The old Gluco didn't answer") }.start() }
+        @JavascriptInterface fun moveOldOff() { Thread { val ok = Move.retireOld(c, now = true); say(if (ok) "The old Gluco is switched off" else "The old Gluco didn't answer", if (ok) "ok" else "bad") }.start() }
         @JavascriptInterface fun moveRemove() { runOnUiThread { Move.removeOld(c) } }
         // App info: where "Allow restricted settings" is (⋮ menu), for notification access and accessibility
         @JavascriptInterface fun appInfo() { runOnUiThread { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))) } }
@@ -115,26 +122,26 @@ class MainActivity : Activity() {
         // phone to phone (CamapsPeer): the spare phone shows a QR code and 16 digits; the patient's phone scans the QR code or types the digits
         // The page's own scanner reads both and calls peerScanned / pcScanned; without the camera permission it falls back to
         // Google's scanner (peerScan / scanPc), which reads only the normal QR code.
-        @JavascriptInterface fun peerScanned(raw: String) { say("Connecting…"); Thread {
+        @JavascriptInterface fun peerScanned(raw: String) { say("Connecting…", "busy"); Thread {
             val r = CamapsPeer.scanned(c, raw)
-            runOnUiThread { say(if (r == null) "Connected to the spare phone" else if (r == "digits") "Scanned. Now type the 16 digits" else r); web.evaluateJavascript("paint()", null) }
+            runOnUiThread { say(if (r == null) "Connected to the spare phone" else if (r == "digits") "Scanned. Now type the 16 digits" else r, if (r == null || r == "digits") "ok" else "bad"); web.evaluateJavascript("paint()", null) }
         }.start() }
         @JavascriptInterface fun pcScanned(text: String) {
             val raw = text.trim(); val hook = raw.removePrefix("albatross-gluco:")
             if (raw.startsWith("albatross-gluco:") && Regex("^https://[^/]+/hook/[A-Za-z0-9-]+/[A-Za-z0-9_-]{20,}$").matches(hook)) {
                 Glucose.set(c, JSONObject().put("hook", hook)); GlucoseHost.pushNow(c); say("Connected to your PC")
-            } else say("That isn't the Gluco code from the PC")
+            } else say("That isn't the Gluco code from the PC", "bad")
         }
         @JavascriptInterface fun peerScan() { runOnUiThread {
             try {
                 com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
                     .addOnSuccessListener { b -> peerScanned(b.rawValue ?: "") }
-                    .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
-            } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
+                    .addOnFailureListener { say("Couldn't scan: " + (it.message ?: ""), "bad") }
+            } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: ""), "bad") }
         } }
-        @JavascriptInterface fun peerCode(digits: String) { say("Looking for the spare phone…"); Thread {
+        @JavascriptInterface fun peerCode(digits: String) { say("Looking for the spare phone…", "busy"); Thread {
             val err = CamapsPeer.finish(c, digits)
-            runOnUiThread { say(err ?: "Connected to the spare phone"); web.evaluateJavascript("paint()", null) }
+            runOnUiThread { say(err ?: "Connected to the spare phone", if (err == null) "ok" else "bad"); web.evaluateJavascript("paint()", null) }
         }.start() }
         // wake the spare phone: its screen turns on and CamAPS opens (if it isn't locked with a PIN)
         // Quick setup: go through CamAPS now (Information panel, side menu, graph) and come back
@@ -142,20 +149,20 @@ class MainActivity : Activity() {
         @JavascriptInterface fun peerWake() { Thread {
             val msg = try { when (CamapsPeer.sendNow(c, "wake")) { "opened" -> "The spare phone opened CamAPS"; "locked" -> "The spare phone is locked: unlock it once, then it starts by itself"; else -> "The spare phone got it" } }
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
-            say(msg)
+            say(msg, if (badNews.containsMatchIn(msg)) "bad" else "ok")
         }.start() }
         // the spare phone's notifications and CamAPS message box (SpareNotes): the list, and closing one there
         @JavascriptInterface fun spareNotes(): String = SpareNotes.state(c).toString()
         @JavascriptInterface fun sparePicture(id: String): String = SpareNotes.picture(c, id)?.let { "data:image/jpeg;base64," + android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } ?: ""
-        @JavascriptInterface fun spareCloseAll() { Thread { say(SpareNotes.closeAll(c)) }.start() }
-        @JavascriptInterface fun spareClose(id: String) { Thread { say(SpareNotes.close(c, id)) }.start() }
+        @JavascriptInterface fun spareCloseAll() { Thread { SpareNotes.closeAll(c).let { say(it, if (badNews.containsMatchIn(it)) "bad" else "ok") } }.start() }
+        @JavascriptInterface fun spareClose(id: String) { Thread { SpareNotes.close(c, id).let { say(it, if (badNews.containsMatchIn(it)) "bad" else "ok") } }.start() }
         @JavascriptInterface fun spareNotesNow() { Thread { try { SpareNotes.fetch(c) } catch (e: Exception) { CamapsPeer.failed(c, e) }; runOnUiThread { web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }.start() }
         // the spare phone's wireless debugging, switched from this phone
         @JavascriptInterface fun peerAdb(on: Boolean) { Thread {
             val msg = try { val r = CamapsPeer.sendNow(c, if (on) "adbon" else "adboff")
                     if (r == "done") "Wireless debugging is ${if (on) "on" else "off"} on the spare phone" else if (r.startsWith("error ")) "The spare phone says: " + r.removePrefix("error ") else "The spare phone needs Gluco 1.2.52 or newer for this" }
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
-            say(msg)
+            say(msg, if (badNews.containsMatchIn(msg)) "bad" else "ok")
         }.start() }
         // the full-screen graph: readings between two times (up to 14 days back)
         @JavascriptInterface fun history(from: Double, to: Double): String =
@@ -169,15 +176,15 @@ class MainActivity : Activity() {
         } }
         @JavascriptInterface fun previewPopup(key: String, look: String) { io.github.albatrossassistent.app.Glucose.testPopup(c, key, look) }
         @JavascriptInterface fun forecastSet(isf: Double, cr: Double) { Forecast.set(c, isf, cr) }
-        @JavascriptInterface fun peerOutside(host: String) { val err = CamapsPeer.setOutside(c, host); say(err ?: if (host.isBlank()) "Removed" else "Saved: it is tried when the home address doesn't answer") }
+        @JavascriptInterface fun peerOutside(host: String) { val err = CamapsPeer.setOutside(c, host); say(err ?: if (host.isBlank()) "Removed" else "Saved: it is tried when the home address doesn't answer", if (err == null) "ok" else "bad") }
         @JavascriptInterface fun peerForget() { CamapsPeer.forget(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
-        @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err); web.evaluateJavascript("paint()", null) } }
+        @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err, "bad"); web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         // carbs from a photo (Carbs): on or off, and the Claude key for when the PC can't answer (empty removes it)
         @JavascriptInterface fun carbsOn(on: Boolean) { Carbs.setOn(c, on) }
-        @JavascriptInterface fun carbsGemini(key: String) { val err = Carbs.setGemini(c, key); say(err ?: if (key.isBlank()) "Gemini key removed" else "Gemini key saved on this phone") }
-        @JavascriptInterface fun carbsKey(key: String) { val err = Carbs.setKey(c, key); say(err ?: if (key.isBlank()) "Key removed" else "Key saved on this phone") }
+        @JavascriptInterface fun carbsGemini(key: String) { val err = Carbs.setGemini(c, key); say(err ?: if (key.isBlank()) "Gemini key removed" else "Gemini key saved on this phone", if (err == null) "ok" else "bad") }
+        @JavascriptInterface fun carbsKey(key: String) { val err = Carbs.setKey(c, key); say(err ?: if (key.isBlank()) "Key removed" else "Key saved on this phone", if (err == null) "ok" else "bad") }
         @JavascriptInterface fun camapsBlackout(on: Boolean) { CamapsScreen.blackout(c, on) }
         @JavascriptInterface fun camapsTrips(on: Boolean) { CamapsScreen.trips(c, on) }
         @JavascriptInterface fun camapsKeep(on: Boolean) { CamapsScreen.keepCamaps(c, on) }
@@ -198,11 +205,13 @@ class MainActivity : Activity() {
             try {
                 com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c).startScan()
                     .addOnSuccessListener { b -> pcScanned(b.rawValue ?: "") }
-                    .addOnFailureListener { say("Couldn't scan: " + (it.message ?: "")) }
-            } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: "")) }
+                    .addOnFailureListener { say("Couldn't scan: " + (it.message ?: ""), "bad") }
+            } catch (e: Exception) { say("Couldn't scan: " + (e.message ?: ""), "bad") }
         } }
         @JavascriptInterface fun disconnectPc() { Glucose.prefs(c).edit().remove("screenShareHook").remove("notificationShareHook").apply(); Glucose.set(c, JSONObject().put("hook", "")); }
         @JavascriptInterface fun update() { runOnUiThread { GlucoUpdate.install(c) } }
+        /** the phone is on silent or vibrate: the page's own small sounds stay off */
+        @JavascriptInterface fun quiet(): Boolean = getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL
         @JavascriptInterface fun checkUpdate() { GlucoUpdate.check(c, force = true) { refresh() } }
         @JavascriptInterface fun albatross() { runOnUiThread { packageManager.getLaunchIntentForPackage("io.github.albatrossassistent.app")?.let { startActivity(it) } } }
     }

@@ -47,13 +47,8 @@ object GlucoseLive {
 
     fun on(c: Context) = Glucose.prefs(c).getBoolean("live", true) && Glucose.on(c)
 
-    // the direction over the last 15 minutes: ↑ ↗ → ↘ ↓ (by mg/dL per minute, like CGM apps)
-    fun trend(l: List<Pair<Long, Int>>): String {
-        if (l.size < 2) return ""
-        val last = l.last(); val ref = l.lastOrNull { last.first - it.first >= 5 * 60_000L } ?: return ""    // the newest reading at least 5 minutes older
-        val perMin = (last.second - ref.second).toDouble() / ((last.first - ref.first) / 60_000.0)
-        return when { perMin >= 2 -> "↑"; perMin >= 1 -> "↗"; perMin <= -2 -> "↓"; perMin <= -1 -> "↘"; else -> "→" }
-    }
+    /** the arrow for the newest reading (Trend.kt) */
+    fun trend(l: List<Pair<Long, Int>>): String = Trend.arrow(l)
 
     // the number as a white-on-transparent status-bar icon (Android tints it; the shape is what counts)
     private fun icon(text: String): Icon {

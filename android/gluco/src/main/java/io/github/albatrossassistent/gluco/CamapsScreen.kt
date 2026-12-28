@@ -103,7 +103,7 @@ class CamapsScreen : AccessibilityService() {
             Thread { try { SpareNotes.fetch(this) } catch (_: Exception) {} }.start() }
         // the spare phone's readings of CamAPS's graph (basal, markers): every 2 minutes, every 30 s while Gluco is open here
         if (now - chartAskedAt >= (if (MainActivity.shown) 30_000L else 120_000L)) { chartAskedAt = now
-            Thread { try { if (CamapsPeer.fetchChart(this)) log("Got CamAPS's graph from the spare phone") } catch (_: Exception) {} }.start() }
+            Thread { try { if (CamapsPeer.fetchChart(this)) log("Got new CamAPS data from the spare phone") } catch (_: Exception) {} }.start() }
         if (state == sigState && (state == "closed" || now - sigSentAt < 15_000L)) return
         sigState = state; sigSentAt = now
         Thread { try { CamapsPeer.sendNow(this, state) } catch (e: Exception) { sigSentAt = 0; CamapsPeer.failed(this, e) } }.start()
@@ -883,7 +883,8 @@ class CamapsScreen : AccessibilityService() {
             val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val notices = c.getSharedPreferences(NOTICES, Context.MODE_PRIVATE)
             val expired = armedUntil > 0 && armedUntil <= SystemClock.elapsedRealtime()
-            return JSONObject().put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p)).put("texts", texts(p))
+            val (latest, latestTexts) = SpareValues.latest(c)
+            return JSONObject().put("latest", latest).put("latestTexts", latestTexts).put("enabled", enabled(c)).put("inspected", p.getLong("inspected", 0)).put("readings", readings(p)).put("texts", texts(p))
                 .put("companion", p.getBoolean("companion", false)).put("blackout", p.getBoolean("blackout", false)).put("trips", p.getBoolean("trips", true))
                 .put("wide", CamapsWide.state(c)).put("signal", p.getBoolean("signal", true))
                 .put("entries", CamapsEntries.state(c)).put("peer", CamapsPeer.state(c, p.getBoolean("companion", false))).put("adbWifi", AdbWifi.state(c))

@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Albatross Gluco</title>
 <!-- Albatross Gluco's screen (MainActivity.kt loads it with ?theme=light|dark; window.Gluco is the app).
-     Minimal: black or white only, flat lists with thin lines, red only for the logo, alarms and low values. -->
+     Colour says what something is: green in range, amber high, red low or an alarm; every kind of value and every section has its
+     own colour and picture (TILE, SECT). Red stays for lows, alarms and the logo. -->
 <style>
-  :root { --bg: #000; --fg: #F5F5F7; --muted: #8E8E93; --line: rgba(255,255,255,.1); --soft: rgba(255,255,255,.06); --red: #FF453A; --amber: #FF9F0A; --green: #30D158;
+  :root { --bg: #0B1019; --card: #151D2B; --fg: #F3F6FB; --muted: #98A4B8; --line: rgba(160,185,230,.14); --soft: rgba(150,180,235,.1); --red: #FF453A; --amber: #FF9F0A; --green: #30D158;
     font-family: "google-sans", "Google Sans", "Google Sans Text", system-ui, Roboto, sans-serif; color-scheme: dark; }
-  html.light { --bg: #fff; --fg: #111; --muted: #8A8A8E; --line: rgba(0,0,0,.08); --soft: rgba(0,0,0,.04); --red: #E5484D; --amber: #D97706; --green: #16A34A; color-scheme: light; }
+  html.light { --bg: #F4F7FC; --card: #fff; --fg: #131A26; --muted: #5C687C; --line: rgba(30,60,120,.12); --soft: rgba(40,80,160,.07); --red: #E5484D; --amber: #D97706; --green: #16A34A; color-scheme: light; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { background: var(--bg); }
   body { margin: 0; color: var(--fg); padding: 20px 22px 48px; -webkit-font-smoothing: antialiased; }
@@ -198,8 +199,75 @@
   .upd-foot { width: 100%; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
   .upd-foot p { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); text-align: center; }
   .upd-foot .btn { min-height: 50px; font-size: 16px; } .upd-foot .btn:not(.solid) { border-color: transparent; color: var(--muted); }
+  /* ---- colour ---- */
+  :root { --acc: #C2410C; --acc-t: #FF9A6B; } html.light { --acc-t: #B93D0A; }
+  body[data-group="Display"] { --acc: #2563EB; --acc-t: #86AEFF; } html.light body[data-group="Display"] { --acc-t: #1D55D0; }
+  body[data-group="Connections"] { --acc: #0F766E; --acc-t: #3FD6BC; } html.light body[data-group="Connections"] { --acc-t: #0B665F; }
+  body { --checked-fill: var(--acc); }
+  .sw input:checked + i::before, .seg button::before { border-color: #fff; }
+  html .sw input:checked + i::after, html:not(.light) .sw input:checked + i::after { background: #fff; }
+  .seg button[aria-pressed="true"] { color: #fff; }
+  .btn { color: var(--acc-t); border-color: color-mix(in srgb, var(--acc-t) 45%, transparent) !important; }
+  .btn.solid { background: var(--acc); color: #fff; border-color: var(--acc) !important; }
+  input[type=range] { accent-color: var(--acc-t); }
+  .dot.ok { box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); } .dot.bad { box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 25%, transparent); }
+  .glu-groups { background: var(--card); gap: 3px; }
+  .glu-groups button[aria-pressed="true"] { background: var(--acc); color: #fff; box-shadow: none; }
+  section[data-settings], main > section { background: var(--card); }
+  section[data-settings] > h2 { justify-content: flex-start; gap: 10px; }
+  section[data-settings] > h2::after { margin-left: auto; }
+  section[data-settings] > h2 .ic { width: 28px; height: 28px; border-radius: 9px; }
+  .ic { display: grid; place-items: center; flex: none; color: #fff; background: var(--c); }
+  .ic svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* the value now: the whole card says how it is */
+  .now { position: relative; padding: 20px 20px 18px; border-radius: 24px; color: #fff; background: #48566B; transition: background-color .5s; overflow: hidden; }
+  .ok > .now { background: #0E7A53; } .high > .now { background: #A84A05; } .low > .now, .urgent > .now { background: #C3201F; } .hero.stale > .now { background: #48566B; }
+  .now .val b, .hero.low .now .val b, .hero.urgent .now .val b, .hero.high .now .val b { color: #fff; font-size: 72px; }
+  .now .val { gap: 16px; } .now .arr { width: 46px; height: 46px; transition: transform .6s cubic-bezier(.3,.9,.3,1); }
+  .now .sub, .hero .now .sub em { color: #fff; } .now .sub em { font-weight: 700; }
+  .now .chg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .now .chg span { padding: 5px 10px; border-radius: 99px; background: rgba(255,255,255,.18); font-size: 13px; }
+  .now .eat-hero { background: rgba(255,255,255,.2); margin: 12px 0 0; }
+  .legend i:first-child { border-top-color: var(--green); }
+  /* tiles */
+  .tl-h { margin: 22px 2px 8px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .tl-h small { font-weight: 400; font-size: 12px; color: var(--muted); text-align: right; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+  .tile { position: relative; min-width: 0; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--c) 20%, var(--card)); }
+  html.light .tile { background: color-mix(in srgb, var(--c) 13%, #fff); }
+  .tile .th { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fg); } .tile .ic { width: 26px; height: 26px; border-radius: 50%; }
+  .tile b { display: block; margin-top: 8px; font-size: 22px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .tile b i { font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; margin-left: 3px; }
+  .tile small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); } .tile.late b { opacity: .6; } .tile .late { color: var(--amber); }
+  .bar { height: 7px; margin-top: 8px; border-radius: 9px; background: color-mix(in srgb, var(--c) 25%, transparent); overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 9px; background: var(--c); }
+  .day { padding: 14px; border-radius: 18px; background: var(--card); }
+  .tir { display: flex; height: 26px; border-radius: 9px; overflow: hidden; gap: 2px; font-size: 12px; font-weight: 700; } .tir i { font-style: normal; display: grid; place-items: center; color: #fff; min-width: 3px; overflow: hidden; } 
+  .day p { margin: 8px 0 0; font-size: 13px; color: var(--muted); } .day p b { color: var(--fg); }
+  /* a warning card: the spare phone doesn't answer, or sends nothing new */
+  .warn { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, var(--amber) 22%, var(--card)); font-size: 14px; line-height: 1.4; } .warn .ic { width: 34px; height: 34px; border-radius: 50%; --c: #A84A05; } .warn > div { flex: 1; min-width: 0; } .warn b { display: block; }
+  /* ---- what happened: a coloured message, a turning ring while something is under way ---- */
+  #note { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 80; transform: translate(-50%, 0); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px 11px 12px; border-radius: 22px; color: #fff; background: var(--c); font-size: 15px; line-height: 1.35; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+  #note .ic { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.22); }
+  #note.out { opacity: 0; transform: translate(-50%, 16px); transition: opacity .25s, transform .25s; pointer-events: none; }
+  .spin { display: block; width: 16px; height: 16px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  .btn.busy { pointer-events: none; } .btn.busy::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 8px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes note-in { from { opacity: 0; transform: translate(-50%, 28px) scale(.94); } }
+  @keyframes shake { 20%, 60% { margin-left: -9px; } 40%, 80% { margin-left: 9px; } }
+  @keyframes fresh { from { box-shadow: 0 0 0 3px var(--c); } to { box-shadow: 0 0 0 12px transparent; } }
+  @keyframes sweep { from { left: -40%; } to { left: 110%; } }
+  @keyframes saved { from { background: color-mix(in srgb, var(--acc-t) 26%, transparent); } }
+  @media (prefers-reduced-motion: no-preference) {
+    #note { animation: note-in .32s cubic-bezier(.2,1.3,.4,1); } #note.bad { animation: note-in .2s, shake .4s .1s; }
+    .tile.fresh { animation: fresh .9s ease-out; }
+    .now.new-reading::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); animation: sweep .9s ease-out both; }
+    .row.did { animation: saved .9s ease-out; border-radius: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .spin, .btn.busy::after { animation-duration: 3s; } .now, .now .arr { transition: none; } }
 </style>
 <link rel="stylesheet" href="tap.css">
+<style>.tap-confirmed > .tap-check { background: #15803D; color: #fff; box-shadow: none; }
+  #app > section:not([data-settings]) { background: var(--card); border-radius: 15px; padding: 8px clamp(10px, 3vw, 18px); margin-top: 16px; }
+  #app > section:not([data-settings]) > .row:last-child { border-bottom: 0; }</style>
+<script src="glumath.js"></script>
 <script src="tap.js"></script>
 <script src="qr.js"></script>
 <script src="ringread.js"></script>
@@ -224,18 +292,25 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 let S = {};
 const onClick = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
 const read = () => { try { S = JSON.parse(G.state()); } catch { S = {}; } return S; };
-const set = (o) => { try { G.set(JSON.stringify(o)); } catch {} setTimeout(paint, 250); };
+const SAYS = { levels: "Alarm levels saved", look: "Alarm screen saved", custom: "Your alarms are saved", alarmHours: "Alarm hours saved" };
+const set = (o) => { let ok = true; try { G.set(JSON.stringify(o)); } catch { ok = false; } setTimeout(() => { paint(); const k = Object.keys(o).find((x) => SAYS[x]); if (!ok) note("That couldn't be saved", "bad"); else if (k) note(SAYS[k]); }, 250); };
 const L = () => S.lock || {};
 const unit = () => (L().unit === "mmol" ? "mmol/L" : "mg/dL");
 const fmt = (v) => (L().unit === "mmol" ? (v / 18).toFixed(1) : String(v));
 const ago = (t) => { const m = Math.max(0, Math.round((S.now - t) / 60000)); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
-function trend(rs) {
-  if (rs.length < 2) return "";
-  const last = rs[rs.length - 1]; let ref = null;
-  for (let i = rs.length - 2; i >= 0; i--) if (last[0] - rs[i][0] >= 5 * 60000) { ref = rs[i]; break; }
-  if (!ref) return "";
-  const pm = (last[1] - ref[1]) / ((last[0] - ref[0]) / 60000);
-  return pm >= 2 ? "↑" : pm >= 1 ? "↗" : pm <= -2 ? "↓" : pm <= -1 ? "↘" : "→";
+// the arrow as a sign (alarm screen preview); the page's own turns with the speed (arrow)
+function trend(rs) { const v = GluMath.slope(rs); return v == null ? "" : v >= 2.5 ? "↑" : v >= 1 ? "↗" : v <= -2.5 ? "↓" : v <= -1 ? "↘" : "→"; }
+let arrowWas = null;
+function arrow(rs) {
+  const a = GluMath.angle(GluMath.slope(rs)); if (a == null) return "";
+  return `<svg class="arr" viewBox="0 0 24 24" role="img" aria-label="${trend(rs)}" data-to="${-a}" style="transform:rotate(${arrowWas ?? -a}deg)" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17M13 5l7 7-7 7"/></svg>`;
+}
+const signed = (d) => (d > 0 ? "+" : d < 0 ? "−" : "±") + fmt(Math.abs(Math.round(d)));
+function changes(rs) {
+  const v = GluMath.slope(rs), q = GluMath.change(rs, 15 * 60e3), h = GluMath.change(rs, 3600e3); const out = [];
+  if (v != null) out.push(Math.abs(v) < 0.3 ? "steady" : (v > 0 ? "+" : "−") + (L().unit === "mmol" ? (Math.abs(v) / 18).toFixed(2) : Math.abs(v).toFixed(1)) + " a minute");
+  if (q != null) out.push(signed(q) + " in 15 min"); if (h != null) out.push(signed(h) + " in 1 h");
+  return out.length ? `<div class="chg">${out.map((x) => `<span>${x}</span>`).join("")}</div>` : "";
 }
 // insulin still working from CamAPS FX's doses: the usual curve of rapid insulin (peak about 75 min, gone after 5 h)
 function onBoard(doses, now) {
@@ -475,8 +550,8 @@ function plot(o) {
   const last = pts[pts.length - 1];
   const dots = o.big ? pts.filter((p) => p[0] >= t0).map((p) => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="1.6" fill="currentColor"/>`).join("") : "";
   return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${future}${grid}${ticks}${rateLane}${bands}
-    ${[["cHi", "var(--amber)"], ["cIn", "currentColor"], ["cLo", "var(--red)"]].map(([c, col]) => `<path d="${d}" clip-path="url(#${c}${cid})" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}${dots}${peaks}
-    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="9" fill="currentColor" fill-opacity=".15"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="4.5" fill="${last[1] > r.high ? "var(--amber)" : last[1] < r.under ? "var(--red)" : "currentColor"}" stroke="var(--bg)" stroke-width="1.5"/>` : ""}
+    ${[["cHi", "var(--amber)"], ["cIn", "var(--green)"], ["cLo", "var(--red)"]].map(([c, col]) => `<path d="${d}" clip-path="url(#${c}${cid})" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}${dots}${peaks}
+    ${last && last[0] >= t0 ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="9" fill="currentColor" fill-opacity=".15"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="4.5" fill="${last[1] > r.high ? "var(--amber)" : last[1] < r.under ? "var(--red)" : "var(--green)"}" stroke="var(--bg)" stroke-width="1.5"/>` : ""}
     ${traceDrawing(past, x, y)}${marks}</svg>`, x, y, lo, hi, padT, base, t0, t1, W, pts };
 }
 // the graph on the main page: 3 hours wide, swipe back (more days load at the left edge, up to 14), tap it for the level at that time
@@ -493,7 +568,8 @@ function chart(rs, r) {
   const p = plot({ t0: SM.from, t1, W, H: 280, pts: hist, r, ticks: 3600e3 });
   SMP = p;
   const yl = [...new Set([r.under, r.high, 100, 150, 200, 300])].filter((v) => v > p.lo && v < p.hi);
-  const iob = onBoard(S.insulin || [], S.now);
+  // Gluco's own estimate only while CamAPS's own number isn't there or is old
+  const act = S.camapsScreen?.latest?.activeInsulin, iob = act && S.now - act.seenAt < 30 * 60e3 ? 0 : onBoard(S.insulin || [], S.now);
   const ins = iob >= 0.1 ? `<div class="fc">Active insulin estimated from notifications: <b>${iob.toFixed(1)} U</b></div>` : "";
   const rates = (S.camapsScreen?.wide?.rates?.delivered || []).length || (S.camapsScreen?.wide?.basal?.changes || []).length;
   const key = ["<span><i></i>Sensor</span>", '<span><i class="u"></i>Meal, bolus (tap)</span>', rates ? '<span><i class="m"></i>Basal more</span><span><i class="l"></i>less</span>' : ""].join("");
@@ -599,10 +675,136 @@ function showForecastWhy() {
   if (f.mae30 != null) rows.push(["Past forecasts, 48 h", "±" + fmt(f.mae30) + " at 30 min" + (f.mae60 != null ? " · ±" + fmt(f.mae60) + " at 1 h" : "")]);
   showSheet("Why this forecast", rows, "An estimate of where things are heading from what Gluco can see (meals, boluses, CamAPS's basal, the sensor), not a basis for a dose. CamAPS changes the insulin every few minutes, so further ahead it is rougher. Set your own sensitivity and carb ratio under Forecast in the settings.");
 }
+// ---------- pictures and colours ----------
+const IC = { drop: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z", pulse: "M2 12h5l3-8 4 16 3-8h5", box: "M8 3h8M9 3v4M15 3v4M7 7h10v14H7zM7 13h10", bat: "M3 8h15v9H3zM21 11v3", sensor: "M12 21a9 9 0 1 1 9-9M12 7v5l3 2M17 19l2 2 3-4",
+  syringe: "M18 2l4 4M20 4l-4 4M7 17l-4 4M9 19l-4-4L15 5l4 4zM11 9l2 2", loop: "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5", link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
+  food: "M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4", bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", down: "M3 6l7 7 4-4 7 9M21 12v6h-6", cube: "M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01",
+  plus: "M12 5v14M5 12h14", screen: "M7 2h10v20H7zM11 18h2", level: "M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4", moon: "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z", lock: "M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3", phones: "M3 5h8v14H3zM15 8h6v12h-6M6 16h2",
+  tool: "M14 6a4 4 0 0 1 5-3l-3 3 2 2 3-3a4 4 0 0 1-5 5l-8 9-3-3 9-8a4 4 0 0 1 0-2z", pc: "M3 4h18v12H3zM9 20h6M12 16v4", cam: "M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z", app: "M12 3v12M7 10l5 5 5-5M4 20h16", note: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+  ok: "M5 13l5 5L20 7", bad: "M12 6v8M12 18h.01", chart: "M4 20V10M10 20V4M16 20v-8M21 20H3" };
+const icon = (n, c = "") => `<span class="ic"${c ? ` style="--c:${c}"` : ""} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${IC[n] || IC.app}"/></svg></span>`;
+// each section of the settings: its picture and colour
+const SECT = { "Alarm": ["bell", "#D13A2E"], "Alarm hours": ["clock", "#B4540A"], "Falling quickly": ["down", "#C22F6B"], "Sugar to eat": ["cube", "#15803D"], "Your own alarms": ["plus", "#2563EB"], "Alarm screens": ["screen", "#0E7490"], "Alarm levels": ["level", "#A16207"],
+  "Always-on display": ["moon", "#4453C4"], "Lock screen": ["lock", "#0E7490"], "In the app": ["note", "#C22F6B"], "CamAPS": ["pulse", "#15803D"], "Two phones": ["phones", "#2563EB"], "Pump & sensor": ["box", "#B4540A"], "Meals & graph": ["food", "#A16207"], "Advanced": ["tool", "#56657C"], "Your PC": ["pc", "#0E7490"], "Carbs from a photo": ["cam", "#C22F6B"], "App": ["app", "#4453C4"] };
+
+// ---------- the values from CamAPS as tiles, from whichever phone read them last ----------
+const tileWas = {};
+function tile(key, pic, colour, label, value, unitText, sub = "", o = {}) {
+  const was = tileWas[key], fresh = was !== undefined && was !== value; tileWas[key] = value;
+  return `<div class="tile${fresh ? " fresh" : ""}${o.late ? " late" : ""}" style="--c:${colour}"><div class="th">${icon(pic)}${label}</div><b>${esc(value)}${unitText ? `<i>${unitText}</i>` : ""}</b>${o.bar != null ? `<div class="bar"><i style="width:${Math.max(0, Math.min(100, o.bar))}%"></i></div>` : ""}${sub ? `<small>${sub}</small>` : ""}</div>`;
+}
+const midnight = (back = 0) => { const d = new Date(S.now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); };
+const when = (t) => { const days = Math.round((new Date(t).setHours(0, 0, 0, 0) - midnight()) / 86400e3); return (days === 0 ? "today" : days === 1 ? "tomorrow" : new Date(t).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })) + " " + hhmm(t); };
+const n1 = (x) => String(Math.round(x * 10) / 10), LATE = 30 * 60e3;
+const spanText = (m) => (m >= 2880 ? Math.floor(m / 1440) + " d " + Math.floor((m % 1440) / 60) + " h" : m >= 60 ? Math.floor(m / 60) + " h " + (Math.round(m) % 60) + " min" : Math.max(0, Math.round(m)) + " min");
+function camTiles() {
+  const c = S.camapsScreen || {}, v = c.latest || {}, tx = c.latestTexts || {}, out = [];
+  // a value that was read a while ago says so, first of all
+  const add = (k, pic, colour, label, value, unitText, sub, o = {}) => { const late = S.now - v[k].seenAt > LATE; out.push(tile(k, pic, colour, label, value, unitText, [late ? `<span class="late">read ${ago(v[k].seenAt)}</span>` : "", sub].filter(Boolean).join("<br>"), { ...o, late })); };
+  if (v.activeInsulin) add("activeInsulin", "drop", "#2F6FE4", "Active insulin", v.activeInsulin.value, "U");
+  if (v.infusionRate) add("infusionRate", "pulse", "#0E8F84", "Basal now", v.infusionRate.value, "U/h");
+  if (v.lastBolusUnits) add("lastBolusUnits", "syringe", "#4B5BD6", "Last bolus", v.lastBolusUnits.value, "U");
+  const use = GluMath.perDay(v.insulinYesterday?.value, v.insulinToday?.value, v.insulinToday?.seenAt, midnight());
+  if (v.reservoirUnits) {
+    const empty = use && GluMath.reservoirEmpty(v.reservoirUnits.value, v.reservoirUnits.seenAt, use.units);
+    add("reservoirUnits", "box", "#C2620B", "Reservoir", v.reservoirUnits.value, "U", empty ? (empty > S.now ? "empty about " + when(Math.round(empty / 3600e3) * 3600e3) : "may be empty by now") + ", at " + use.from + "’s use" : "");
+  }
+  if (v.pumpBatteryPercent) add("pumpBatteryPercent", "bat", v.pumpBatteryPercent.value <= 20 ? "#D13A2E" : "#1E8E4E", "Pump battery", v.pumpBatteryPercent.value, "%", "", { bar: v.pumpBatteryPercent.value });
+  if (v.sensorEndsInMinutes) { const end = v.sensorEndsInMinutes.seenAt + v.sensorEndsInMinutes.value * 60e3, left = Math.max(0, (end - S.now) / 60e3);
+    add("sensorEndsInMinutes", "sensor", left < 1440 ? "#C2620B" : "#B23A86", "Sensor", left ? spanText(left) : "ended", "", "ends " + when(end)); }
+  if (v.insulinToday) add("insulinToday", "chart", "#2F6FE4", v.insulinToday.seenAt >= midnight() ? "Insulin today" : "Insulin, yesterday’s reading", v.insulinToday.value, "U", v.insulinYesterday && v.insulinYesterday.seenAt >= midnight() ? "yesterday " + v.insulinYesterday.value + " U" : "");
+  if (v.autoMode) add("autoMode", "loop", v.autoMode.value ? "#1E8E4E" : "#C2620B", "Auto mode", v.autoMode.value ? "On" : "Off", "", tx.loopMode ? esc(tx.loopMode.value) : "");
+  if (v.pumpContactMinutesAgo) { const m = v.pumpContactMinutesAgo.value + Math.floor((S.now - v.pumpContactMinutesAgo.seenAt) / 60e3); add("pumpContactMinutesAgo", "link", m > 30 ? "#C2620B" : "#56657C", "Pump contact", spanText(m), "ago"); }
+  if (!out.length) return "";
+  const seen = Object.values(v).sort((a, b) => b.seenAt - a.seenAt)[0];
+  return `<div class="tl-h">Pump and sensor<small>read ${seen.spare ? "on the spare phone " : ""}${ago(seen.seenAt)}</small></div><div class="tiles">${out.join("")}</div>`;
+}
+// ---------- how today goes, worked out from the readings (glumath.js) ----------
+let LONG = { at: 0, s: null };
+function dayBlock() {
+  const rd = (a, b) => { try { return JSON.parse(G.history(a, b)); } catch { return []; } };
+  const m0 = midnight(), rs = rd(midnight(1), S.now + 60e3), t = GluMath.stats(rs, m0, S.now); if (!t || S.now - m0 < 3600e3) return "";
+  if (S.now - LONG.at > 600e3) { const l = rd(S.now - 14 * 86400e3, S.now), s = GluMath.stats(l, S.now - 14 * 86400e3, S.now); LONG = { at: S.now, s: s && s.covered >= 0.7 ? s : null, low: GluMath.lastUnder(l, 70) }; }
+  const p = (x) => Math.round(x), part = (x, c, n) => (x >= 0.5 ? `<i style="width:${x}%;background:${c}" title="${n}">${x >= 9 ? p(x) + " %" : ""}</i>` : "");
+  const y = GluMath.stats(rs, midnight(1), midnight(1) + (S.now - m0)), y1 = y && y.covered >= 0.7 ? y : null, out = [];
+  out.push(tile("avg", "chart", "#0E8F84", "Average today", fmt(p(t.average)), unit(), y1 ? "yesterday by now " + fmt(p(y1.average)) : ""));
+  out.push(tile("lowest", "down", t.lowest[1] < 70 ? "#D13A2E" : "#56657C", "Lowest today", fmt(t.lowest[1]), unit(), "at " + hhmm(t.lowest[0])));
+  out.push(tile("highest", "level", t.highest[1] > 180 ? "#C2620B" : "#56657C", "Highest today", fmt(t.highest[1]), unit(), "at " + hhmm(t.highest[0])));
+  if (LONG.low) out.push(tile("sinceLow", "clock", "#1E8E4E", "Since the last low", spanText((S.now - LONG.low) / 60e3), "", "under " + fmt(70) + " " + unit()));
+  // what Gluco has seen eaten and given today: entries that were given, the graph's markers, CamAPS's notifications
+  const pins = pinsFor(m0, S.now).filter((q) => !q.hollow), sum = (f) => pins.reduce((a, q) => a + (f(q) || 0), 0);
+  const g = sum((q) => q.s?.carbs ?? q.e?.grams), u = sum((q) => q.s?.units ?? q.e?.units ?? q.n?.u);
+  if (g) out.push(tile("carbsToday", "food", "#A16207", "Carbs today", n1(g), "g", "as far as Gluco saw them"));
+  if (u) out.push(tile("bolusToday", "syringe", "#4B5BD6", "Boluses today", n1(u), "U", "as far as Gluco saw them"));
+  const W = S.camapsScreen?.wide?.rates || {}, upTo = Math.min(S.now, W.readAt || 0), bas = upTo > m0 + 3600e3 ? GluMath.basalUnits(W.delivered, m0, upTo) : null;
+  if (bas != null) out.push(tile("basalToday", "pulse", "#0E8F84", "Basal today", n1(bas), "U", "until " + hhmm(upTo) + ", from CamAPS’s graph"));
+  if (LONG.s) out.push(tile("gmi", "sensor", "#B23A86", "GMI, 14 days", GluMath.gmi(LONG.s.average).toFixed(1), "%", "like an HbA1c, worked out from the average " + fmt(p(LONG.s.average))),
+    tile("cv", "pulse", LONG.s.cv <= 36 ? "#1E8E4E" : "#C2620B", "Ups and downs", p(LONG.s.cv), "%", (LONG.s.cv <= 36 ? "steady" : "moving a lot") + ", 14 days (steady is 36 or less)"));
+  return `<div class="tl-h">Today<small>worked out by Gluco, not for dosing</small></div>
+    <div class="day"><div class="tir" role="img" aria-label="${p(t.low)} % low, ${p(t.range)} % in range, ${p(t.high)} % high">${part(t.low, "#C3201F", "low")}${part(t.range, "#0E7A53", "in range")}${part(t.high, "#A84A05", "high")}</div>
+    <p><b>${p(t.range)} %</b> of the time between ${fmt(70)} and ${fmt(180)}${y1 ? ` · yesterday by now ${p(y1.range)} %` : ""} · <b>${p(t.low)} %</b> under · <b>${p(t.high)} %</b> over${t.covered < 0.8 ? ` · readings for ${p(t.covered * 100)} % of the day` : ""}</p></div>
+    <div class="tiles" style="margin-top:10px">${out.join("")}</div>`;
+}
+// the spare phone doesn't answer, or reads nothing new: said at the top, not only deep in the settings
+function spareWarning() {
+  const c = S.camapsScreen || {}, pe = c.peer || {}; if (!c.enabled || c.companion || !pe.paired) return "";
+  const box = (t, x, wake = true) => `<div class="warn" role="status">${icon("phones")}<div><b>${t}</b>${x}</div>${wake ? '<button class="btn solid" data-wake>Wake it</button>' : ""}</div>`;
+  if (pe.error && S.now - (pe.sentAt || 0) > 5 * 60e3) return box("The spare phone doesn’t answer", (pe.sentAt ? "Last heard " + ago(pe.sentAt) + ". " : "") + "Pump, sensor and basal here are not up to date. Check that it is on, unlocked and on the Wi-Fi. Go by CamAPS or your pump.");
+  if (pe.dataAt && pe.dataValues === false) return box("The spare phone needs the new Gluco", "It only sends the graph. Update Gluco there to 1.9.0: then the pump and sensor values arrive too.", false);
+  const at = Math.max(0, c.wide?.rates?.readAt || 0, ...Object.values(c.latest || {}).filter((o) => o.spare).map((o) => o.seenAt));
+  if (at && S.now - at > 45 * 60e3) return box("Nothing new from the spare phone", "It answers, but last read CamAPS " + ago(at) + "." + (pe.doing ? " It says: " + esc(pe.doing.split(" · ")[0]) + "." : "") + " Go by CamAPS or your pump.");
+  return "";
+}
+// ---------- messages and small sounds in the app ----------
+// Soft, short and only for what is done in Gluco; never during an alarm, never on silent or vibrate, and nothing like the alarms' trills.
+const FX = { on: (() => { try { return localStorage.getItem("gluFx") !== "0"; } catch { return true; } })(), ctx: null, at: 0 };
+const TUNES = { tap: [[1250, 28]], on: [[660, 60], [990, 90]], off: [[880, 60], [587, 90]], ok: [[784, 80], [1175, 150]], bad: [[330, 130], [262, 200]], busy: [[587, 60]], open: [[523, 45], [784, 60]] };
+function fx(name) {
+  if (!FX.on || S.alarming || document.hidden || !TUNES[name]) return;
+  try { if (G.quiet && G.quiet()) return; } catch {}
+  const now = Date.now(); if (name === "tap" && now - FX.at < 90) return; FX.at = now;
+  try {
+    const x = FX.ctx ||= new AudioContext(); if (x.state === "suspended") x.resume();
+    let t = x.currentTime + 0.01;
+    for (const [hz, ms] of TUNES[name]) {
+      const o = x.createOscillator(), g = x.createGain(), len = ms / 1000; o.type = "sine"; o.frequency.value = hz;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(name === "tap" ? 0.05 : 0.11, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+      o.connect(g).connect(x.destination); o.start(t); o.stop(t + len + 0.02); t += len * 0.8;
+    }
+  } catch {}
+}
+let noteT = 0;
+// kind: ok, bad or busy (stays until the answer comes, 40 s at most)
+window.note = (text, kind = "ok") => {
+  document.getElementById("note")?.remove(); clearTimeout(noteT);
+  document.querySelectorAll(".btn.busy").forEach((b) => b.classList.remove("busy"));
+  const e = document.createElement("div"); e.id = "note"; e.className = kind; e.setAttribute("role", kind === "bad" ? "alert" : "status");
+  e.style.setProperty("--c", kind === "bad" ? "#B3261E" : kind === "busy" ? "#2458C7" : "#0E7A53");
+  e.innerHTML = (kind === "busy" ? '<span class="ic"><span class="spin"></span></span>' : icon(kind === "bad" ? "bad" : "ok", "rgba(255,255,255,.22)")) + "<span></span>"; e.lastChild.textContent = text;
+  e.onclick = () => e.remove(); document.body.append(e); fx(kind);
+  noteT = setTimeout(() => { e.classList.add("out"); setTimeout(() => e.remove(), 300); }, kind === "busy" ? 40000 : Math.max(2600, text.length * 65));
+};
+// a switch, a choice or a button was touched: heard, and the row lights up. Not where the button itself rings or shows an alarm
+const OWN_SOUND = "#stop, #test, #testlow, #testFall, #lkTry, #lkPop, #preview, [data-snd]", WAITS = "#peerWake, [data-wake], #spareNotesNow, #spareCloseAll, [data-spare-close], #check, #peerGo, #peerAdbOn, #peerAdbOff";
+document.addEventListener("change", (e) => {
+  const t = e.target; if (t.type === "checkbox") fx(t.checked ? "on" : "off"); else if (t.matches("select, input[type=range]")) fx("tap"); else return;
+  lit(t.closest(".row"));
+}, true);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button, section > h2, .more"); if (!b || b.matches(OWN_SOUND)) return;
+  fx(b.matches("h2, .more, #fullOpen") ? "open" : "tap"); if (b.closest(".seg") && b.closest(".row")) lit(b.closest(".row"));
+  if (b.matches(WAITS)) b.classList.add("busy");
+}, true);
+// the page is drawn anew after a change: the same row lights up again there
+let litName = "";
+const rowName = (e) => e?.firstElementChild?.firstChild?.textContent || "";
+function lit(e) { if (!e) return; litName = rowName(e); e.classList.add("did"); }
+function relight() { if (!litName) return; const n = litName; litName = ""; [...document.querySelectorAll(".row")].find((x) => rowName(x) === n)?.classList.add("did"); }
+
 // ---------- quick setup: Gluco goes through CamAPS itself and collects what it can; the rest is shown with how to do it ----------
 let setupMsg = "";
 function setupItems() {
-  const c = S.camapsScreen || {}, rd = (k) => c.readings?.[k], has = (...ks) => ks.some((k) => rd(k)), w = c.wide || {}, prof = c.entries?.profiles || {};
+  const c = S.camapsScreen || {}, rd = (k) => (c.latest || c.readings)?.[k], has = (...ks) => ks.some((k) => rd(k)), w = c.wide || {}, prof = c.entries?.profiles || {};
   return [
     ["Screen reader on", !!c.enabled, false],
     ["Glucose from CamAPS", !!S.lastAt && S.now - S.lastAt < 20 * 60e3, false],
@@ -610,7 +812,7 @@ function setupItems() {
     ["Target and insulin today / yesterday", has("glucoseTarget", "insulinToday", "insulinYesterday"), false],
     ["Active insulin and basal rate", has("activeInsulin", "infusionRate"), false],
     ["Sensor and pump times (side menu)", has("sensorEndsInMinutes", "reservoirFilledMinutes", "sensorInsertedMinutes"), false],
-    ["Mode (Auto mode, CamAPS Liberty)", !!c.texts?.loopMode, false],
+    ["Mode (Auto mode, CamAPS Liberty)", !!(c.latestTexts || c.texts)?.loopMode, false],
     ["Graph: basal, meals, boluses", (w.rates?.delivered || []).length > 0, false],
     ["Carb ratio (from the calculator)", (prof.cr || []).length > 0, true],
     ["Correction factor (from the calculator)", (prof.isf || []).length > 0, true]];
@@ -1112,7 +1314,7 @@ const sw = (id, on, label, sub = "") => `<div class="row"><div>${label}${sub ? `
 const seg = (id, val, opts) => `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join("")}</div>`;
 // an alarm sound: the list, and Listen (plays it once on this phone, at its alarm volume)
 const sndPick = (id, v) => `<span style="display:flex;gap:8px;align-items:center"><select id="${id}" class="snd">${Object.entries(S.sounds || { trill: "Rising trill" }).map(([k, n]) => `<option value="${k}"${k === (v || "trill") ? " selected" : ""}>${n}</option>`).join("")}</select><button type="button" class="btn" data-snd="${id}" aria-label="Listen">Listen</button></span>`;
-const volPick = (id, v) => `<input type="range" id="${id}" min="10" max="100" step="5" value="${v || 100}" style="width:38vw;accent-color:var(--fg)">`;
+const volPick = (id, v) => `<input type="range" id="${id}" min="10" max="100" step="5" value="${v || 100}" style="width:38vw;accent-color:var(--acc-t)">`;
 // the levels, in mg/dL and minutes (as the alarm works in them); Save sends them all, the engine keeps them sensible
 const lvN = (id, v, min, max, step = 1) => `<input type="number" class="lvn" id="${id}" value="${v}" min="${min}" max="${max}" step="${step}" inputmode="numeric">`;
 const levels = (r, d) => `
@@ -1250,7 +1452,7 @@ let previousReading, settingsGroup = "Alarms";
 const RESTRICTED = " <small>If Android says “Restricted setting” (or the switch is grey): tap App info → ⋮ at the top right → “Allow restricted settings”, confirm, then allow it again.</small>";
 function moveCard() {
   const m = S.move || {}, up = S.update || {};
-  const box = (title, text, btns) => `<section style="border:2px solid var(--accent, #4a8);border-radius:14px"><h2>${title}</h2>${row(text, "", btns)}</section>`;
+  const box = (title, text, btns) => `<section style="border:2px solid var(--accent, #4a8);"><h2>${title}</h2>${row(text, "", btns)}</section>`;
   if (m.role === "old") {
     if (m.newInstalled) return box("Gluco has moved", "The new Gluco is installed: open it. It takes over everything from this one (settings, alarms, alarm screens, the spare phone, the history), then this one switches itself off.", '<button class="btn solid" id="moveOpen">Open the new Gluco</button>');
     if (m.newReady) return box("A new Gluco is ready", up.state === "downloading" ? "Downloading… " + (up.progress >= 0 ? up.progress + " %" : "") : up.state === "error" ? '<span class="err">' + esc(up.note) + "</span>" : "Google needs Gluco under a new app name. The new app takes over everything from this one by itself: settings, alarms, alarm screens, the spare phone, the history. This one keeps watching until the new one can read CamAPS.", '<button class="btn solid" id="moveInstall">Install the new Gluco</button>');
@@ -1285,16 +1487,21 @@ function paint() {
   $("#hdr").innerHTML = !S.on ? '<span class="dot"></span>Off' : !S.listening ? '<span class="dot bad"></span>No access' : '<span class="dot ok"></span>Watching';
   const missing = PERMS.filter(([k]) => !p[k]);
   $("#app").innerHTML = `
-  <div class="hero ${kind}">
+  <div class="hero ${kind}${old ? " stale" : ""}"><div class="now">
     ${v == null ? `<div class="val"><b>–</b></div><div class="sub">${S.listening ? "Waiting for the first reading" : "Allow “Read CamAPS FX” below"}</div>`
-      : `<div class="val"><b>${fmt(v)}</b><span>${old ? "" : trend(rs)}</span></div>
-         <div class="sub"><em>${S.alarming ? (S.kind === "nodata" ? "No sensor: alarm ringing" : "Alarm ringing") : label}</em> · ${unit()} · ${old ? "no new reading for " + mins + " min" : ago(S.lastAt)}</div>
+      : `<div class="val"><b>${fmt(v)}</b>${old ? "" : arrow(rs)}</div>
+         <div class="sub"><em>${S.alarming ? (S.kind === "nodata" ? "No sensor: alarm ringing" : "Alarm ringing") : old ? "Old reading" : label}</em> · ${unit()} · ${old ? "no new reading for " + mins + " min" : ago(S.lastAt)}</div>
+         ${old ? "" : changes(rs)}
          ${S.eatG != null ? `<div class="eat-hero">Eat about <b>${gTxt(S.eatG)}</b> of sugar to get to ${fmt(S.eatTarget || 100)}${(S.sportUntil || 0) > S.now ? " · sports" : ""}</div>` : ""}
          `}
+    </div>
+    ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
+    ${spareWarning()}
     ${bolusSummary()}
     ${chart(rs, GR())}
+    ${camTiles()}
+    ${dayBlock()}
     ${setupCard()}
-    ${S.alarming ? '<button class="stop" id="stop">Stop alarm</button>' : ""}
   </div>
 
   ${moveCard()}
@@ -1356,6 +1563,10 @@ function paint() {
     ${row("Units", "", seg("unit", lv.unit || "mgdl", [["mgdl", "mg/dL"], ["mmol", "mmol/L"]]))}
   </section>
 
+  <section data-settings="Display"><h2>In the app</h2>
+    ${sw("fxOn", FX.on, "Small sounds", "Soft tones for switches, saving, connecting and when something didn't work. Silent when the phone is on silent or vibrate, and during an alarm. The alarms' own sounds are under Alarms.")}
+  </section>
+
   ${(() => {
     const c = S.camapsScreen || {}, pe = c.peer || {}, w = c.wide, e = c.entries, ab = c.adbWifi;
     const t = ms => new Date(ms).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
@@ -1405,7 +1616,7 @@ function paint() {
     let newest = 0, cells = "";
     for (const [name, list] of groups) {
       const items = list.map(([k, label, unit]) => {
-        const screen = rd(k), notice = rd(k, c.notificationReadings), o = notice && (!screen || notice.seenAt > screen.seenAt) ? notice : screen;
+        const screen = c.latest?.[k] || rd(k), notice = rd(k, c.notificationReadings), o = notice && (!screen || notice.seenAt > screen.seenAt) ? notice : screen;
         if (!o) return "";
         newest = Math.max(newest, o.seenAt);
         // minutes keep running after the screen was read: show them as they are now
@@ -1416,7 +1627,7 @@ function paint() {
       }).join("");
       if (items) cells += `<div class="kvh">${name}</div><div class="kv">${items}</div>`;
     }
-    const texts = Object.entries(c.texts || {}).map(([k, o]) => `<div title="Seen ${new Date(o.seenAt).toLocaleString()}"><small>${{loopMode: "Mode", trendText: "Trend"}[k] || k}</small><b>${esc(o.value)}</b></div>`).join("");
+    const texts = Object.entries(c.latestTexts || c.texts || {}).map(([k, o]) => `<div title="Seen ${new Date(o.seenAt).toLocaleString()}"><small>${{loopMode: "Mode", trendText: "Trend"}[k] || k}</small><b>${esc(o.value)}</b></div>`).join("");
     const values = (cells || texts) ? '<section data-settings="Connections"><h2>Pump &amp; sensor</h2>' + (texts ? `<div class="kv">${texts}</div>` : "") + cells + (newest ? `<small style="display:block;color:var(--muted);padding:8px 0">Newest value ${ago(newest)}. Hold a value to see when it was read.</small>` : "") + '</section>' : "";
     // ---- 4. what was typed and what the graph shows ----
     const name = {meal: "Meal", correction: "Correction", hypoTreatment: "Low treatment", slowMeal: "Long meal"};
@@ -1429,7 +1640,7 @@ function paint() {
       const st = s.typing ? "typing now" : s.confirmed ? "given" : "not seen as given";
       return row((name[s.kind] || s.kind) + " · " + t(s.start), [st, extra, s.corrections ? s.corrections + " change" + (s.corrections > 1 ? "s" : "") : ""].filter(Boolean).join(" · "), esc(parts.join(" · ")));
     }).join("");
-    const ins = rd("insulinToday")?.value;
+    const ins = (c.latest?.insulinToday || rd("insulinToday"))?.value;
     if (e && e.sessions?.length) today += row("Typed today", e.count ? e.count + " given: " + e.patientUnitsToday.toFixed(2) + " U" + (ins != null ? " of " + ins + " U" : "") + (e.addedByPatientToday ? " · " + sign(Math.round(e.addedByPatientToday * 20) / 20) + " U added over CamAPS" : "") : "Nothing given yet today") + sess;
     if (w && (w.chart || w.status)) {
       const now = Date.now(), seg = w.chart?.delivered?.find(s => s.start <= now && now < s.end);
@@ -1482,15 +1693,19 @@ function paint() {
   if (draft) $("#ownDraft")?.replaceWith(draft);
   if (hoursDraft && hoursDraft.querySelector("#hoursKey").value === hoursKey) $("#hoursEditor").replaceWith(hoursDraft);
   if (lookDraft && lookDraft.querySelector("#lookKey").value === lookKey) $("#lookEditor").replaceWith(lookDraft);
-  if (v != null && previousReading !== undefined && previousReading !== v) $("#app .val").classList.add("new-reading");
+  if (v != null && previousReading !== undefined && previousReading !== v) $("#app .now").classList.add("new-reading");
   previousReading = v;
+  // the arrow turns from where it was
+  const arr = $("#app .arr"); if (arr) { const to = +arr.dataset.to; if (arrowWas !== null && arrowWas !== to) { arr.getBoundingClientRect(); arr.style.transform = `rotate(${to}deg)`; } arrowWas = to; } else arrowWas = null;
+  document.querySelectorAll("#app section[data-settings] > h2").forEach((h) => { const x = SECT[h.textContent.trim()]; if (x) h.insertAdjacentHTML("afterbegin", icon(...x)); });
+  relight();
   showSettingsGroup(settingsGroup);
   wire();
   restoreTapFeedback();
   if (/downloading|installing/.test(up.state)) setTimeout(paint, 800);
 }
 function showSettingsGroup(name) {
-  settingsGroup = name;
+  settingsGroup = name; document.body.dataset.group = name;
   document.querySelectorAll("[data-settings]").forEach(s => { s.hidden = s.dataset.settings !== name; });
   document.querySelectorAll("[data-settings-group]").forEach(b => {
     b.setAttribute("aria-pressed", String(b.dataset.settingsGroup === name));
@@ -1523,6 +1738,8 @@ function wire() {
   if ($("#camapsBlackout")) $("#camapsBlackout").onchange = e => G.camapsBlackout(e.target.checked);
   if ($("#camapsTrips")) $("#camapsTrips").onchange = e => G.camapsTrips(e.target.checked);
   if ($("#camapsKeep")) $("#camapsKeep").onchange = e => G.camapsKeep(e.target.checked);
+  if ($("#fxOn")) $("#fxOn").onchange = e => { FX.on = e.target.checked; try { localStorage.setItem("gluFx", FX.on ? "1" : "0"); } catch {} fx("on"); };
+  document.querySelectorAll("[data-wake]").forEach(b => (b.onclick = () => G.peerWake()));
   on("camLog", () => showSheet("What it did", (S.camapsScreen?.log || []).map(([t, x]) => [new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), esc(x)]), "Newest first, since Gluco last started."));
   document.querySelectorAll("[data-own-look]").forEach((b) => (b.onclick = () => { lookKey = "custom_" + b.dataset.ownLook; const d = $("#lookEditor"); if (d) delete d.dataset.edited; paint(); setTimeout(() => { if (typeof showSettingsGroup === "function") showSettingsGroup("Alarms"); $("#lookEditor")?.scrollIntoView({ block: "start" }); }, 50); }));
   on("captureChart", () => G.captureChart()); on("clearChart", () => G.clearChart());
@@ -1643,10 +1860,10 @@ function wire() {
   document.querySelectorAll("[data-spare-close]").forEach((b) => { b.onclick = () => { b.disabled = true; G.spareClose(b.dataset.spareClose); setTimeout(paint, 2000); }; });
   on("spareCloseAll", () => { $("#spareCloseAll").disabled = true; G.spareCloseAll(); setTimeout(paint, 4000); });
   on("spareNotesNow", () => { G.spareNotesNow && G.spareNotesNow(); });
-  on("peerOutsideSave", () => { G.peerOutside($("#peerOutside").value); setTimeout(paint, 300); }); on("check", () => { G.checkUpdate(); setTimeout(paint, 2500); });
+  on("peerOutsideSave", () => { G.peerOutside($("#peerOutside").value); setTimeout(paint, 300); }); on("check", () => { checking = true; G.checkUpdate(); setTimeout(() => window.paintSoft(), 6000); });
   document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => G.ask(b.dataset.ask)));
 }
-const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button)");
+const restoreTapFeedback = bindTapFeedback($("#app"), "button:not(.seg button, .glu-groups button)");
 // the spare phone's notifications and CamAPS message box (SpareNotes.kt): each with Close when it can be closed from here
 function spareNotesRow() {
   let list = []; try { list = JSON.parse(G.spareNotes ? G.spareNotes() : "[]"); } catch (e) {}
@@ -1664,7 +1881,9 @@ function paintUpdate() {
 }
 setInterval(() => { if ($("#upd") && !document.hidden) { read(); paintUpdate(); } }, 1000);
 window.paint = paint;
-window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint(); };   // from the app (a message, coming back): not under someone typing
+let checking = false;
+window.paintSoft = () => { if (!(typeof typing === "function" && typing())) paint();
+  if (checking) { checking = false; read(); const u = S.update || {}; if (u.note) note(u.note, "bad"); else note(u.latest ? "Version " + u.latest + " is ready" : "Gluco is up to date"); } };   // from the app (a message, coming back): not under someone typing
 addEventListener("resize", () => paint());
 // not while a level is being typed in (it would be wiped)
 // never redraw under someone typing: a text box with the focus would lose what was typed
