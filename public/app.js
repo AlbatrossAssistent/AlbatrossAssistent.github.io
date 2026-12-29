@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-28.1";
+const APP_VERSION = "2026-12-29.1";
 const WHATS_NEW = [
+  ["2026-12-29.1", ["Moonbase Shortcuts 1.9: screens, pop-ups and the live chip move, colours follow your values, folders fold and the app is more colourful, with small sounds. New triggers, such as an alarm that rings, is stopped or put off. The AI answers sooner, can read more when you allow it, and keeps earlier talks. More values from Gluco arrive, and a page says why one is empty"]],
   ["2026-12-28.1", ["More colour and feedback: every tool has its own colour, messages show whether something worked, and presses light up. Short sounds too, with their own switch in Settings → Appearance → Sounds and feedback", "Moonbase Ski 1.17: a new main screen, also when you take out the phone, with top speed, average, runs, length, your last runs and glucose. Nicer maps, piste numbers that are easy to read, and a voice you can choose"]],
   ["2026-12-27.4", ["Moonbase Shortcuts 1.7.3: tap any part in the picture of a screen to change it, also on a screen the AI just made"]],
   ["2026-12-27.3", ["Moonbase Shortcuts 1.7.2: a new icon, a dark bolt on yellow, so you can tell it from Moonbase on the home screen"]],
