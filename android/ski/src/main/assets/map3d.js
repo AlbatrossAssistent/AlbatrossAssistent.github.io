@@ -118,7 +118,7 @@ const shapeOf = (() => {
 class Map3D {
   constructor(canvas, labels, o = {}) {
     T.ColorManagement.enabled = false;
-    this.cv = canvas; this.lb = labels; this.o = o; this.light = !!o.light; this.C = this.light ? THEME.light : THEME.dark; this.onTap = o.onTap;
+    canvas.parentElement.style.isolation = "isolate"; /* the labels stay below every button and card, whatever their own order */ this.cv = canvas; this.lb = labels; this.o = o; this.light = !!o.light; this.C = this.light ? THEME.light : THEME.dark; this.onTap = o.onTap;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     r.autoClear = false; r.outputColorSpace = T.LinearSRGBColorSpace; r.setClearColor(this.C.sky); r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); HAZE.c.value.set(...rgb(this.C.sky));
     this.cam = new T.PerspectiveCamera(38, 1, 10, 60000); this.scene = new T.Scene(); this.lines = new Set(); this.track = null;
@@ -575,8 +575,14 @@ class Map3D {
   relabel(list) { const had = new Set(list); for (const l of this.labels) if (!had.has(l) && l.el) { l.el.remove(); l.el = null; l.on = false; } this.labels = list.sort((a, b) => b.w - a.w); this.laid = 0; }
   /** where a label is in the world */
   spot(l, v) { if (this.gOn && l.lat != null) return this.onGlobe(l.lat, l.lon, 4, v); if (l.ch) return v.set(l.ch.ox + l.x0 * l.ch.sx, l.g + l.up * this.s, l.ch.oz - l.y0); const p = this.P.xy(l.lat, l.lon); return v.set(p[0], (this.ground(l.lat, l.lon) || 0) + l.up, -p[1]); }
+  /** where buttons and cards lie over the map: [left, top, right, bottom] on it */
+  covers() {
+    const st = this.cv.parentElement, o = st.getBoundingClientRect(), out = [];
+    for (const box of st.parentElement ? st.parentElement.children : []) if (box !== st) for (const e of box.children) { const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - o.left - 4, r.top - o.top - 4, r.right - o.left + 4, r.bottom - o.top + 4]); }
+    return out;
+  }
   layLabels() {
-    const d = this.at.dist, done = [], v = new T.Vector3(), q = new T.Vector3(), G = this.gOn, cam = G ? this.gcam : this.cam, eye = cam.position, max = this.flat ? (d > 7000 ? 34 : 50) : d > 14000 ? 13 : d > 7000 ? 14 : 34, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
+    const d = this.at.dist, done = this.covers(), v = new T.Vector3(), q = new T.Vector3(), G = this.gOn, cam = G ? this.gcam : this.cam, eye = cam.position, max = this.flat ? (d > 7000 ? 34 : 50) : d > 14000 ? 13 : d > 7000 ? 14 : 34, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
     // from far away the ski areas, the big ones first; a wide region's name only while it fits on the screen
     const areas = d > 6500 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500)) : [], rows = (d > 13500 ? areas : this.labels.concat(areas.slice(0, 5))), now = new Set(rows);
     for (const l of this.up || []) if (!now.has(l) && l.el) { l.on = false; l.el.classList.remove("on"); }
@@ -584,7 +590,7 @@ class Map3D {
       let show = n < max && (!l.near || d < (this.flat && l.nearF || l.near));
       if (show) {
         this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
-        if (q.z > 1 || (G ? v.dot(eye) < ER * ER * 1.001 : far > d * 3 + 30000) || y < 60 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (y < 190 && x + Math.min(170, l.t.length * 6.4 + 26) / 2 > this.W - 66) || (!G && !this.flat && d < 60000 && this.hides(eye, v))) show = false;
+        if (q.z > 1 || (G ? v.dot(eye) < ER * ER * 1.001 : far > d * 3 + 30000) || y < 30 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (!G && !this.flat && d < 60000 && this.hides(eye, v))) show = false;
         else { const w = l.sign ? 26 + Math.max(0, l.t.length - 2) * 8 : Math.min(170, l.t.length * 6.4 + 26), b = l.sign ? [x - w / 2 - 3, y - 16, x + w / 2 + 3, y + 16] : [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((e) => b[0] < e[2] && b[2] > e[0] && b[1] < e[3] && b[3] > e[1])) show = false; else { done.push(b); n++; } }
       }
       if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; if (l.hex != null) e.style.setProperty("--c", css(l.hex)); this.lb.append(e); l.el = e; }
