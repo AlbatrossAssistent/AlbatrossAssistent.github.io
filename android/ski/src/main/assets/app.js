@@ -25,13 +25,13 @@ const IC = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>', gear: '<svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>',
 };
 
-// pistes often only have a number
-const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Piste " + n : n);
+// slopes often only have a number
+const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Slope " + n : n);
 
 // ---------- the map's data: on the phone (World.kt), or piece by piece over the internet ----------
 const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, rest: 157, lifts: 11 };
 const cache = new Map(); let cacheOf = "";
-/** pieces of lifts and pistes (tools/ski-data.js) by their names; null = they can't be had now */
+/** pieces of lifts and slopes (tools/ski-data.js) by their names; null = they can't be had now */
 async function pieces(names) {
   if (cacheOf !== pack("lifts").at) { cache.clear(); cacheOf = pack("lifts").at; }
   const one = (n) => { let p = cache.get(n); cache.delete(n); if (!p) { p = fetch("net/piece/" + n).then((r) => { if (r.ok) return r.json(); if (r.status === 404) return null; throw 0; }); p.catch(() => cache.delete(n)); } cache.set(n, p); return p; };
@@ -51,7 +51,7 @@ function fine(i, j) {
   if (!t) { t = { p: groundOf(k).then((b) => Ground.decode(2, new Uint8Array(b))).then((g) => (t.g = g)) }; t.p.catch(() => tiles.delete(k)); } tiles.set(k, t); while (tiles.size > 60) tiles.delete(tiles.keys().next().value); return t;
 }
 let around = null;
-/** the lifts, pistes and restaurants along a day's track, and the height of the ground there: {m, height}, or null without data */
+/** the lifts, slopes and restaurants along a day's track, and the height of the ground there: {m, height}, or null without data */
 async function along(fixes) {
   const every = Math.max(1, fixes.length / 4000 | 0), track = fixes.filter((f, i) => i % every === 0 || i === fixes.length - 1).map((f) => [f.lat, f.lon]), at = Area.squares(track), key = at.size + "/" + [...at].pop() + "/" + track[0] + "/" + JSON.stringify([pack("lifts").at, pack("alps").here, pack("rest").here]);
   if (around && around.key === key) return around;
@@ -80,7 +80,7 @@ function packRow(k, name, idle, o = {}) {
 function packsHtml() {
   const at = pack("lifts").at, d = at && new Date(at + "T12:00").toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }), old = U.areas.reduce((a, q) => a + q.bytes, 0);
   return '<div id="packs">' + packRow("alps", "The Alps", "Downloads by itself over Wi-Fi, " + MB.alps + " MB") + packRow("rest", "All other ski areas of the world", MB.rest + " MB. Without it those mountains need internet")
-    + packRow("lifts", "Lifts, pistes and restaurants", "Downloads by itself over Wi-Fi, " + MB.lifts + " MB", { more: ", from " + d })
+    + packRow("lifts", "Lifts, slopes and restaurants", "Downloads by itself over Wi-Fi, " + MB.lifts + " MB", { more: ", from " + d })
     + (U.areas.length ? `<div class="row"><div>Old maps<small>${U.areas.length === 1 ? "1 map" : U.areas.length + " maps"}, ${(old / 1e6).toFixed(0)} MB. The joined map replaces them</small></div><button class="sm bad" data-drop="old">${U.delA === "old" ? "Sure?" : "Delete"}</button></div>` : "") + "</div>";
 }
 
@@ -109,7 +109,7 @@ function sum(x) { const s = x.d.stats; return Object.assign({ ver: VER, size: x.
 const COLOURS = [["novice", "Green"], ["easy", "Blue"], ["intermediate", "Red"], ["advanced", "Black"], ["other", "Unknown"]];
 const dk = (d) => (d === "expert" || d === "extreme" || d === "freeride" ? "advanced" : COLOURS.some((c) => c[0] === d) ? d : "other");
 const runName = (r) => (r && r.names && r.names.length ? r.names.map(piste).join(", ") : "");
-/** a day's records: where the top speed was, the longest and steepest runs, metres up by lift, the pistes and lifts by name */
+/** a day's records: where the top speed was, the longest and steepest runs, metres up by lift, the slopes and lifts by name */
 function more(x) {
   const s = x.d.stats, D = x.d.D, runs = x.d.segs.filter((q) => q.type === "run"), lifts = x.d.segs.filter((q) => q.type === "lift");
   const best = (f) => runs.reduce((m, r) => (!m || f(r) > f(m) ? r : m), null), one = (r, v) => r && { v, name: runName(r), t: r.t0, diff: dk(r.diff) };
@@ -122,7 +122,7 @@ function more(x) {
 }
 const rec = (k, v, sub, attr) => `<${attr ? "button" : "div"} class="row"${attr ? " " + attr : ""}><div><b>${k}</b>${sub ? `<small>${sub}</small>` : ""}</div><div class="n">${v}</div></${attr ? "button" : "div"}>`;
 const wh = (a) => esc(a.filter(Boolean).join(" · "));
-/** km on each colour of piste, as a bar */
+/** km on each colour of slope, as a bar */
 function colours(diff) {
   const all = COLOURS.map(([k, n]) => [k, n, diff[k] || 0]).filter((c) => c[2] > 0), tot = all.reduce((a, c) => a + c[2], 0); if (!tot) return "";
   return `<div class="split">${all.map((c) => `<i class="${c[0]}" style="flex:${c[2].toFixed(0)}"></i>`).join("")}</div><div class="leg">${all.map((c) => `<div><i class="${c[0]}"></i>${c[1]}<b>${txt(far(c[2]))}</b></div>`).join("")}</div>`;
@@ -136,7 +136,7 @@ function dayRecords(x) {
     + (m.quick ? rec("Fastest run on average", kmh(m.quick.v) + " " + su(), wh([m.quick.name, "at " + clock(m.quick.t)])) : "")
     + rec("Average speed on skis", kmh(m.avg) + " " + su(), "without walking and standing")
     + (m.up ? rec("Up by lift", txt(high(m.up))) : "") + (m.queue >= 60 ? rec("Waiting at lifts", mins(m.queue)) : "") + (m.low ? rec("Lowest point", txt(high(m.low))) : "")
-    + (Object.keys(m.diff).length ? `<h2>Pistes by colour</h2>` + colours(m.diff) : "");
+    + (Object.keys(m.diff).length ? `<h2>Slopes by colour</h2>` + colours(m.diff) : "");
 }
 /** everything ever recorded */
 function allTime(days) {
@@ -151,9 +151,9 @@ function allTime(days) {
     + rec("Top speed", kmh(fast.sum.max) + " " + su(), wh([fast.sum.maxName, fast.sum.name, day(fast)]), on(fast))
     + rec("Biggest day", txt(high(big.sum.drop)), wh([big.sum.name, day(big)]), on(big)) + rec("Longest day", txt(far(farD.sum.far)), wh([farD.sum.name, day(farD)]), on(farD))
     + rec("Most runs in a day", String(many.sum.runs), wh([many.sum.name, day(many)]), on(many)) + (long ? rec("Longest run", txt(far(long.r.v)), wh([long.r.name, long.d.sum.name, day(long.d)]), on(long.d)) : "")
-    + (lift ? rec("Most ridden lift", lift[1] + (lift[1] === 1 ? " ride" : " rides"), esc(lift[0])) : "") + (run ? rec("Favourite piste", run[1] + (run[1] === 1 ? " run" : " runs"), esc(piste(run[0]))) : "")
+    + (lift ? rec("Most ridden lift", lift[1] + (lift[1] === 1 ? " ride" : " rides"), esc(lift[0])) : "") + (run ? rec("Favourite slope", run[1] + (run[1] === 1 ? " run" : " runs"), esc(piste(run[0]))) : "")
     + (add("queue") >= 60 ? rec("Waiting at lifts", mins(add("queue"))) : "") + (add("food") >= 60 ? rec("Time in restaurants", mins(add("food"))) : "")
-    + `</div>` + (Object.keys(diff).length ? `<h2>Pistes by colour</h2>` + colours(diff) : "");
+    + `</div>` + (Object.keys(diff).length ? `<h2>Slopes by colour</h2>` + colours(diff) : "");
 }
 let busyLive = false, liveAt = 0, liveGap = 4000;
 async function live(force) {
@@ -302,7 +302,7 @@ function need3d() {
   }); flat(pf("flat") === "1"); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
   return map;
 }
-/** the 2D map (painted like a piste map, from above) or the 3D one; the button names the other */
+/** the 2D map (painted like a slope map, from above) or the 3D one; the button names the other */
 function flat(on) { map.setFlat(on); const b = $("#flatBtn"); b.textContent = on ? "3D" : "2D"; b.setAttribute("aria-label", on ? "3D map" : "2D map"); }
 /** the view that shows a whole ski area */
 function frameOf(a) {
@@ -376,7 +376,7 @@ function startPlay() {
   play = requestAnimationFrame(f);
 }
 
-// ---------- the way somewhere: on pistes and lifts (route.js, on the phone), by car or bus when online ----------
+// ---------- the way somewhere: on slopes and lifts (route.js, on the phone), by car or bus when online ----------
 const LEVELS = [["novice", "Green"], ["easy", "Blue"], ["intermediate", "Red"], ["advanced", "Black"]];
 /** where the phone is, when it knows it from the last quarter of an hour */
 const myPlace = () => { const s = U.st; return s.lat && Date.now() / 1000 - (s.t || 0) < 900 ? { lat: s.lat, lon: s.lon, name: "Where I am", me: true } : null; };
@@ -401,20 +401,20 @@ async function plan() {
 /** the way on skis at the level chosen; when there is none, at the easiest level that has one */
 function ski(r) {
   r.res = null; r.used = null;
-  // at the level chosen; when there is no such way, harder pistes only where there is no other way, as little as possible
+  // at the level chosen; when there is no such way, harder slopes only where there is no other way, as little as possible
   if (r.g) { r.res = Route.find(r.g, r.start, r.goal, r.level) || Route.find(r.g, r.start, r.goal, r.level, true); if (r.res) r.used = Math.max(r.level, ...r.res.steps.filter((s) => s.kind === "run").map((s) => s.level)); }
   r.none = !r.res;
 }
-/** the pistes harder than chosen on a way: "300 m red" */
+/** the slopes harder than chosen on a way: "300 m red" */
 const harder = (s) => { const lv = U.route.level, m = new Map(); for (const t of s.steps) if (t.kind === "run" && t.level > lv) m.set(t.level, (m.get(t.level) || 0) + t.len); return [...m].sort((a, b) => a[0] - b[0]).map(([l, x]) => far(x) + " " + LEVELS[l][1].toLowerCase()).join(", "); };
 const COLOUR = { novice: "green", easy: "blue", intermediate: "red", advanced: "black", expert: "black", extreme: "black", freeride: "ski route" };
 /** what the voice says for a step */
 function sayStep(t, lv) {
-  // as somebody next to you would say it: "Take the Gratbahn chairlift.", "Take piste 12, the red one."
+  // as somebody next to you would say it: "Take the Gratbahn chairlift.", "Take slope 12, the red one."
   if (t.kind === "lift") { const k = (KINDS[t.type] || "lift").toLowerCase(); return "Take the " + (t.name ? t.name + (/bahn|lift|gondel|télé|gondola|express/i.test(t.name) && t.type !== "chair_lift" ? "" : " " + k) : k) + (t.down ? " down" : "") + "."; }
   if (t.kind === "run") {
     const c = COLOUR[t.diff] || "", n = t.name || t.ref || "", no = /^\d+[a-z]?$/i.test(n);
-    return (c === "ski route" ? "Take the ski route" + (n ? " " + n : "") : !n ? "Take the " + (c ? c + " " : "") + "piste" : "Take " + (no ? "piste " + n : n) + (c ? ", the " + c + (no ? " one" : " piste") : "")) + "." + (t.level > lv ? " Careful, there's no easier way here." : "");
+    return (c === "ski route" ? "Take the ski route" + (n ? " " + n : "") : !n ? "Take the " + (c ? c + " " : "") + "slope" : "Take " + (no ? "slope " + n : n) + (c ? ", the " + c + (no ? " one" : " slope") : "")) + "." + (t.level > lv ? " Careful, there's no easier way here." : "");
   }
   return "Walk about " + Math.max(10, Math.round(t.len / 10) * 10) + " metres.";
 }
@@ -432,7 +432,7 @@ function drawRoute(frame) {
 function unline(s, k = 6) { const out = []; let i = 0, a = 0, b = 0, f = 10 ** k; const one = () => { let v = 0, sh = 0, c; do { c = s.charCodeAt(i++) - 63; v |= (c & 31) << sh; sh += 5; } while (c >= 32 && i < s.length); return v & 1 ? ~(v >> 1) : v >> 1; }; while (i < s.length) { a += one(); b += one(); out.push([a / f, b / f]); } return out; }
 const CAR = 25, PARK = 300, ROAD = 300;      // metres a second guessed before the routing answers; seconds to park and get to the lift; how far from a road the car may start or end
 const ll = (p) => p.lat.toFixed(5) + "," + p.lon.toFixed(5);
-/** the pistes and lifts around one place, and their valleys */
+/** the slopes and lifts around one place, and their valleys */
 async function areaOf(p) {
   const m = .05, box = [p.lat - m, p.lon - m * 1.5, p.lat + m, p.lon + m * 1.5], list = await pieces(Area.pieceNames(...box)); if (!list) return null;
   const P = Area.proj(p.lat, p.lon), h = map ? (x, y) => map.ground(...P.ll(x, y)) : null, g = Route.graph(Area.within(list, box), P, h);
@@ -477,7 +477,7 @@ const MODE = { BUS: "Bus", COACH: "Coach", TRAM: "Tram", SUBWAY: "Metro", RAIL: 
 /** the steps of a way on skis, one row each */
 const rows = (steps) => steps.map((t) =>
         t.kind === "lift" ? `<div><span><i class="d" style="background:${Map3D.colour(t.type, light)}"></i>${esc(t.name || KINDS[t.type] || "Lift")}${t.down ? " (down)" : ""}</span><small>${mins(t.secs)}</small></div>`
-        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Piste")}${U.route && t.level > U.route.level ? ' <small class="warn">no easier way</small>' : ""}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("");
+        : t.kind === "run" ? `<div><span><i class="d ${esc(t.diff)}"></i>${esc(piste(t.name || t.ref) || "Slope")}${U.route && t.level > U.route.level ? ' <small class="warn">no easier way</small>' : ""}</span><small>${txt(far(t.len))}</small></div>` : `<div><span>Walk</span><small>${txt(far(t.len))}</small></div>`).join("");
 /** the bus and train ways, up to three */
 const busRows = (r) => `<div class="steps">${r.bus.map((t, i) => `<div style="display:block"><b>${clock(t.start)}–${clock(t.end)}</b> <small>${mins(t.secs)}${t.changes ? " · " + t.changes + (t.changes === 1 ? " change" : " changes") : ""}</small><br><small style="white-space:normal">${t.legs.filter((l) => l.mode !== "WALK").map((l) => esc((MODE[l.mode] || "Bus") + (l.name ? " " + l.name : "") + " " + clock(l.start) + " " + l.from + " → " + l.to)).join("<br>")}</small></div>`).join("")}</div>`;
 const needs = (lv) => (U.route && lv > U.route.level ? ` · <span class="warn">needs ${LEVELS[lv][1].toLowerCase()}</span>` : "");
@@ -491,14 +491,14 @@ function paintRoute() {
     if (r.busy) h += '<p style="margin-top:10px">Finding the way</p>';
     else if (r.show === "ski" && r.res) {
       const s = r.res, hd = harder(s), nv = U.nav && U.nav.on;
-      h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on pistes and lifts${hd ? ` · <span class="warn">${esc(hd)}, no easier way</span>` : ""}</p>`;
+      h += `<p style="margin-top:10px"><b>${mins(s.secs)}</b> · ${txt(far(s.len))} on slopes and lifts${hd ? ` · <span class="warn">${esc(hd)}, no easier way</span>` : ""}</p>`;
       if (api.navStart) h += nv ? `<div class="note" style="margin-top:8px">${esc(U.nav.said || "Guiding you by voice")}</div><div class="chips rt"><button class="sm" data-a="navstop">Stop the voice</button></div>` : '<div class="chips rt"><button class="sm on" data-a="navgo">Guide me by voice</button></div>';
       h += `<div class="steps">${rows(s.steps)}</div>`;
     } else if (r.show === "car" && r.car) {
       const L = r.leg; h += `<p style="margin-top:10px"><b>${mins(r.car.secs)}</b> · ${txt(far(r.car.len))} by car, without traffic${L ? needs(L.lv) : ""}</p>`;
       if (L) h += `<div class="steps">${L.skiA ? rows(L.skiA.steps) : ""}<div><span>Car to ${esc(L.y.self ? r.to.name : L.y.name)}</span><small>${mins(r.car.drive)}</small></div>${L.skiB ? `<div><span>Park, to the lift</span><small>${mins(PARK)}</small></div>` + rows(L.skiB.steps) : ""}</div>`;
     } else if (r.show === "bus" && r.bus && r.bus.length) { const L = r.leg; h += (L && L.skiA ? `<p style="margin-top:10px">On skis to ${esc(L.x.name)}, ${mins(L.skiA.secs)}${needs(L.lv)}</p>` : "") + busRows(r) + (L && L.skiB ? `<p style="margin-top:6px">Then from ${esc(L.y.name)} on skis and lifts, ${mins(L.skiB.secs)}:</p><div class="steps">${rows(L.skiB.steps)}</div>` : ""); }
-    else h += `<p style="margin-top:10px">${r.none ? (r.g ? "Pistes and lifts don't connect these." : "Too far apart for pistes and lifts.") : ""} ${U.st.online ? (r.wait ? "Asking for car and bus routes." : r.car === false && r.bus === false ? "No car or bus route found." : "") : "Car and bus routes need the internet."}</p>`;
+    else h += `<p style="margin-top:10px">${r.none ? (r.g ? "Slopes and lifts don't connect these." : "Too far apart for slopes and lifts.") : ""} ${U.st.online ? (r.wait ? "Asking for car and bus routes." : r.car === false && r.bus === false ? "No car or bus route found." : "") : "Car and bus routes need the internet."}</p>`;
     if (r.car || (r.bus && r.bus.length)) h += `<div class="src">Car: FOSSGIS routing on © OpenStreetMap. Bus and train: Transitous (<a href="https://transitous.org/sources/">sources</a>). Only the places where the car or bus starts and ends are sent.</div>`;
   }
   h = `<div>${h}</div>`; if (U.cardRoute !== h || !c.firstChild) { U.cardRoute = h; c.innerHTML = h; }
@@ -510,7 +510,7 @@ function areasSheet() {
   U.sheet = "areas";
   sheet(`<header><b>Ski areas</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><form class="find"><input id="q" placeholder="Search a ski area or village" autocomplete="off" enterkeyhint="search"><button>Search</button></form><div id="hits">${hitsHtml()}</div>
   <button class="go soft" data-a="here" style="margin-top:16px">Go to where I am</button><h2>On the map</h2><div class="key"><span><i class="d" style="background:${Map3D.colour("", light)}"></i>Lifts</span>${[["novice", "Beginner"], ["easy", "Easy"], ["intermediate", "Medium"], ["advanced", "Difficult"], ["freeride", "Ski routes"]].map(([k, n]) => `<span><i class="d" style="background:${Map3D.runColour(k, light)}${k === "advanced" && !light ? ";box-shadow:0 0 0 1.5px #eee" : ""}"></i>${n}</span>`).join("")}</div><h2>On this phone</h2>${packsHtml()}
-  <div class="foot">Lifts, pistes and restaurants © OpenStreetMap contributors (ODbL), lifts and pistes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Searching a village asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
+  <div class="foot">Lifts, slopes and restaurants © OpenStreetMap contributors (ODbL), lifts and slopes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Searching a village asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
   $("#sheet form").onsubmit = async (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (!q) return; $("#q").blur(); find(q); };
 }
 /** ski areas from our own list first; places (villages) after them, for a ski area without a name */
@@ -537,16 +537,16 @@ function breakSheet() {
 }
 /** starting by itself (Auto.kt): the "auto" setting is "08:30-16:30", or "off:" and the times it had */
 const startTimes = () => (/(\d\d:\d\d)-(\d\d:\d\d)$/.exec(pf("auto")) || [0, "08:00", "17:00"]).slice(1), startOn = () => pf("auto") === "" || /^\d\d:\d\d-\d\d:\d\d$/.test(pf("auto"));
-const startText = () => startOn() ? "Near a lift or piste between " + startTimes().join(" and ") : "Off";
+const startText = () => startOn() ? "Near a lift or slope between " + startTimes().join(" and ") : "Off";
 function startSheet() {
   U.sheet = "starts"; const [a, b] = startTimes(), on = startOn(), st = ask("auto") || {}, set = (v) => `data-start="${v}"`;
   sheet(`<header><b>Start by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
-  <div class="row" style="margin-top:8px"><div>Start by itself<small>As soon as you are near a lift or a piste</small></div><button class="sm ${on ? "on" : ""}" ${set("on")}>On</button><button class="sm ${on ? "" : "on"}" ${set("off")}>Off</button></div>
+  <div class="row" style="margin-top:8px"><div>Start by itself<small>As soon as you are near a lift or a slope</small></div><button class="sm ${on ? "on" : ""}" ${set("on")}>On</button><button class="sm ${on ? "" : "on"}" ${set("off")}>Off</button></div>
   <div class="row"><div>From<small>The phone only looks between these times</small></div><input class="sm time" id="stA" type="time" value="${esc(a)}" aria-label="From"></div>
   <div class="row"><div>Until</div><input class="sm time" id="stB" type="time" value="${esc(b)}" aria-label="Until"></div>
   ${on && !st.background ? `<div class="row"><div>Location all the time<small>Android lets Moonbase Ski start only with the location allowed "all the time"</small></div><button class="sm" data-a="allowauto">Allow</button></div>` : ""}
   ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
-  <div class="foot">Between these times the phone looks where it is every 2 minutes near the slopes and every 10 minutes away from them (so the battery lasts), with the map that is on the phone, and at once when another app asks for the position. Within about 60 m of a lift or a piste today's recording begins, with a short tune. Once a day, and not after you recorded today already.</div>`);
+  <div class="foot">Between these times the phone looks where it is every 2 minutes near the slopes and every 10 minutes away from them (so the battery lasts), with the map that is on the phone, and at once when another app asks for the position. Within about 60 m of a lift or a slope today's recording begins, with a short tune. Once a day, and not after you recorded today already.</div>`);
   const t = () => { const x = $("#stA").value, y = $("#stB").value; if (/^\d\d:\d\d$/.test(x) && /^\d\d:\d\d$/.test(y) && x < y) { api.setPref("auto", (startOn() ? "" : "off:") + x + "-" + y); startSheet(); paint(); } };
   $("#stA").onchange = t; $("#stB").onchange = t;
 }
@@ -554,7 +554,7 @@ function autoSheet() {
   U.sheet = "auto"; const on = (k, v, t) => `<button class="sm ${(k === "still" ? still() : pf(k)) === v ? "on" : ""}" data-set="${k}" data-val="${v}">${t}</button>`, sw = (k) => on(k, "1", "On") + (pf(k) === "1" ? on(k, "0", "Off") : `<button class="sm on" data-set="${k}" data-val="0">Off</button>`);
   sheet(`<header><b>Finish by itself</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
   <div class="row" style="margin-top:8px"><div>At a time<small>When the lifts close, for example</small></div><input class="sm time" id="atT" type="time" value="${esc(pf("at"))}" aria-label="Time"><button class="sm ${pf("at") ? "" : "on"}" data-set="at" data-val="">Off</button></div>
-  <div class="row"><div>When I leave the ski area<small>8 minutes after you left its lifts and pistes, by bus or car too. What came after doesn't count</small></div><button class="sm ${pf("leave") !== "0" ? "on" : ""}" data-set="leave" data-val="1">On</button><button class="sm ${pf("leave") === "0" ? "on" : ""}" data-set="leave" data-val="0">Off</button></div>
+  <div class="row"><div>When I leave the ski area<small>8 minutes after you left its lifts and slopes, by bus or car too. What came after doesn't count</small></div><button class="sm ${pf("leave") !== "0" ? "on" : ""}" data-set="leave" data-val="1">On</button><button class="sm ${pf("leave") === "0" ? "on" : ""}" data-set="leave" data-val="0">Off</button></div>
   <div class="row"><div>When the battery is low<small>At 10 %, so the phone lasts until you are home</small></div>${sw("battery")}</div>
   <div class="row col"><div>Without moving for<small>A long lunch is fine: a break you take with the button never ends the day before 4 hours</small></div><div class="chips">${[["60", "1 h"], ["120", "2 h"], ["240", "4 h"]].map(([v, t]) => on("still", v, t)).join("")}</div></div>`);
   $("#atT").onchange = (e) => { if (/^\d\d:\d\d$/.test(e.target.value)) { api.setPref("at", e.target.value); autoSheet(); paint(); } };
@@ -564,7 +564,7 @@ function setSheet() {
   sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
   <div class="row"><div>Sounds<small>A short tune when the day begins, and one for a new top speed on the next lift or stop</small></div><button class="sm ${pf("sounds") !== "0" ? "on" : ""}" data-set="sounds" data-val="1">On</button><button class="sm ${pf("sounds") === "0" ? "on" : ""}" data-set="sounds" data-val="0">Off</button></div>
   <div class="row"><div>New top speed</div><button class="sm ${pf("tone") !== "fanfare" ? "on" : ""}" data-set="tone" data-val="">Message tone</button><button class="sm ${pf("tone") === "fanfare" ? "on" : ""}" data-set="tone" data-val="fanfare">Fanfare</button></div>
-  <div class="row"><div>Tones for buttons<small>A soft tone when you press something and when it worked</small></div><button class="sm ${pf("taps") !== "0" ? "on" : ""}" data-set="taps" data-val="1">On</button><button class="sm ${pf("taps") === "0" ? "on" : ""}" data-set="taps" data-val="0">Off</button></div>
+  <div class="row"><div>Button sounds<small>Tap one to hear it</small></div>${[["click", "Click"], ["wood", "Wood"], ["soft", "Soft"], ["0", "Off"]].map(([k, n]) => `<button class="sm ${(["wood", "soft", "0"].includes(pf("taps")) ? pf("taps") : "click") === k ? "on" : ""}" data-set="taps" data-val="${k}">${n}</button>`).join("")}</div>
   ${api.frontOk ? `<div class="row"><div>When I take out the phone<small>${pf("front") !== "0" && !api.frontOk() ? "Android has to allow it: full screen notifications" : "While recording, your day shows over the lock screen until you tap it away. Glucose too, for anyone who sees the phone"}</small></div>${pf("front") !== "0" && !api.frontOk() ? '<button class="sm" data-a="frontallow">Allow</button>' : '<button class="sm" data-a="fronttest">Look</button>'}<button class="sm ${pf("front") !== "0" ? "on" : ""}" data-set="front" data-val="1">On</button><button class="sm ${pf("front") === "0" ? "on" : ""}" data-set="front" data-val="0">Off</button></div>` : ""}
   ${api.voices ? '<button class="row" data-a="voice"><div>Voice<small>Choose who guides you</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>' : ""}
   ${api.hear ? `<div class="row"><div>Listen<small>Plays one now, also with the sounds off</small></div><button class="sm" data-hear="start">Start</button><button class="sm" data-hear="message">Message</button><button class="sm" data-hear="fanfare">Fanfare</button></div>` : ""}
@@ -589,7 +589,7 @@ function voiceSheet() {
 
 // ---------- Settings > Test: the sounds, the voice, starting and finishing by itself, and every trigger of Moonbase Shortcuts ----------
 const TESTS = [["start", "A day begins"], ["end", "The day is finished"], ["break", "Break (button)"], ["goon", "On after a break"], ["run", "A run begins"], ["lift", "A lift ride begins"], ["top", "New top speed"], ["still", "Standing still"],
-  ["lifton", "On a lift"], ["liftoff", "Off a lift"], ["summit", "Top of a lift"], ["queue", "Waiting at a lift"], ["pisteon", "Onto a piste"], ["pisteoff", "Off a piste"], ["newpiste", "A new piste"], ["hut", "At a hut"], ["hutoff", "Leaving a hut"],
+  ["lifton", "On a lift"], ["liftoff", "Off a lift"], ["summit", "Top of a lift"], ["queue", "Waiting at a lift"], ["pisteon", "Onto a slope"], ["pisteoff", "Off a slope"], ["newpiste", "A new slope"], ["hut", "At a hut"], ["hutoff", "Leaving a hut"],
   ["fast", "Fast on a run"], ["clock", "Last lift soon"], ["fall", "Sudden stop"]];
 /** a made-up event that passes every limit a shortcut may have set (from 0 to very much) */
 const testEvent = (k) => ({ on: k, from: "0", to: k === "clock" ? "1440" : k === "still" || k === "queue" ? "600" : "999999", name: "Test", piste: "medium", kind: "restaurant", height: "2300", down: "12", runs: "3", lifts: "4", top: "72", drop: "1200", test: "1" });
@@ -603,9 +603,9 @@ function checkLines(c) {
   if (c.done) o.push("Today was recorded already: it starts only once a day");
   if (c.recording) o.push("A day is being recorded now");
   if (c.acc == null) o.push("The phone didn't find where it is" + (c.error ? " (" + c.error + ")" : ""));
-  else if (!c.lines || c.m < 0) o.push("No lifts or pistes on the map around you");
+  else if (!c.lines || c.m < 0) o.push("No lifts or slopes on the map around you");
   else {
-    o.push(`${dist(c.m)} from the ${c.kind === "lift" ? "lift" : "piste"}${c.name ? " " + c.name : ""}${c.area ? " (" + c.area + ")" : ""}, position ±${Math.round(c.acc)} m`);
+    o.push(`${dist(c.m)} from the ${c.kind === "lift" ? "lift" : "slope"}${c.name ? " " + c.name : ""}${c.area ? " (" + c.area + ")" : ""}, position ±${Math.round(c.acc)} m`);
     o.push(c.close ? "Near enough: it would start here" : "Not near enough: it starts within about 60 m");
     o.push("Finish when leaving: " + (!c.leave ? "off" : c.m < 200 ? "on, and you are in the ski area" : "on, and you are away from the slopes: while recording it would finish after 8 minutes like this"));
   }
@@ -679,7 +679,7 @@ async function act(a) {
   else if (a === "check") { api.checkUpdate(); setTimeout(() => { tick(); if (U.sheet === "set") setSheet(); }, 2500); } else if (a === "update") { api.update(); setTimeout(tick, 500); }
 }
 document.addEventListener("click", (e) => {
-  if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset; if (!d.hear && !d.voice && d.a !== "tvoice" && d.a !== "start") Fx.play(d.set || d.start ? (d.val === "0" || d.start === "off" ? "off" : "on") : "tap");
+  if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset; if (!d.hear && !d.voice && d.a !== "tvoice" && d.a !== "start" && d.set !== "taps") Fx.play(d.set || d.start ? (d.val === "0" || d.start === "off" ? "off" : "on") : "tap");
   if (d.v) { if (d.v !== "map" || !U.day) U.day = null; return go(d.v); }
   if (b.id === "areaBtn") { if (U.day) return go("log"); U.found = null; return areasSheet(); }
   if (b.id === "flatBtn") { if (map) { flat(!map.flat); api.setPref("flat", map.flat ? "1" : "0"); } return; }
@@ -689,7 +689,7 @@ document.addEventListener("click", (e) => {
   if (d.break) { Fx.say("Break started", "break"); api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.hear) { if (api.hear) api.hear(d.hear); return; }
   if (d.test) { const n = (TESTS.find((x) => x[0] === d.test) || [0, d.test])[1]; U.sent = api.testEvent(JSON.stringify(testEvent(d.test))) ? `Sent “${n}” to Moonbase Shortcuts.` : "Moonbase Shortcuts didn't take it. Is version 1.8 or newer on this phone?"; return testSheet(); }
-  if (d.set) { api.setPref(d.set, d.val); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
+  if (d.set) { api.setPref(d.set, d.val); if (d.set === "taps") Fx.play("ok"); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
   if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
   if (d.a) return void act(d.a); if (d.day) return void openDay(d.day);

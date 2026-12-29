@@ -162,7 +162,7 @@ class FrontActivity : Activity() {
         for (k in 0 until minOf(most, l.length())) { val r = l.getJSONObject(k)
             runs.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7))
                 addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(r.optString("diff"))); setStroke(dp(1), 0x99FFFFFF.toInt()) } }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
-                addView(text(16f).apply { text = r.optString("name").ifEmpty { "Run ${r.optInt("no")}" }.let { n -> if (n.matches(Regex("\\d+[a-z]?"))) "Piste $n" else n }; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(text(16f).apply { text = r.optString("name").ifEmpty { "Run ${r.optInt("no")}" }.let { n -> if (n.matches(Regex("\\d+[a-z]?"))) "Slope $n" else n }; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(text(16f, soft).apply { text = "${far(r.optDouble("far", 0.0))} $fu"; setPadding(dp(10), 0, dp(14), 0) }); addView(text(16f, bold = true).apply { text = "${v(r.optDouble("top", 0.0))} $su" }) }) }
         sugar.visibility = if (g == null) View.GONE else View.VISIBLE
         if (g != null) {

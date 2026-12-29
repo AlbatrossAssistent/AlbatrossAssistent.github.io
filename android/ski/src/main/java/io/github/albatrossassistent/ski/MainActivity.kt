@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun nav(): String = Nav.json()
         // Settings > Test
         @JavascriptInterface fun testEvent(json: String): Boolean = Link.test(c, json)
-        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the Gratbahn chairlift. In about 150 metres, take piste 12, the red one.") }
+        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the Gratbahn chairlift. In about 150 metres, take slope 12, the red one.") }
         @JavascriptInterface fun voices(): String = Voice.list(c).toString()
         @JavascriptInterface fun voiceSettings() { ui.post { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } } }
         @JavascriptInterface fun sugar(): String = Sugar.now(c)?.toString() ?: ""
@@ -268,7 +268,7 @@ class MainActivity : Activity() {
             return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; "png" -> "image/png"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
-            // lifts and pistes: from the phone's own copy of the world
+            // lifts and slopes: from the phone's own copy of the world
             if (p.size == 3 && p[1] == "piece" && World.lifts.here(c)) return World.lifts.get(c, p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404)
             if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (p[2] == "index") "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             return web(u, p)
@@ -304,8 +304,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "world.png")
-        /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "world.png")
+        /** lifts and slopes of the world in pieces, made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val TIME = Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""")

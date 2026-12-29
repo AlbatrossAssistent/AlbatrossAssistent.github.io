@@ -1,25 +1,13 @@
 "use strict";
-// How Moonbase feels: small sounds, a colour that spreads from where you press, coloured messages, and a short buzz on phones.
+// How Moonbase feels: small sounds (struck.js: clicks and knocks, not notes), a colour that spreads from where you press, coloured messages, and a short buzz on phones.
 // Everything is made here (no sound files). The switches are in Settings → Appearance → Sounds and feedback; each device keeps its
 // own choice. The sounds go through AudioContext, so they follow the speakers chosen in Input & Output (sound.js, loaded before).
 (() => {
-const KEY = "burrow.feel", BASE = { sounds: true, volume: 60, buzz: true };
+const KEY = "burrow.feel", BASE = { sounds: true, kind: "click", volume: 60, buzz: true };
 let cfg = BASE;
 try { cfg = { ...BASE, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
 
-// [start (s), frequency (Hz), length (s), loudness, glide to (Hz)]: a soft mallet, like a small marimba
-const TUNES = {
-  tap: [[0, 740, .05, .28]],
-  on: [[0, 587, .07, .4], [.06, 880, .13, .45]],
-  off: [[0, 740, .07, .4], [.06, 494, .13, .4]],
-  open: [[0, 523, .08, .32], [.05, 784, .14, .34]],
-  send: [[0, 392, .16, .42, 880]],
-  ok: [[0, 784, .09, .45], [.08, 1175, .24, .5]],
-  bad: [[0, 330, .13, .55], [.12, 247, .26, .55]],
-  done: [[0, 523, .16, .42], [.1, 659, .18, .42], [.2, 988, .42, .46]],
-  note: [[0, 988, .2, .45], [.13, 1319, .4, .42]],
-};
 const BUZZ = { tap: 8, on: 12, off: 8, ok: 14, bad: [30, 50, 30], send: 12 };
 let ctx = null, idle = 0, last = { name: "", at: -1e9 };
 const now = () => performance.now();
@@ -31,14 +19,7 @@ function ring(name) {
   if (!ctx || ctx.state === "closed") ctx = new AC();
   const c = ctx, start = () => {
     if (c.state !== "running") return;                     // the browser wants a press first: stay silent, never play it late
-    const t0 = c.currentTime + .005, out = c.createGain(), soft = c.createBiquadFilter();
-    soft.type = "lowpass"; soft.frequency.value = 4200; out.gain.value = Math.pow(cfg.volume / 100, 1.6) * .34; out.connect(soft).connect(c.destination);
-    for (const [at, f, len, loud, to] of TUNES[name]) for (const [k, part] of [[1, 1], [3.93, .13]]) {
-      const o = c.createOscillator(), g = c.createGain(), t = t0 + at, e = t + len / (k > 1 ? 2.5 : 1);
-      o.frequency.setValueAtTime(f * k, t); if (to) o.frequency.exponentialRampToValueAtTime(to * k, e);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * part, t + .006); g.gain.exponentialRampToValueAtTime(.0004, e + .04);
-      o.connect(g).connect(out); o.start(t); o.stop(e + .06);
-    }
+    const out = c.createGain(); out.gain.value = Math.pow(cfg.volume / 100, 1.6) * .75; out.connect(c.destination); Struck.play(c, out, name, cfg.kind);
     clearTimeout(idle); idle = setTimeout(() => { if (ctx === c && c.state === "running") c.suspend().catch(() => {}); }, 2500);
   };
   if (c.state === "running") return start();
@@ -46,7 +27,7 @@ function ring(name) {
 }
 /** always: also with the sounds off (the Listen button) */
 function play(name, always) {
-  if (!TUNES[name]) return;
+  if (!Struck.has(name)) return;
   if (!always) {
     if (quiet()) return;
     const gap = now() - last.at;
@@ -107,12 +88,13 @@ function busy(on) {
 function paint() {
   const s = document.querySelector("#feelSounds"); if (!s) return;
   const v = document.querySelector("#feelVolume"), b = document.querySelector("#feelBuzz");
-  s.checked = cfg.sounds; v.value = cfg.volume; v.disabled = !cfg.sounds; v.nextElementSibling.textContent = cfg.volume + "%"; b.checked = cfg.buzz;
+  s.checked = cfg.sounds; const k = document.querySelector("#feelKind"); k.value = Struck.kinds.includes(cfg.kind) ? cfg.kind : "click"; k.disabled = !cfg.sounds; v.value = cfg.volume; v.disabled = !cfg.sounds; v.nextElementSibling.textContent = cfg.volume + "%"; b.checked = cfg.buzz;
   b.closest("label").hidden = !navigator.vibrate || !matchMedia("(pointer: coarse)").matches;
 }
 function wire() {
   const $ = (q) => document.querySelector(q); if (!$("#feelSounds")) return;
   $("#feelSounds").onchange = (e) => { cfg = { ...cfg, sounds: e.target.checked }; save(); paint(); if (cfg.sounds) play("on", true); };
+  $("#feelKind").onchange = (e) => { cfg = { ...cfg, kind: e.target.value }; save(); play("ok", true); };
   $("#feelVolume").oninput = (e) => { cfg = { ...cfg, volume: Number(e.target.value) }; save(); paint(); };
   $("#feelVolume").onchange = () => play("ok", true);
   $("#feelBuzz").onchange = (e) => { cfg = { ...cfg, buzz: e.target.checked }; save(); };

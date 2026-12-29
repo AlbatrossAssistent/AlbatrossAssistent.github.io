@@ -58,6 +58,9 @@ class AiTest {
         fun fit(t: String, e: Map<String, String>) = Fits.ok(JSONObject(t), "ski", e)
         val s = mapOf("on" to "still", "from" to "0", "to" to "6")
         assertTrue(fit("""{"t":"ski","what":"stop"}""", s)); assertFalse(fit("""{"t":"ski","what":"longstop"}""", s)); assertTrue(fit("""{"t":"ski","what":"longstop","long":6}""", s)); assertFalse(fit("""{"t":"ski","what":"stop","mins":7}""", s))
+        // Moonbase Ski says "Slope 12" since 1.17.1; shortcuts made before look for "Piste 12", and an older Ski still says it
+        for (want in listOf("Piste 12", "slope 12", "12")) for (got in listOf("Slope 12", "Piste 12")) assertTrue(want, fit("""{"t":"ski","what":"pisteon","name":"$want"}""", mapOf("on" to "pisteon", "name" to got)))
+        assertFalse(fit("""{"t":"ski","what":"pisteon","name":"Piste 7"}""", mapOf("on" to "pisteon", "name" to "Slope 12")))
         val p = mapOf("on" to "pisteon", "name" to "Talabfahrt 1", "piste" to SkiDay.level("advanced")); assertEquals("difficult", p["piste"])
         assertTrue(fit("""{"t":"ski","what":"pisteon"}""", p)); assertTrue(fit("""{"t":"ski","what":"pisteon","piste":"difficult","name":"tal"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteon","piste":"easy"}""", p)); assertFalse(fit("""{"t":"ski","what":"pisteoff"}""", p))
         assertTrue(fit("""{"t":"ski","what":"lifton","name":"grat"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))); assertFalse(fit("""{"t":"ski","what":"lifton","name":"Idalp"}""", mapOf("on" to "lifton", "name" to "Gratbahn"))) }

@@ -105,8 +105,8 @@ class Today {
 }
 
 /**
- * Where somebody is now: on a lift, on a piste (diff: its difficulty) or at a hut (diff: restaurant, hut...). Pure, for the tests. A
- * change counts once it is seen twice in a row, so that the edge of a piste doesn't go on and off.
+ * Where somebody is now: on a lift, on a slope (diff: its difficulty) or at a hut (diff: restaurant, hut...). Pure, for the tests. A
+ * change counts once it is seen twice in a row, so that the edge of a slope doesn't go on and off.
  */
 class Spot {
     var now: JSONObject? = null; private set
@@ -125,7 +125,7 @@ class Spot {
     }
 }
 
-/** the pistes skied on this phone ever (their map ids), for "a piste I have never skied" */
+/** the slopes skied on this phone ever (their map ids), for "a slope I have never skied" */
 object Skied {
     private var ids: HashSet<String>? = null
     /** true when it is new */
@@ -171,7 +171,7 @@ object Link {
     /** what the screen shows when the phone is taken out (Front.kt): the day and its last runs, the newest first */
     @Synchronized fun board(c: Context): JSONObject {
         val j = state(c); val t = day(c); if (t == null) return j.put("doing", "No runs yet today")
-        val at = spot.now?.takeIf { j.optBoolean("on") && !j.optBoolean("break") }; val n = at?.optString("name").orEmpty().let { if (it.matches(Regex("\\d+[a-z]?"))) "Piste $it" else it }
+        val at = spot.now?.takeIf { j.optBoolean("on") && !j.optBoolean("break") }; val n = at?.optString("name").orEmpty().let { if (it.matches(Regex("\\d+[a-z]?"))) "Slope $it" else it }
         if (!j.optBoolean("exact")) j.put("runs", t.rides.size); j.put("avg", t.avg).put("skied", t.skied).put("rides", JSONArray().also { a -> t.rides.takeLast(5).reversed().forEach { r -> a.put(JSONObject().put("no", r.no).put("from", r.from).put("top", r.top).put("far", r.far).put("drop", r.drop).put("name", r.name).put("diff", r.diff)) } })
         return j.put("doing", if (j.optBoolean("break")) "Taking a break" else if (n.isNotEmpty()) (if (at?.optString("kind") == "lift") "On $n" else n) else if (t.going == "lift") "On a lift" else if (t.going == "run") "On a run" else "Your day on skis")
     }
@@ -198,7 +198,7 @@ object Link {
     }
     private var waitLift = ""; private var stopsSeen = 0; private var falls = 0
     @Volatile private var far: Pair<Double, Long>? = null
-    /** metres from the nearest lift or piste, a moment ago; null when the map doesn't know */
+    /** metres from the nearest lift or slope, a moment ago; null when the map doesn't know */
     fun slopeDistance(): Double? = far?.takeIf { System.currentTimeMillis() - it.second < 90_000 }?.first
     /** on a lift now: the map says so, or the height goes up */
     fun riding(): Boolean = synchronized(this) { spot.now?.optString("kind") == "lift" } || today.going == "lift"

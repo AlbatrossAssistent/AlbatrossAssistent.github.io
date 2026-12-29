@@ -15,7 +15,7 @@ import kotlin.math.min
 
 /**
  * Guiding by voice along a way on skis (the page works it out with route.js and hands over the plan): the points of the way and, for each
- * lift or piste, where it begins on it and what to say. Pure, for the tests: take() gets a position and answers with what to say, or null.
+ * lift or slope, where it begins on it and what to say. Pure, for the tests: take() gets a position and answers with what to say, or null.
  * A step is said when it begins, and 150 m before; off the way it says so (once in two minutes); near the end it says that you are there.
  */
 class Guide(plan: JSONObject) {
@@ -36,7 +36,7 @@ class Guide(plan: JSONObject) {
         cum = DoubleArray(la.size); for (i in 1 until la.size) cum[i] = cum[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1])
     }
     val total get() = cum.lastOrNull() ?: 0.0
-    /** metres along the way to the nearest point on it, from a little behind to far ahead (lifts and pistes lie next to each other), and how far off */
+    /** metres along the way to the nearest point on it, from a little behind to far ahead (lifts and slopes lie next to each other), and how far off */
     private fun where(px: Double, py: Double): Pair<Double, Double> {
         var best = Double.MAX_VALUE; var at = done
         for (pass in 0..1) {

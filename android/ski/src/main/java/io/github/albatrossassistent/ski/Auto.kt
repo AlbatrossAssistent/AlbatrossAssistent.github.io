@@ -35,7 +35,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/** The lifts and pistes of the map pieces around a point, enough to tell whether somebody is on one. Pure, for the tests. */
+/** The lifts and slopes of the map pieces around a point, enough to tell whether somebody is on one. Pure, for the tests. */
 class Slopes(pieces: List<JSONObject>) {
     class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "", val id: String = "")
     class Hit(val kind: String, val name: String, val area: String, val m: Double, val diff: String = "", val id: String = "")
@@ -51,7 +51,7 @@ class Slopes(pieces: List<JSONObject>) {
         }
     }
     private fun line(q: JSONArray?, least: Int = 4): List<DoubleArray>? { if (q == null || q.length() < least) return null; var a = 0L; var b = 0L; val g = ArrayList<DoubleArray>(); var i = 0; while (i + 1 < q.length()) { a += q.optLong(i); b += q.optLong(i + 1); g += doubleArrayOf(a / 1e5, b / 1e5); i += 2 }; return g }
-    /** the nearest lift and the nearest piste, metres from the point; the ski area: that of the nearest lift within 3 km */
+    /** the nearest lift and the nearest slope, metres from the point; the ski area: that of the nearest lift within 3 km */
     fun near(lat: Double, lon: Double): List<Hit> {
         val ky = 111195.0; val kx = ky * cos(Math.toRadians(lat)); var lift: Hit? = null; var run: Hit? = null; var area = ""; var ad = 3000.0
         for (l in lines) {
@@ -95,7 +95,7 @@ class Slopes(pieces: List<JSONObject>) {
 
 /**
  * Starting by itself: between two times of the day ("auto" setting, "08:30-16:30") the phone looks where it is every few minutes, and on
- * a lift or a piste (within 60 m) the day's recording begins; positions other apps ask for make it look at once. Once a day at most, and not on a day that was
+ * a lift or a slope (within 60 m) the day's recording begins; positions other apps ask for make it look at once. Once a day at most, and not on a day that was
  * recorded already. Android lets it start only with the location allowed all the time.
  */
 object Auto {
@@ -108,7 +108,7 @@ object Auto {
         val (a, b) = window(s) ?: return null; val m = now.hour * 60 + now.minute; val day = now.toLocalDate().atStartOfDay(now.zone)
         return when { m < a -> day.plusMinutes(a.toLong()); m < b -> now.plusMinutes(if (near) 2 else 10); else -> day.plusDays(1).plusMinutes(a.toLong()) }
     }
-    /** on a lift or piste: closer than the position is sure, and never further than 40 m */
+    /** on a lift or slope: closer than the position is sure, and never further than 40 m */
     fun on(h: Slopes.Hit?, acc: Double) = h != null && acc < 60 && h.m < max(20.0, min(40.0, acc))
 
     fun background(c: Context) = Build.VERSION.SDK_INT < 29 || c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -147,19 +147,19 @@ object Auto {
             val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0
             val h = Slopes(Slopes.names(l.latitude, l.longitude).mapNotNull { piece(c, it) }).near(l.latitude, l.longitude).firstOrNull()
             near = h != null && h.m < 3000; p.edit().putBoolean("autoNear", near).apply()
-            if (!close(h, acc)) { note(c, "Looked at ${hm(n)}: " + if (h == null) "no lifts or pistes nearby" else "${far(h.m)} to the nearest lift or piste"); return }
+            if (!close(h, acc)) { note(c, "Looked at ${hm(n)}: " + if (h == null) "no lifts or slopes nearby" else "${far(h.m)} to the nearest lift or slope"); return }
             p.edit().putString("autoDay", today).apply()
-            val what = (if (h!!.kind == "lift") "at " else "at the piste ") + h.name.ifEmpty { if (h.kind == "lift") "a lift" else "" }.trim()
+            val what = (if (h!!.kind == "lift") "at " else "at the slope ") + h.name.ifEmpty { if (h.kind == "lift") "a lift" else "" }.trim()
             try { Recorder.start(c, true); note(c, "Started by itself " + what.trim() + " at " + hm(n)) }
             catch (e: Exception) { refused(c, what) }                                    // Android didn't let it: a tap does
         } finally { schedule(c, near) }
     }
-    /** near enough to a lift or piste to begin: 60 m, or as far as the position may be wrong up to 100 m */
+    /** near enough to a lift or slope to begin: 60 m, or as far as the position may be wrong up to 100 m */
     fun close(h: Slopes.Hit?, acc: Double) = h != null && acc < 100 && h.m < max(60.0, min(100.0, acc))
     private fun hm(n: ZonedDateTime) = "%02d:%02d".format(n.hour, n.minute)
     private fun far(m: Double) = if (m < 1000) "${(m / 10).toInt() * 10} m" else "%.1f km".format(m / 1000)
     /** Android didn't let the recording start from the background: one tap on the notification does */
-    fun refused(c: Context, what: String = "near a lift or piste") { Days.prefs(c).edit().remove("autoDay").apply(); note(c, "Android didn't let it start in the background, so it asked with a notification"); ask(c, what) }
+    fun refused(c: Context, what: String = "near a lift or slope") { Days.prefs(c).edit().remove("autoDay").apply(); note(c, "Android didn't let it start in the background, so it asked with a notification"); ask(c, what) }
     /** a position another app asked for: near the slopes, look properly at once (an alarm, so that Android lets it start) */
     fun heard(c: Context, l: Location) {
         val (a, b) = window(pref(c)) ?: return; val n = ZonedDateTime.now(); val m = n.hour * 60 + n.minute; if (m !in a until b) return
@@ -223,7 +223,7 @@ object Auto {
         }
         JSONObject(f.readText())
     }.getOrNull()
-    /** for Moonbase Shortcuts: the ski area here, and whether this is a lift or a piste */
+    /** for Moonbase Shortcuts: the ski area here, and whether this is a lift or a slope */
     fun here(c: Context, lat: Double, lon: Double, acc: Double): JSONObject {
         val hits = Slopes(Slopes.names(lat, lon).mapNotNull { piece(c, it) }).near(lat, lon); val h = hits.firstOrNull(); val o = JSONObject()
         o.put("area", if (h != null && h.m < 1500) h.area else "").put("on", if (on(h, acc)) h!!.kind else "").put("name", if (on(h, acc)) h!!.name else ""); return o

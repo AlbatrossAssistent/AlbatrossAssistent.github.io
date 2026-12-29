@@ -55,7 +55,7 @@ class SkiDay(val j: JSONObject) {
         val SPOTS = ON.values + OFF.values
         /** what the steps get with the newer events */
         fun more(what: String, a: String, b: String, s: SkiDay): Map<String, String> = when (what) {
-            "summit" -> mapOf("name" to a, "height" to b); "newpiste" -> mapOf("name" to a, "piste" to level(b)); "queue" -> mapOf("name" to s.j.optString("waitLift"), "mins" to b)
+            "summit" -> mapOf("name" to a, "height" to b); "newpiste" -> mapOf("name" to a, "piste" to level(b), "slope" to level(b)); "queue" -> mapOf("name" to s.j.optString("waitLift"), "mins" to b)
             "clock" -> mapOf("down" to "${s.j.optInt("down")}"); "fast" -> mapOf("speed" to b); else -> emptyMap() }
         /** a piste's difficulty as the trigger names it */
         fun level(d: String) = when (d) { "novice" -> "beginner"; "easy" -> "easy"; "intermediate" -> "medium"; "advanced", "expert", "extreme" -> "difficult"; "freeride" -> "route"; else -> "" }
@@ -81,7 +81,7 @@ object Ski {
     @Synchronized fun look(c: Context, s: SkiDay? = now(c)) {
         if (s == null) return; got = System.currentTimeMillis() to s
         val p = Engine.prefs(); val old = p.getString("ski", null)?.let { SkiDay(JSONObject(it)) }; p.edit().putString("ski", s.j.toString()).commit()
-        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b) + (if (what in SkiDay.SPOTS) mapOf("name" to a, "piste" to if (what.startsWith("piste")) SkiDay.level(b) else "", "kind" to if (what.startsWith("hut")) b else "") else emptyMap()) + SkiDay.more(what, a, b, s) + mapOf("runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
+        if (old != null) for ((what, a, b) in SkiDay.news(old, s)) Engine.event("ski", mapOf("on" to what, "from" to a, "to" to b) + (if (what in SkiDay.SPOTS) mapOf("name" to a, "piste" to if (what.startsWith("piste")) SkiDay.level(b) else "", "slope" to if (what.startsWith("piste")) SkiDay.level(b) else "", "kind" to if (what.startsWith("hut")) b else "") else emptyMap()) + SkiDay.more(what, a, b, s) + mapOf("runs" to s.value("ski_runs"), "lifts" to s.value("ski_lifts"), "top" to s.value("ski_top"), "drop" to s.value("ski_drop")))
         States.ski(s) { start(c, it) }; if (Home.shows(c, SkiDay.WORDS)) Home.refresh(c)
     }
     fun act(c: Context, s: JSONObject, run: Run, open: (Intent) -> Unit) {

@@ -221,6 +221,6 @@ test("the main screen: top speed first, then average, runs and length, the last 
   const files = /FILES = setOf\(([^)]*)\)/.exec(kt)[1]; for (const [, f] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(files.includes(`"${f}"`), f + " is served");
   const say = new Function("KINDS", "COLOUR", app.slice(app.indexOf("function sayStep("), app.indexOf("/** the plan for the voice")) + "return sayStep;")({ chair_lift: "Chairlift", gondola: "Gondola" }, { easy: "blue", intermediate: "red", freeride: "ski route" });
   assert.equal(say({ kind: "lift", type: "chair_lift", name: "Gratbahn" }, 1), "Take the Gratbahn chairlift."); assert.equal(say({ kind: "lift", type: "gondola", name: "Silvrettabahn", down: true }, 1), "Take the Silvrettabahn down.");
-  assert.equal(say({ kind: "run", diff: "intermediate", ref: "12", level: 2 }, 2), "Take piste 12, the red one."); assert.equal(say({ kind: "run", diff: "easy", name: "Talabfahrt", level: 1 }, 1), "Take Talabfahrt, the blue piste.");
-  assert.equal(say({ kind: "run", diff: "intermediate", level: 2 }, 1), "Take the red piste. Careful, there's no easier way here."); assert.equal(say({ kind: "walk", len: 84 }, 1), "Walk about 80 metres.");
+  assert.equal(say({ kind: "run", diff: "intermediate", ref: "12", level: 2 }, 2), "Take slope 12, the red one."); assert.equal(say({ kind: "run", diff: "easy", name: "Talabfahrt", level: 1 }, 1), "Take Talabfahrt, the blue slope.");
+  assert.equal(say({ kind: "run", diff: "intermediate", level: 2 }, 1), "Take the red slope. Careful, there's no easier way here."); assert.equal(say({ kind: "walk", len: 84 }, 1), "Walk about 80 metres.");
 });

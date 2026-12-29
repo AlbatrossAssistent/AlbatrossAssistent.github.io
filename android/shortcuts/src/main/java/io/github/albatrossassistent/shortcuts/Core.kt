@@ -436,8 +436,9 @@ object Fits {
             "ski" -> t.optString("what", "start").let { w ->
                 // a test from Moonbase Ski passes every name and colour; numbers go from 0 to very much, past every limit
                 val any = e["test"] == "1"
+                fun slope(n: String) = Regex("\\b(piste|slope)(?= ?\\d)", RegexOption.IGNORE_CASE).replace(n, "slope")      // "Piste 12" in a shortcut made before 1.9.1
                 fun cross(l: Double) = (e["from"]?.toDoubleOrNull() ?: 0.0) < l && (e["to"]?.toDoubleOrNull() ?: 0.0) >= l
-                fun named() = any || word(t.optString("name"), e["name"])
+                fun named() = any || word(slope(t.optString("name")), slope(e["name"] ?: ""))
                 fun colour() = any || t.optString("piste", "any").let { it == "any" || it == "" || it == e["piste"] }
                 when (w) {
                     "stop", "longstop" -> e["on"] == "still" && cross(if (w == "stop") t.optDouble("mins", 5.0) else t.optDouble("long", 30.0))

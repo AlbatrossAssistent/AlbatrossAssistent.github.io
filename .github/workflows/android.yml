@@ -35,7 +35,7 @@ jobs:
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/albatross.p12"; echo "ALB_KEYSTORE=$RUNNER_TEMP/albatross.p12" >> "$GITHUB_ENV"; echo "have=1" >> "$GITHUB_OUTPUT";
           else echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is built with the debug key and not published."; fi
       - name: Test Moonbase Ski's and Moonbase Shortcuts' pages
-        run: node --test test/ski.js test/shortcuts-app.js
+        run: node --test test/struck.js test/ski.js test/shortcuts-app.js
       - name: Build the APK
         working-directory: android
         env:
