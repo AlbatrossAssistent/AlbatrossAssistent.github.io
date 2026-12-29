@@ -164,17 +164,22 @@ class FrontActivity : Activity() {
     private lateinit var where: TextView; private lateinit var top: TextView
     private val vals = ArrayList<TextView>(); private lateinit var runs: LinearLayout; private lateinit var runsTitle: TextView
     private lateinit var sugar: LinearLayout; private lateinit var sugarV: TextView; private lateinit var sugarAge: TextView
-    private val soft = 0xFF9DB4CF.toInt()
+    // the calm look (C:/Burrow/Design/RULES.md), light or dark as the phone is
+    private val dark get() = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    private fun c(light: Long, night: Long) = (if (dark) night else light).toInt()
+    private val bg get() = c(0xFFF2F2F7, 0xFF000000); private val group get() = c(0xFFFFFFFF, 0xFF1C1C1E); private val fg get() = c(0xFF000000, 0xFFFFFFFF); private val soft get() = c(0xFF6C6C70, 0xFF98989F)
     /** only opened from the settings, to see how it looks */
     private val test get() = intent.getBooleanExtra("test", false)
 
     private fun dp(v: Number) = (v.toFloat() * resources.displayMetrics.density).roundToInt()
-    private fun text(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size); setTextColor(color); typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL); fontFeatureSettings = "tnum"; includeFontPadding = false }
-    private fun line() = View(this).apply { setBackgroundColor(0x24FFFFFF); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) }
-    private fun row(name: String): TextView {
-        val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(11), 0, dp(11)) }
-        r.addView(text(17f, soft).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f)); val v = text(30f, bold = true); r.addView(v); page.addView(r); page.addView(line()); return v
+    private fun text(size: Float, color: Int = fg, bold: Boolean = false) = TextView(this).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, size * resources.displayMetrics.density * resources.configuration.fontScale.coerceIn(.85f, 1.25f)); setTextColor(color); typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL); fontFeatureSettings = "tnum"; includeFontPadding = false }
+    private fun line(left: Int) = View(this).apply { setBackgroundColor(c(0x2E3C3C43, 0x99545458)); layoutParams = LinearLayout.LayoutParams(-1, maxOf(1, dp(.7f))).apply { marginStart = dp(left) } }
+    /** a group: rows on white with round corners */
+    private fun box(gap: Int) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(group) }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(gap) } }
+    private fun row(g: LinearLayout, name: String): TextView {
+        val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(46); setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        if (g.childCount > 0) g.addView(line(16)); r.addView(text(17f).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f)); val v = text(17f, soft); r.addView(v); g.addView(r); return v
     }
     private lateinit var page: LinearLayout
 
@@ -183,25 +188,25 @@ class FrontActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true) else @Suppress("DEPRECATION") window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         Front.gone(this)
         page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(26), dp(30), dp(26), dp(20))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF0F3F73.toInt(), 0xFF0A2545.toInt(), 0xFF071426.toInt()))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(30), dp(16), dp(20)); setBackgroundColor(bg)
             setOnClickListener { finish() }; contentDescription = "Your day on skis. Tap to close"
         }
-        where = text(16f, soft).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }; page.addView(where)
-        page.addView(text(17f, 0xFFFFC46B.toInt(), true).apply { text = "Top speed"; setPadding(0, dp(24), 0, 0) })
-        top = text(108f, bold = true).apply { letterSpacing = -.04f; maxLines = 1 }; page.addView(top); page.addView(View(this), LinearLayout.LayoutParams(-1, dp(12))); page.addView(line())
-        for (n in listOf("Average speed", "Runs", "Length")) vals += row(n)
-        runsTitle = text(14f, soft, true).apply { text = "Last runs"; setPadding(0, dp(20), 0, dp(4)) }; page.addView(runsTitle)
-        runs = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; page.addView(runs)
+        page.addView(text(34f).apply { text = "Today"; typeface = Typeface.create("sans-serif", Typeface.BOLD); letterSpacing = -.02f; setPadding(dp(4), 0, dp(4), 0) })
+        where = text(16f, soft).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(4), dp(3), dp(4), 0) }; page.addView(where)
+        page.addView(text(16f, soft, true).apply { text = "Top speed"; setPadding(dp(4), dp(18), dp(4), 0) })
+        top = text(92f, bold = true).apply { letterSpacing = -.045f; maxLines = 1; setPadding(dp(1), 0, 0, 0) }; page.addView(top)
+        val g = box(8); for (n in listOf("Average", "Runs", "Length")) vals += row(g, n); page.addView(g)
+        runsTitle = text(20f, bold = true).apply { text = "Last runs"; setPadding(dp(4), dp(20), dp(4), 0) }; page.addView(runsTitle)
+        runs = box(8); page.addView(runs)
+        sugar = box(8).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(58); setPadding(dp(16), dp(8), dp(16), dp(8)); visibility = View.GONE }
+        sugar.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(text(17f).apply { text = "Glucose" }); sugarAge = text(14f, soft).apply { setPadding(0, dp(3), dp(8), 0) }; addView(sugarAge) }, LinearLayout.LayoutParams(0, -2, 1f))
+        sugarV = text(17f, bold = true); sugar.addView(sugarV); page.addView(sugar)
         page.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        sugar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(13), dp(18), dp(13)); background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0x1FFFFFFF) }; visibility = View.GONE }
-        sugar.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(text(16f, bold = true).apply { text = "Glucose" }); sugarAge = text(13f, soft).apply { setPadding(0, dp(3), 0, 0) }; addView(sugarAge) }, LinearLayout.LayoutParams(0, -2, 1f))
-        sugarV = text(30f, bold = true); sugar.addView(sugarV); page.addView(sugar)
         page.addView(text(13f, soft).apply { text = "Tap to close"; gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }, LinearLayout.LayoutParams(-1, -2))
         setContentView(page)
-        @Suppress("DEPRECATION") run { window.statusBarColor = 0xFF0F3F73.toInt(); window.navigationBarColor = 0xFF071426.toInt() }
-        if (Build.VERSION.SDK_INT >= 30) page.setOnApplyWindowInsetsListener { v, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(dp(26) + s.left, dp(18) + s.top, dp(26) + s.right, dp(14) + s.bottom); i }
-        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(0, 24)
+        @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg }
+        if (Build.VERSION.SDK_INT >= 30) page.setOnApplyWindowInsetsListener { v, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(dp(16) + s.left, dp(14) + s.top, dp(16) + s.right, dp(14) + s.bottom); i }
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(if (dark) 0 else 24, 24)
     }
     override fun onNewIntent(i: Intent?) { super.onNewIntent(i); if (i != null) intent = i; Front.gone(this) }
     override fun onResume() { super.onResume(); seen = true; again.run() }
@@ -222,21 +227,23 @@ class FrontActivity : Activity() {
         fun v(x: Double) = (x * (if (mph) 2.23694 else 3.6)).roundToInt().toString()
         fun far(m: Double) = String.format(Locale.US, "%.1f", m / (if (mph) 1609.34 else 1000.0))
         val fu = if (mph) "mi" else "km"
-        where.text = b.optString("doing"); top.text = unit(v(b.optDouble("top", 0.0)), su, .24f)
-        vals[0].text = unit(v(b.optDouble("avg", 0.0)), su, .55f); vals[1].text = b.optInt("runs").toString(); vals[2].text = unit(far(b.optDouble("skied", 0.0)), fu, .55f)
-        val l = b.optJSONArray("rides") ?: JSONArray(); val h = resources.configuration.screenHeightDp; val most = if (h < 620) 1 else if (h < 720) 2 else if (h < 820) 3 else 4
+        where.text = b.optString("doing"); top.text = unit(v(b.optDouble("top", 0.0)), su, 22f / 92f)
+        vals[0].text = unit(v(b.optDouble("avg", 0.0)), su, 1f); vals[1].text = b.optInt("runs").toString(); vals[2].text = unit(far(b.optDouble("skied", 0.0)), fu, 1f)
+        val l = b.optJSONArray("rides") ?: JSONArray(); val h = resources.configuration.screenHeightDp; val most = if (h < 680) 1 else if (h < 790) 2 else 3
         runs.removeAllViews(); runsTitle.visibility = if (l.length() == 0) View.GONE else View.VISIBLE
         for (k in 0 until minOf(most, l.length())) { val r = l.getJSONObject(k)
-            runs.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7))
-                addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(r.optString("diff"))); setStroke(dp(1), 0x99FFFFFF.toInt()) } }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
-                addView(text(16f).apply { text = r.optString("name").ifEmpty { "Run ${r.optInt("no")}" }.let { n -> if (n.matches(Regex("\\d+[a-z]?"))) "Slope $n" else n }; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(text(16f, soft).apply { text = "${far(r.optDouble("far", 0.0))} $fu"; setPadding(dp(10), 0, dp(14), 0) }); addView(text(16f, bold = true).apply { text = "${v(r.optDouble("top", 0.0))} $su" }) }) }
+            val name = r.optString("name"); val slope = name.matches(Regex("\\d+[a-z]?")); if (k > 0) runs.addView(line(56))
+            runs.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); setPadding(dp(16), dp(6), dp(16), dp(6))
+                addView(text(if (name.length > 2) 10.5f else 13f, Color.WHITE, true).apply { text = if (slope) name else ""; gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(r.optString("diff"))); if (dark) setStroke(dp(1), 0x66FFFFFF) } }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) })
+                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(text(17f).apply { text = if (slope) "Slope $name" else name.ifEmpty { "Run ${r.optInt("no")}" }; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }); addView(text(14f, soft).apply { text = "${far(r.optDouble("far", 0.0))} $fu"; setPadding(0, dp(2), 0, 0) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(text(17f, soft).apply { text = "${v(r.optDouble("top", 0.0))} $su" }) }) }
+        runs.visibility = runsTitle.visibility
         sugar.visibility = if (g == null) View.GONE else View.VISIBLE
         if (g != null) {
             val old = g.optBoolean("old"); val t = g.optString("text"); sugarAge.text = if (t.isEmpty()) "No value for ${Sugar.ago(g.optInt("age")).removeSuffix(" ago")}. Look in CamAPS" else Sugar.ago(g.optInt("age")) + if (old) ", old. Look in CamAPS" else ""
-            sugarV.text = if (t.isEmpty()) "–" else unit(t + (g.optString("arrow").let { if (it.isEmpty()) "" else " $it" }), g.optString("unit"), .5f)
-            sugarV.setTextColor(if (old) soft else when (g.optString("range")) { "low" -> 0xFFFF7B72.toInt(); "high" -> 0xFFFFC46B.toInt(); else -> 0xFF6EE7A0.toInt() })
+            sugarV.text = if (t.isEmpty()) "–" else unit(t + (g.optString("arrow").let { if (it.isEmpty()) "" else " $it" }), g.optString("unit"), 1f)
+            sugarV.setTextColor(if (old) soft else when (g.optString("range")) { "low" -> c(0xFFD70015, 0xFFFF6961); "high" -> c(0xFFB25000, 0xFFFFB340); else -> fg })
         }
     }
-    private fun colour(d: String) = when (d) { "novice" -> 0xFF2F9E5F; "easy" -> 0xFF1C7ED6; "intermediate" -> 0xFFE03131; "advanced", "expert", "extreme" -> 0xFF15181D; "freeride" -> 0xFFE8890C; else -> 0xFF7D8896 }.toInt()
+    private fun colour(d: String) = when (d) { "novice" -> 0xFF1F8A3B; "easy" -> 0xFF1769C2; "intermediate" -> 0xFFD12B2B; "advanced", "expert", "extreme" -> 0xFF222222; "freeride" -> 0xFFC96A00; else -> 0xFF7C7C82 }.toInt()
 }

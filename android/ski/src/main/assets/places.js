@@ -3,7 +3,7 @@
 // card under the map), what is shown (a sheet, kept in the setting "hide"), and the tours. The data: tools/ski-places.js, tools/ski-tours.js.
 // Used by app.js: Places.kind(place), Places.facts(selection, map); by map3d.js: Places.label(sight), .weight(sight).
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else { root.Places = make(); if (root.document) root.Places.start(); } })(this, function () {
-const KIND = { restaurant: "Restaurant", cafe: "Café", fast_food: "Snacks", bar: "Bar", pub: "Pub", biergarten: "Beer garden", hut: "Mountain hut", peak: "Peak", glacier: "Glacier", pass: "Mountain pass", view: "Viewpoint", sight: "Sight", attraction: "Sight", museum: "Museum", city: "City", town: "Town", village: "Village", hamlet: "Hamlet", tour: "Ski tour on slopes and lifts" };
+const KIND = { restaurant: "Restaurant", cafe: "Café", fast_food: "Snacks", bar: "Bar", pub: "Pub", biergarten: "Beer garden", hut: "Mountain hut", peak: "Peak", glacier: "Glacier", pass: "Mountain pass", view: "Viewpoint", sight: "Sight", attraction: "Sight", museum: "Museum", city: "City", town: "Town", village: "Village", hamlet: "Hamlet", tour: "Ski tour on slopes and lifts", slope: "Slope" };
 const GROUP = { peak: "peak", glacier: "peak", pass: "peak", view: "view", sight: "sight", attraction: "sight", museum: "sight", city: "village", town: "village", village: "village", hamlet: "village", tour: "tour" };
 const SHOWN = [["food", "Huts and restaurants"], ["peak", "Peaks and passes"], ["view", "Viewpoints"], ["sight", "Sights"], ["village", "Villages"], ["tour", "Known tours"], ["lift", "Lift names"], ["number", "Slope numbers"], ["tree", "Trees"], ["house", "Houses, signs, snow cannons"]];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -38,8 +38,10 @@ function ready(m) { m.hide = hidden(); if (tours) m.setTours(tours); else { cons
 const show = () => { ui().U.sheet = "shown"; ui().sheet(html()); };
 function html() {
   const off = hidden(), m = ui().map(), c = m && m.where(), far = (t) => (c ? Math.hypot(t.at[0] - c.lat, (t.at[1] - c.lon) * .7) : 0);
-  return `<header><b>On the map</b><button class="ic" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="chips shown">${SHOWN.map(([k, n]) => `<button class="sm ${off.has(k) ? "" : "on"}" data-show="${k}" aria-pressed="${!off.has(k)}">${n}</button>`).join("")}</div>
-  <h2>Known tours</h2>${tours && tours.length ? [...tours].sort((a, b) => far(a) - far(b)).map((t) => `<button class="row" data-tour="${t.id}"><div><i class="d" style="background:#${t.colour.toString(16).padStart(6, "0")}"></i>${esc(t.name)}<small>${esc(t.info.a)}, ${nice(t.info.km)} km with the lifts</small></div></button>`).join("") : `<div class="note">The tours come with the lifts and slopes, as soon as there is internet.</div>`}
+  const { top, sw, seg, act, ON } = ui(), flat = !!(m && m.flat);
+  return `${top("On the map")}<div class="gh">Map</div><div class="row col"><div>${seg([[!flat, 'data-flat="0"', "3D"], [flat, 'data-flat="1"', "2D"]])}</div></div>${act("Show everything", 'id="homeBtn"')}
+  <div class="gh">Shown</div><div class="shown">${SHOWN.map(([k, n]) => `<div class="row"><div>${n}</div>${sw(!off.has(k), `data-show="${k}"`, `data-show="${k}"`, n)}</div>`).join("")}</div>
+  <h2>Known tours</h2>${tours && tours.length ? [...tours].sort((a, b) => far(a) - far(b)).map((t) => `<button class="row" data-tour="${t.id}"><div><i class="d" style="background:#${t.colour.toString(16).padStart(6, "0")}"></i>${esc(t.name)}<small>${esc(t.info.a)}, ${nice(t.info.km)} km with the lifts</small></div>${ON}</button>`).join("") : `<div class="note">The tours come with the lifts and slopes, as soon as there is internet.</div>`}
   <div class="foot">Real: slopes, lifts, buildings' outlines, forests, peaks and tours, from OpenStreetMap and ESA WorldCover. Drawn in to look right: single trees, windows, terraces, and snow cannons along slopes where none is mapped.</div>`;
 }
 function openTour(id) { const t = tours && tours.find((q) => q.id === id), m = ui().map(); if (!t || !m) return; ui().sheet(""); m.setTour(t); ui().U.sel = { place: t, at: t.at }; ui().paint(); const b = t.box, card = document.querySelector("#mapCard").getBoundingClientRect(); m.frameRoute([[b[0], b[1]], [b[2], b[3]], [b[0], b[3]], [b[2], b[1]]], card.height ? (innerHeight - card.top) / innerHeight : 0); }
@@ -48,7 +50,7 @@ function start() {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "showBtn") { show(); if (!tours) Promise.resolve(load()).then(() => { if (document.querySelector("#sheet .shown")) show(); }).catch(() => {}); }
     else if (b.dataset.show) { const h = hidden(), k = b.dataset.show; if (!h.delete(k)) h.add(k); api().setPref("hide", [...h].join(",")); const m = ui().map(); if (m) { m.hide = h; m.laid = 0; m.dirty = 2; } const s = document.querySelector("#sheet > div"), y = s ? s.scrollTop : 0; show(); document.querySelector("#sheet > div").scrollTop = y; }
-    else if (b.dataset.tour) openTour(+b.dataset.tour);
+    else if (b.dataset.flat) setTimeout(show); else if (b.dataset.tour) openTour(+b.dataset.tour);
     else if (b.dataset.a === "unsel") { const m = ui().map(); if (m) m.setTour(null); }
   }, true);
 }

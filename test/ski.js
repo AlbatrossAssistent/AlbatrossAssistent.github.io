@@ -215,7 +215,7 @@ test("a ski pass held to the phone is shown in words, and kept passes stay a sho
 test("the main screen: top speed first, then average, runs and length, the last runs and glucose; the voice speaks like a person", () => {
   const fs = require("fs"), app = fs.readFileSync(A + "app.js", "utf8"), kt = fs.readFileSync(path.join(A, "../java/io/github/albatrossassistent/ski/MainActivity.kt"), "utf8"), html = fs.readFileSync(A + "index.html", "utf8");
   const at = (s) => { const i = app.indexOf(s, app.indexOf("function board(")); assert.ok(i > 0, s); return i; };
-  assert.ok(at("${label}") < at('"Average speed"') && at('"Average speed"') < at('"Runs"') && at('"Runs"') < at('"Length"'), "the order of the numbers");
+  assert.ok(at("${label}") < at('"Average"') && at('"Average"') < at('"Runs"') && at('"Runs"') < at('"Length"'), "the order of the numbers");
   assert.ok(at("lastRuns(today) :") < at("h += sugarHtml()"), "the runs come before glucose");
   // every file of the page is one the app serves
   const files = /FILES = setOf\(([^)]*)\)/.exec(kt)[1]; for (const [, f] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(files.includes(`"${f}"`), f + " is served");

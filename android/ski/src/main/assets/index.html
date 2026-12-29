@@ -14,15 +14,15 @@
 <main id="view"></main>
 <section id="map" hidden>
   <div id="stage"><canvas id="gl"></canvas><div id="labels"></div></div>
-  <div id="mapTop"><button id="areaBtn" type="button"></button></div>
-  <div id="mapSide"><button id="meBtn" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg></button><button id="flatBtn" type="button" aria-label="2D map">2D</button><button id="homeBtn" type="button" aria-label="Show everything"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 2-3 6 7z"/></svg></button><button id="showBtn" type="button" aria-label="What the map shows"><svg viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg></button></div>
+  <div id="mapTop"><button id="areaBtn" type="button"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg><span>Slopes, huts, lifts</span><b></b></button></div>
+  <div id="mapSide"><button id="meBtn" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg></button><button id="showBtn" type="button" aria-label="What the map shows"><svg viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg></button></div>
   <div id="mapCard"></div>
 </section>
 <div id="sheet" hidden></div>
 <nav>
-  <button type="button" data-v="ski"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l3.5-4"/></svg>Ski</button>
-  <button type="button" data-v="map"><svg viewBox="0 0 24 24"><path d="M2 19l7-12 4 7 2-3 7 8z"/></svg>Map</button>
-  <button type="button" data-v="log"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Logbook</button>
+  <button type="button" data-v="ski"><svg viewBox="0 0 24 24"><path d="M3 19l6-11 4 6 2-3 6 8z"/></svg>Today</button>
+  <button type="button" data-v="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>Map</button>
+  <button type="button" data-v="log"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Days</button>
 </nav>
 <script src="three.min.js"></script>
 <script src="area.js"></script>

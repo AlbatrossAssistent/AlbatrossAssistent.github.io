@@ -7,7 +7,7 @@
 .lb.sg.view::before { border-radius: 50%; background: radial-gradient(circle, transparent 0 25%, currentColor 30%); } .lb.sg.sight::before { clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 36%); }
 .lb.sg.city, .lb.sg.town, .lb.sg.village, .lb.sg.hamlet { font-weight: 700; } .lb.sg.town, .lb.sg.city { font-size: 13px; } .lb.sg.hamlet { font-weight: 550; font-size: 10.5px; } .lb.sg.city::before, .lb.sg.town::before, .lb.sg.village::before, .lb.sg.hamlet::before { width: 5px; height: 5px; border-radius: 50%; vertical-align: 2px; }
 .lb.tr { color: #fff; background: var(--c); font-weight: 700; }
-.chips.shown { flex-wrap: wrap; margin-top: 14px; } .chips.shown .sm { flex: 0 0 auto; } #sheet .row i.d { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; } #mapCard > div:has(.facts) { max-height: 52vh; overflow-y: auto; }
+#sheet .row i.d { width: 10px; height: 10px; margin-right: 8px; }
 .facts { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .facts dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 0; } .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; } .facts small { display: block; margin-top: 8px; color: var(--muted); font-size: 11.5px; } .facts small a { color: inherit; }
 /* the 2D map is paper-white in the dark theme too */
 .flat .lb.sg, .flat .lb.rg { color: #14181d; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 8px #fff; }

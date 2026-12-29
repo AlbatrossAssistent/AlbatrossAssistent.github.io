@@ -50,9 +50,9 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
-        val bg = if (light) Color.WHITE else Color.BLACK
+        val bg = if (light) 0xFFF2F2F7.toInt() else Color.BLACK                 // the page and the tab bar of ski.css
         window.decorView.setBackgroundColor(bg)
-        @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg }
+        @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = if (light) 0xFFF9F9FB.toInt() else 0xFF161618.toInt() }
         web = WebView(this).apply {
             setBackgroundColor(bg)
             settings.javaScriptEnabled = true
