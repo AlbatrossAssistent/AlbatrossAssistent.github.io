@@ -4,6 +4,8 @@ import android.content.Context
 import android.location.Location
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.cos
@@ -52,32 +54,59 @@ class Guide(plan: JSONObject) {
     fun take(lat: Double, lon: Double, acc: Double, time: Long): String? {
         if (over || x.size < 2 || acc > 60) return null
         val k = 111195.0 * cos(Math.toRadians(la[0])); val (at, d) = where((lon - lo[0]) * k, (lat - la[0]) * 111195.0)
-        if (step < 0) { step = 0; done = at; return "On the way to $to, about ${max(1, (secs / 60).toInt())} minutes. " + (steps.firstOrNull()?.say ?: "") }
+        if (step < 0) { step = 0; done = at; val m = max(1, (secs / 60).toInt()); return "It's about ${if (m == 1) "a minute" else "$m minutes"}. " + (steps.firstOrNull()?.say ?: "") }
         val limit = 60 + min(acc, 40.0)
-        if (d > limit) { if (offSince == 0L) offSince = time; if (!off && time - offSince > 20_000 && (offSaid == 0L || time - offSaid > 120_000)) { off = true; offSaid = time; return "You are off the way, ${round(d)} metres from it." }; return null }
+        if (d > limit) { if (offSince == 0L) offSince = time; if (!off && time - offSince > 20_000 && (offSaid == 0L || time - offSaid > 120_000)) { off = true; offSaid = time; return "You've left the route. It's about ${round(d)} metres away." }; return null }
         offSince = 0; val back = off; off = false
         done = max(done, at)
-        if (total - done < 30) { over = true; return "You are at $to." }
+        if (total - done < 30) { over = true; return "And you're there. $to." }
         val n = step + 1
         if (n < steps.size && done >= cum[steps[n].at] - 15) { step = n; return steps[n].say }
-        if (n < steps.size && n !in soon && cum[steps[n].at] - done in 15.0..150.0) { soon += n; return "In ${round(cum[steps[n].at] - done)} metres: " + steps[n].say.replaceFirstChar { it.lowercase() } }
-        return if (back) "Back on the way." else null
+        if (n < steps.size && n !in soon && cum[steps[n].at] - done in 15.0..150.0) { soon += n; return "In about ${round(cum[steps[n].at] - done)} metres, " + steps[n].say.replaceFirstChar { it.lowercase() } }
+        return if (back) "Good, you're back on the route." else null
     }
     private fun round(m: Double) = max(10L, Math.round(m / 10) * 10)
 }
 
-/** the voice: Android's text to speech, like a navigation voice (over the music, in the headphones) */
+/**
+ * The voice: Android's text to speech, like a navigation voice (over the music, in the headphones). Android's first choice is often a
+ * flat old one, so the best English voice on the phone is taken, or the one chosen in the settings. A voice that needs the internet
+ * and doesn't get it is replaced for that sentence by one on the phone.
+ */
 object Voice {
-    private var tts: TextToSpeech? = null; private var ready = false; private val waiting = ArrayList<String>()
-    @Synchronized fun say(c: Context, text: String) {
-        if (text.isBlank()) return
-        if (tts == null) tts = TextToSpeech(c.applicationContext) { ok -> synchronized(this) {
+    private var tts: TextToSpeech? = null; private var ready = false; private val waiting = ArrayList<String>(); private var n = 0; private val said = HashMap<String, String>()
+    class Pick(val id: String, val country: String, val quality: Int, val net: Boolean)
+    /** the best first: on the phone before internet, then the quality, then British before the others. Pure, for the tests */
+    fun order(l: List<Pick>) = l.sortedWith(compareBy({ it.net }, { -it.quality }, { if (it.country == "GB") 0 else if (it.country == "US") 1 else 2 }, { it.id }))
+    private fun picks(t: TextToSpeech) = order(runCatching { t.voices?.filter { it.locale.language == "en" && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) && !it.name.endsWith("-language") }?.map { Pick(it.name, it.locale.country, it.quality, it.isNetworkConnectionRequired) } }.getOrNull() ?: emptyList())
+    private fun use(c: Context, t: TextToSpeech, offline: Boolean = false) {
+        val l = picks(t); val want = Days.prefs(c).getString("voice", "") ?: ""; val p = l.firstOrNull { it.id == want && !(offline && it.net) } ?: l.firstOrNull { !it.net } ?: l.firstOrNull()
+        val v = p?.let { q -> t.voices?.firstOrNull { it.name == q.id } }
+        if (v != null) t.voice = v else if (t.isLanguageAvailable(Locale.UK) >= TextToSpeech.LANG_AVAILABLE) t.language = Locale.UK else t.language = Locale.ENGLISH
+        t.setSpeechRate(.96f); t.setPitch(1f)                                    // a little slower: easier to understand in the wind
+    }
+    private fun speak(c: Context, t: TextToSpeech, text: String) { use(c, t); val id = "ski" + ++n; said[id] = text; t.speak(text, TextToSpeech.QUEUE_ADD, null, id) }
+    @Synchronized private fun begin(c: Context) {
+        if (tts != null) return; val a = c.applicationContext
+        tts = TextToSpeech(a) { ok -> synchronized(this) {
             ready = ok == TextToSpeech.SUCCESS; val t = tts ?: return@synchronized
-            if (ready) { if (t.isLanguageAvailable(Locale.UK) >= TextToSpeech.LANG_AVAILABLE) t.language = Locale.UK else t.language = Locale.ENGLISH
+            if (ready) {
                 t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                waiting.forEach { t.speak(it, TextToSpeech.QUEUE_ADD, null, "ski") } }
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { synchronized(this@Voice) { said.remove(id) } }
+                    @Deprecated("older Androids call it") override fun onError(id: String?) = synchronized(this@Voice) { val s = said.remove(id); if (s != null) { use(a, t, true); t.speak(s, TextToSpeech.QUEUE_ADD, null, "again") } }
+                    override fun onError(id: String?, code: Int) { @Suppress("DEPRECATION") onError(id) }
+                })
+                waiting.forEach { speak(a, t, it) }
+            }
             waiting.clear() } }
-        if (ready) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "ski") else waiting += text
+    }
+    @Synchronized fun say(c: Context, text: String) { if (text.isBlank()) return; begin(c); val t = tts; if (ready && t != null) speak(c.applicationContext, t, text) else waiting += text }
+    /** the voices to choose from: {ready, now, list: [{id, country, net}]} */
+    @Synchronized fun list(c: Context): JSONObject {
+        begin(c); val t = tts; val o = JSONObject().put("ready", ready).put("now", Days.prefs(c).getString("voice", "") ?: ""); if (!ready || t == null) return o.put("list", JSONArray())
+        return o.put("list", JSONArray().also { a -> picks(t).forEach { a.put(JSONObject().put("id", it.id).put("country", it.country).put("net", it.net)) } })
     }
 }
 
@@ -85,7 +114,7 @@ object Voice {
 object Nav {
     @Volatile private var guide: Guide? = null
     @Volatile var last = ""; private set
-    fun start(c: Context, plan: String) { val g = Guide(JSONObject(plan)); guide = g; last = ""; Voice.say(c, "Guiding you to ${g.to}.") }
+    fun start(c: Context, plan: String) { val g = Guide(JSONObject(plan)); guide = g; last = ""; Voice.say(c, "Okay, let's go to ${g.to}.") }
     fun stop() { guide = null; last = "" }
     val on get() = guide?.let { !it.over } ?: false
     fun take(c: Context, l: Location) {

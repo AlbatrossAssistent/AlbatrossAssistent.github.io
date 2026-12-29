@@ -17,12 +17,16 @@ class NavTest {
     @Test fun guides() {
         val g = Guide(plan); var t = 0L; fun go(m: Double, east: Double = 0.0, wait: Long = 2000) = at(m, east).let { t += wait; g.take(it.first, it.second, 8.0, t) }
         assertEquals(1000.0, g.total, 1.0)
-        assertEquals("On the way to Gratalm, about 5 minutes. Take the chairlift Gratbahn.", go(0.0))
-        assertNull(go(300.0)); assertEquals("In 100 metres: ski the red piste 12.", go(400.0)); assertNull(go(420.0))
+        assertEquals("It's about 5 minutes. Take the chairlift Gratbahn.", go(0.0))
+        assertNull(go(300.0)); assertEquals("In about 100 metres, ski the red piste 12.", go(400.0)); assertNull(go(420.0))
         assertEquals("Ski the red piste 12.", go(495.0)); assertEquals(1, g.step)
-        assertNull(go(600.0, 200.0)); assertNull(go(600.0, 200.0, 10_000)); assertEquals("You are off the way, 200 metres from it.", go(600.0, 200.0, 15_000)); assertTrue(g.off)
-        assertNull(go(600.0, 200.0, 30_000)); assertEquals("Back on the way.", go(620.0))
-        assertEquals("You are at Gratalm.", go(985.0)); assertTrue(g.over); assertNull(go(990.0))
+        assertNull(go(600.0, 200.0)); assertNull(go(600.0, 200.0, 10_000)); assertEquals("You've left the route. It's about 200 metres away.", go(600.0, 200.0, 15_000)); assertTrue(g.off)
+        assertNull(go(600.0, 200.0, 30_000)); assertEquals("Good, you're back on the route.", go(620.0))
+        assertEquals("And you're there. Gratalm.", go(985.0)); assertTrue(g.over); assertNull(go(990.0))
+    }
+    @Test fun theBestVoiceFirst() {
+        val l = listOf(Voice.Pick("en-us-a", "US", 400, false), Voice.Pick("en-gb-old", "GB", 200, false), Voice.Pick("en-gb-net", "GB", 500, true), Voice.Pick("en-gb-b", "GB", 400, false), Voice.Pick("en-au-c", "AU", 400, false))
+        assertEquals(listOf("en-gb-b", "en-us-a", "en-au-c", "en-gb-old", "en-gb-net"), Voice.order(l).map { it.id })
     }
     @Test fun unsureOrEmpty() { val g = Guide(plan); assertNull(g.take(47.0, 10.3, 90.0, 0)); assertNull(Guide(JSONObject().put("pts", JSONArray()).put("steps", JSONArray())).take(47.0, 10.3, 5.0, 0)) }
 }

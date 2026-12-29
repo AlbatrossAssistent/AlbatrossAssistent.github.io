@@ -3,7 +3,17 @@
     <!-- only apps signed with the same key (Moonbase Shortcuts) may ask for the day on skis, or begin and end one (Link.kt) -->
     <permission android:name="io.github.albatrossassistent.permission.SKI" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.albatrossassistent.permission.SKI" />
-    <queries><package android:name="io.github.albatrossassistent.shortcuts" /></queries>
+    <!-- the glucose value on the main screen, only to look at (Sugar in Front.kt) -->
+    <uses-permission android:name="io.github.albatrossassistent.permission.GLUCO" />
+    <queries>
+        <package android:name="io.github.albatrossassistent.shortcuts" />
+        <package android:name="io.github.albatrossassistent.glucoapp" />
+        <package android:name="io.github.albatrossassistent.gluco" />
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+    <!-- while a day is recorded: the day over the lock screen when the phone is taken out -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- only while a day is being recorded (the notification shows it) or when the map is asked for "where I am" -->
@@ -41,6 +51,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".FrontActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:theme="@style/SkiTheme" />
         <activity-alias android:name=".StartDay" android:targetActivity=".MainActivity" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <provider android:name=".LinkProvider" android:authorities="${applicationId}.link" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <service android:name=".Recorder" android:exported="false" android:foregroundServiceType="location" />

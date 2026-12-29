@@ -212,3 +212,15 @@ test("a ski pass held to the phone is shown in words, and kept passes stay a sho
   for (let i = 0; i < 60; i++) t = P.keep(t, { id: "04" + "0".repeat(10) + i, kind: "MIFARE DESFire EV3", number: "1".repeat(17) }, "Pass number " + i + " with a long name", 1e9);
   assert.equal(P.list(t).length, P.MOST); assert.ok(t.length <= 8000, t.length);                // fits the setting
 });
+test("the main screen: top speed first, then average, runs and length, the last runs and glucose; the voice speaks like a person", () => {
+  const fs = require("fs"), app = fs.readFileSync(A + "app.js", "utf8"), kt = fs.readFileSync(path.join(A, "../java/io/github/albatrossassistent/ski/MainActivity.kt"), "utf8"), html = fs.readFileSync(A + "index.html", "utf8");
+  const at = (s) => { const i = app.indexOf(s, app.indexOf("function board(")); assert.ok(i > 0, s); return i; };
+  assert.ok(at("${label}") < at('"Average speed"') && at('"Average speed"') < at('"Runs"') && at('"Runs"') < at('"Length"'), "the order of the numbers");
+  assert.ok(at("lastRuns(today) :") < at("h += sugarHtml()"), "the runs come before glucose");
+  // every file of the page is one the app serves
+  const files = /FILES = setOf\(([^)]*)\)/.exec(kt)[1]; for (const [, f] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(files.includes(`"${f}"`), f + " is served");
+  const say = new Function("KINDS", "COLOUR", app.slice(app.indexOf("function sayStep("), app.indexOf("/** the plan for the voice")) + "return sayStep;")({ chair_lift: "Chairlift", gondola: "Gondola" }, { easy: "blue", intermediate: "red", freeride: "ski route" });
+  assert.equal(say({ kind: "lift", type: "chair_lift", name: "Gratbahn" }, 1), "Take the Gratbahn chairlift."); assert.equal(say({ kind: "lift", type: "gondola", name: "Silvrettabahn", down: true }, 1), "Take the Silvrettabahn down.");
+  assert.equal(say({ kind: "run", diff: "intermediate", ref: "12", level: 2 }, 2), "Take piste 12, the red one."); assert.equal(say({ kind: "run", diff: "easy", name: "Talabfahrt", level: 1 }, 1), "Take Talabfahrt, the blue piste.");
+  assert.equal(say({ kind: "run", diff: "intermediate", level: 2 }, 1), "Take the red piste. Careful, there's no easier way here."); assert.equal(say({ kind: "walk", len: 84 }, 1), "Walk about 80 metres.");
+});

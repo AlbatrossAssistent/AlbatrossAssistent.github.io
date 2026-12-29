@@ -3379,7 +3379,7 @@ async function send(textOverride, opts = {}) {
   if (controller || run) {
     // an answer is still coming: new text waits its turn; the button with nothing typed stops the answer
     const t = (textOverride ?? p.value).trim();
-    if (!t && !attachments.length) { if (controller) controller.abort(); return; }
+    if (!t && !attachments.length) { if (controller) { window.feel?.stop(); controller.abort(); } return; }
     queue.push({ chat: current, text: t, images: textOverride === undefined ? attachments.slice() : [], image: forceImage });
     if (textOverride === undefined) { p.value = ""; autosize(); attachments = []; renderAttachments(); }
     setForceImage(false); paintQueue(); toast("Queued: it goes as soon as the answer is done");
@@ -5813,6 +5813,7 @@ function editFrom(idx) {
   $("#prompt").value = m.content; attachments = m.images ? m.images.slice() : []; renderAttachments(); autosize(); $("#prompt").focus();
 }
 function setBusy(b) {
+  window.feel?.busy(b);
   if (!b) setTimeout(refreshLoaded, 600);
   $("#send").setAttribute("aria-label", b ? "Stop" : "Send");
   $("#sendIcon").innerHTML = b ? '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>' : '<path d="M12 19V5M6 11l6-6 6 6"/>';
@@ -5864,9 +5865,9 @@ function raiseTop(el) { if (!el || !el.showPopover) return; try { if (el.matches
 for (const id of ["#toast", "#offers"]) raiseTop($(id));
 // a short message at the top; o.action + o.onAction add a button (like "Undo"), and it stays a little longer then
 function toast(t, o) {
-  const el = $("#toast"); raiseTop(el); el.textContent = t; el.classList.add("show"); el.classList.toggle("has-act", !!(o && o.action));
+  const el = $("#toast"); raiseTop(el); el.textContent = t; const bad = window.feel?.toasted(el, t, o && o.kind) === "bad"; el.classList.add("show"); el.classList.toggle("has-act", !!(o && o.action));
   if (o && o.action) { const b = document.createElement("button"); b.type = "button"; b.className = "toast-act"; b.textContent = o.action; b.onclick = () => { el.classList.remove("show"); o.onAction && o.onAction(); }; el.append(" ", b); }
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), o && o.action ? 6000 : 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), o && o.action ? 6000 : bad ? 3600 : 2200);
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast("Copied"); } catch { toast("Couldn't copy"); } }
 function speak(t) { if (window.voiceSpeak) return window.voiceSpeak(t); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[#*`]/g, "")); speechSynthesis.speak(u); }
@@ -7344,6 +7345,7 @@ function notify(key, o) {
   }
   if (o.progress != null) { const bar = document.createElement("div"); bar.className = "bar"; bar.innerHTML = `<div style="width:${o.progress}%"></div>`; card.append(bar); }
   clearTimeout(card._t); if (o.ttl) card._t = setTimeout(() => dismissCard(card), o.ttl);
+  if (fresh) window.feel?.play("note");
   if (fresh && o.actions && o.actions.length && navigator.vibrate) try { navigator.vibrate(18); } catch {}
 }
 function dismissCard(card) { clearTimeout(card._t); card.classList.add("out"); setTimeout(() => card.remove(), 320); }
@@ -8356,7 +8358,7 @@ function jvPopUpdate(st) {
   $("#jvPopStatus").textContent = st.pending ? "Asks: " + st.pending : (JV_STATE[st.state] || st.state);
   $("#jvPopAllow").hidden = $("#jvPopDeny").hidden = !st.pending;
 }
-$("#jvPopStop").onclick = () => { controller?.abort(); jarvisCall("POST", "/stop").catch(() => {}); };
+$("#jvPopStop").onclick = () => { window.feel?.stop(); controller?.abort(); jarvisCall("POST", "/stop").catch(() => {}); };
 $("#jvPopClose").onclick = () => jvPopClose(0);
 $("#jvPopAllow").onclick = () => jarvisCall("POST", "/confirm", { yes: true }).catch(() => {});
 $("#jvPopDeny").onclick = () => jarvisCall("POST", "/confirm", { yes: false }).catch(() => {});
@@ -8508,14 +8510,15 @@ $("#prompt").addEventListener("keydown", e => {
 });
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); openNewChat(); }
-  if (e.key === "Escape" && controller) controller.abort();
+  if (e.key === "Escape" && controller) { window.feel?.stop(); controller.abort(); }
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppearance);
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-27.4";
+const APP_VERSION = "2026-12-28.1";
 const WHATS_NEW = [
+  ["2026-12-28.1", ["More colour and feedback: every tool has its own colour, messages show whether something worked, and presses light up. Short sounds too, with their own switch in Settings → Appearance → Sounds and feedback", "Moonbase Ski 1.17: a new main screen, also when you take out the phone, with top speed, average, runs, length, your last runs and glucose. Nicer maps, piste numbers that are easy to read, and a voice you can choose"]],
   ["2026-12-27.4", ["Moonbase Shortcuts 1.7.3: tap any part in the picture of a screen to change it, also on a screen the AI just made"]],
   ["2026-12-27.3", ["Moonbase Shortcuts 1.7.2: a new icon, a dark bolt on yellow, so you can tell it from Moonbase on the home screen"]],
   ["2026-12-27.2", ["Moonbase Shortcuts 1.7.1: the AI goes on working while you use another app or the screen is off, and tells you when it's ready. Only models that work with your key are offered, the loading circle turns smoothly, and holding a button vibrates without a break, rising until it's full"]],

@@ -1,5 +1,16 @@
 // German interface strings. Unlisted labels keep their English text.
 window.AlbatrossGerman = {
+  "Sounds and feedback": "Töne und Rückmeldung",
+  "Short tones when you press something, when it worked, and when a longer answer is ready. Jarvis, Remote desktop and the games stay without them.": "Kurze Töne, wenn du etwas drückst, wenn es geklappt hat und wenn eine längere Antwort fertig ist. Jarvis, der Remote-Desktop und die Spiele bleiben ohne.",
+  "Volume of the sounds": "Lautstärke der Töne",
+  "Vibration": "Vibration",
+  "A short buzz when you press something.": "Ein kurzes Vibrieren, wenn du etwas drückst.",
+  "Press": "Drücken",
+  "Worked": "Geklappt",
+  "Problem": "Problem",
+  "Answer ready": "Antwort fertig",
+  "More colour and feedback: every tool has its own colour, messages show whether something worked, and presses light up. Short sounds too, with their own switch in Settings → Appearance → Sounds and feedback": "Mehr Farbe und Rückmeldung: Jedes Werkzeug hat seine eigene Farbe, Meldungen zeigen, ob etwas geklappt hat, und Gedrücktes leuchtet auf. Dazu kurze Töne, mit eigenem Schalter unter Einstellungen → Darstellung → Töne und Rückmeldung",
+  "Moonbase Ski 1.17: a new main screen, also when you take out the phone, with top speed, average, runs, length, your last runs and glucose. Nicer maps, piste numbers that are easy to read, and a voice you can choose": "Moonbase Ski 1.17: ein neuer Hauptbildschirm, auch wenn du das Handy herausnimmst, mit Höchstgeschwindigkeit, Durchschnitt, Abfahrten, Länge, deinen letzten Abfahrten und dem Zucker. Schönere Karten, gut lesbare Pistennummern und eine Stimme, die du wählen kannst",
   "Show earlier": "Frühere anzeigen",
   "Write an answer": "Antwort schreiben",
   "Claude may change files in this session's folder": "Claude darf Dateien im Ordner dieser Sitzung ändern",

@@ -192,14 +192,15 @@ function placeAt(area, c) {
 
 // ---------- runs ----------
 function runStats(D, a, b) {
-  const { t, x, y, h, v } = D; let far = 0, drop = 0, top = h[a], max = 0, maxAt = a, idle = 0, p = a;
+  const { t, x, y, h, v } = D; let far = 0, drop = 0, top = h[a], max = 0, maxAt = a, idle = 0, p = a, skiFar = 0, skiSecs = 0;
   for (let i = a + 1; i <= b; i++) {
     if (t[i] - t[p] >= 3 || i === b) { const d = Math.hypot(x[i] - x[p], y[i] - y[p]); if (d > 3) far += d; p = i; }
     if (h[i] > top) top = h[i]; else if (top - h[i] > 4 || i === b) { drop += top - h[i]; top = h[i]; }
     if (v[i] > max) { max = v[i]; maxAt = i; }
     if (v[i] < .8) idle += t[i] - t[i - 1];
+    if (v[i] >= 2.5) { const s = Math.min(5, t[i] - t[i - 1]); skiFar += v[i] * s; skiSecs += s; }   // the average speed: without walking to the lift and standing (Link.kt does the same)
   }
-  return { far, drop, max, maxAt, idle };
+  return { far, drop, max, maxAt, idle, skiFar, skiSecs };
 }
 const lines = new WeakMap();
 function pistes(D, area, a, b) {
@@ -268,7 +269,7 @@ function day(fixes, area, height) {
     if (s.type === "run") {
       // after a short stop on the way down it is the same run, not a new one
       const prev = segs[segs.length - 1], same = prev && prev.type === "rest" && prev.dur < LONG && segs.length > 1 && segs[segs.length - 2].type === "run";
-      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle });
+      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
       Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });

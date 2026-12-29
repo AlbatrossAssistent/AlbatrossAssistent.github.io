@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? "" :
 const api = window.Ski, ask = (f, ...a) => { try { return JSON.parse(api[f](...a) || "null"); } catch { return null; } };
 const light = new URLSearchParams(location.search).get("theme") === "light"; document.documentElement.classList.toggle("light", light);
 const U = { view: "ski", st: ask("state") || {}, areas: ask("areas") || [], mph: api.pref("mph") === "1", live: null, day: null, sel: null, sure: false, found: null };
-const VER = 5;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
+const VER = 6;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
 
 // ---------- words and numbers ----------
 const kmh = (v) => Math.round(v * (U.mph ? 2.23694 : 3.6)), su = () => (U.mph ? "mph" : "km/h");
@@ -118,7 +118,7 @@ function more(x) {
   for (const l of lifts) if (l.name) liftN[l.name] = (liftN[l.name] || 0) + 1;
   let low = Infinity; for (let i = 0; i < D.n; i++) if (D.h[i] < low) low = D.h[i];
   return { maxName: runName(fast), maxT: D.n ? D.t[Math.min(D.n - 1, s.maxAt)] : 0, maxAt: s.maxAt, longest: one(long, long && long.far), steep: one(steep, steep && steep.drop), quick: one(quick, quick && quick.avg),
-    up: lifts.reduce((a, l) => a + (l.down ? 0 : Math.max(0, l.rise || 0)), 0), queue: s.time.queue, avg: runs.reduce((a, r) => a + r.far, 0) / Math.max(1, runs.reduce((a, r) => a + Math.max(1, r.dur - r.idle), 0)), diff, liftN, runN, low: isFinite(low) ? Math.round(low) : 0 };
+    up: lifts.reduce((a, l) => a + (l.down ? 0 : Math.max(0, l.rise || 0)), 0), queue: s.time.queue, avg: runs.reduce((a, r) => a + r.skiFar, 0) / Math.max(1, runs.reduce((a, r) => a + r.skiSecs, 0)), diff, liftN, runN, low: isFinite(low) ? Math.round(low) : 0 };
 }
 const rec = (k, v, sub, attr) => `<${attr ? "button" : "div"} class="row"${attr ? " " + attr : ""}><div><b>${k}</b>${sub ? `<small>${sub}</small>` : ""}</div><div class="n">${v}</div></${attr ? "button" : "div"}>`;
 const wh = (a) => esc(a.filter(Boolean).join(" · "));
@@ -134,7 +134,7 @@ function dayRecords(x) {
     + (m.longest ? rec("Longest run", txt(far(m.longest.v)), wh([m.longest.name, "at " + clock(m.longest.t)])) : "")
     + (m.steep ? rec("Most vertical in one run", txt(high(m.steep.v)), wh([m.steep.name, "at " + clock(m.steep.t)])) : "")
     + (m.quick ? rec("Fastest run on average", kmh(m.quick.v) + " " + su(), wh([m.quick.name, "at " + clock(m.quick.t)])) : "")
-    + rec("Average speed on skis", kmh(m.avg) + " " + su(), "while moving")
+    + rec("Average speed on skis", kmh(m.avg) + " " + su(), "without walking and standing")
     + (m.up ? rec("Up by lift", txt(high(m.up))) : "") + (m.queue >= 60 ? rec("Waiting at lifts", mins(m.queue)) : "") + (m.low ? rec("Lowest point", txt(high(m.low))) : "")
     + (Object.keys(m.diff).length ? `<h2>Pistes by colour</h2>` + colours(m.diff) : "");
 }
@@ -207,22 +207,41 @@ function doing() {
   if (n.type === "lift") return `On ${b(n.seg.name || "a lift")} · ${short(n.dur)}`; if (n.type === "food") return `At ${b(n.seg.name)} · ${mins(n.dur)}`;
   if (n.type === "run" && s.v > 1) return `${b("Run " + n.seg.no)}${n.seg.names.length ? " · " + esc(piste(n.seg.names[n.seg.names.length - 1])) : ""}`; if (n.type === "rest") return `Break · ${mins(n.dur)}`; return s.v > 1.5 ? "Moving" : "Standing still";
 }
+/** the main screen's numbers, the same as on the screen that comes up when the phone is taken out (Front.kt): top speed large, the others below each other */
+function board(s, avg, label, wait) { const n = (v) => (wait ? "–" : v);   // wait: the day is still being read
+  const line = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="top"><span>${label}</span><b>${n(kmh(s.max || 0))}<i>${su()}</i></b></div><div class="col">${line("Average speed", `${n(kmh(avg || 0))}<i>${su()}</i>`)}${line("Runs", n(s.runs || 0))}${line("Length", wait ? "–" : nu(far(s.far || 0)))}</div>`;
+}
+/** a few runs, the newest first */
+function lastRuns(x) {
+  const l = x.d.segs.map((q, i) => [q, i]).filter((q) => q[0].type === "run").slice(-3).reverse(); if (!l.length) return "";
+  return `<h2>Last runs</h2><div class="hist">${l.map(([r, i]) => `<button data-seg="${i}"><i class="d ${esc(r.diff)}"></i><span>${esc(runName(r) || "Run " + r.no)}</span><small>${txt(far(r.far))}</small><b>${kmh(r.max)} ${su()}</b></button>`).join("")}</div>`;
+}
+const lastDays = (l) => `<h2>Last days</h2><div class="hist">${l.slice(0, 4).map((d) => `<button data-day="${esc(d.id)}"><span>${esc(new Date(d.id + "T12:00:00").toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" }))}</span><small>${d.sum.runs} ${d.sum.runs === 1 ? "run" : "runs"}</small><b>${kmh(d.sum.max)} ${su()}</b></button>`).join("")}</div>`;
+/** the value from Gluco, only to look at */
+const ago = (m) => (m < 1 ? "just now" : m < 60 ? m + " min ago" : (m / 60 | 0) + " h ago");
+function sugarHtml() {
+  const g = U.sugar; if (!g) return ""; const none = !g.text;
+  return `<div class="sugar ${g.old ? "old" : esc(g.range)}"><div>Glucose<small>${none ? "No value for " + ago(g.age).replace(" ago", "") + ". Look in CamAPS" : ago(g.age) + (g.old ? ", old. Look in CamAPS" : "")}</small></div><b>${none ? "–" : esc(g.text) + (g.arrow ? " " + esc(g.arrow) : "")}${none ? "" : `<i>${esc(g.unit)}</i>`}</b></div>`;
+}
 function skiHtml() {
   const s = U.st, x = U.live && U.live.id === s.id ? U.live : null, up = s.update || {};
-  const today = x && x.d.D.n > 1 ? x : null;
+  const today = x && x.d.D.n > 1 ? x : null, past = s.rec || today ? [] : (ask("days") || []).filter((d) => d.sum && d.sum.runs).sort((a, b) => (a.id < b.id ? 1 : -1));
   let h = `<header>${JARVIS}<b>Moonbase Ski</b><span class="st"><span class="dot ${s.brk ? "brk" : s.rec ? "on" : ""}"></span>${s.brk ? "Break" : s.rec ? "Recording" : "Not recording"}</span><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
-  if (s.rec) h += `<div class="speed"><b id="v">${kmh(s.v || 0)}</b><span>${su()}</span></div><div class="doing" id="doing">${doing()}</div>`;
-  else h += `<div class="speed" style="padding-bottom:0"><b style="font-size:44px;letter-spacing:-.04em;line-height:1.05">${today ? "Today so far" : "Ready for the mountain"}</b></div>`;
-  if (s.rec || today) h += nums(today ? today.d.stats : { max: 0, drop: 0, far: 0, runs: 0, lifts: 0, top: 0 });
-  if (s.rec) h += `<button class="go" data-a="${s.brk ? "goon" : "break"}">${s.brk ? "Go on now" : "Take a break"}</button>`;
-  if (s.rec) h += U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep recording</button><button class="go red" data-a="stop">Finish</button></div>` : `<button class="go soft" data-a="sure">Finish the day</button>`;
-  else h += `<button class="go" data-a="start">${today ? "Continue recording" : "Start recording"}</button>`;
-  if (api.auto) h += `<button class="row" data-a="starts" style="margin-top:10px"><div>Start by itself<small>${esc(startText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
-  h += `<button class="row" data-a="auto" style="margin-top:${api.auto ? 0 : 10}px"><div>Finish by itself<small>${esc(autoText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
+  if (s.rec) h += `<div class="now"><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.v || 0)}</span> ${su()}</b></div>`;
+  if (s.rec || today) h += board(today ? today.d.stats : {}, today ? more(today).avg : 0, "Top speed", s.rec && !x) + (today ? lastRuns(today) : "");
+  else if (past.length) h += board(past[0].sum, past[0].sum.avg, "Top speed on " + date(past[0].id).replace(/,.*/, "") + ", " + date(past[0].id).replace(/^\w+, /, "")) + lastDays(past);
+  else h += `<div class="ready">Ready for the mountain</div><div class="note">Start it once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>`;
+  h += sugarHtml() + '<div class="acts">';
+  if (s.rec) h += U.sure ? `<div class="two"><button class="go soft" data-a="no">Keep recording</button><button class="go red" data-a="stop">Finish</button></div>` : `<div class="two"><button class="go ${s.brk ? "green" : "amber"}" data-a="${s.brk ? "goon" : "break"}">${s.brk ? "Go on now" : "Take a break"}</button><button class="go soft" data-a="sure">Finish the day</button></div>`;
+  else h += `<button class="go green" data-a="start">${today ? "Continue recording" : "Start recording"}</button>`;
+  h += "</div>";
   if (!s.rec && s.ended) h += `<div class="note">${esc(s.ended)}</div>`;
   if (U.told) h += `<div class="note">${esc(U.told)}</div>`;
   if (s.note) h += `<div class="note bad">${esc(s.note)}</div>`;
-  if (!s.rec && !today) h += `<div class="note">Start it once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>`;
+  if (today) { const q = today.d.stats; h += `<div class="nums"><div><b>${nu(high(q.drop))}</b>Vertical</div><div><b>${q.lifts}</b>Lifts</div><div><b>${q.top ? nu(high(q.top)) : "0"}</b>Highest point</div></div>`; }
+  if (api.auto) h += `<button class="row" data-a="starts" style="margin-top:14px"><span class="k start">${IC.play}</span><div>Start by itself<small>${esc(startText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
+  h += `<button class="row" data-a="auto" style="margin-top:${api.auto ? 0 : 14}px"><span class="k end">${IC.pause}</span><div>Finish by itself<small>${esc(autoText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
   if (!s.rec && U.fresh && !today) h += `<h2>Had the app before?</h2>${backupHtml()}`;
   if (s.rec && x && !x.named && x.fixes.length > 1 && !s.online && !pack("lifts").here) h += `<div class="note">Lifts and runs get their names as soon as the phone is online.</div>`;
   if (up.latest) h += `<h2>Update</h2><div class="row"><div>Version ${esc(up.latest)}<small>${esc(up.note || "A new version is ready")}</small></div><button class="sm on" data-a="update">${up.state === "downloading" ? up.progress + " %" : "Update"}</button></div>`;
@@ -391,14 +410,18 @@ const harder = (s) => { const lv = U.route.level, m = new Map(); for (const t of
 const COLOUR = { novice: "green", easy: "blue", intermediate: "red", advanced: "black", expert: "black", extreme: "black", freeride: "ski route" };
 /** what the voice says for a step */
 function sayStep(t, lv) {
-  if (t.kind === "lift") return "Take the " + (KINDS[t.type] || "lift").toLowerCase() + (t.name ? " " + t.name : "") + (t.down ? ", down" : "") + ".";
-  if (t.kind === "run") { const c = COLOUR[t.diff] || "", n = t.name || (t.ref ? "number " + t.ref : ""); return (t.level > lv ? "Careful, there is no easier way here. " : "") + (c === "ski route" ? "Take the ski route" : "Ski the " + (c ? c + " " : "") + "piste") + (n ? " " + n : "") + "."; }
-  return "Walk " + Math.max(10, Math.round(t.len / 10) * 10) + " metres.";
+  // as somebody next to you would say it: "Take the Gratbahn chairlift.", "Take piste 12, the red one."
+  if (t.kind === "lift") { const k = (KINDS[t.type] || "lift").toLowerCase(); return "Take the " + (t.name ? t.name + (/bahn|lift|gondel|télé|gondola|express/i.test(t.name) && t.type !== "chair_lift" ? "" : " " + k) : k) + (t.down ? " down" : "") + "."; }
+  if (t.kind === "run") {
+    const c = COLOUR[t.diff] || "", n = t.name || t.ref || "", no = /^\d+[a-z]?$/i.test(n);
+    return (c === "ski route" ? "Take the ski route" + (n ? " " + n : "") : !n ? "Take the " + (c ? c + " " : "") + "piste" : "Take " + (no ? "piste " + n : n) + (c ? ", the " + c + (no ? " one" : " piste") : "")) + "." + (t.level > lv ? " Careful, there's no easier way here." : "");
+  }
+  return "Walk about " + Math.max(10, Math.round(t.len / 10) * 10) + " metres.";
 }
 /** the plan for the voice (Nav.kt): the way's points and where each step begins on it */
 function navGo(r) {
   const s = r.res; if (!s || !r.P || !api.navStart) return;
-  api.navStart(JSON.stringify({ to: r.to ? r.to.name : "the goal", secs: s.secs, pts: s.line.map((p) => r.P.ll(p[0], p[1]).map((v) => +v.toFixed(6))), steps: s.steps.map((t) => ({ at: Math.max(0, t.i0 || 0), say: sayStep(t, r.level) })) }));
+  api.navStart(JSON.stringify({ to: r.to ? r.to.name : "your goal", secs: s.secs, pts: s.line.map((p) => r.P.ll(p[0], p[1]).map((v) => +v.toFixed(6))), steps: s.steps.map((t) => ({ at: Math.max(0, t.i0 || 0), say: sayStep(t, r.level) })) }));
   U.nav = { on: true }; paintRoute();
 }
 function drawRoute(frame) {
@@ -541,6 +564,9 @@ function setSheet() {
   sheet(`<header><b>Settings</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="row" style="margin-top:8px"><div>Units</div><button class="sm ${U.mph ? "" : "on"}" data-a="metric">km/h, m</button><button class="sm ${U.mph ? "on" : ""}" data-a="imperial">mph, ft</button></div>
   <div class="row"><div>Sounds<small>A short tune when the day begins, and one for a new top speed on the next lift or stop</small></div><button class="sm ${pf("sounds") !== "0" ? "on" : ""}" data-set="sounds" data-val="1">On</button><button class="sm ${pf("sounds") === "0" ? "on" : ""}" data-set="sounds" data-val="0">Off</button></div>
   <div class="row"><div>New top speed</div><button class="sm ${pf("tone") !== "fanfare" ? "on" : ""}" data-set="tone" data-val="">Message tone</button><button class="sm ${pf("tone") === "fanfare" ? "on" : ""}" data-set="tone" data-val="fanfare">Fanfare</button></div>
+  <div class="row"><div>Tones for buttons<small>A soft tone when you press something and when it worked</small></div><button class="sm ${pf("taps") !== "0" ? "on" : ""}" data-set="taps" data-val="1">On</button><button class="sm ${pf("taps") === "0" ? "on" : ""}" data-set="taps" data-val="0">Off</button></div>
+  ${api.frontOk ? `<div class="row"><div>When I take out the phone<small>${pf("front") !== "0" && !api.frontOk() ? "Android has to allow it: full screen notifications" : "While recording, your day shows over the lock screen until you tap it away. Glucose too, for anyone who sees the phone"}</small></div>${pf("front") !== "0" && !api.frontOk() ? '<button class="sm" data-a="frontallow">Allow</button>' : '<button class="sm" data-a="fronttest">Look</button>'}<button class="sm ${pf("front") !== "0" ? "on" : ""}" data-set="front" data-val="1">On</button><button class="sm ${pf("front") === "0" ? "on" : ""}" data-set="front" data-val="0">Off</button></div>` : ""}
+  ${api.voices ? '<button class="row" data-a="voice"><div>Voice<small>Choose who guides you</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>' : ""}
   ${api.hear ? `<div class="row"><div>Listen<small>Plays one now, also with the sounds off</small></div><button class="sm" data-hear="start">Start</button><button class="sm" data-hear="message">Message</button><button class="sm" data-hear="fanfare">Fanfare</button></div>` : ""}
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
@@ -549,6 +575,16 @@ function setSheet() {
   ${packsHtml()}${backupHtml()}
   <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
   <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS.</div>`);
+}
+
+/** the English voices of the phone, the best first (Nav.kt); a press speaks a sentence with it */
+const LAND = { GB: "British", US: "American", AU: "Australian", IN: "Indian", IE: "Irish", CA: "Canadian", NZ: "New Zealand", ZA: "South African", NG: "Nigerian" };
+function voiceNames(l) { const n = {}; return l.map((v) => { const k = LAND[v.country] || "English"; n[k] = (n[k] || 0) + 1; return k + " " + n[k]; }); }
+function voiceSheet() {
+  U.sheet = "voice"; const o = U.voices = ask("voices") || {}, l = o.list || [], names = voiceNames(l), first = l.find((v) => !v.net) || l[0], now = l.some((v) => v.id === o.now) ? o.now : first && first.id;
+  sheet(`<header><b>Voice</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><div class="note">Press one to hear it. The best ones are at the top.</div>
+  ${!o.ready ? '<div class="note">Asking the phone for its voices</div>' : !l.length ? '<div class="note bad">This phone has no English voice yet. Get one in the voice settings.</div>' : l.map((v, i) => `<button class="row" data-voice="${esc(v.id)}"><span class="k voice">${IC.play}</span><div>${esc(names[i])}${v.net ? "<small>Needs internet: the sentence goes to the maker of the voice, Google for example</small>" : ""}</div>${v.id === now ? '<span class="pick">Chosen</span>' : ""}</button>`).join("")}
+  <button class="go soft" data-a="voiceset">Get more voices</button><div class="foot">Opens Android's own voice settings. Under the settings of the speech engine you can install voices; the newer ones sound much more like a person.</div>`);
 }
 
 // ---------- Settings > Test: the sounds, the voice, starting and finishing by itself, and every trigger of Moonbase Shortcuts ----------
@@ -623,10 +659,11 @@ function go(v) {
 let wantHere = false;
 function here() { wantHere = Date.now(); api.locate(); sheet(""); U.sheet = ""; go("map"); }
 async function act(a) {
-  if (a === "start") { U.st.note = ""; api.start(); setTimeout(tick, 300); }
+  if (a === "start") { U.st.note = ""; Fx.play("go"); api.start(); setTimeout(tick, 300); }
+  else if (a === "voice") voiceSheet(); else if (a === "voiceset") api.voiceSettings(); else if (a === "fronttest") api.frontTest(); else if (a === "frontallow") api.frontAllow();
   else if (a === "sure") { U.sure = true; paint(); } else if (a === "no") { U.sure = false; paint(); }
-  else if (a === "stop") { U.sure = false; api.stop(); setTimeout(() => { tick(); live(true); }, 400); }
-  else if (a === "break") breakSheet(); else if (a === "goon") { api.goOn(); setTimeout(tick, 400); } else if (a === "auto") autoSheet();
+  else if (a === "stop") { U.sure = false; api.stop(); Fx.say("Day finished and saved"); setTimeout(() => { tick(); live(true); }, 400); }
+  else if (a === "break") breakSheet(); else if (a === "goon") { Fx.say("Measuring again"); api.goOn(); setTimeout(tick, 400); } else if (a === "auto") autoSheet();
   else if (a === "set") setSheet(); else if (a === "close") { closePasses(); U.sheet = ""; U.delA = ""; sheet(""); } else if (a === "areas") { U.found = null; areasSheet(); }
   else if (a === "metric" || a === "imperial") { U.mph = a === "imperial"; api.setPref("mph", U.mph ? "1" : "0"); setSheet(); paint(); }
   else if (a === "here") here();
@@ -637,18 +674,19 @@ async function act(a) {
   else if (a === "noroute") { if (U.nav && U.nav.on && api.navStop) { api.navStop(); U.nav = null; } noRoute(); }
   else if (a === "navgo") { if (U.route) navGo(U.route); } else if (a === "navstop") { if (api.navStop) api.navStop(); U.nav = null; if (U.route) paintRoute(); }
   else if (a === "play") { if (play) stopPlay(); else startPlay(); }
-  else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; go("log"); }
-  else if (a === "backup") { api.backup(); } else if (a === "restore") { api.restore(); }
+  else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; Fx.say("Day deleted"); go("log"); }
+  else if (a === "backup") { Fx.say("Saving a backup"); api.backup(); } else if (a === "restore") { api.restore(); }
   else if (a === "check") { api.checkUpdate(); setTimeout(() => { tick(); if (U.sheet === "set") setSheet(); }, 2500); } else if (a === "update") { api.update(); setTimeout(tick, 500); }
 }
 document.addEventListener("click", (e) => {
-  if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset;
+  if (e.target.id === "sheet") return act("close"); const b = e.target.closest("button, [data-area]"); if (!b) return; const d = b.dataset; if (!d.hear && !d.voice && d.a !== "tvoice" && d.a !== "start") Fx.play(d.set || d.start ? (d.val === "0" || d.start === "off" ? "off" : "on") : "tap");
   if (d.v) { if (d.v !== "map" || !U.day) U.day = null; return go(d.v); }
   if (b.id === "areaBtn") { if (U.day) return go("log"); U.found = null; return areasSheet(); }
   if (b.id === "flatBtn") { if (map) { flat(!map.flat); api.setPref("flat", map.flat ? "1" : "0"); } return; }
   if (b.id === "homeBtn") { if (U.day) map.frameTrack(); else if (map) { const w = map.where(), a = middle(), f = a && frameOf(a); if (f && (w.dist < f.dist * .7 || w.tilt > 75)) goArea(a); else map.go(w.lat > 43.2 && w.lat < 48.8 && w.lon > 4.8 && w.lon < 16.8 ? alps() : { dist: 400000, az: 0, tilt: 64 }); } return; }
   if (b.id === "meBtn") { api.locate(); if (map && map.me) toMe(2400); else wantHere = Date.now(); return; }
-  if (d.break) { api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
+  if (d.voice) { api.setPref("voice", d.voice); voiceSheet(); return void api.testVoice(); }
+  if (d.break) { Fx.say("Break started", "break"); api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.hear) { if (api.hear) api.hear(d.hear); return; }
   if (d.test) { const n = (TESTS.find((x) => x[0] === d.test) || [0, d.test])[1]; U.sent = api.testEvent(JSON.stringify(testEvent(d.test))) ? `Sent “${n}” to Moonbase Shortcuts.` : "Moonbase Shortcuts didn't take it. Is version 1.8 or newer on this phone?"; return testSheet(); }
   if (d.set) { api.setPref(d.set, d.val); (U.sheet === "set" ? setSheet : autoSheet)(); return paint(); }
@@ -670,6 +708,8 @@ document.addEventListener("click", (e) => {
 let checked = 0;
 function tick() {
   if (document.hidden) return;
+  if (api.sugar && Date.now() - (U.sugarAt || 0) > 20000) { U.sugarAt = Date.now(); const g = ask("sugar"); if (JSON.stringify(g) !== JSON.stringify(U.sugar || null)) { U.sugar = g; if (U.view === "ski") paint(); } }
+  if (U.sheet === "voice" && U.voices && !U.voices.ready) voiceSheet();
   if (U.sheet === "test" && U.check && U.check.busy) { const c = ask("testChecked"); if (c && !c.busy) { U.check = c; testSheet(); } }
   if (U.nav && api.nav) { const n = ask("nav") || {}; if (n.said !== U.nav.said || n.on !== U.nav.on) { U.nav = n.on ? n : null; if (U.route) paintRoute(); } } if (Date.now() - checked > 60000) { checked = Date.now(); api.checkMap(); } const was = U.st, s = U.st = ask("state") || {};
   if (was.rec !== s.rec || !!was.brk !== !!s.brk || was.ended !== s.ended || was.note !== s.note || was.id !== s.id || JSON.stringify(was.update) !== JSON.stringify(s.update)) { if (was.id !== s.id) U.live = null; paint(); }

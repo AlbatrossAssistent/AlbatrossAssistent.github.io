@@ -197,7 +197,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun nav(): String = Nav.json()
         // Settings > Test
         @JavascriptInterface fun testEvent(json: String): Boolean = Link.test(c, json)
-        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the chairlift Gratbahn. In 150 metres: ski the red piste 12.") }
+        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the Gratbahn chairlift. In about 150 metres, take piste 12, the red one.") }
+        @JavascriptInterface fun voices(): String = Voice.list(c).toString()
+        @JavascriptInterface fun voiceSettings() { ui.post { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } } }
+        @JavascriptInterface fun sugar(): String = Sugar.now(c)?.toString() ?: ""
+        /** the screen for the phone that is taken out: does Android allow it, how does it look */
+        @JavascriptInterface fun frontOk(): Boolean = Front.allowed(c)
+        @JavascriptInterface fun frontAllow() { ui.post { if (Build.VERSION.SDK_INT >= 34) runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) } } }
+        @JavascriptInterface fun frontTest() { ui.post { startActivity(Intent(this@MainActivity, FrontActivity::class.java).putExtra("test", true)) } }
         @JavascriptInterface fun testCheck() { Auto.check(c) }
         @JavascriptInterface fun testChecked(): String = Auto.checked?.toString() ?: ""
         @JavascriptInterface fun shortcuts(): Boolean = runCatching { c.packageManager.getPackageInfo("io.github.albatrossassistent.shortcuts", 0); true }.getOrDefault(false)
@@ -297,7 +304,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "world.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "world.png")
         /** lifts and pistes of the world in pieces, made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"

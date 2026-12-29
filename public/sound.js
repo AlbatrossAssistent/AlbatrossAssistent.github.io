@@ -100,7 +100,7 @@ async function paint() {
     <div class="snd-sec" id="plSec"><small>Your phone as the PC's speaker and microphone</small><div class="note" style="margin:0">Asking your PC…</div></div>`;
   const inSel = $("#sndIn"), outSel = $("#sndOut");
   inSel.onchange = () => { const o = inSel.selectedOptions[0]; cfg.in = inSel.value ? { id: inSel.value, label: o.textContent } : null; save(cfg); if (meter) startMeter($("#sndBar"), $("#sndNote")); toast(inSel.value ? "Microphone: " + o.textContent : "Microphone: automatic"); };
-  outSel.onchange = () => { const o = outSel.selectedOptions[0]; cfg.out = outSel.value ? { id: outSel.value, label: o.textContent } : null; save(cfg); testTone(); };
+  outSel.onchange = () => { const o = outSel.selectedOptions[0]; cfg.out = outSel.value ? { id: outSel.value, label: o.textContent } : null; save(cfg); window.feel?.speakers(); testTone(); };
   $("#sndTest").onclick = (e) => { if (meter) { stopMeter(); e.target.textContent = "Test"; $("#sndBar").style.setProperty("--lv", 0); $("#sndNote").textContent = "Press Test and speak: the bar shows what the microphone hears."; } else { e.target.textContent = "Stop"; startMeter($("#sndBar"), $("#sndNote")); } };
   $("#sndTone").onclick = testTone;
   if ($("#sndAllow")) $("#sndAllow").onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch (e) { toast("The microphone wasn't allowed"); } paint(); };

@@ -86,13 +86,20 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             listen(); work.postDelayed(tick, 20_000)
             val sm = getSystemService(SensorManager::class.java)
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 500_000, work) }
-            Link.tell(this)
+            listenScreen(true); Link.tell(this)
             val p = Days.prefs(this); cheered = (p.getString("cheer", "") ?: "").split(",").let { if (it.size == 2 && it[0] == id) it[1].toFloatOrNull() ?: 0f else 0f }
             if (System.currentTimeMillis() - p.getLong("began", 0L) < 90_000) Sound.play(this, Sound.START)      // the day has just begun
         } catch (e: Exception) {
             Live.note = "Recording couldn't start: " + (e.message ?: "no GPS on this device")
             Days.setActive(this, ""); finish()
         }
+    }
+
+    /** the phone was taken out: the day comes up over the lock screen (Front.kt) */
+    private var eye: android.content.BroadcastReceiver? = null
+    private fun listenScreen(on: Boolean) {
+        eye?.let { runCatching { unregisterReceiver(it) } }; eye = null
+        if (on) eye = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Front.woke(c.applicationContext) } }.also { registerReceiver(it, android.content.IntentFilter(Intent.ACTION_SCREEN_ON)) }
     }
 
     @SuppressLint("MissingPermission")
@@ -206,7 +213,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
 
     private fun finish() { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     override fun onDestroy() {
-        running = false
+        running = false; listenScreen(false)
         runCatching { getSystemService(LocationManager::class.java).removeUpdates(this) }
         runCatching { getSystemService(SensorManager::class.java).unregisterListener(this) }
         work.post { runCatching { out?.close() }; out = null; thread.quitSafely() }
@@ -284,7 +291,7 @@ object Days {
     fun prefs(c: Context) = c.getSharedPreferences("ski", Context.MODE_PRIVATE)!!
     fun active(c: Context): String = prefs(c).getString("active", "") ?: ""
     /** what the page may keep (pref, setPref) and the backup holds */
-    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds", "tone")
+    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds", "tone", "front", "taps", "voice")
     fun setActive(c: Context, id: String) { val was = active(c); prefs(c).edit().putString("active", id).commit(); if (id.isEmpty() && was.isNotEmpty()) Backup.soon(c) }
     fun dir(c: Context) = File(c.filesDir, "days").also { it.mkdirs() }
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }

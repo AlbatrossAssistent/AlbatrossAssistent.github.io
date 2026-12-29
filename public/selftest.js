@@ -1550,6 +1550,17 @@ window.albatrossSelfTest = async function (w) {
     if (o.steps !== "read,upload,download,select,key") bad.push("step tiles: " + o.steps);
     return bad.length ? bad.join(" | ") : true;
   });
+  await tryIt("sounds and feedback: message colours, the switch, the press mark", async () => {
+    const f = w.feel, bad = [], box = d.querySelector("#feelSounds"), was = box.checked;
+    if (!f) return "feel.js is missing";
+    for (const [t, k] of [["Copied", "ok"], ["Couldn't reach the PC", "bad"], ["Nothing to send", "bad"], ["Disconnected", "info"]]) if (f.kindOf(t) !== k) bad.push(t + " is " + f.kindOf(t));
+    ev('toast("Couldn\'t reach the PC")'); if (d.querySelector(".toast")?.dataset.kind !== "bad") bad.push("the message isn't red");
+    box.checked = false; box.dispatchEvent(new w.Event("change")); if (JSON.parse(w.localStorage.getItem("burrow.feel")).sounds !== false) bad.push("the switch isn't kept");
+    box.checked = was; box.dispatchEvent(new w.Event("change"));
+    f.busy(true); if (!d.body.classList.contains("ai-busy")) bad.push("no ring while working"); f.stop(); f.busy(false); if (d.body.classList.contains("ai-busy")) bad.push("the ring stays");
+    await sleep(600); if (d.querySelector(".feel-press")) bad.push("a press mark stays");
+    return bad.length ? bad.join(" | ") : true;
+  });
   await sleep(300);
   R.errors = (w.__errs || []).slice(0, 20);
   return R;
