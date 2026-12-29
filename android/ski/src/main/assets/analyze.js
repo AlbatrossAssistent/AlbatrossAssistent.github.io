@@ -2,31 +2,40 @@
 // What a day on skis was made of, worked out from the recorded positions and the lifts around them: which lifts (and how long
 // each ride and its queue took), which runs, which restaurants and for how long. A pure function of the two: it runs again
 // whenever either changes, so a map that arrives in the evening still names the day's lifts. height(x, y) is NaN where the ground isn't known.
-(function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js")); else root.Analyze = make(root.Area); })(this, function (Area) {
+(function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js"), require("./travel.js")); else root.Analyze = make(root.Area, root.Travel); })(this, function (Area, Travel) {
 // speed along the line in m/s: [slowest believable ride, fastest, people also ride it down]
 const KIND = { gondola: [1.3, 9, 1], cable_car: [1.5, 14, 1], funicular: [1.5, 16, 1], mixed_lift: [1.3, 8, 1], chair_lift: [1, 7, 1], drag_lift: [.9, 6, 0], "t-bar": [.9, 6, 0], "j-bar": [.9, 6, 0], platter: [.9, 6, 0], rope_tow: [.5, 5, 0], magic_carpet: [.3, 2.5, 0] };
 const STAY = 90, MEAL = 300, LONG = 600;       // seconds: standing still (a break, also on the piste), a restaurant visit, a break that ends a run
 
-/** the recorder's lines: seconds, lat, lon, altitude, speed, accuracy, barometer altitude (empty = unknown) */
-function parse(text) {
-  const out = []; out.marks = [];
+/**
+ * The recorder's lines: seconds, lat, lon, altitude, speed, accuracy, barometer altitude (empty = unknown). Between them:
+ * #p and #r = a break and its end; #e,<t> = the day finished here: what was written after t doesn't count, and what follows this line is a
+ * new part of the day (another ski area, or the same one again); #k,<from>,<to>,<c or s> = corrected by hand: a vehicle or skis.
+ * old: what was read before, when only the new lines of a file come. cuts: the positions that begin a new part
+ */
+function parse(text, old) {
+  const out = old ? old.slice() : [], o = old || {}; out.marks = (o.marks || []).slice(); out.cuts = (o.cuts || []).slice(); out.fixed = (o.fixed || []).slice(); out.ended = !!o.ended;
   for (const l of text.split("\n")) {
-    if (l[0] === "#") { const m = /^#([pre]),(\d+(?:\.\d+)?)$/.exec(l.trim()); if (m && m[1] === "e") { out.end = Math.min(out.end || Infinity, +m[2]); continue; } if (m) out.marks.push([m[1], +m[2]]); continue; }       // a break: #p starts it, #r ends it
+    if (l[0] === "#") {
+      const m = /^#([pre]),(\d+(?:\.\d+)?)$/.exec(l.trim()), k = /^#k,(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),([cs])$/.exec(l.trim()); if (k) out.fixed.push([+k[1], +k[2], k[3]]);
+      if (m && m[1] === "e") { const from = out.cuts.length ? out.cuts[out.cuts.length - 1] : 0; while (out.length > from && out[out.length - 1].t > +m[2]) out.pop(); out.ended = true; } else if (m) out.marks.push([m[1], +m[2]]);
+      continue;
+    }
     const c = l.split(","); if (c.length < 7) continue;                       // a line cut off by a flat battery
     const n = (i) => (c[i].trim() === "" ? NaN : +c[i]), f = { t: n(0), lat: n(1), lon: n(2), alt: n(3), v: n(4), acc: n(5), baro: n(6) };
     if (!(f.t > 0) || !isFinite(f.lat) || !isFinite(f.lon)) continue;
     if (out.length && f.t <= out[out.length - 1].t) continue;
+    if (out.ended) { out.ended = false; if (out.length && out.cuts[out.cuts.length - 1] !== out.length) out.cuts.push(out.length); }
     out.push(f);
   }
-  // the day finished by itself after the bus or car ride away (#e): what came after it doesn't count
-  if (out.end) { const keep = out.filter((f) => f.t <= out.end); keep.marks = out.marks; return keep; }
+  while (out.cuts.length && out.cuts[out.cuts.length - 1] >= out.length) out.cuts.pop();
   return out;
 }
 const median = (a) => { const s = a.filter(isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
 
-function prepare(fixes, area, height) {
+function prepare(fixes, area, height, P0) {
   const F = fixes.filter((f) => !(f.acc > 80)), n = F.length;
-  const P = area ? Area.proj(area.lat0, area.lon0) : n ? Area.proj(F[0].lat, F[0].lon) : null;
+  const P = P0 || area ? P0 || Area.proj(area.lat0, area.lon0) : n ? Area.proj(F[0].lat, F[0].lon) : null;
   const A = () => new Float64Array(n), D = { n, P, t: A(), x: A(), y: A(), h: A(), v: A(), acc: A() };
   for (let i = 0; i < n; i++) { const p = P.xy(F[i].lat, F[i].lon); D.t[i] = F[i].t; D.x[i] = p[0]; D.y[i] = p[1]; D.acc[i] = isFinite(F[i].acc) ? F[i].acc : 15; }
   // height: the barometer's shape, pulled slowly towards GPS (the weather moves it); without one, GPS smoothed
@@ -190,6 +199,25 @@ function placeAt(area, c) {
   return best;
 }
 
+// ---------- car, bus and train (travel.js) ----------
+/** the roads and railways of the map's pieces in the squares around a track ("t": [[1 road or 2 railway, line]...]): lines in metres; null = these pieces don't know roads */
+function roads(list, m, at) {
+  const P = Area.proj(m.lat0, m.lon0), out = [], had = new Set(); let any = false;
+  for (const p of list) for (const [, q] of p.t ? (any = true, p.t) : []) {
+    const k = q.slice(0, 6).join(); if (had.has(k)) continue; had.add(k); const g = []; let a = 0, b = 0, by = !at; for (let i = 0; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; g.push([a / 1e5, b / 1e5]); if (!by && at.has(Math.floor(a / 1000) + "_" + Math.floor(b / 1000))) by = true; }
+    if (by && g.length > 1) out.push(g.map((c) => P.xy(c[0], c[1])));
+  }
+  return any ? out : null;
+}
+const nears = new WeakMap();
+/** how far is the nearest slope, lift and road? for travel.js; looks no further than 100 m */
+function nearOf(area) {
+  if (!area) return null; if (nears.has(area)) return nears.get(area);
+  const P = Area.proj(area.lat0, area.lon0), pre = (l) => ({ l, s: Area.cum(l), b: Area.bounds(l, 100) }), all = [area.runs.map((r) => Object.assign(pre(r.line), { area: r.area })), area.lifts.map((l) => pre(l.line)), (area.roads || []).map(pre)];
+  const f = (lat, lon) => { const [x, y] = P.xy(lat, lon); return all.map((k) => { let d = Infinity; for (const q of k) { if (x < q.b[0] || y < q.b[1] || x > q.b[2] || y > q.b[3]) continue; if (q.area && Area.inside(q.l, x, y)) return 0; const n = Area.near(q.l, q.s, x, y)[0]; if (n < d) d = n; } return d; }); };
+  f.slopes = area.runs.length > 0; f.roads = !!area.roads; nears.set(area, f); return f;
+}
+
 // ---------- runs ----------
 function runStats(D, a, b) {
   const { t, x, y, h, v } = D; let far = 0, drop = 0, top = h[a], max = 0, maxAt = a, idle = 0, p = a, skiFar = 0, skiSecs = 0;
@@ -215,20 +243,37 @@ function pistes(D, area, a, b) {
   return { share: on / Math.max(1, n), names: [...new Set(all.filter((e) => e.name && e.n >= Math.max(2, n * .14)).map((e) => e.name))].slice(0, 3), diff: main ? main.diff : "" };
 }
 
+/** the day: each of its parts by itself, then put behind each other. The way and the time between two parts count for nothing */
 function day(fixes, area, height) {
-  const D = prepare(fixes, area, height); D.own = pauses(D, fixes.marks); const { n, t, h, x, y } = D, segs = [];
-  const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0 } }, out = { segs, D, stats: st };
+  const cuts = (fixes.cuts || []).filter((c) => c > 0 && c < fixes.length); if (!cuts.length) { const o = part(fixes, area, height, fixes); o.parts = o.D.n ? [{ a: 0, b: o.D.n - 1, t0: o.stats.start, t1: o.stats.end }] : []; o.stats.away = 0; return o; }
+  const P = area ? Area.proj(area.lat0, area.lon0) : Area.proj(fixes[0].lat, fixes[0].lon), got = [0, ...cuts].map((c, k) => part(fixes.slice(c, cuts[k] || fixes.length), area, height, fixes, P)).filter((g) => g.D.n > 1);
+  if (!got.length) return part([], area, height, fixes); const n = got.reduce((a, g) => a + g.D.n, 0), D = { n, P, own: new Set(), cuts: [] }, segs = [], parts = [], st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: got[0].stats.start, end: got[got.length - 1].stats.end, top: -Infinity, away: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } };
+  for (const k of ["t", "x", "y", "h", "v", "acc"]) { D[k] = new Float64Array(n); let at = 0; for (const g of got) { D[k].set(g.D[k], at); at += g.D.n; } }
+  let at = 0; for (const g of got) {
+    const s = g.stats; if (at) { D.cuts.push(at); st.away += s.start - D.t[at - 1]; segs.push({ type: "part", a: at, b: at, t0: s.start, t1: s.start, dur: 0, from: D.t[at - 1], no: parts.length + 1 }); }
+    for (const q of g.segs) segs.push(Object.assign(q, { a: q.a + at, b: q.b + at }, q.type === "run" ? { no: q.no + st.runs, maxAt: q.maxAt + at } : {})); for (const i of g.D.own) D.own.add(i + at);
+    if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt + at; } for (const k of ["drop", "far", "runs", "lifts"]) st[k] += s[k]; for (const k in st.time) st.time[k] += s.time[k]; st.top = Math.max(st.top, s.top);
+    parts.push({ a: at, b: at + g.D.n - 1, t0: s.start, t1: s.end }); at += g.D.n;
+  }
+  return { segs, D, stats: st, parts };
+}
+function part(fixes, area, height, all, P) {
+  const D = prepare(fixes, area, height, P); D.own = pauses(D, all.marks); const { n, t, h, x, y } = D, segs = [];
+  const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } }, out = { segs, D, stats: st };
   if (n < 2) return out;
   const by = (p, q) => p.a - q.a;
   const gaps = (list, a, b) => { const r = []; let at = a; for (const s of list) { if (s.a > at) r.push([at, s.a]); at = Math.max(at, s.b); } if (at < b) r.push([at, b]); return r; };
-  let L = area ? rides(D, area).sort(by) : [];
-  for (const [a, b] of gaps(L, 0, n - 1)) L = L.concat(unknownLifts(D, a, b));
+  // in a car, bus or train: the guess, then what was corrected by hand
+  const tr = Travel.make(nearOf(area)); for (const f of fixes) tr.add(f); const G = Travel.correct(tr.spans(), all.fixed), asked = (a, b) => G.ski.some((q) => q.a < t[b] && q.b > t[a]);
+  let L = area ? rides(D, area).sort(by) : [], C = [];
+  for (const q of G.spans) { let a = 0, b = n - 1; while (a < b && t[a] < q.a) a++; while (b > a && t[b] > q.b) b--; if (b - a < 2) continue; if (q.own) L = L.filter((l) => l.b <= a || l.a >= b); for (const [c, d] of gaps(L.filter((l) => l.b > a && l.a < b), a, b)) if (t[d] - t[c] >= 30 || q.own) C.push({ type: "car", a: c, b: d, sure: !!q.sure, own: !!q.own }); }
+  L = L.concat(C).sort(by); for (const [a, b] of gaps(L, 0, n - 1)) L = L.concat(unknownLifts(D, a, b));
   L.sort(by);
   const S = [];
   for (const [a, b] of gaps(L, 0, n - 1)) {
     const here = [];
     for (const s of stays(D, a, b)) {
-      const f = placeAt(area, s.c), dur = t[s.b] - t[s.a], next = L.find((l) => l.a >= s.b), l = here[here.length - 1];
+      const f = placeAt(area, s.c), dur = t[s.b] - t[s.a], next = L.find((l) => l.type === "lift" && l.a >= s.b), l = here[here.length - 1];
       // standing at the bottom of the lift that is taken next is its queue, also with a restaurant next door
       let line = false;
       if (next && t[next.a] - t[s.b] < 120 && dur < 1200) { const p = [x[next.a], y[next.a]], q = next.lift && next.lift.line, o = (c) => Math.hypot(c[0] - p[0], c[1] - p[1]), e = q ? (o(q[0]) <= o(q[q.length - 1]) ? q[0] : q[q.length - 1]) : p; line = Math.hypot(e[0] - s.c[0], e[1] - s.c[1]) < 45; }
@@ -255,12 +300,12 @@ function day(fixes, area, height) {
     for (let [c, d] of parts) {
       while (c < d && D.v[c] < 1) c++; while (d > c && D.v[d] < 1) d--;
       if (d - c < 5) continue;
-      const r = runStats(D, c, d), dur = t[d] - t[c];
-      if (r.drop < 20 || r.max < 2.5) continue;
-      if (r.far > 2500 && r.drop / r.far < .03 && r.far / dur > 6) continue;     // the bus or car along the valley
+      const r = runStats(D, c, d);
+      const own = asked(c, d); if ((r.drop < 20 || r.max < 2.5) && !own) continue;
       const ps = area ? pistes(D, area, c, d) : { names: [], diff: "", share: 1 };
-      if (area && area.runs.length && ps.share < .2 && r.drop / Math.max(1, r.far) < .12) continue;   // away from the pistes and as gentle as a road: the bus or car
-      runs.push(Object.assign({ type: "run", a: c, b: d }, r, ps));
+      // straight from the top of a lift: on skis
+      const up = L.find((l) => l.type === "lift" && !l.down && l.b <= c && t[c] - t[l.b] < 300 && Math.hypot(x[l.b] - x[c], y[l.b] - y[c]) < 200);
+      runs.push(Object.assign({ type: "run", a: c, b: d, sure: own || !!up || tr.skied(t[c], t[d]), own }, r, ps));
     }
   }
   const T = st.time;
@@ -269,12 +314,13 @@ function day(fixes, area, height) {
     if (s.type === "run") {
       // after a short stop on the way down it is the same run, not a new one
       const prev = segs[segs.length - 1], same = prev && prev.type === "rest" && prev.dur < LONG && segs.length > 1 && segs[segs.length - 2].type === "run";
-      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs });
+      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, sure: s.sure, own: s.own, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
       Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });
       st.lifts++; T.lift += o.dur; T.queue += o.queue;
     } else if (s.type === "food") { Object.assign(o, { name: s.place.name, kind: s.place.kind, id: s.place.id }); T.food += o.dur; }
+    else if (s.type === "car") { Object.assign(o, { sure: s.sure, own: s.own }, (({ far, max }) => ({ far, max }))(runStats(D, s.a, s.b))); T.car += o.dur; }
     else T.rest += o.dur;
     segs.push(o);
   }
@@ -289,5 +335,5 @@ function now(d) {
   if (s && t - s.t1 < 25 && (s.type !== "run" || D.v[i] > .8)) return { type: s.type, seg: s, dur: t - s.t0 };
   return { type: D.v[i] > 1.5 ? "move" : "still" };
 }
-return { parse, prepare, day, now, KIND };
+return { parse, prepare, day, now, roads, near: nearOf, KIND };
 });

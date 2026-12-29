@@ -1,0 +1,87 @@
+"use strict";
+// Car, bus and train against skiing. Travel.kt does exactly the same while a day is recorded: change both, test/ski-tracks holds them together.
+// Every five seconds of a day become one sample. Each sample gets a number: above 0 it speaks for a vehicle, below 0 for skis.
+//   - an engine: a skier loses height or speed all the time (friction, wind). Whoever keeps going fast on the flat or uphill is driven.
+//   - the map: along a road or railway with the slope beside it speaks for a vehicle; on a slope, or far from every road, for skis.
+//   - steep ground (more than 17 %) and swinging from side to side speak for skis; along a lift's cable is a lift.
+// Then the likeliest order of stretches is searched for, where every change between skis and vehicle costs something, so that one odd sample
+// changes nothing. It stays a guess: what is close is marked as not sure, and what somebody corrects by hand (#k in the file) always wins.
+(function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else root.Travel = make(); })(this, function () {
+const STEP = 5, COST = 8, KY = 111195, G2 = 19.62;
+
+/** near(lat, lon) -> metres to the nearest [slope, lift, road or railway] (Infinity: none close); near.slopes, near.roads: does the map know any at all? */
+function make(near) {
+  const T = [], X = [], Y = [], HB = [], HA = [], V = [], ACC = [], W = [], S = [], LA = [], LO = []; const M = [];          // one entry per sample
+  let bin = null, last = null, kx = 0, la0 = 0, lo0 = 0, head = NaN, e = null;
+  function close() {
+    const b = bin; bin = null; if (!b || !b.n) return; const k = T.length, x = b.x / b.n, y = b.y / b.n;
+    T.push(b.t / b.n); X.push(x); Y.push(y); HB.push(b.nb === b.n ? b.hb / b.nb : NaN); HA.push(b.na ? b.ha / b.na : NaN); V.push(b.nv ? b.v / b.nv : 0); ACC.push(b.acc / b.n); W.push(b.swing - Math.abs(b.turn));
+    LA.push(b.la / b.n); LO.push(b.lo / b.n); S.push(k ? S[k - 1] + (T[k] - T[k - 1] > 15 ? 0 : Math.hypot(x - X[k - 1], y - Y[k - 1])) : 0); e = null;
+  }
+  /** one position, as parse() gives it */
+  function add(f) {
+    if (!(f.acc <= 40)) return; if (!kx) { la0 = f.lat; lo0 = f.lon; kx = KY * Math.cos(la0 * Math.PI / 180); }
+    const x = (f.lon - lo0) * kx, y = (f.lat - la0) * KY, dt = last ? f.t - last.t : 0, d = last ? Math.hypot(x - last.x, y - last.y) : 0;
+    if (bin && f.t - bin.from >= STEP) close(); if (!bin) bin = { from: f.t, n: 0, t: 0, x: 0, y: 0, la: 0, lo: 0, hb: 0, nb: 0, ha: 0, na: 0, v: 0, nv: 0, acc: 0, swing: 0, turn: 0 };
+    const v = f.v >= 0 && f.v < 60 ? f.v : dt > 0 && dt < 20 && d / dt < 60 ? d / dt : NaN, b = bin;
+    b.n++; b.t += f.t; b.x += x; b.y += y; b.la += f.lat; b.lo += f.lon; b.acc += f.acc; if (isFinite(f.baro)) { b.hb += f.baro; b.nb++; } if (isFinite(f.alt)) { b.ha += f.alt; b.na++; } if (isFinite(v)) { b.v += v; b.nv++; }
+    // the swing: turning left and right again; a hairpin only turns one way
+    if (d > 3 && dt < 4) { const h = Math.atan2(x - last.x, y - last.y) * 180 / Math.PI; if (isFinite(head)) { const q = ((h - head + 540) % 360) - 180; b.swing += Math.abs(q); b.turn += q; } head = h; } else if (dt >= 4) head = NaN;
+    last = { t: f.t, x, y };
+  }
+  /** the samples that were driven by an engine: over 400 or 1200 m less height and speed was lost than skis need */
+  function engines() {
+    const n = T.length, on = new Uint8Array(n);
+    for (const w of [400, 1200]) for (let k = 1, i = 0, hole = 0; k < n; k++) {
+      if (T[k] - T[k - 1] > 15) hole = k; if (i < hole) i = hole; while (i < k && S[k] - S[i + 1] >= w) i++;
+      const d = S[k] - S[i]; if (d < w || d / (T[k] - T[i]) < 6) continue;
+      const speed = (V[i] * V[i] - V[k] * V[k]) / G2, need = .012 * d, b = HB[i] - HB[k] + speed, a = HA[i] - HA[k] + speed;
+      // a barometer is sure to 2 m, but may be broken: then GPS says something else. GPS alone is unsure
+      if (isFinite(b) ? b < need - 2 && !(a > need + 12) : a < need - 8) on.fill(1, i, k + 1);
+    }
+    return on;
+  }
+  /** the number of each sample */
+  function weigh() {
+    if (e) return e; const n = T.length, eng = engines(), o = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      if (V[k] < 1.5) continue; if (!M[k]) M[k] = near ? near(LA[k], LO[k]) : [Infinity, Infinity, Infinity]; const [s, l, r] = M[k], tol = Math.min(ACC[k], 20) * .4, road = r < 8 + tol;
+      if (l < 14 + tol && l <= r + 5) { o[k] = -.5; continue; }
+      let i = k; while (i > 0 && S[k] - S[i] < 80 && T[k] - T[i - 1] < 60) i--; const d = S[k] - S[i], H = isFinite(HB[i]) && isFinite(HB[k]) ? HB : HA, g = d >= 60 ? (H[i] - H[k]) / d : 0, up = T[k] > T[i] ? (H[k] - H[i]) / (T[k] - T[i]) : 0;
+      if (eng[k] && !road && up >= .45) continue;                                // up without a road: a lift the map doesn't have
+      let q = eng[k] ? 2 : 0;
+      if (road) q += s > r + 12 ? 1.2 : -.2;
+      else if (s < 30) q -= 1.2; else if (near && near.roads) q -= r > 60 ? 1 : .5; else if (near && near.slopes && s > 38 && V[k] > 4 && g < .12) q += .5;
+      if (Math.abs(g) > .17) q -= 2; else if (s < 30 && g > .1) q -= .4;
+      if (V[k] > 4 && W[k] + (k ? W[k - 1] : 0) > 120) q -= .8;
+      o[k] = q;
+    }
+    return (e = o);
+  }
+  const mean = (a, b) => { let s = 0, m = 0, on = 0; const o = weigh(); for (let k = 0; k < T.length; k++) if (T[k] >= a && T[k] <= b && V[k] >= 1.5) { s += o[k]; m++; if (o[k] > 0) on += o[k]; } return { mean: m ? s / m : 0, sum: s, plus: on, n: m }; };
+  /** the stretches in a vehicle: [{a, b, sure}], seconds; open: the last one still goes on */
+  function spans() {
+    if (bin && bin.n && last && last.t - bin.from >= STEP - 1.5) close(); const o = weigh(), n = T.length, back = [new Uint8Array(n), new Uint8Array(n)]; let c = [0, 2];
+    for (let k = 0; k < n; k++) {
+      const cost = k && T[k] - T[k - 1] > 300 ? 2 : COST, a = c[1] + cost < c[0], b = c[0] + cost < c[1];                  // after a long hole nobody knows
+      back[0][k] = a ? 1 : 0; back[1][k] = b ? 0 : 1; c = [(a ? c[1] + cost : c[0]) + Math.max(0, o[k]), (b ? c[0] + cost : c[1]) + Math.max(0, -o[k])];
+    }
+    const out = []; let s = c[1] < c[0] ? 1 : 0, to = n - 1;
+    for (let k = n - 1; k >= 0; k--) { const p = back[s][k]; if (p !== s || k === 0) { if (s === 1) { const from = p === 1 ? 0 : k; out.unshift({ i: from, j: to }); } to = k - 1; s = p; } }
+    return out.map((q) => {
+      while (q.i < q.j && V[q.i] < 1.5) q.i++; const open = q.j === n - 1; while (q.j > q.i && V[q.j] < 1.5) q.j--; const a = T[q.i] - STEP / 2, b = T[q.j] + STEP / 2, m = mean(a, b);
+      return { a, b, sure: m.sum >= 2 * COST && m.mean >= .6, open, far: S[q.j] - S[q.i] };
+    }).filter((q) => q.b - q.a >= 40 && q.far >= 200);
+  }
+  /** is it clear that this stretch was skied? */
+  const skied = (a, b) => { const m = mean(a, b); return !(near && (near.slopes || near.roads)) ? m.plus < 6 : m.mean < -.25 || m.plus < 2; };
+  return { add, spans, skied };
+}
+/** what somebody corrected by hand goes over the guess. fixes: [[from, to, "c" vehicle or "s" skis]...], the later one counts */
+function correct(spans, fixes) {
+  let out = spans.slice(), ski = []; const cut = (l, a, b) => l.flatMap((q) => (q.b <= a || q.a >= b ? [q] : [Object.assign({}, q, { b: a, open: false }), Object.assign({}, q, { a: b })].filter((p) => p.b - p.a > 1)));
+  for (const [a, b, k] of fixes || []) { out = cut(out, a, b); ski = cut(ski, a, b); if (k === "c") out.push({ a, b, sure: true, own: true }); else ski.push({ a, b }); }
+  return { spans: out.sort((p, q) => p.a - q.a), ski };
+}
+return { make, correct };
+});

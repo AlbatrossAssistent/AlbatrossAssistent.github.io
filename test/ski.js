@@ -70,7 +70,7 @@ test("the day finished by itself after the bus: what came after #e doesn't count
 });
 test("down a road away from the pistes is the bus, not a run", () => {
   const road = [[0, -1500], [-800, -1700], [-1600, -1900], [-2400, -2100]];   // 2.5 km and 180 m down, beside no piste
-  const b = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: T }, { ski: road, v: 12 }]), k = kinds(An.day(An.parse(b.text), area, height)); assert.equal(k, "lift:Gipfelbahn run", k);
+  const b = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: T }, { ski: road, v: 12 }]), k = kinds(An.day(An.parse(b.text), area, height)); assert.equal(k, "lift:Gipfelbahn run car", k);
 });
 test("a box out of our pieces: lifts, pistes, restaurants and pylons, each once", () => {
   const { pack, cells, rows, add } = require("../tools/ski-data.js"), feat = (props, l) => rows({ properties: Object.assign({ status: "operating" }, props), geometry: { type: "LineString", coordinates: deg(l) } })[0];
@@ -223,4 +223,38 @@ test("the main screen: top speed first, then average, runs and length, the last 
   assert.equal(say({ kind: "lift", type: "chair_lift", name: "Gratbahn" }, 1), "Take the Gratbahn chairlift."); assert.equal(say({ kind: "lift", type: "gondola", name: "Silvrettabahn", down: true }, 1), "Take the Silvrettabahn down.");
   assert.equal(say({ kind: "run", diff: "intermediate", ref: "12", level: 2 }, 2), "Take slope 12, the red one."); assert.equal(say({ kind: "run", diff: "easy", name: "Talabfahrt", level: 1 }, 1), "Take Talabfahrt, the blue slope.");
   assert.equal(say({ kind: "run", diff: "intermediate", level: 2 }, 1), "Take the red slope. Careful, there's no easier way here."); assert.equal(say({ kind: "walk", len: 84 }, 1), "Walk about 80 metres.");
+});
+// ---------- cars, buses and trains; several parts of a day; corrections ----------
+const tracks = require("./ski-tracks.js"), TR = tracks.read(), tArea = tracks.area(TR.map), of = (n) => TR.tracks.find((t) => t.name === n).text;
+test("car, bus and train on roads beside slopes never count; a traverse, a flat run and a glacier do", () => {
+  assert.equal(TR.tracks.length, 13);
+  for (const t of TR.tracks) {
+    const f = An.parse(t.text), d = An.day(f, tArea, null), k = d.segs.map((s) => s.type).join(" "), T = d.stats.time;
+    if (t.want === "c") { assert.equal(d.stats.runs, 0, t.name + ": " + k); assert.equal(d.stats.max, 0, t.name + ": a car's speed is no top speed"); assert.ok(T.car > .85 * f.length, t.name + " " + T.car); }
+    else if (t.want === "s") { assert.equal(k, "run", t.name); assert.ok(T.run > .85 * f.length, t.name); }
+    else assert.equal(k, t.want, t.name);
+    assert.deepEqual(tracks.judge(tArea, t.text), t.spans, t.name + ": travel.js changed, so change Travel.kt too and run node test/ski-tracks.js");
+  }
+});
+test("pieces without roads (an old map on the phone) still know the engine: nearly every drive is no run", () => {
+  const old = Object.assign({}, tArea, { roads: null }); // a winding road down a pass looks like skiing until the roads are known
+  for (const t of TR.tracks) if (t.want === "c" && t.name !== "pass road down") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 0, t.name);
+  for (const t of TR.tracks) if (t.want === "s") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 1, t.name);
+});
+test("the day goes on after leaving: each part for itself, and the time, way and height between count for nothing", () => {
+  const one = sim(area, height, full), P2 = Area.proj(area.lat0, area.lon0), gap = 5400, two = sim(area, height, [{ lift: "Sonnenlift", v: 2.6 }, { ski: B }], { t0: one.end + gap });
+  const a = An.day(An.parse(one.text), area, height), b = An.day(An.parse(two.text), area, height), text = one.text + `#e,${(one.end - 1).toFixed(1)}\n` + two.text, d = An.day(An.parse(text), area, height);
+  assert.equal(kinds(d), kinds(a) + " part " + kinds(b)); assert.equal(d.parts.length, 2); assert.equal(d.stats.runs, a.stats.runs + b.stats.runs); assert.equal(d.stats.lifts, a.stats.lifts + b.stats.lifts);
+  close(d.stats.far, a.stats.far + b.stats.far, 5); close(d.stats.drop, a.stats.drop + b.stats.drop, 2); close(d.stats.away, gap, 3); close(d.stats.time.run, a.stats.time.run + b.stats.time.run, 2); close(d.stats.time.rest, a.stats.time.rest + b.stats.time.rest, 2);
+  assert.deepEqual(d.segs.filter((s) => s.type === "run").map((s) => s.no), [1, 2, 3]);
+  // read in pieces while it is recorded, it is the same day
+  const L = text.split("\n"); let f = null; for (let i = 0; i < L.length; i += 700) f = An.parse(L.slice(i, i + 700).join("\n"), f); const e = An.day(f, area, height); assert.equal(kinds(e), kinds(d)); close(e.stats.far, d.stats.far, .01);
+  // what was written after the end and before the next part (the way to the car) is gone
+  const cut = An.parse(one.text + `#e,${one.truth[2].t1.toFixed(1)}\n` + two.text); assert.equal(cut.cuts.length, 1); assert.ok(cut[cut.cuts[0] - 1].t <= one.truth[2].t1); assert.ok(cut[cut.cuts[0]].t >= one.end + gap);
+});
+test("corrected by hand: a run that was the bus, a car that was skiing, and back", () => {
+  const n = "lift, run, bus, lift, run", d = An.day(An.parse(of(n)), tArea, null), r = d.segs.find((s) => s.type === "run"), c = d.segs.find((s) => s.type === "car"), k = (s, w) => `#k,${Math.floor(s.t0 * 10) / 10},${Math.ceil(s.t1 * 10) / 10},${w}\n`;
+  const x = An.day(An.parse(of(n) + k(r, "c")), tArea, null); assert.equal(x.stats.runs, 1); const own = x.segs.find((s) => s.own); assert.equal(own.type, "car"); close(own.t0, r.t0, 6);
+  const y = An.day(An.parse(of(n) + k(c, "s")), tArea, null); assert.ok(y.stats.time.run > d.stats.time.run + 500); assert.ok(!y.segs.some((s) => s.type === "car" && s.dur > 60));
+  const z = An.day(An.parse(of(n) + k(r, "c") + k(r, "s")), tArea, null); assert.equal(z.stats.runs, 2);
 });

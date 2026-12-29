@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         if (!Recorder.running && Days.active(this).let { it.isNotEmpty() && it != LocalDate.now().toString() }) Days.setActive(this, "")
         // the recording was cut off (the phone restarted, Android ended the app): go on with it
         if (Days.active(this).isNotEmpty() && !Recorder.running) { if (Recorder.allowed(this)) runCatching { Recorder.start(this) } else Days.setActive(this, "") }
-        Update.check(applicationContext) { runOnUiThread { Update.offer(this) } }; Backup.catchUp(this); World.check(applicationContext); Auto.schedule(applicationContext)
+        Update.check(applicationContext) { runOnUiThread { Update.offer(this) } }; Backup.catchUp(this); World.check(applicationContext); Auto.again(applicationContext)
         if (passes) nfcOn()
     }
     // ---------- ski passes (NFC) ----------
@@ -141,8 +141,8 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) {
         val w = want; want = ""
-        if (code == 2) { Auto.schedule(applicationContext); if (!Auto.background(this)) runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }; return }
-        if (Recorder.allowed(this)) { Live.note = ""; if (w == "start") begin() else if (w == "locate") locate() else if (w == "auto") allowAuto() }
+        if (code == 2) { Auto.again(applicationContext); if (!Auto.background(this)) runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }; return }
+        if (Recorder.allowed(this)) { Live.note = ""; if (w == "start") begin() else if (w == "locate") locate() else if (w == "auto") allowAuto() else if (w == "fronttry") frontTry1() }
         else if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) Live.note = "Choose \"Precise\" location for Moonbase Ski in Android's settings: with the approximate one, speed and lifts can't be measured."
         else Live.note = "Allow the location for Moonbase Ski in Android's settings. It is only used while you record or ask for the map where you are."
     }
@@ -153,6 +153,7 @@ class MainActivity : Activity() {
         if (!gpsOn()) Live.note = "Location is off. Turn it on in Android's quick settings."
         try { Recorder.start(this) } catch (e: Exception) { Days.setActive(this, ""); Live.note = "Recording couldn't start: " + (e.message ?: "try again") }
     }
+    private fun frontTry1() { if (!Recorder.running) runCatching { startForegroundService(Intent(this, Recorder::class.java).setAction(Front.TEST)) }.onFailure { Front.log(this, "The test couldn't begin: " + (it.message ?: ""), false) } }
     private fun gpsOn() = runCatching { getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
 
     /** one position, for "where I am" without a recording */
@@ -201,9 +202,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun voices(): String = Voice.list(c).toString()
         @JavascriptInterface fun voiceSettings() { ui.post { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } } }
         @JavascriptInterface fun sugar(): String = Sugar.now(c)?.toString() ?: ""
-        /** the screen for the phone that is taken out: does Android allow it, how does it look */
-        @JavascriptInterface fun frontOk(): Boolean = Front.allowed(c)
-        @JavascriptInterface fun frontAllow() { ui.post { if (Build.VERSION.SDK_INT >= 34) runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) } } }
+        /** the screen for the phone that is taken out: what is missing for it and what came of the last try, the settings for that, trying it, how it looks */
+        @JavascriptInterface fun front(): String = Front.health(c).toString()
+        @JavascriptInterface fun frontTry() { ui.post { if (ready("fronttry")) frontTry1() } }
+        /** a stretch of a day, corrected by hand: "c" = car, bus or train, "s" = on skis. It is kept as a line of the day's file */
+        @JavascriptInterface fun correct(id: String, from: Double, to: Double, k: String) {
+            if (!name(id) || !Days.track(c, id).exists() || !(from > 0 && to > from) || k !in setOf("c", "s")) return
+            java.io.FileOutputStream(Days.track(c, id), true).use { it.write(String.format(java.util.Locale.US, "\n#k,%.1f,%.1f,%s\n", from, to, k).toByteArray()) }; Link.tell(c); Backup.soon(c)
+        }
+        @JavascriptInterface fun frontAllow(what: String) { ui.post { Front.settings(this@MainActivity, what) } }
         @JavascriptInterface fun frontTest() { ui.post { startActivity(Intent(this@MainActivity, FrontActivity::class.java).putExtra("test", true)) } }
         @JavascriptInterface fun testCheck() { Auto.check(c) }
         @JavascriptInterface fun testChecked(): String = Auto.checked?.toString() ?: ""
@@ -214,7 +221,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun nfcStop() { ui.post { passes = false; nfcOff() } }
         @JavascriptInterface fun nfcSettings() { ui.post { runCatching { startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS)) }.onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) } } } }
         @JavascriptInterface fun pref(k: String): String = if (k in Days.PREFS) Days.prefs(c).getString(k, "") ?: "" else ""
-        @JavascriptInterface fun setPref(k: String, v: String) { if (k in Days.PREFS) { Days.prefs(c).edit().putString(k, v.take(if (k == "passes") 8000 else 200)).apply(); if (k != "view" && k != "area") Backup.soon(c); if (k == "auto") { Days.prefs(c).edit().remove("autoNote").apply(); Auto.schedule(c) } } }
+        @JavascriptInterface fun setPref(k: String, v: String) { if (k in Days.PREFS) { Days.prefs(c).edit().putString(k, v.take(if (k == "passes") 8000 else 200)).apply(); if (k != "view" && k != "area") Backup.soon(c); if (k == "auto") { Days.prefs(c).edit().remove("autoNote").apply(); Auto.again(c) } } }
 
         @JavascriptInterface fun days(): String {
             val a = JSONArray()
@@ -225,7 +232,7 @@ class MainActivity : Activity() {
             return a.toString()
         }
         @JavascriptInterface fun saveDay(id: String, json: String) { if (name(id)) { File(Days.dir(c), "$id.sum").writeText(json); Backup.soon(c) } }
-        @JavascriptInterface fun deleteDay(id: String) { if (name(id) && id != Days.active(c)) { Days.track(c, id).delete(); File(Days.dir(c), "$id.sum").delete(); Backup.soon(c) } }
+        @JavascriptInterface fun deleteDay(id: String) { if (name(id) && id != Days.active(c)) { Days.track(c, id).delete(); File(Days.dir(c), "$id.sum").delete(); if (id == LocalDate.now().toString()) Auto.finished(c, Auto.HAND); Backup.soon(c) } }
 
         @JavascriptInterface fun areas(): String {
             val a = JSONArray()
@@ -304,7 +311,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "world.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "morph.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "world.png")
         /** lifts and slopes of the world in pieces, made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"

@@ -45,7 +45,6 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     private var wake: PowerManager.WakeLock? = null
     private var baro = Float.NaN
     private var baroAt = 0L
-    private var top = 0f
     private var shown = ""
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -57,7 +56,8 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        if (i?.action == STOP) { Days.setActive(this, ""); finish(); return START_NOT_STICKY }
+        if (i?.action == STOP) { Auto.finished(this, Auto.HAND); Days.setActive(this, ""); finish(); return START_NOT_STICKY }
+        if (i?.action == Front.TEST) { frontTest(); return START_NOT_STICKY }
         val id = Days.active(this)
         if (id.isEmpty()) { finish(); return START_NOT_STICKY }
         try {
@@ -71,7 +71,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         }
         if (running) { if (i?.action == PAUSE) work.post { pause() } else if (i?.action == GO_ON) work.post { goOn() }; return START_STICKY }
         if (!allowed(this)) { Live.note = "Moonbase Ski needs the precise location to record."; Days.setActive(this, ""); finish(); return START_NOT_STICKY }
-        running = true; Live.note = ""
+        testing = false; running = true; Live.note = ""; auto = i?.getBooleanExtra(AUTO, false) == true; began = System.currentTimeMillis()
         work.post { open(id) }
         return START_STICKY
     }
@@ -94,6 +94,14 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             Days.setActive(this, ""); finish()
         }
     }
+
+    /** Settings > When I take out the phone > Try it: for a minute and a half the same as while recording, without recording */
+    private fun frontTest() {
+        if (running) return; testing = true
+        try { val n = note("Lock the phone, then switch the screen on"); if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(NOTE, n) } catch (e: Exception) { testing = false; Front.log(this, "Android didn't let the test begin: " + (e.message ?: ""), false); stopSelf(); return }
+        listenScreen(true); work.removeCallbacks(testEnd); work.postDelayed(testEnd, 90_000)
+    }
+    private val testEnd = Runnable { if (testing) { if (Front.waiting(this)) Front.log(this, "The screen was not switched off and on during the test", false); testing = false; finish() } }
 
     /** the phone was taken out: the day comes up over the lock screen (Front.kt) */
     private var eye: android.content.BroadcastReceiver? = null
@@ -134,10 +142,10 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             if (Days.active(c).isEmpty()) return
             if (Breaks.over(c)) goOn()
             val p = Days.prefs(c); val at = p.getString("at", "") ?: ""
-            if (Finish.due(at, p.getLong("began", 0L), System.currentTimeMillis())) return done("Finished by itself at $at.")
+            if (Finish.due(at, p.getLong("began", 0L), System.currentTimeMillis())) return done("Finished by itself at $at.", Auto.OVER)
             if (p.getString("battery", "") == "1") {
                 val b = getSystemService(BatteryManager::class.java)
-                if (!b.isCharging && b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) in 1..10) return done("Finished by itself: the battery was down to 10 %.")
+                if (!b.isCharging && b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) in 1..10) return done("Finished by itself: the battery was down to 10 %.", Auto.OVER)
             }
             Backup.whileRecording(c); Link.tell(c); say(); work.postDelayed(this, 20_000)
         }
@@ -145,28 +153,35 @@ class Recorder : Service(), LocationListener, SensorEventListener {
 
     // ---------- the day finishes by itself ----------
     private var inside = false; private var outSince = 0L
-    private fun done(why: String) {
+    /** began by itself just now? Then a day without any run or lift (driven past, or only stood there) leaves nothing behind */
+    private var auto = false; private var began = 0L
+    /** the end is written; positions that still come are not the day's */
+    @Volatile private var ended = false
+    private fun done(why: String, how: String, at: Long = System.currentTimeMillis()) {
         if (Breaks.on(this)) { Breaks.end(this); mark("r") }
+        val nothing = auto && how == Auto.LEFT && Link.quiet(this); mark("e", if (nothing) began - 60_000 else at); Auto.finished(this, how)
+        if (nothing) { empty = Days.active(this); Days.setActive(this, ""); getSystemService(NotificationManager::class.java).cancel(NOTE + 1); ended = true; finish(); return }
         Days.prefs(this).edit().putString("ended", why).commit(); Days.setActive(this, "")
-        getSystemService(NotificationManager::class.java).notify(NOTE + 1, note(why, false)); finish()
+        getSystemService(NotificationManager::class.java).notify(NOTE + 1, note(why, false)); ended = true; finish()
     }
     /** nobody moved for the chosen time, or the ski area was left ten minutes ago */
     private fun over(l: Location): Boolean {
         val p = Days.prefs(this); val h = here; val wait = ((p.getString("still", "") ?: "").toIntOrNull() ?: 240).let { if (Breaks.on(this)) maxOf(it, 240) else it }
         if (h == null || l.distanceTo(h) > 150 + l.accuracy) here = l
-        else if (l.time - h.time > wait * 60_000L) { mark("e", h.time); done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving."); return true }
+        else if (l.time - h.time > wait * 60_000L) { done("Finished by itself after " + (if (wait < 60) "$wait minutes" else if (wait == 60) "an hour" else "${wait / 60} hours") + " without moving.", Auto.LEFT, h.time); return true }
         // left the ski area: away from its lifts and pistes for 8 minutes, by bus or car too; what came after it doesn't count
         if (p.getString("leave", "") != "0" && l.accuracy < 60) {
-            val m = Link.slopeDistance(); val v = if (l.hasSpeed()) l.speed else 0f
-            val back = if (m != null) m < 60 || (m < 200 && v < 7f) else World.slopes(this, l.latitude, l.longitude) ?: Days.inArea(this, l.latitude, l.longitude)
+            val m = Link.slopeDistance(); val car = Link.driving(); val v = if (l.hasSpeed()) l.speed else 0f
+            val back = car == null && if (m != null) m < 60 || (m < 200 && v < 7f) else (World.slopes(this, l.latitude, l.longitude) ?: Days.inArea(this, l.latitude, l.longitude))
             val away = if (m != null) m > 1000 || (m > 200 && v > 2f) || (m > 60 && v > 7f) else !back
             if (back) { inside = true; outSince = 0 } else if (inside && away && outSince == 0L) outSince = l.time
-            if (outSince > 0 && l.time - outSince > 480_000) { mark("e", outSince); done("Finished by itself: you left the ski area."); return true }
+            if (outSince > 0 && l.time - outSince > 480_000) { done("Finished by itself: you left the ski area." + (if (Auto.on(this)) " On the next lift or slope today it goes on by itself." else ""), Auto.LEFT, minOf(outSince, car?.let { (it * 1000).toLong() } ?: outSince)); return true }
         }
         return false
     }
 
     override fun onLocationChanged(l: Location) {
+        if (testing || ended) return
         Live.take(l); Nav.take(this, l)
         if (over(l)) return
         if (Breaks.on(this)) return look(l)
@@ -178,9 +193,8 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             if (l.hasAltitude()) String.format(Locale.US, "%.1f", l.altitude) else "", if (l.hasSpeed()) String.format(Locale.US, "%.2f", l.speed) else "",
             if (l.hasAccuracy()) String.format(Locale.US, "%.1f", l.accuracy) else "", b)
         try { out?.write(line.toByteArray()) } catch (e: Exception) { Live.note = "Recording failed: " + (e.message ?: "no space left") }
-        if (l.hasSpeed() && l.hasAccuracy() && l.accuracy < 20 && l.speed > 1 && l.speed < 60) top = maxOf(top, l.speed)
     }
-    private var here: Location? = null
+    private var here: Location? = null; private var empty = ""
     // ---------- a new top speed: the fanfare waits for the lift or a stop, so that nobody listens to it while skiing fast ----------
     private val fast = ArrayDeque<Float>(); private var cheered = 0f; private var cheer = false; private var slowSince = 0L
     private fun cheerCheck(l: Location) {
@@ -190,16 +204,18 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             if (sure < 60f && sure > maxOf(8.3f, cheered + .55f)) { cheered = sure; cheer = true; Days.prefs(this).edit().putString("cheer", Days.active(this) + "," + sure).apply() }
         }
         val slow = !l.hasSpeed() || l.speed < 1.2f; if (!slow) slowSince = 0 else if (slowSince == 0L) slowSince = l.time
-        if (cheer && ((slowSince > 0 && l.time - slowSince > 12_000) || Link.riding())) { cheer = false; Sound.play(this, Sound.top(this)) }
+        if (cheer && ((slowSince > 0 && l.time - slowSince > 12_000) || Link.riding())) {
+            // only what was skied: a fast stretch in the bus or on the lift is no record
+            cheer = false; val t = Link.top(this).toFloat(); if (Link.driving() == null && t >= cheered - 1f) Sound.play(this, Sound.top(this)) else { cheered = t; Days.prefs(this).edit().putString("cheer", Days.active(this) + "," + t).apply() }
+        }
     }
     private var saidAt = 0L
     private fun say() {
         if (System.currentTimeMillis() - saidAt < 15_000) return
         saidAt = System.currentTimeMillis()
-        val mph = Days.prefs(this).getString("mph", "") == "1"
         val u = Breaks.until(this)
-        val t = if (Breaks.on(this)) (if (u > 1) "Break until " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(u)) else "Break, until you go on") else "Fastest so far " + Math.round(top * (if (mph) 2.23694 else 3.6)) + (if (mph) " mph" else " km/h")
-        if (t != shown) { shown = t; getSystemService(NotificationManager::class.java).notify(NOTE, note(t)) }
+        val t = if (Breaks.on(this)) (if (u > 1) "Break until " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(u)) else "Break, until you go on") else Front.short(this)
+        val k = t + Front.channel(this); if (k != shown) { shown = k; getSystemService(NotificationManager::class.java).notify(NOTE, note(t)) }
     }
     override fun onProviderDisabled(p: String) { Live.on = false }
     override fun onProviderEnabled(p: String) { Live.on = true }
@@ -213,10 +229,13 @@ class Recorder : Service(), LocationListener, SensorEventListener {
 
     private fun finish() { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     override fun onDestroy() {
-        running = false; listenScreen(false)
+        running = false; testing = false; listenScreen(false)
         runCatching { getSystemService(LocationManager::class.java).removeUpdates(this) }
         runCatching { getSystemService(SensorManager::class.java).unregisterListener(this) }
-        work.post { runCatching { out?.close() }; out = null; thread.quitSafely() }
+        work.post {
+            // finished by hand: what is recorded later today is a new part, and the way there doesn't count
+            if (!ended && !testing && Days.active(this).isEmpty()) mark("e"); runCatching { out?.close() }; out = null; if (empty.isNotEmpty()) { val f = Days.track(this, empty); if (runCatching { Book.parts(f.readText()).isEmpty() }.getOrDefault(false)) f.delete() }; thread.quitSafely()
+        }
         wake?.let { if (it.isHeld) it.release() }
         Link.tell(this)
         super.onDestroy()
@@ -227,9 +246,11 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "Recording", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while a day is being recorded" })
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 2, Intent(this, Recorder::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (!going) "Your day on skis" else if (Breaks.on(this)) "Taking a break" else "Recording your day").setContentText(text).setContentIntent(open)
+        val day = going && !testing && Front.on(this); val lines = if (day) Front.lines(this) else ""
+        return Notification.Builder(this, if (going) Front.channel(this) else CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(if (!going) "Your day on skis" else if (Breaks.on(this)) "Taking a break" else "Recording your day").setContentText(text).setContentIntent(open).setVisibility(if (day) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE)
             .setOngoing(going).setAutoCancel(!going).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_WORKOUT).apply {
-                if (going) {
+                if (lines.isNotEmpty()) setStyle(Notification.BigTextStyle().bigText(text + "\n" + lines))
+                if (going && !testing) {
                     val brk = Breaks.on(this@Recorder)
                     addAction(Notification.Action.Builder(null, if (brk) "Go on" else "Break", PendingIntent.getService(this@Recorder, if (brk) 4 else 3, Intent(this@Recorder, Recorder::class.java).setAction(if (brk) GO_ON else PAUSE), PendingIntent.FLAG_IMMUTABLE)).build())
                     addAction(Notification.Action.Builder(null, "Finish the day", stop).build())
@@ -240,11 +261,13 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     companion object {
         private const val CH = "recording"; private const val NOTE = 1; private const val STOP = "stop"; private const val PAUSE = "pause"; private const val GO_ON = "go"
         @Volatile var running = false
+        /** only the page over the lock screen is tried (Front.TEST), nothing is recorded */
+        @Volatile var testing = false
         fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         /** begins (or goes on with) today's recording; only from the open app */
         private const val AUTO = "auto"
         fun start(c: Context, auto: Boolean = false) {
-            if (Days.active(c).isEmpty()) { Days.prefs(c).edit().putLong("began", System.currentTimeMillis()).remove("ended").commit(); Breaks.end(c); Days.setActive(c, LocalDate.now().toString()) }
+            if (Days.active(c).isEmpty()) { Days.prefs(c).edit().putLong("began", System.currentTimeMillis()).remove("ended").remove("fin").commit(); Breaks.end(c); Days.setActive(c, LocalDate.now().toString()) }
             c.startForegroundService(Intent(c, Recorder::class.java).putExtra(AUTO, auto))
         }
         /** minutes = 0: until the button, or until somebody moves away */
@@ -252,7 +275,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         fun goOn(c: Context) { if (running) c.startService(Intent(c, Recorder::class.java).setAction(GO_ON)) else Breaks.end(c) }
         fun stop(c: Context) {
             Breaks.end(c)
-            Days.setActive(c, "")
+            if (Days.active(c).isNotEmpty()) Auto.finished(c, Auto.HAND); Days.setActive(c, "")
             c.stopService(Intent(c, Recorder::class.java))
         }
     }

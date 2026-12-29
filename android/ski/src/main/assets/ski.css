@@ -98,3 +98,6 @@ h2:has(+ .hist) { margin-top: 18px; } .hist button { display: flex; align-items:
 button { transition: transform .14s cubic-bezier(.3, 1.6, .5, 1), filter .14s; } :is(.go, .sm, .ic, nav button, #mapSide button, #areaBtn):active { transform: scale(.94); filter: brightness(1.12); } :is(.row, .hist button):active { background: var(--soft); }
 #snack { position: fixed; left: 50%; bottom: calc(84px + var(--bot)); z-index: 20; transform: translate(-50%, 24px) scale(.94); opacity: 0; max-width: calc(100% - 44px); padding: 12px 18px; border-radius: 22px; font-size: 15px; font-weight: 600; color: #fff; background: #1f9d55; box-shadow: 0 6px 24px rgba(0, 0, 0, .3); pointer-events: none; transition: transform .28s cubic-bezier(.3, 1.5, .5, 1), opacity .2s; } #snack.on { transform: translate(-50%, 0); opacity: 1; } #snack.bad { background: #d13438; } #snack.break { background: #c2700a; }
 @media (prefers-reduced-motion: reduce) { button, #snack { transition: none; } }
+/* the page keeps its place by itself (morph.js) */
+#view, #sheet > div, #mapCard > div { overflow-anchor: none; }
+.fix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .fix[hidden] { display: none; } .fix .sm { height: 38px; padding: 0 12px; font-size: 13px; }

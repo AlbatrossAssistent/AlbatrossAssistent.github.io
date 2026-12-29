@@ -17,6 +17,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -73,28 +75,91 @@ object Sugar {
     fun ago(min: Int) = if (min < 1) "just now" else if (min < 60) "$min min ago" else "${min / 60} h ago"
 }
 
-/** the screen that comes up when the phone wakes while a day is recorded, over the lock screen, until it is tapped away */
+/**
+ * The day over the lock screen when the phone is taken out. Android has two doors for a page over the lock screen: a notification for the whole
+ * screen, and, for apps that may show over others, opening it directly. Both can be shut, by a setting or by the maker of the phone, and nothing
+ * says so: so every try is written down (log) with what came of it, health() lists what is missing, and when the page doesn't come, the
+ * notification of the recording moves to a channel the lock screen shows (channel()) and carries the day.
+ */
 object Front {
-    private const val CH = "wake"; private const val NOTE = 5
+    const val TEST = "fronttest"; private const val CH = "wake"; private const val NOTE = 5; private const val LOW = "recording"; private const val SEEN = "day"
     fun on(c: Context) = Days.prefs(c).getString("front", "") != "0"
     private fun nm(c: Context) = c.getSystemService(NotificationManager::class.java)
     /** Android 14 and newer can forbid it */
     fun allowed(c: Context) = Build.VERSION.SDK_INT < 34 || nm(c).canUseFullScreenIntent()
+    fun over(c: Context) = Settings.canDrawOverlays(c)
+    private fun wake(c: Context): NotificationChannel { nm(c).createNotificationChannel(NotificationChannel(CH, "When you take out the phone", NotificationManager.IMPORTANCE_HIGH).apply { description = "Opens your day over the lock screen, without a sound"; setSound(null, null); enableVibration(false); setShowBadge(false) }); return nm(c).getNotificationChannel(CH) }
+    /** what keeps the page shut, the first one first: "" = nothing Android tells us about */
+    fun missing(c: Context): String = if (over(c)) "" else if (!nm(c).areNotificationsEnabled()) "notes" else if (wake(c).importance < NotificationManager.IMPORTANCE_HIGH) "channel" else if (!allowed(c)) "full" else ""
+
     private val ui = Handler(Looper.getMainLooper())
-    /** the screen went on. Android lets a notification for the whole screen open a page over the lock screen; it is gone again at once */
-    fun woke(c: Context) { if (!locked(c)) ui.postDelayed({ if (locked(c)) show(c) }, 400) else show(c) }
+    private fun active(c: Context) = Recorder.running || Recorder.testing
+    /** the screen went on. The phone may lock a moment later than that */
+    fun woke(c: Context) { if (!on(c) && !Recorder.testing || !active(c)) return; if (locked(c)) show(c) else ui.postDelayed({ if (locked(c)) show(c) else log(c, "The phone was not locked, or unlocked at once (fingerprint or face)", null) }, 500) }
     private fun locked(c: Context) = c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun show(c: Context) {
-        if (!on(c) || FrontActivity.open || !Recorder.running || !allowed(c)) return
-        nm(c).createNotificationChannel(NotificationChannel(CH, "When you take out the phone", NotificationManager.IMPORTANCE_HIGH).apply { description = "Opens your day over the lock screen, without a sound"; setSound(null, null); enableVibration(false); setShowBadge(false) })
-        val i = PendingIntent.getActivity(c, 9, Intent(c, FrontActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        runCatching { nm(c).notify(NOTE, Notification.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Your day on skis").setContentIntent(i).setFullScreenIntent(i, true).setAutoCancel(true).setTimeoutAfter(4000).setCategory(Notification.CATEGORY_WORKOUT).build()) }
+        if (FrontActivity.seen) return log(c, "The page was still there and came up", true)
+        val m = missing(c); if (m.isNotEmpty()) return log(c, WORDS[m]!!, false)
+        val go = Intent(c, FrontActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION).putExtra("test", Recorder.testing)
+        if (over(c)) { runCatching { c.startActivity(go) }; ui.postDelayed({ if (FrontActivity.seen) log(c, "The page opened", true) else if (locked(c) && nm(c).areNotificationsEnabled() && allowed(c)) note(c, go) else log(c, "Android didn't open the page", false) }, 1200) }
+        else note(c, go)
+    }
+    /** a notification for the whole screen: Android opens its page over the lock screen, and it is gone again at once */
+    private fun note(c: Context, go: Intent) {
+        wake(c); val i = PendingIntent.getActivity(c, 9, go, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT); nm(c).cancel(NOTE)
+        val e = runCatching { nm(c).notify(NOTE, Notification.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Your day on skis").setContentText("Tap to see it").setContentIntent(i).setFullScreenIntent(i, true).setAutoCancel(true).setTimeoutAfter(6000).setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_WORKOUT).build()) }.exceptionOrNull()
+        if (e != null) return log(c, "Android refused the notification: " + (e.message ?: ""), false)
+        ui.postDelayed({ if (FrontActivity.seen) log(c, "The page opened", true) else if (!c.getSystemService(PowerManager::class.java).isInteractive) log(c, "The screen went off again before the page could open", null) else if (!locked(c)) log(c, "You unlocked the phone before the page could open", null)
+            else log(c, "Android took the notification but didn't open the page" + if (dnd(c)) ". Do not disturb is on, which can hold it back" else "", false) }, 3000)
     }
     fun gone(c: Context) = nm(c).cancel(NOTE)
+    private fun dnd(c: Context) = nm(c).currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
+    private val WORDS = mapOf("notes" to "Notifications are switched off for Moonbase Ski", "channel" to "The notification \"When you take out the phone\" is switched off or set to silent", "full" to "Android doesn't allow full screen notifications")
+
+    // ---------- what came of it ----------
+    /** ok: true = it opened, false = it didn't, null = there was nothing to open */
+    fun log(c: Context, what: String, ok: Boolean?) {
+        val p = Days.prefs(c); val o = JSONObject().put("at", System.currentTimeMillis()).put("what", what).put("ok", ok ?: JSONObject.NULL).put("test", Recorder.testing)
+        val e = p.edit().putString("frontLog", o.toString()); if (ok != null) e.putBoolean("frontFails", !ok); e.apply()
+    }
+    /** the test runs and nothing was written down since it began */
+    fun waiting(c: Context) = System.currentTimeMillis() - (runCatching { JSONObject(Days.prefs(c).getString("frontLog", "") ?: "").getLong("at") }.getOrDefault(0L)) > 95_000
+    /** for the settings: what is allowed, what is missing, and the last try */
+    fun health(c: Context): JSONObject = JSONObject().put("on", on(c)).put("notes", nm(c).areNotificationsEnabled()).put("channel", wake(c).importance >= NotificationManager.IMPORTANCE_HIGH).put("full", allowed(c)).put("over", over(c)).put("missing", missing(c))
+        .put("secure", c.getSystemService(KeyguardManager::class.java).isDeviceSecure).put("dnd", dnd(c)).put("maker", Build.MANUFACTURER.lowercase()).put("testing", Recorder.testing).put("location", Recorder.allowed(c)).put("last", runCatching { JSONObject(Days.prefs(c).getString("frontLog", "") ?: "") }.getOrNull() ?: JSONObject.NULL)
+    /** the settings page of Android that belongs to it */
+    fun settings(a: Activity, what: String) {
+        val own = Uri.parse("package:${a.packageName}"); val i = when (what) {
+            "notes" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
+            "channel" -> { wake(a); Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CH) }
+            "full" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, own) else null
+            "over" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, own)
+            "lock" -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+            else -> null }
+        if (i == null || runCatching { a.startActivity(i) }.isFailure) runCatching { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own)) }
+    }
+
+    // ---------- the day in the recording's notification ----------
+    /** the quiet channel, or, when the page over the lock screen can't come, one the lock screen shows (without a sound too) */
+    fun channel(c: Context): String {
+        if (!on(c) || missing(c).isEmpty() && !Days.prefs(c).getBoolean("frontFails", false)) return LOW
+        if (nm(c).getNotificationChannel(SEEN) == null) nm(c).createNotificationChannel(NotificationChannel(SEEN, "Your day on the lock screen", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Used while recording when the page over the lock screen can't open"; setSound(null, null); enableVibration(false); setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
+        return SEEN
+    }
+    private fun speed(b: JSONObject, k: String) = (b.optDouble(k, 0.0) * (if (b.optBoolean("mph")) 2.23694 else 3.6)).roundToInt()
+    fun short(c: Context): String { val b = Link.board(c); val n = b.optInt("runs"); return "Top ${speed(b, "top")} ${if (b.optBoolean("mph")) "mph" else "km/h"}, $n ${if (n == 1) "run" else "runs"}" }
+    fun lines(c: Context): String {
+        val b = Link.board(c); val mph = b.optBoolean("mph"); val g = Sugar.now(c); fun far(m: Double) = String.format(Locale.US, "%.1f", m / (if (mph) 1609.34 else 1000.0)) + if (mph) " mi" else " km"
+        return listOfNotNull("Average ${speed(b, "avg")} ${if (mph) "mph" else "km/h"}, length ${far(b.optDouble("skied", 0.0))}", b.optJSONArray("rides")?.optJSONObject(0)?.let { r -> "Last run ${r.optString("name").ifEmpty { "" + r.optInt("no") }}: ${(r.optDouble("top", 0.0) * (if (mph) 2.23694 else 3.6)).roundToInt()} ${if (mph) "mph" else "km/h"}, ${far(r.optDouble("far", 0.0))}" },
+            g?.takeIf { it.optString("text").isNotEmpty() }?.let { "Glucose ${it.optString("text")} ${it.optString("unit")} ${it.optString("arrow")}".trim() + ", " + Sugar.ago(it.optInt("age")) + if (it.optBoolean("old")) ", old. Look in CamAPS" else "" }).joinToString("\n")
+    }
 }
 
 class FrontActivity : Activity() {
-    companion object { @Volatile var open = false; private val work = Executors.newSingleThreadExecutor() }
+    companion object {
+        /** on the screen now. Not "exists": a page left behind when the phone was unlocked must not keep the next one away */
+        @Volatile var seen = false; private val work = Executors.newSingleThreadExecutor()
+    }
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var where: TextView; private lateinit var top: TextView
     private val vals = ArrayList<TextView>(); private lateinit var runs: LinearLayout; private lateinit var runsTitle: TextView
@@ -114,7 +179,7 @@ class FrontActivity : Activity() {
     private lateinit var page: LinearLayout
 
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); open = true
+        super.onCreate(b)
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true) else @Suppress("DEPRECATION") window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         Front.gone(this)
         page = LinearLayout(this).apply {
@@ -139,9 +204,11 @@ class FrontActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(0, 24)
     }
     override fun onNewIntent(i: Intent?) { super.onNewIntent(i); if (i != null) intent = i; Front.gone(this) }
-    override fun onResume() { super.onResume(); again.run() }
+    override fun onResume() { super.onResume(); seen = true; again.run() }
     override fun onPause() { ui.removeCallbacks(again); super.onPause() }
-    override fun onDestroy() { open = false; super.onDestroy() }
+    /** the phone was unlocked and something else is in front: the page is done. With the screen off it stays, and is there at the next look */
+    override fun onStop() { seen = false; super.onStop(); if (!isChangingConfigurations && !getSystemService(KeyguardManager::class.java).isKeyguardLocked && getSystemService(PowerManager::class.java).isInteractive) finish() }
+    override fun onDestroy() { seen = false; super.onDestroy() }
     private val again = object : Runnable { override fun run() {
         if (!Recorder.running && !test) { finish(); return }
         val c = applicationContext; work.execute { val b = runCatching { Link.board(c) }.getOrNull(); val g = Sugar.now(c); ui.post { if (!isDestroyed && b != null) paint(b, g) } }

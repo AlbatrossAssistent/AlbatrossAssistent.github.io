@@ -13,6 +13,8 @@
     </queries>
     <!-- while a day is recorded: the day over the lock screen when the phone is taken out -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- only if somebody allows it by hand: a second way to open that page, for phones that don't open it from the notification -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -63,6 +65,7 @@
         <activity-alias android:name=".StartDay" android:targetActivity=".MainActivity" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <provider android:name=".LinkProvider" android:authorities="${applicationId}.link" android:exported="true" android:permission="io.github.albatrossassistent.permission.SKI" />
         <service android:name=".Recorder" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".Looker" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <receiver android:name=".AutoReceiver" android:exported="false">
             <intent-filter>
