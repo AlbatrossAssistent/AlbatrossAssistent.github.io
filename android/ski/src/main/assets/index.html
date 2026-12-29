@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
 <title>Moonbase Ski</title>
 <link rel="stylesheet" href="ski.css">
+<link rel="stylesheet" href="map.css">
 <script src="struck.js"></script>
 <script src="fx.js"></script>
 </head>
@@ -14,7 +15,7 @@
 <section id="map" hidden>
   <div id="stage"><canvas id="gl"></canvas><div id="labels"></div></div>
   <div id="mapTop"><button id="areaBtn" type="button"></button></div>
-  <div id="mapSide"><button id="meBtn" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg></button><button id="flatBtn" type="button" aria-label="2D map">2D</button><button id="homeBtn" type="button" aria-label="Show everything"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 2-3 6 7z"/></svg></button></div>
+  <div id="mapSide"><button id="meBtn" type="button" aria-label="Where I am"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg></button><button id="flatBtn" type="button" aria-label="2D map">2D</button><button id="homeBtn" type="button" aria-label="Show everything"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 2-3 6 7z"/></svg></button><button id="showBtn" type="button" aria-label="What the map shows"><svg viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></svg></button></div>
   <div id="mapCard"></div>
 </section>
 <div id="sheet" hidden></div>
@@ -28,10 +29,12 @@
 <script src="ground.js"></script>
 <script src="travel.js"></script>
 <script src="analyze.js"></script>
+<script src="scenery.js"></script>
 <script src="map3d.js"></script>
 <script src="route.js"></script>
 <script src="pass.js"></script>
 <script src="morph.js"></script>
+<script src="places.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

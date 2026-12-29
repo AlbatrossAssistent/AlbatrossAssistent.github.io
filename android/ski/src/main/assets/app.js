@@ -30,21 +30,24 @@ const IC = {
 const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Slope " + n : n);
 
 // ---------- the map's data: on the phone (World.kt), or piece by piece over the internet ----------
-const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, rest: 157, lifts: 11 };
+const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, land: 25, europe: 91, lifts: 14 };
 const cache = new Map(); let cacheOf = "";
+/** the piece's address: Europe's, or for a recorded day elsewhere the old ones of the whole world */
+const pieceAt = (n) => { const [i, j] = n.split("_").map((v) => (+v + .5) / 2); return (Area.europe(i, j) ? "net/piece/" : "net/world/") + n; };
 /** pieces of lifts and slopes (tools/ski-data.js) by their names; null = they can't be had now */
 async function pieces(names) {
   if (cacheOf !== pack("lifts").at) { cache.clear(); cacheOf = pack("lifts").at; }
-  const one = (n) => { let p = cache.get(n); cache.delete(n); if (!p) { p = fetch("net/piece/" + n).then((r) => { if (r.ok) return r.json(); if (r.status === 404) return null; throw 0; }); p.catch(() => cache.delete(n)); } cache.set(n, p); return p; };
+  const one = (n) => { let p = cache.get(n); cache.delete(n); if (!p) { p = fetch(pieceAt(n)).then((r) => { if (r.ok) return r.json(); if (r.status === 404) return null; throw 0; }); p.catch(() => cache.delete(n)); } cache.set(n, p); return p; };
   try {
     const got = await Promise.all(names.map(one)); while (cache.size > Math.max(40, names.length)) cache.delete(cache.keys().next().value);
     return got.filter(Boolean);
   } catch { return null; }
 }
 let skiList = null;
-/** all ski areas: [name, country, region, villages, lifts, [[lat, lon, village]…]], the positions in 1/100 degree */
-async function skiAreas() { if (!skiList) { const r = await fetch("net/piece/areas"); if (!r.ok) throw new Error("No connection"); skiList = await r.json(); } return skiList; }
+/** all ski areas of Europe: [name, country, region, villages, lifts, [[lat, lon, village]…]], the positions in 1/100 degree */
+async function skiAreas() { if (!skiList) { const r = await fetch("net/piece/areas"); if (!r.ok) throw new Error("No connection"); skiList = (await r.json()).filter((a) => a[5].some((p) => Area.europe(p[0] / 100, p[1] / 100))); } return skiList; }
 const groundOf = async (k) => { const r = await fetch("net/ground/" + k); if (!r.ok) throw new Error("No ground"); return r.arrayBuffer(); };
+const landOf = async (k) => { const r = await fetch("net/land/" + k); return r.ok ? r.arrayBuffer() : null; };       // forests, lakes and houses of a tile, where there are any
 const tiles = new Map();
 /** the fine ground somebody skied on: a tile with heights, or null where there is none */
 function fine(i, j) {
@@ -54,7 +57,7 @@ function fine(i, j) {
 let around = null;
 /** the lifts, slopes and restaurants along a day's track, and the height of the ground there: {m, height}, or null without data */
 async function along(fixes) {
-  const every = Math.max(1, fixes.length / 4000 | 0), track = fixes.filter((f, i) => i % every === 0 || i === fixes.length - 1).map((f) => [f.lat, f.lon]), at = Area.squares(track), key = at.size + "/" + [...at].pop() + "/" + track[0] + "/" + JSON.stringify([pack("lifts").at, pack("alps").here, pack("rest").here]);
+  const every = Math.max(1, fixes.length / 4000 | 0), track = fixes.filter((f, i) => i % every === 0 || i === fixes.length - 1).map((f) => [f.lat, f.lon]), at = Area.squares(track), key = at.size + "/" + [...at].pop() + "/" + track[0] + "/" + JSON.stringify([pack("lifts").at, pack("alps").here, pack("europe").here]);
   if (around && around.key === key) return around;
   const names = new Set(track.flatMap((p) => Area.pieceNames(p[0] - .02, p[1] - .02, p[0] + .02, p[1] + .02))); if (names.size > 60) return null;
   const list = await pieces([...names]); if (!list) return null;
@@ -66,22 +69,22 @@ async function along(fixes) {
   const r = { key, m, height: got.size ? height : null }; if (whole) around = r; return r;
 }
 let hasFine = null;                                                             // the fine tiles there are
-/** which tiles there are: [the Alps', the others'], null for a list that can't be had now */
-async function groundIndex() {
-  const a = await (await fetch("net/ground/index")).json(); if (!a.some(Boolean)) throw new Error("No connection");
+/** which tiles there are: [the Alps', the others'] and with `all` those outside Europe, null for a list that can't be had now */
+async function groundIndex(all) {
+  const a = await (await fetch("net/ground/" + (all ? "all" : "index"))).json(); if (!a.some(Boolean)) throw new Error("No connection");
   if (a.every(Boolean)) { hasFine = new Set(); for (const p of a) for (let k = 0; k < p[2].length; k += 2) hasFine.add(p[2][k] + "_" + p[2][k + 1]); } return a;
 }
 
 /** what is on the phone, and what could be */
 function packRow(k, name, idle, o = {}) {
   const p = pack(k), mb = (b) => Math.max(1, Math.round(b / 1e6)) + " MB", text = p.busy ? (p.progress ? p.progress + " % of " + MB[k] + " MB" : "Starting") : p.note ? p.note + (p.here ? ". The copy on this phone stays." : "") : p.here ? "On this phone · " + mb(p.bytes) + (o.more || "") : p.part > 1e6 ? mb(p.part) + " of " + MB[k] + " MB are here, the rest follows over Wi-Fi" : idle;
-  const b = p.busy ? "" : !p.here ? ["get", "Download"] : k === "lifts" ? ["get", "Renew"] : k === "rest" ? ["drop", U.delA === k ? "Sure?" : "Delete"] : "";
+  const b = p.busy ? "" : !p.here ? ["get", "Download"] : k === "lifts" ? ["get", "Renew"] : k === "europe" ? ["drop", U.delA === k ? "Sure?" : "Delete"] : "";
   return `<div class="row"><div>${name}<small>${esc(text)}</small>${p.busy ? `<div class="bar"><i style="width:${p.progress}%"></i></div>` : ""}</div>${b ? `<button class="sm ${b[0] === "drop" ? "bad" : ""}" data-${b[0]}="${k}">${b[1]}</button>` : ""}</div>`;
 }
 function packsHtml() {
   const at = pack("lifts").at, d = at && new Date(at + "T12:00").toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" }), old = U.areas.reduce((a, q) => a + q.bytes, 0);
-  return '<div id="packs">' + packRow("alps", "The Alps", "Downloads by itself over Wi-Fi, " + MB.alps + " MB") + packRow("rest", "All other ski areas of the world", MB.rest + " MB. Without it those mountains need internet")
-    + packRow("lifts", "Lifts, slopes and restaurants", "Downloads by itself over Wi-Fi, " + MB.lifts + " MB", { more: ", from " + d })
+  return '<div id="packs">' + packRow("alps", "The Alps", "Downloads by itself over Wi-Fi, " + MB.alps + " MB") + packRow("land", "Forests and houses of the Alps", "Downloads by itself over Wi-Fi, " + MB.land + " MB") + packRow("europe", "All other mountains of Europe", MB.europe + " MB. Without it those mountains need internet")
+    + packRow("lifts", "Lifts, slopes, huts and sights", "Downloads by itself over Wi-Fi, " + MB.lifts + " MB", { more: ", from " + d })
     + (U.areas.length ? `<div class="row"><div>Old maps<small>${U.areas.length === 1 ? "1 map" : U.areas.length + " maps"}, ${(old / 1e6).toFixed(0)} MB. The joined map replaces them</small></div><button class="sm bad" data-drop="old">${U.delA === "old" ? "Sure?" : "Delete"}</button></div>` : "") + "</div>";
 }
 
@@ -258,20 +261,21 @@ function skiHtml() {
   if (api.auto) h += `<button class="row" data-a="starts" style="margin-top:14px"><span class="k start">${IC.play}</span><div>Start by itself<small>${esc(startText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
   h += `<button class="row" data-a="auto" style="margin-top:${api.auto ? 0 : 14}px"><span class="k end">${IC.pause}</span><div>Finish by itself<small>${esc(autoText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>`;
   if (!s.rec && U.fresh && !today) h += `<h2>Had the app before?</h2>${backupHtml()}`;
-  if (s.rec && x && !x.named && x.fixes.length > 1 && !s.online && !pack("lifts").here) h += `<div class="note">Lifts and runs get their names as soon as the phone is online.</div>`;
+  if (s.rec && x && !x.named && x.fixes.length > 1 && !s.online && !pack("lifts").here && !pack("lifts").old) h += `<div class="note">Lifts and runs get their names as soon as the phone is online.</div>`;
   if (up.latest) h += `<h2>Update</h2><div class="row"><div>Version ${esc(up.latest)}<small>${esc(up.note || "A new version is ready")}</small></div><button class="sm on" data-a="update">${up.state === "downloading" ? up.progress + " %" : "Update"}</button></div>`;
   if (today) h += chart(today, "ch") + (today.d.segs.length ? `<h2>Today</h2>` + [...segRows(today)].reverse().join("") : "");
   return h;
 }
 
 // ---------- Logbook ----------
-let summing = false; const seen = () => "m" + [pack("lifts").at ? pack("lifts").v || 1 : 0, +!!pack("alps").here, +!!pack("rest").here].join("");      // what a day was worked out with
+let summing = false; const seen = () => "m" + [pack("lifts").at ? pack("lifts").v || 1 : 0, +!!pack("alps").here, +!!pack("europe").here].join("");      // what a day was worked out with
 async function sums() {
   if (summing) return; summing = true;
   for (const d of ask("days") || []) {
     const s = d.sum, ok = s && s.ver === VER && s.size === d.size && s.seen === seen();
     if (ok || !d.size || (U.st.rec && d.id === U.st.id)) continue;
-    try { const was = seen(), x = await readDay(d.id); api.saveDay(d.id, JSON.stringify(Object.assign(sum(x), { size: d.size, seen: was }))); if (U.view === "log" && !U.day) paint(); } catch {}
+    try { const was = seen(), x = await readDay(d.id), n = sum(x), keep = s && s.size === d.size && s.name && !n.name;       // outside Europe the names are only online: what is known stays
+      api.saveDay(d.id, JSON.stringify(Object.assign(keep ? Object.assign({}, s, { ver: VER }) : n, { size: d.size, seen: was }))); if (U.view === "log" && !U.day) paint(); } catch {}
   }
   summing = false;
 }
@@ -312,9 +316,9 @@ const alps = () => ({ lat: 46, lon: 10.6, dist: 1270000 / Math.max(.4, Math.min(
 function need3d() {
   if (map) return map;
   try { map = new Map3D($("#gl"), $("#labels"), {
-    light, index: groundIndex, tile: groundOf, areas: skiAreas, pieces: async (n) => { const g = await pieces(n); if (!g) throw new Error("Failed"); return g; },
-    onTap: (t) => { if (U.day) return; if (t && t.area) return goArea(t.area); if (U.route && U.route.pick && t && t.at) return pickSpot(spot(t)); U.sel = t; paintCard(); }, onMove: () => paintCard(),
-  }); flat(pf("flat") === "1"); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
+    light, index: groundIndex, tile: groundOf, land: landOf, areas: skiAreas, pieces: async (n) => { const g = await pieces(n); if (!g) throw new Error("Failed"); return g; },
+    onTap: (t) => { if (U.day) return; if (t && t.area) return goArea(t.area); if (t && t.tour) return Places.open(t.tour); if (U.route && U.route.pick && t && t.at) return pickSpot(spot(t)); U.sel = t; paintCard(); }, onMove: () => paintCard(),
+  }); flat(pf("flat") === "1"); Places.ready(map); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
   return map;
 }
 /** the 2D map (painted like a slope map, from above) or the 3D one; the button names the other */
@@ -364,9 +368,9 @@ function paintCard() {
   if (U.card) { U.card = ""; c.innerHTML = ""; }
   if (U.day && U.day.d) return paintReplay();
   if (!U.sel && U.route) return paintRoute(); U.cardRoute = "";
-  const t = U.sel || (map.lost() ? { lost: true, note: U.st.online ? "This mountain couldn't be loaded. Trying again." : "This mountain isn't on the phone and there is no internet. Download \"All other ski areas of the world\" in the settings to have it everywhere." } : null); if (!t) { Morph.drop("card"); if (c.firstChild) c.innerHTML = ""; return; } if (t.note) return card(`<div class="hd"><div><p>${esc(t.note)}</p></div>${t.lost ? "" : `<button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button>`}</div>`, "note");
+  const t = U.sel || (map.lost() ? { lost: true, note: U.st.online ? "This mountain couldn't be loaded. Trying again." : "This mountain isn't on the phone and there is no internet. Download \"All other mountains of Europe\" in the settings to have it everywhere." } : null); if (!t) { Morph.drop("card"); if (c.firstChild) c.innerHTML = ""; return; } if (t.note) return card(`<div class="hd"><div><p>${esc(t.note)}</p></div>${t.lost ? "" : `<button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button>`}</div>`, "note");
   const x = U.live && U.live.d, n = x ? x.segs.filter((s) => s.id === (t.lift || t.place).id) : [], sumT = n.reduce((q, s) => q + s.dur, 0), w = (l) => l.filter(Boolean).join(" · ");
-  card(`<div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? `<i class="d" style="background:${Map3D.colour(t.lift.type, light)}"></i>` + w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), t.lift.rise > 5 && txt(high(t.lift.rise)) + " up"]) : FOOD[t.place.kind] || "Restaurant"}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div><div class="chips rt"><button class="sm" data-a="rto">Route here</button><button class="sm" data-a="rfrom">Start here</button></div>`, "spot" + (t.lift || t.place).id);
+  card(`<div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? `<i class="d" style="background:${Map3D.colour(t.lift.type, light)}"></i>` + w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), t.lift.rise > 5 && txt(high(t.lift.rise)) + " up"]) : Places.kind(t.place)}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>${t.place ? Places.facts(t.place, map.ground(...t.at), (m) => txt(high(m))) : ""}<div class="chips rt"><button class="sm" data-a="rto">${t.place && t.place.kind === "tour" ? "Route to its start" : "Route here"}</button><button class="sm" data-a="rfrom">Start here</button></div>`, "spot" + (t.lift || t.place).id);
 }
 // the replay: the whole day in about a minute, pauses shortened
 function paintReplay() {
@@ -537,7 +541,7 @@ function areasSheet() {
   U.sheet = "areas";
   sheet(`<header><b>Ski areas</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header><form class="find"><input id="q" placeholder="Search a ski area or village" autocomplete="off" enterkeyhint="search"><button>Search</button></form><div id="hits">${hitsHtml()}</div>
   <button class="go soft" data-a="here" style="margin-top:16px">Go to where I am</button><h2>On the map</h2><div class="key"><span><i class="d" style="background:${Map3D.colour("", light)}"></i>Lifts</span>${[["novice", "Beginner"], ["easy", "Easy"], ["intermediate", "Medium"], ["advanced", "Difficult"], ["freeride", "Ski routes"]].map(([k, n]) => `<span><i class="d" style="background:${Map3D.runColour(k, light)}${k === "advanced" && !light ? ";box-shadow:0 0 0 1.5px #eee" : ""}"></i>${n}</span>`).join("")}</div><h2>On this phone</h2>${packsHtml()}
-  <div class="foot">Lifts, slopes and restaurants © OpenStreetMap contributors (ODbL), lifts and slopes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Searching a village asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
+  <div class="foot">Lifts, slopes and restaurants © OpenStreetMap contributors (ODbL), lifts and slopes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Forests, lakes and glaciers © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0). Short facts: Wikidata (CC0). Houses of the Alps: OpenStreetMap through Geofabrik. Single trees, terraces, windows and most snow cannons are drawn in to look right, not surveyed. Searching a village asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
   $("#sheet form").onsubmit = async (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (!q) return; $("#q").blur(); find(q); };
 }
 /** ski areas from our own list first; places (villages) after them, for a ski area without a name */
@@ -601,7 +605,7 @@ function setSheet() {
   ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
   ${packsHtml()}${backupHtml()}
   <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
-  <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS.</div>`);
+  <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS. Forests: © ESA WorldCover project 2021 (CC BY 4.0).</div>`);
 }
 
 /** the page over the lock screen (Front.kt): what it needs, what is missing, and trying it out */
@@ -777,7 +781,7 @@ function tick() {
   if (B.restored !== A.restored && A.restored != null) { drawn = null; U.live = null; U.areas = ask("areas") || []; U.mph = api.pref("mph") === "1"; U.fresh = U.fresh && fresh(); U.told = B.note; if (U.view === "map") openMap(); else go(U.view); }
   if (JSON.stringify(was.world) !== JSON.stringify(s.world)) {
     const b = $("#packs"), w = was.world || {}, on = (k) => !!((w[k] || {}).here) !== !!pack(k).here || (w[k] || {}).at !== pack(k).at; if (b) packsNow();
-    if (on("lifts") || on("alps") || on("rest")) { if (on("lifts")) skiList = null; U.live = null; around = null; live(true); if (map) map.renew(); if (U.view === "log" && !U.day) sums().then(() => U.view === "log" && !U.day && paint()); }
+    if (on("lifts") || on("alps") || on("europe") || on("land")) { if (on("lifts")) skiList = null; U.live = null; around = null; live(true); if (map) map.renew(on("land") || on("europe") || on("lifts")); if (U.view === "log" && !U.day) sums().then(() => U.view === "log" && !U.day && paint()); }
   }
   if (!was.online !== !s.online && map) map.renew();
   if (U.sheet === "starts" && !$("#sheet").hidden && api.auto) { const k = api.auto(); if (k !== U.autoK) { U.autoK = k; redo("starts"); } }
@@ -791,5 +795,5 @@ function tick() {
 window.back = () => { if (!$("#sheet").hidden) { act("close"); return true; } if (U.view === "map" && !U.day && U.route) { noRoute(); return true; } if (U.view === "map" && U.day) { const t = U.live === U.day; if (t) U.day = null; go(t ? "ski" : "log"); return true; } if (U.day) { act("back"); return true; } if (U.view !== "ski") { go("ski"); return true; } return false; };
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepView(); if (map) map.run(!document.hidden && U.view === "map"); if (!document.hidden) { tick(); live(true); } });
 go("ski"); tick(); setInterval(tick, 1000);
-window.skiUI = { U, map: () => map, go };
+window.skiUI = { U, map: () => map, go, sheet, paint: paintCard };
 })();

@@ -42,6 +42,8 @@ function bounds(line, m) {
 }
 
 const CELL = .5;
+/** the map's Europe: from Iceland and Andalusia to the Caucasus, without North Africa, the Levant and Iran */
+const EUROPE = [34.4, -25, 72, 45.5], europe = (lat, lon) => lat >= EUROPE[0] && lat <= EUROPE[2] && lon >= EUROPE[1] && lon <= EUROPE[3] && !(lat < 37 && lon < 11.6) && !(lat < 36.6 && lon > 34.2) && !(lat < 39.5 && lon > 44);
 /** the names of the half-degree pieces a box of degrees touches */
 function pieceNames(la0, lo0, la1, lo1) { const out = []; for (let i = Math.floor(la0 / CELL); i <= Math.floor(la1 / CELL); i++) for (let j = Math.floor(lo0 / CELL); j <= Math.floor(lo1 / CELL); j++) out.push(i + "_" + j); return out; }
 const opened = new WeakMap();
@@ -52,15 +54,16 @@ function open(p) {
   const o = {
     lifts: (p.l || []).map(([id, type, name, seats, area, l, also]) => put({ id, type, name: name || "", seats: seats || 0, areas: [area].concat(also || []).filter(Boolean), g: line(l), y: y[id] ? line(y[id]) : [] })).filter((l) => l.g.length > 1),
     runs: (p.r || []).map(([id, name, ref, diff, shut, l]) => put({ key: id + "/" + shut + "/" + l[0] + "/" + l[1], id, name: name || "", ref: ref || "", diff: diff || "", area: !!shut, g: line(l) })).filter((r) => r.g.length > 1),
-    places: (p.p || []).map(([id, name, kind, l]) => put({ id, name, kind, g: line(l) })).filter((f) => f.g.length),
+    places: (p.p || []).map(([id, name, kind, l, info]) => put({ id, name, kind, info: info || {}, g: line(l) })).filter((f) => f.g.length),
+    cannons: line(p.c || []), sights: (p.s || []).map(([id, name, kind, lat, lon, h, info]) => ({ id, name, kind, lat, lon, h, info: info || {}, b: [lat, lon, lat, lon] })),
   };
   opened.set(p, o); return o;
 }
-/** everything of some pieces that fits(bounds), each once: {lifts, runs, places} */
+/** everything of some pieces that fits(bounds), each once: {lifts, runs, places, cannons, sights} */
 function gather(list, fits) {
-  const out = { lifts: [], runs: [], places: [] }, had = new Set(), huts = new Map(), once = (k) => !had.has(k) && !!had.add(k);
+  const out = { lifts: [], runs: [], places: [], cannons: [], sights: [] }, had = new Set(), huts = new Map(), once = (k) => !had.has(k) && !!had.add(k);
   for (const p of list) {
-    const o = open(p); for (const l of o.lifts) if (fits(l.b) && once("l" + l.id + "/" + l.g[0])) out.lifts.push(l); for (const r of o.runs) if (fits(r.b) && once("r" + r.key)) out.runs.push(r);
+    const o = open(p); for (const q of o.cannons) if (fits([q[0], q[1], q[0], q[1]])) out.cannons.push(q); for (const q of o.sights) if (fits(q.b) && once("s" + q.id)) out.sights.push(q); for (const l of o.lifts) if (fits(l.b) && once("l" + l.id + "/" + l.g[0])) out.lifts.push(l); for (const r of o.runs) if (fits(r.b) && once("r" + r.key)) out.runs.push(r);
     for (const f of o.places) if (fits(f.b) && once("p" + f.id + f.kind)) {
       // the hut's building and its restaurant: once, with the building's outline
       const same = huts.get(f.name) || [], i = same.findIndex((k) => Math.hypot(out.places[k].g[0][0] - f.g[0][0], (out.places[k].g[0][1] - f.g[0][1]) * .7) < .0006);
@@ -110,5 +113,5 @@ function search(list, text, max = 12) {
   };
   const r = run(false); return r.length > 3 ? r : r.concat(run(true).filter((a) => !r.includes(a))).slice(0, max);
 }
-return { proj, cum, near, along, inside, bounds, pieceNames, within, lift, squares, lite, areaName, search };
+return { EUROPE, europe, proj, cum, near, along, inside, bounds, pieceNames, within, lift, squares, lite, areaName, search };
 });

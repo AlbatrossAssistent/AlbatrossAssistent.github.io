@@ -295,9 +295,9 @@ object Auto {
         }
         return got
     }
-    /** a piece of the map: from the phone's copy of the world, else from the server (kept for a week) */
+    /** a piece of the map: from the phone's copy of Europe, else from the server (kept for a week) */
     fun piece(c: Context, k: String): JSONObject? = runCatching {
-        if (World.lifts.here(c)) return@runCatching World.lifts.get(c, k)?.let { JSONObject(String(it)) }
+        World.piece(c, k)?.let { return@runCatching JSONObject(String(it)) }; if (World.lifts.here(c) && World.inEurope(k)) return@runCatching null
         val f = File(File(c.cacheDir, "auto").also { it.mkdirs() }, "$k.json")
         if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7 * 86_400_000L) {
             val h = URL(MainActivity.PIECES + k + ".json.gz").openConnection() as HttpURLConnection; h.connectTimeout = 15_000; h.readTimeout = 20_000; h.setRequestProperty("User-Agent", "MoonbaseSki/${Update.version(c)} (Android; github.com/albatrossassistent)")

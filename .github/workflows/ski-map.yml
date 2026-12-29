@@ -1,0 +1,46 @@
+# Forests, lakes and houses for Moonbase Ski's map of Europe (tools/ski-land.js, from ESA WorldCover and Geofabrik's extract of the Alps).
+# Started by hand now and then; the results are kept with the run, and are put into the release "ski-map" under new names once they have been
+# looked at. Restaurants, sights and roads (tools/ski-places.js, tools/ski-tours.js) are made on a PC: QLever doesn't answer GitHub's computers.
+name: Ski map scenery
+on:
+  workflow_dispatch:
+  push:
+    branches: [ski-map-build]
+permissions:
+  contents: read
+concurrency:
+  group: ski-map-scenery
+jobs:
+  scenery:
+    if: github.repository == 'AlbatrossAssistent/AlbatrossAssistent.github.io'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The slopes and lifts of this week
+        run: git clone -q --depth 1 -b ski-data "https://github.com/$GITHUB_REPOSITORY.git" pieces
+      - name: The buildings of the Alps
+        run: |
+          (sudo apt-get update -q && sudo apt-get install -y -q osmium-tool) >/dev/null
+          curl -fsSL --retry 4 -A "MoonbaseSki data (github.com/AlbatrossAssistent)" -o /mnt/alps.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf || curl -fsSL --retry 4 -A "MoonbaseSki data (github.com/AlbatrossAssistent)" -o alps.pbf https://download.geofabrik.de/europe/alps-latest.osm.pbf
+          [ -f alps.pbf ] || mv /mnt/alps.pbf alps.pbf || ln -s /mnt/alps.pbf alps.pbf
+          osmium tags-filter alps.pbf w/building r/building -o b.pbf; rm -f alps.pbf /mnt/alps.pbf; ls -la b.pbf
+      - name: Forests, lakes and glaciers of the rest of Europe
+        run: node tools/ski-land.js pieces land-europe europe
+      - name: Forests, lakes and houses of the Alps
+        run: |
+          curl -fsSL --retry 4 -o places.json.gz "https://github.com/$GITHUB_REPOSITORY/releases/download/ski-map/places.json.gz"
+          osmium export b.pbf --geometry-types=polygon -f geojsonseq -o - | node tools/ski-land.js pieces land-alps alps - outlines.json.gz places.json.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenery
+          path: |
+            land-europe/land.bin
+            land-alps/land.bin
+            outlines.json.gz
+          if-no-files-found: warn
+          retention-days: 14

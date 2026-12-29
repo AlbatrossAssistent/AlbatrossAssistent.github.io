@@ -275,15 +275,18 @@ class MainActivity : Activity() {
             return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; "png" -> "image/png"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
-            // lifts and slopes: from the phone's own copy of the world
-            if (p.size == 3 && p[1] == "piece" && World.lifts.here(c)) return World.lifts.get(c, p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404)
-            if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (p[2] == "index") "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
+            // lifts and slopes: from the phone's own copy of Europe
+            if (p.size == 3 && p[1] == "piece") World.piece(c, p[2])?.let { return ok("application/json", ByteArrayInputStream(it)) } ?: run { if (World.lifts.here(c)) return fail(404) }
+            if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || p[2] == "all" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (!GROUND.matches(p[2])) "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
+            if (p.size == 3 && p[1] == "land" && GROUND.matches(p[2])) return World.land(c, p[2])?.let { ok("application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             return web(u, p)
         }
         private fun web(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
             val (url, type, wait) = when {
-                p.size == 3 && p[1] == "piece" && (p[2] == "index" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + p[2] + (if (p[2] == "index") ".json" else ".json.gz"), "application/json", 20_000)
+                p.size == 3 && p[1] == "piece" && (p[2] == "tours" || p[2] == "areas" || PIECE.matches(p[2])) -> Triple(PIECES + "eu/" + p[2] + ".json.gz", "application/json", 20_000)
+                // a recorded day outside Europe
+                p.size == 3 && p[1] == "world" && PIECE.matches(p[2]) -> Triple(PIECES + p[2] + ".json.gz", "application/json", 20_000)
                 // the way by car (FOSSGIS' routing server, OpenStreetMap) and by bus and train (Transitous): only the two places are sent
                 p.size == 2 && p[1] == "drive" && PLACE.matches(u.getQueryParameter("from") ?: "") && PLACE.matches(u.getQueryParameter("to") ?: "") -> {
                     val (a, b) = listOf("from", "to").map { k -> u.getQueryParameter(k)!!.split(",") }
@@ -311,8 +314,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "morph.js", "map3d.js", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "world.png")
-        /** lifts and slopes of the world in pieces, made every week by tools/ski-data.js */
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "europe.png")
+        /** lifts and slopes in pieces (eu/: Europe, with huts and sights), made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val TIME = Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""")

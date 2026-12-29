@@ -46,7 +46,7 @@ function sample(t, u, v) {
 }
 /** the picture the shader colours the ground from: slope east, slope south, how far a point stands out of its surroundings, and how much
  *  forest is there (below the tree line and not steep, from slopes over 130 m: the same with or without full detail) */
-function shade(t, lat, lon = 0) {
+function shade(t, lat, lon = 0, woods = null) {
   const W = N + 1, d = new Uint8Array(W * W * 4), { a, b } = LV[t.z], dy = a * 111195 / N * 2, dx = b * 111195 * Math.cos(lat * Math.PI / 180) / N * 2, out = [.2, .5, 1][t.z] * 1.1, st = N / (NODES - 1);
   // softened by one point (1, 2, 1 both ways): where a block in full detail meets one without, the light doesn't change at a straight line
   const h = new Float32Array(M * M), q = new Float32Array(M * M), r = t.h;
@@ -61,32 +61,43 @@ function shade(t, lat, lon = 0) {
     const m = (c[n] * (1 - fx) + c[n + 1] * fx) * (1 - fy) + (c[n + NODES] * (1 - fx) + c[n + NODES + 1] * fx) * fy;
     d[o] = (-e / l * .5 + .5) * 255; d[o + 1] = (-s / l * .5 + .5) * 255; d[o + 2] = Math.max(0, Math.min(255, 128 + (h[k] - m) * out));
     const hl = lat4(P, i, j), steep = lat4(S, i, j), up = hl + 2.2 * (hl - m);
-    d[o + 3] = Math.round(255 * (1 - step(tree - 260, tree + 110, up)) * (1 - step(.22, .42, steep)) * step(.001, .01, steep / raise));     // open land on the flat valley floors
+    d[o + 3] = woods ? woods[j * W + i] : Math.round(255 * (1 - step(tree - 260, tree + 110, up)) * (1 - step(.22, .42, steep)) * step(.001, .01, steep / raise));     // open land on the flat valley floors
   } }
   return d;
 }
-// ---------- the whole world (world.png, made by tools/ski-world.js) ----------
-// one grey value for each 1/11.4 degree: 0..63 sea (63 at the coast), 64..255 land
-const land = (v) => (v < 64 ? 0 : ((v - 64) / 191) ** 2 * 8000);
+// ---------- what covers the ground (tools/ski-land.js) ----------
+/** a tile's cover -> {wood: how much forest at each of its points (0..255), w: water and ice there (2 bytes a point) or null, houses} */
+function cover(raw) {
+  const n = 256, W = N + 1, at = (x, y) => raw[(y * n + x) >> 2] >> ((x & 3) * 2) & 3, wood = new Uint8Array(W * W), w = new Uint8Array(W * W * 2), k = [1, 3, 3, 1];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    let a = 0, b = 0, c = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = at(Math.max(0, Math.min(n - 1, x + i - 2)), Math.max(0, Math.min(n - 1, y + j - 2))), q = k[i] * k[j]; if (v === 1) a += q; else if (v === 2) b += q; else if (v === 3) c += q; }
+    const o = y * W + x; wood[o] = a * 255 / 64; w[o * 2] = b * 255 / 64; w[o * 2 + 1] = c * 255 / 64;
+  }
+  return { wood, w, houses: raw.slice(16384) };
+}
+// ---------- all of Europe (europe.png, made by tools/ski-europe.js) ----------
+// one grey value for each 1/40 degree from its north-west corner: 0..63 sea (63 at the coast), 64..255 land
+const EU = { north: 73, west: -27, step: 1 / 40, w: 3000, h: 1600, top: 5000 };
+const land = (v) => (v < 64 ? 0 : ((v - 64) / 191) ** 2 * EU.top);
 const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** where the forest ends (as the tiles' shader has it): lower towards the poles, higher in dry North America, lower in snowy Japan */
 const treeLine = (lat, lon) => Math.max(350, Math.min(3600, 4700 - 60 * Math.abs(lat) + 900 * step(-121, -116, lon) * (1 - step(-104, -98, lon)) - 1050 * step(125, 133, lon) * (1 - step(148, 155, lon))));
-/** the world's grey values, W x H -> its colours (RGBA) in the map's way: forest, rock and snow in light from the north-west, the sea deeper darker;
+/** the picture's grey values, W x H -> its colours (RGBA) in the map's way: forest, rock and snow in light from the north-west, the sea deeper darker;
  * alpha: land 255, sea 0, so the shader can draw a smooth coast between the points */
-function paint(v, W, H, C) {
-  const d = new Uint8Array(W * H * 4), dy = 180 / H * 111195, K = 4, n1 = [-.62, -.55, .72], n2 = [.7, -.1, .75], nl = (q) => { const l = Math.hypot(...q); return q.map((x) => x / l); }, L1 = nl(n1), L2 = nl(n2);
+function paint(v, W, H, C, E = EU) {
+  const d = new Uint8Array(W * H * 4), dy = E.step * 111195, K = 1.7, n1 = [-.62, -.55, .72], n2 = [.7, -.1, .75], nl = (q) => { const l = Math.hypot(...q); return q.map((x) => x / l); }, L1 = nl(n1), L2 = nl(n2);
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   for (let y = 0; y < H; y++) {
-    const lat = 90 - (y + .5) / H * 180, dx = 360 / W * 111195 * Math.max(.05, Math.cos(lat * Math.PI / 180)), up = Math.max(0, y - 1) * W, down = Math.min(H - 1, y + 1) * W;
+    const lat = E.north - (y + .5) * E.step, dx = E.step * 111195 * Math.max(.05, Math.cos(lat * Math.PI / 180)), up = Math.max(0, y - 1) * W, down = Math.min(H - 1, y + 1) * W;
     for (let x = 0; x < W; x++) {
       const o = y * W + x, val = v[o]; let c;
       if (val < 64) c = mix(C.sea[1], C.sea[0], (val / 63) ** 1.5);
       else {
-        const h = land(val), e = (land(v[y * W + (x + 1) % W]) - land(v[y * W + (x + W - 1) % W])) / dx / 2 * K, s = (land(v[down + x]) - land(v[up + x])) / dy / 2 * K, l = Math.hypot(e, s, 1), m = [-e / l, -s / l, 1 / l];
+        const h = land(val), e = (land(v[y * W + Math.min(W - 1, x + 1)]) - land(v[y * W + Math.max(0, x - 1)])) / dx / 2 * K, s = (land(v[down + x]) - land(v[up + x])) / dy / 2 * K, l = Math.hypot(e, s, 1), m = [-e / l, -s / l, 1 / l];
         const a = m[0] * L1[0] + m[1] * L1[1] + m[2] * L1[2], b = m[0] * L2[0] + m[1] * L2[1] + m[2] * L2[2], sh = .96 * Math.max(0, Math.min(1, .02 + .74 * step(-.15, 1.1, a) + .16 * b + step(300, 3400, h) * .1));
-        // a point is the mean of 10 km of ground: where it is rugged, its peaks stand well above it (as the tiles show them, with snow)
-        let lo = h, hi = h; for (const k of [y * W + (x + 1) % W, y * W + (x + W - 1) % W, up + x, down + x]) { const g = land(v[k]); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-        const steep = 1 - m[2], tree = treeLine(lat, -180 + (x + .5) / W * 360), wood = (1 - step(tree - 260, tree + 110, h + (hi - lo) * .7)) * (1 - step(.22, .42, steep));
+        // a point is the mean of 2 km of ground: where it is rugged, its peaks stand well above it (as the tiles show them, with snow)
+        let lo = h, hi = h; for (const k of [y * W + Math.min(W - 1, x + 1), y * W + Math.max(0, x - 1), up + x, down + x]) { const g = land(v[k]); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+        const steep = 1 - m[2], tree = treeLine(lat, E.west + (x + .5) * E.step), wood = (1 - step(tree - 260, tree + 110, h + (hi - lo) * .7)) * (1 - step(.22, .42, steep));
         c = mix(C.dark, C.lit, sh); const green = mix(mix(C.wood[0], C.wood[1], sh), C.wood[1].map((q) => q * 1.12), .45 * (1 - step(.0005, .012, steep))); c = mix(c, green, .86 * wood); c = mix(c, mix(C.rock[0], C.rock[1], sh), .85 * step(.17, .36, steep));
       }
       d[o * 4] = c[0] * 255; d[o * 4 + 1] = c[1] * 255; d[o * 4 + 2] = c[2] * 255;
@@ -94,14 +105,14 @@ function paint(v, W, H, C) {
   }
   // alpha: how much land is around a point, a little blurred (1, 4, 6, 4, 1 both ways), so the coast drawn halfway is a smooth line
   const k = [1, 4, 6, 4, 1], a = new Float32Array(W * H), b = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -2; i <= 2; i++) s += (v[y * W + (x + i + W) % W] >= 64) * k[i + 2]; a[y * W + x] = s / 16; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -2; i <= 2; i++) s += (v[y * W + Math.max(0, Math.min(W - 1, x + i))] >= 64) * k[i + 2]; a[y * W + x] = s / 16; }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -2; i <= 2; i++) s += a[Math.max(0, Math.min(H - 1, y + i)) * W + x] * k[i + 2]; b[y * W + x] = s / 16; }
   for (let o = 0; o < W * H; o++) d[o * 4 + 3] = Math.round(b[o] * 255);
   return d;
 }
 // in the worker: {id, z, lat, raw} -> {id, h, soft, d}; {id, world: grey values, W, H, C} -> {id, d}
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) self.onmessage = (e) => {
-  const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), d = shade(t, q.lat, q.lon); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d }, [t.h.buffer, t.soft.buffer, d.buffer]); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
+  const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), c = q.land && q.land.byteLength >= 16384 ? cover(new Uint8Array(q.land)) : null, d = shade(t, q.lat, q.lon, c && c.wood); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d, w: c && c.w, houses: c && c.houses }, [t.h.buffer, t.soft.buffer, d.buffer].concat(c ? [c.w.buffer, c.houses.buffer] : [])); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
 };
-return { N, M, NODES, LV, at, name, encode, decode, sample, shade, land, paint, treeLine };
+return { N, M, NODES, LV, EU, at, name, encode, decode, sample, shade, cover, land, paint, treeLine };
 });

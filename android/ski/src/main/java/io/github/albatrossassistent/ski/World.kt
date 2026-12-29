@@ -99,49 +99,61 @@ class Pack(private val name: String, private val url: String, private val most: 
         } catch (e: Exception) { if (asked) note = if (e is java.net.SocketException || e is java.net.UnknownHostException || e is java.io.InterruptedIOException || e is javax.net.ssl.SSLException || e is java.net.ProtocolException) "The connection was lost" + (if (steady) ". Download goes on where it stopped" else "") else "The download stopped: " + (e.message ?: "try again") }
         busy = false
     }
-    @Synchronized fun delete(c: Context) { if (busy) return; file(c).delete(); part(c).delete(); table = null; looked = false; note = "" }
+    @Synchronized fun delete(c: Context) { if (busy) return; file(c).delete(); part(c).delete(); table = null; looked = false; note = ""; File(c.cacheDir, "map").listFiles()?.filter { it.name.startsWith("$name-") }?.forEach { it.delete() } }
 
     private fun connect(c: Context, u: String, wait: Int) = (URL(u).openConnection() as HttpURLConnection).also { it.connectTimeout = 15_000; it.readTimeout = wait; it.setRequestProperty("User-Agent", "MoonbaseSki/${Update.version(c)} (Android; github.com/albatrossassistent)"); it.setRequestProperty("Accept-Encoding", "identity") }
     private fun unzip(b: ByteArray) = GZIPInputStream(ByteArrayInputStream(b)).use { it.readBytes() }
 }
 
 /**
- * The map: all lifts and pistes of the world (renewed every two weeks over Wi-Fi), and the mountains in 3D, which never change: the
- * Alps come by themselves over Wi-Fi, the rest of the world when somebody asks for it. Over mobile data nothing big comes unasked.
+ * The map of Europe: its lifts, slopes, huts and sights (renewed every two weeks over Wi-Fi), and the mountains in 3D with their forests
+ * and houses, which never change: the Alps come by themselves over Wi-Fi, the rest of Europe when somebody asks for it. Over mobile data
+ * nothing big comes unasked. Versions before 1.19 had the whole world: their files go once the new ones are here; what a recorded day
+ * outside Europe needs is still online, piece by piece.
  */
 object World {
     private const val MAPS = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/ski-map/"
     private const val OLD = 14 * 86400_000L
-    val lifts = Pack("world", MainActivity.PIECES + "world.bin", 60_000_000L)
+    val lifts = Pack("europe", MainActivity.PIECES + "europe.bin", 60_000_000L)
     /** a new version of the ground gets a new name */
-    val alps = Pack("alps-1", MAPS + "alps-1.bin", 300_000_000L); val rest = Pack("rest-1", MAPS + "rest-1.bin", 900_000_000L)
+    val alps = Pack("alps-1", MAPS + "alps-1.bin", 300_000_000L); val land = Pack("land-1", MAPS + "land-1.bin", 200_000_000L); val europe = Pack("europe-1", MAPS + "europe-1.bin", 500_000_000L)
+    /** from before 1.19: never downloaded again */
+    private val world = Pack("world", MainActivity.PIECES + "world.bin", 60_000_000L); private val rest = Pack("rest-1", MAPS + "rest-1.bin", 900_000_000L)
     private val work = Executors.newSingleThreadExecutor(); private val tried = HashMap<Pack, Long>()
 
-    fun json(c: Context): JSONObject = JSONObject().put("lifts", lifts.json(c).put("at", lifts.at(c)).put("v", prefs(c).getInt("liftsV", 0))).put("alps", alps.json(c)).put("rest", rest.json(c)).put("wifi", wifi(c))
+    fun json(c: Context): JSONObject = JSONObject().put("lifts", lifts.json(c).put("at", lifts.at(c).ifEmpty { world.at(c) }).put("old", world.here(c)).put("v", if (lifts.here(c)) 3 else 2)).put("alps", alps.json(c)).put("land", land.json(c)).put("europe", europe.json(c)).put("wifi", wifi(c))
     private fun wifi(c: Context) = runCatching { val m = c.getSystemService(ConnectivityManager::class.java); m.getNetworkCapabilities(m.activeNetwork)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) } == true }.getOrDefault(false)
     private fun prefs(c: Context) = Days.prefs(c)
 
     /** looks every minute while the app is open (the page asks), and gets over Wi-Fi what is missing or old */
     fun check(c: Context) {
+        // whoever had the rest of the world gets the rest of Europe instead
+        if (prefs(c).getBoolean("rest", false)) prefs(c).edit().remove("rest").putBoolean("europe", true).apply()
+        if (lifts.here(c) && world.here(c)) work.execute { world.delete(c) }; if (rest.here(c) && (europe.here(c) || !prefs(c).getBoolean("europe", false))) work.execute { rest.delete(c) }
         if (!wifi(c)) return
-        // the file of 1.3.0 doesn't know restaurants yet
-        val stale = !lifts.here(c) || prefs(c).getInt("liftsV", 0) < 2 || System.currentTimeMillis() - lifts.file(c).lastModified() > OLD
-        if (stale) start(c, lifts, false); if (!alps.here(c)) start(c, alps, false); if (!rest.here(c) && prefs(c).getBoolean("rest", false)) start(c, rest, false)
+        if (!lifts.here(c) || System.currentTimeMillis() - lifts.file(c).lastModified() > OLD) start(c, lifts, false)
+        if (!alps.here(c)) start(c, alps, false); if (!land.here(c)) start(c, land, false); if (!europe.here(c) && prefs(c).getBoolean("europe", false)) start(c, europe, false)
     }
-    fun get(c: Context, what: String) { val p = when (what) { "lifts" -> lifts; "alps" -> alps; "rest" -> rest; else -> return }; if (p === rest) prefs(c).edit().putBoolean("rest", true).apply(); start(c, p, true) }
-    fun drop(c: Context, what: String) { if (what == "rest") { prefs(c).edit().putBoolean("rest", false).apply(); work.execute { rest.delete(c) } } }
+    fun get(c: Context, what: String) { val p = when (what) { "lifts" -> lifts; "alps" -> alps; "land" -> land; "europe" -> europe; else -> return }; if (p === europe) prefs(c).edit().putBoolean("europe", true).apply(); start(c, p, true) }
+    fun drop(c: Context, what: String) { if (what == "europe") { prefs(c).edit().putBoolean("europe", false).apply(); work.execute { europe.delete(c); rest.delete(c) } } }
     @Synchronized private fun start(c: Context, p: Pack, asked: Boolean) {
         val now = System.currentTimeMillis(); if (p.busy || (!asked && now - (tried[p] ?: 0L) < 600_000L)) return
-        tried[p] = now; p.busy = true
-        work.execute { val was = p.file(c).lastModified(); p.download(c, p !== lifts, asked); if (p === lifts && p.file(c).lastModified() != was) prefs(c).edit().putInt("liftsV", 2).apply() }
+        tried[p] = now; p.busy = true; work.execute { p.download(c, p !== lifts, asked) }
     }
 
-    /** a tile of the ground, or "index": which ones there are, [the Alps', the others'], null for a list that can't be had now */
+    /** a piece of lifts and slopes, "areas" or "tours", from the phone; null: not there */
+    fun piece(c: Context, k: String): ByteArray? = if (lifts.here(c)) lifts.get(c, k) else world.get(c, k)
+    /** as area.js has it, by the middle of a piece */
+    fun inEurope(k: String): Boolean { val (a, b) = k.split("_").map { (it.toInt() + .5) / 2 }; return a in 34.4..72.0 && b in -25.0..45.5 && !(a < 37 && b < 11.6) && !(a < 36.6 && b > 34.2) && !(a < 39.5 && b > 44) }
+    /** a tile of the ground, or which ones there are: "index" [the Alps', the other European ones], "all" also those of the rest of the world; null for a list that can't be had now */
     fun ground(c: Context, k: String): ByteArray? {
-        if (k == "index") { trim(c); return ("[" + listOf(alps, rest).joinToString(",") { p -> runCatching { String(p.part(c, "index")!!) }.getOrDefault("null") } + "]").toByteArray() }
-        return (if (alps.has(c, k) == true) alps else rest).part(c, k)
+        val old = !europe.here(c) && rest.here(c)
+        if (k == "index" || k == "all") { trim(c); return ("[" + (listOf(alps, if (old) rest else europe) + if (k == "all") listOf(rest) else listOf()).joinToString(",") { p -> runCatching { String(p.part(c, "index")!!) }.getOrDefault("null") } + "]").toByteArray() }
+        return if (alps.has(c, k) == true) alps.part(c, k) else if (old) rest.get(c, k) else europe.part(c, k) ?: rest.part(c, k)
     }
+    /** what covers a tile: forests, lakes and houses (tools/ski-land.js) */
+    fun land(c: Context, k: String): ByteArray? = (if (alps.has(c, k) == true) land else europe).part(c, "l$k")
     /** near a lift or piste (there is a fine tile)? null: not known */
-    fun slopes(c: Context, lat: Double, lon: Double): Boolean? { val k = "2_" + floor(lat / .05 + 1e-9).toInt() + "_" + floor(lon / .075 + 1e-9).toInt(); val a = alps.has(c, k); return if (a == true) true else rest.has(c, k) ?: a }
+    fun slopes(c: Context, lat: Double, lon: Double): Boolean? { val k = "2_" + floor(lat / .05 + 1e-9).toInt() + "_" + floor(lon / .075 + 1e-9).toInt(); val a = alps.has(c, k); return if (a == true || rest.has(c, k) == true) true else europe.has(c, k) ?: a }
     private fun trim(c: Context) { val f = File(c.cacheDir, "map").listFiles()?.sortedBy { it.lastModified() } ?: return; var n = f.sumOf { it.length() }; for (x in f) { if (n < 120_000_000) break; n -= x.length(); x.delete() } }
 }

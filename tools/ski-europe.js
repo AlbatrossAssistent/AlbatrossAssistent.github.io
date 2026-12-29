@@ -1,10 +1,10 @@
-// Makes android/ski/src/main/assets/world.png: the whole world's ground for Moonbase Ski's globe and for the map between the ski areas,
-// from the open terrain tiles on AWS (Terrarium, zoom 4). Run by hand when the look changes:
-//   node tools/ski-world.js <cache folder>
-// One grey pixel for each 1/11.4 degree (4096 x 2048, from the north-west): 0..63 = sea, deeper the lower (63 = coast), 64..255 = land,
-// height = ((v - 64) / 191)^2 * 8000 metres. map3d.js reads it the same way.
-const fs = require("fs"), path = require("path"), zlib = require("zlib"), { png } = require("./ski-ground.js");
-const Z = 4, W = 4096, H = 2048, RAD = Math.PI / 180, tile = new Map();
+// Makes android/ski/src/main/assets/europe.png: the relief of Europe for Moonbase Ski's overview and for the map between the ski areas,
+// from the open terrain tiles on AWS (Terrarium, zoom 6: about 200 small files, 15 MB). Run by hand when the look changes:
+//   node tools/ski-europe.js <cache folder>
+// One grey pixel for each 1/40 degree (Ground.EU says where it begins and how large it is): 0..63 = sea, deeper the lower (63 = coast),
+// 64..255 = land, height = ((v - 64) / 191)^2 * 5000 metres. map3d.js reads it the same way.
+const fs = require("fs"), path = require("path"), zlib = require("zlib"), { png } = require("./ski-ground.js"), { EU } = require("../android/ski/src/main/assets/ground.js");
+const Z = 6, W = EU.w, H = EU.h, RAD = Math.PI / 180, tile = new Map();
 async function source(dir, x, y) {
   const k = `${Z}_${x}_${y}`, f = path.join(dir, k + ".png"); let b = null; try { b = fs.readFileSync(f); } catch {}
   for (let i = 0; !b; i++) try { const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${x}/${y}.png`, { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(r.status + " for " + k); b = Buffer.from(await r.arrayBuffer()); png(b); fs.writeFileSync(f, b); } catch (e) { b = null; if (i > 5) throw e; await new Promise((q) => setTimeout(q, 800 * 2 ** i)); }
@@ -26,18 +26,18 @@ function encode(w, h, d) {         // a grey PNG
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", hd), chunk("IDAT", zlib.deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 (async () => {
-  const dir = process.argv[2]; if (!dir) { console.error("usage: node tools/ski-world.js <cache folder>"); process.exit(2); } fs.mkdirSync(dir, { recursive: true });
-  const all = []; for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) all.push([x, y]);
-  await Promise.all(Array.from({ length: 4 }, async () => { for (let t; (t = all.pop());) await source(dir, ...t); }));
+  const dir = process.argv[2]; if (!dir) { console.error("usage: node tools/ski-europe.js <cache folder>"); process.exit(2); } fs.mkdirSync(dir, { recursive: true });
+  const n = 2 ** Z, tx = (lon) => Math.floor((lon + 180) / 360 * n), ty = (lat) => Math.floor((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n), all = [];
+  for (let x = tx(EU.west - .1); x <= tx(EU.west + W * EU.step + .1); x++) for (let y = ty(EU.north + .1); y <= ty(EU.north - H * EU.step - .1); y++) all.push([x, y]);
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let t; (t = all.pop());) await source(dir, ...t); }));
   const out = new Uint8Array(W * H), S = 3;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let land = 0, up = 0, down = 0;
     for (let a = 0; a < S; a++) for (let b = 0; b < S; b++) {
-      const lat = 90 - (y + (a + .5) / S) / H * 180, lon = -180 + (x + (b + .5) / S) / W * 360, h = height(lat, lon);
+      const lat = EU.north - (y + (a + .5) / S) * EU.step, lon = EU.west + (x + (b + .5) / S) * EU.step, h = height(lat, lon);
       if (h > 0 || (polder(lat, lon) && h > -8)) { land++; up += Math.max(0, h); } else down += h;
     }
-    const top = 90 - (y + .5) / H * 180; if (top > 85) { out[y * W + x] = 40; continue; } if (top < -85) { out[y * W + x] = 64 + Math.round(191 * Math.sqrt(2800 / 8000)); continue; }      // the source ends at 85 degrees: sea in the north, ice in the south
-    out[y * W + x] = land * 2 > S * S ? 64 + Math.round(191 * Math.sqrt(Math.min(1, up / land / 8000))) : Math.round(63 - 63 * Math.sqrt(Math.min(1, -down / (S * S - land) / 8000)));
+    out[y * W + x] = land * 2 > S * S ? 64 + Math.round(191 * Math.sqrt(Math.min(1, up / land / EU.top))) : Math.round(63 - 63 * Math.sqrt(Math.min(1, -down / (S * S - land) / 8000)));
   }
-  const f = path.join(__dirname, "../android/ski/src/main/assets/world.png"), b = encode(W, H, out); fs.writeFileSync(f, b); console.log(`${f}: ${(b.length / 1e6).toFixed(1)} MB`);
+  const f = path.join(__dirname, "../android/ski/src/main/assets/europe.png"), b = encode(W, H, out); fs.writeFileSync(f, b); console.log(`${f}: ${(b.length / 1e6).toFixed(1)} MB`);
 })().catch((e) => { console.error(e); process.exit(1); });
