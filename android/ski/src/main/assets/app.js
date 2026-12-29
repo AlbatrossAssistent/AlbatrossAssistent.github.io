@@ -269,13 +269,13 @@ function skiHtml() {
   const s = U.st, x = U.live && U.live.id === s.id ? U.live : null, up = s.update || {};
   const today = x && x.d.D.n > 1 ? x : null, past = s.rec || today ? [] : (ask("days") || []).filter((d) => d.sum && d.sum.runs).sort((a, b) => (a.id < b.id ? 1 : -1));
   let h = `<header><div><span class="cap">${esc(date(new Date().toLocaleDateString("sv")).replace(",", "") + (s.rec ? s.brk ? ", break" : ", recording" : ""))}</span><h1>${esc(today && place1(today.areaName) || "Today")}</h1></div><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
-  if (s.rec) h += `<div class="now"><i class="dot ${s.brk ? "brk" : ""}"></i><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.v || 0)}</span> ${su()}</b></div>`;
+  if (s.rec) h += `<div class="now"><i class="dot ${s.brk ? "brk" : ""}"></i><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.brk ? 0 : s.v || 0)}</span> ${su()}</b></div>`;
   if (s.rec || today) h += board(today ? today.d.stats : {}, today ? more(today).avg : 0, "Top speed", s.rec && !x) + (today ? lastRuns(today) : "");
   else if (past.length) h += board(past[0].sum, past[0].sum.avg, "Top speed on " + date(past[0].id).replace(",", "")) + lastDays(past);
   else h += '<div class="note" style="margin-top:20px;padding:0 4px;font-size:17px">Start once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>';
   h += sugarHtml();
-  if (s.rec) h += "<h2 hidden></h2>" + (U.sure ? act1("Keep recording", 'data-a="no"') + act1("Finish the day now", 'data-a="stop"', true) : (s.brk ? "" : act1("Take a break", 'data-a="break"')) + act1("Finish the day", 'data-a="sure"', true));
   if (!s.rec || s.brk) h += `<div class="acts"><button class="go" data-a="${s.brk ? "goon" : "start"}">${s.brk ? "Go on now" : today ? "Continue recording" : "Start recording"}</button></div>`;
+  if (s.rec) h += "<h2 hidden></h2>" + (U.sure ? act1("Keep recording", 'data-a="no"') + act1("Finish the day now", 'data-a="stop"', true) : (s.brk ? "" : act1("Take a break", 'data-a="break"')) + act1("Finish the day", 'data-a="sure"', true));
   if (!s.rec && s.ended) h += `<div class="note">${esc(s.ended)}</div>`;
   if (U.told) h += `<div class="note">${esc(U.told)}</div>`;
   if (s.note) h += `<div class="note bad">${esc(s.note)}</div>`;
