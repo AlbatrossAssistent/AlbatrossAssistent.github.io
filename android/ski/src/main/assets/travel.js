@@ -3,6 +3,7 @@
 // Every five seconds of a day become one sample. Each sample gets a number: above 0 it speaks for a vehicle, below 0 for skis.
 //   - an engine: a skier loses height or speed all the time (friction, wind). Whoever keeps going fast on the flat or uphill is driven.
 //   - the map: along a road or railway with the slope beside it speaks for a vehicle; on a slope, or far from every road, for skis.
+//   - the motion sensors (#m lines, Motion.kt), where the phone has them: legs and snow speak for skis, a smooth ride a little for a vehicle.
 //   - steep ground (more than 17 %) and swinging from side to side speak for skis; along a lift's cable is a lift.
 // Then the likeliest order of stretches is searched for, where every change between skis and vehicle costs something, so that one odd sample
 // changes nothing. It stays a guess: what is close is marked as not sure, and what somebody corrects by hand (#k in the file) always wins.
@@ -10,7 +11,11 @@
 const STEP = 5, COST = 8, KY = 111195, G2 = 19.62;
 
 /** near(lat, lon) -> metres to the nearest [slope, lift, road or railway] (Infinity: none close); near.slopes, near.roads: does the map know any at all? */
-function make(near) {
+/** what the motion sensors say: -1 skis, 1 a smooth ride, 0 nobody knows. Motion.kt has the same limits. They come from made-up signals, not from a slope yet */
+const lively = (r, g) => (g < 0 ? r > 3.5 : r > 1.6 && g > 30), calm = (r, g) => g >= 0 && g <= 8 && r < .6;
+/** motion: Map(second -> [second, rough, tilt or -1, the turns]), every two seconds */
+function moved(motion, a, b) { let r = 0, g = 0, n = 0; if (motion && motion.size) for (let k = Math.floor(a / 2) * 2; k <= b; k += 2) { const m = motion.get(k); if (m) { r += m[1]; g += m[2]; n++; } } return !n ? 0 : lively(r / n, g / n) ? -1 : calm(r / n, g / n) ? 1 : 0; }
+function make(near, motion) {
   const T = [], X = [], Y = [], HB = [], HA = [], V = [], ACC = [], W = [], S = [], LA = [], LO = []; const M = [];          // one entry per sample
   let bin = null, last = null, kx = 0, la0 = 0, lo0 = 0, head = NaN, e = null;
   function close() {
@@ -54,6 +59,8 @@ function make(near) {
       else if (s < 30) q -= 1.2; else if (near && near.roads) q -= r > 60 ? 1 : .5; else if (near && near.slopes && s > 38 && V[k] > 4 && g < .12) q += .5;
       if (Math.abs(g) > .17) q -= 2; else if (s < 30 && g > .1) q -= .4;
       if (V[k] > 4 && W[k] + (k ? W[k - 1] : 0) > 120) q -= .8;
+      // the sensors only help: they never outweigh the map or steep ground
+      if (V[k] > 3) { const m = moved(motion, T[k] - STEP / 2, T[k] + STEP / 2); if (m < 0) q -= .8; else if (m > 0 && V[k] > 4 && q > -1) q += .4; }
       o[k] = q;
     }
     return (e = o);
@@ -83,5 +90,5 @@ function correct(spans, fixes) {
   for (const [a, b, k] of fixes || []) { out = cut(out, a, b); ski = cut(ski, a, b); if (k === "c") out.push({ a, b, sure: true, own: true }); else ski.push({ a, b }); }
   return { spans: out.sort((p, q) => p.a - q.a), ski };
 }
-return { make, correct };
+return { make, correct, moved };
 });

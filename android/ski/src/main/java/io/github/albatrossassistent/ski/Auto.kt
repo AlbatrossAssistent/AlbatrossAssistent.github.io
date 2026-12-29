@@ -192,8 +192,9 @@ object Auto {
             if (how == HAND) { if (acc < 200 && gone(h)) { how = LEFT; finished(c, LEFT) } else { note(c, "Looked at ${hm(n)}: you finished today yourself, so it waits until you have been 1 km away from the lifts and slopes"); return } }
             if (!close(h, acc)) { p.edit().remove("autoSeen").apply(); note(c, "Looked at ${hm(n)}: " + if (h == null) "no lifts or slopes nearby" else "${far(h.m)} to the nearest lift or slope"); return }
             // near one: a few seconds of positions tell a lift ride, skiing, standing and driving past apart
-            val way = follow(c, 18).ifEmpty { listOf(l) }; val was = (p.getString("autoSeen", "") ?: "").split(",").let { q -> if (q.size == 2) q[1] to (System.currentTimeMillis() - (q[0].toLongOrNull() ?: 0L)) / 1000 else null }
-            val j = judge(way.map { doubleArrayOf(it.time / 1000.0, it.latitude, it.longitude, if (it.hasSpeed()) it.speed.toDouble() else Double.NaN, if (it.hasAccuracy()) it.accuracy.toDouble() else 99.0) }, s, how == LEFT, was)
+            val shaken = java.util.Collections.synchronizedList(ArrayList<Motion.Window>()); val way = follow(c, 18, shaken).ifEmpty { listOf(l) }; val was = (p.getString("autoSeen", "") ?: "").split(",").let { q -> if (q.size == 2) q[1] to (System.currentTimeMillis() - (q[0].toLongOrNull() ?: 0L)) / 1000 else null }
+            val lively = synchronized(shaken) { shaken.size >= 4 && shaken.count { Motion.lively(it.rough, if (it.yaw == null) -1.0 else it.tilt) } * 3 >= shaken.size * 2 }
+            val j = judge(way.map { doubleArrayOf(it.time / 1000.0, it.latitude, it.longitude, if (it.hasSpeed()) it.speed.toDouble() else Double.NaN, if (it.hasAccuracy()) it.accuracy.toDouble() else 99.0) }, s, how == LEFT, was, lively)
             if (!j.go) { soon = j.kind.isNotEmpty(); if (soon) p.edit().putString("autoSeen", System.currentTimeMillis().toString() + "," + j.kind).apply() else p.edit().remove("autoSeen").apply(); note(c, "Looked at ${hm(n)}: ${j.why}"); return }
             p.edit().remove("autoSeen").apply(); val what = (if (h!!.kind == "lift") "at " else "at the slope ") + h.name.ifEmpty { if (h.kind == "lift") "a lift" else "" }.trim()
             try { Recorder.start(c, true); note(c, (if (how == LEFT) "Went on by itself " else "Started by itself ") + what.trim() + " at " + hm(n)) }
@@ -206,9 +207,10 @@ object Auto {
     class Judged(val go: Boolean, val kind: String, val why: String)
     /**
      * way: some seconds of [seconds, lat, lon, speed, accuracy] near a lift or slope. again: today was recorded already, so that only a ride or a run
-     * counts, not standing near a lift. was: what the look before saw, and how many seconds ago. Pure, for the tests
+     * counts, not standing near a lift. was: what the look before saw, and how many seconds ago. lively: the motion sensors feel skis, which makes the
+     * second look unnecessary; a phone that lies still never keeps a day from beginning. Pure, for the tests
      */
-    fun judge(way: List<DoubleArray>, s: Slopes, again: Boolean, was: Pair<String, Long>?): Judged {
+    fun judge(way: List<DoubleArray>, s: Slopes, again: Boolean, was: Pair<String, Long>?, lively: Boolean = false): Judged {
         val l = way.filter { it[4] < 60 }.ifEmpty { way }; val a = l.first(); val z = l.last(); val span = z[0] - a[0]; fun mid(q: List<Double>) = q.sorted()[q.size / 2]
         val gone = Today.meters(a[1], a[2], z[1], z[2]); val v = mid(l.map { it[3] }.filter { !it.isNaN() }.ifEmpty { listOf(if (span > 0) gone / span else 0.0) }); val tol = min(mid(l.map { it[4] }), 20.0) * .4
         val d = l.map { s.close(it[1], it[2]) }; val run = mid(d.map { it[0] }); val lift = mid(d.map { it[1] }); val road = mid(d.map { it[2] }); val seen = was != null && was.second in 40..900
@@ -223,17 +225,18 @@ object Auto {
             return Judged(false, "lift", "on or beside a lift, it looks again in a minute")
         }
         if (run < 30 + tol && v < 35) {
-            if (road > 25 && s.knowsRoads && span >= 8 && gone > 25 || seen && was!!.first == "run") return Judged(true, "run", "")
+            if (road > 25 && (s.knowsRoads || lively && v > 3) && span >= 8 && gone > 25 || seen && was!!.first == "run") return Judged(true, "run", "")
             return Judged(false, "run", "moving along a slope, it looks again in a minute")
         }
         return Judged(false, "", "moving near the slopes, but not on one")
     }
     /** a position every second for some seconds */
     @SuppressLint("MissingPermission")
-    private fun follow(c: Context, secs: Long): List<Location> {
+    private fun follow(c: Context, secs: Long, shaken: MutableList<Motion.Window>): List<Location> {
         val lm = c.getSystemService(LocationManager::class.java); val out = java.util.Collections.synchronizedList(ArrayList<Location>()); val t = android.os.HandlerThread("look").also { it.start() }; val full = CountDownLatch(15)
         val ear = object : LocationListener { override fun onLocationChanged(l: Location) { out += l; full.countDown() }; override fun onProviderDisabled(p: String) {}; override fun onProviderEnabled(p: String) {}; @Deprecated("older Androids") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {} }
-        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, ear, t.looper); full.await(secs, TimeUnit.SECONDS) }; lm.removeUpdates(ear); t.quitSafely(); return synchronized(out) { ArrayList(out) }
+        val shake = Shake(c, android.os.Handler(t.looper)) { shaken += it }; shake.start(quick = true)
+        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, ear, t.looper); full.await(secs, TimeUnit.SECONDS) }; lm.removeUpdates(ear); shake.stop(); t.quitSafely(); return synchronized(out) { ArrayList(out) }
     }
     /** near enough to a lift or slope to begin: 60 m, or as far as the position may be wrong up to 100 m */
     fun close(h: Slopes.Hit?, acc: Double) = h != null && acc < 100 && h.m < max(60.0, min(100.0, acc))

@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? "" :
 const api = window.Ski, ask = (f, ...a) => { try { return JSON.parse(api[f](...a) || "null"); } catch { return null; } };
 const light = new URLSearchParams(location.search).get("theme") === "light"; document.documentElement.classList.toggle("light", light);
 const U = { view: "ski", st: ask("state") || {}, areas: ask("areas") || [], mph: api.pref("mph") === "1", live: null, day: null, sel: null, sure: false, found: null };
-const VER = 7;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
+const VER = 8;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
 
 // ---------- words and numbers ----------
 const kmh = (v) => Math.round(v * (U.mph ? 2.23694 : 3.6)), su = () => (U.mph ? "mph" : "km/h");
@@ -122,9 +122,12 @@ function more(x) {
   for (const l of lifts) if (l.name) liftN[l.name] = (liftN[l.name] || 0) + 1;
   let low = Infinity; for (let i = 0; i < D.n; i++) if (D.h[i] < low) low = D.h[i];
   return { maxName: runName(fast), maxT: D.n ? D.t[Math.min(D.n - 1, s.maxAt)] : 0, maxAt: s.maxAt, longest: one(long, long && long.far), steep: one(steep, steep && steep.drop), quick: one(quick, quick && quick.avg),
-    up: lifts.reduce((a, l) => a + (l.down ? 0 : Math.max(0, l.rise || 0)), 0), queue: s.time.queue, avg: runs.reduce((a, r) => a + r.skiFar, 0) / Math.max(1, runs.reduce((a, r) => a + r.skiSecs, 0)), diff, liftN, runN, low: isFinite(low) ? Math.round(low) : 0 };
+    up: lifts.reduce((a, l) => a + (l.down ? 0 : Math.max(0, l.rise || 0)), 0), queue: s.time.queue, avg: runs.reduce((a, r) => a + r.skiFar, 0) / Math.max(1, runs.reduce((a, r) => a + r.skiSecs, 0)), diff, liftN, runN, turns: turnsOf(runs), low: isFinite(low) ? Math.round(low) : 0 };
 }
 const rec = (k, v, sub, attr) => `<${attr ? "button" : "div"} class="row"${attr ? " " + attr : ""}><div><b>${k}</b>${sub ? `<small>${sub}</small>` : ""}</div><div class="n">${v}</div></${attr ? "button" : "div"}>`;
+/** turns are only counted from the motion sensors, and only where their signal was good enough (analyze.js): always "about" */
+const turnsText = (r) => (r.turns && r.turns.n > 1 ? "about " + r.turns.n + " turns" : "");
+function turnsOf(runs) { const l = runs.filter((r) => r.turns), a = (f) => l.reduce((q, r) => q + r.turns[f], 0); return l.length ? { n: a("n"), left: a("left"), right: a("right"), on: l.length } : null; }
 const wh = (a) => esc(a.filter(Boolean).join(" · "));
 /** km on each colour of slope, as a bar */
 function colours(diff) {
@@ -139,6 +142,7 @@ function dayRecords(x) {
     + (m.steep ? rec("Most vertical in one run", txt(high(m.steep.v)), wh([m.steep.name, "at " + clock(m.steep.t)])) : "")
     + (m.quick ? rec("Fastest run on average", kmh(m.quick.v) + " " + su(), wh([m.quick.name, "at " + clock(m.quick.t)])) : "")
     + rec("Average speed on skis", kmh(m.avg) + " " + su(), "without walking and standing")
+    + (m.turns && m.turns.n > 1 ? rec("Turns", "about " + (m.turns.n > 100 ? Math.round(m.turns.n / 10) * 10 : m.turns.n), wh([m.turns.left + " left, " + m.turns.right + " right", m.turns.on < s.runs && "counted on " + m.turns.on + " of " + s.runs + " runs"])) : "")
     + (m.up ? rec("Up by lift", txt(high(m.up))) : "") + (m.queue >= 60 ? rec("Waiting at lifts", mins(m.queue)) : "") + (m.low ? rec("Lowest point", txt(high(m.low))) : "")
     + (Object.keys(m.diff).length ? `<h2>Slopes by colour</h2>` + colours(m.diff) : "");
 }
@@ -178,8 +182,8 @@ const key = (s) => (s.type === "part" ? "p" : "s") + Math.round(s.t0);
 /** the rows of the day; when it has several parts, the first one gets its line too */
 function segRow(s, i) {
   const t = `<div class="n">${short(s.dur)}<small>${clock(s.t0)}</small></div>`, w = (a) => a.filter(Boolean).join(" · ");
-  if (s.type === "run" && (!s.sure || s.own)) return `<div class="row" data-k="${key(s)}"><span class="k run">${IC.run}</span><div><b>${s.own ? "" : "Not sure: "}Run ${s.no}${s.own ? "" : "?"}</b><small>${w([txt(far(s.far)), txt(high(s.drop)) + " down", "top " + kmh(s.max) + " " + su(), s.own ? "corrected by you" : "counts for now"])}</small>${askRow(s, i)}</div>${t}</div>`;
-  if (s.type === "run") return `<button class="row" data-k="${key(s)}" data-seg="${i}"><span class="k run">${IC.run}</span><div><b>Run ${s.no}</b><small>${s.names.length ? `<i class="d ${esc(s.diff)}"></i>${esc(s.names.map(piste).join(", "))}<br>` : ""}${w([txt(far(s.far)), txt(high(s.drop)) + " down", "top " + kmh(s.max) + " " + su()])}</small></div>${t}</button>`;
+  if (s.type === "run" && (!s.sure || s.own)) return `<div class="row" data-k="${key(s)}"><span class="k run">${IC.run}</span><div><b>${s.own ? "" : "Not sure: "}Run ${s.no}${s.own ? "" : "?"}</b><small>${w([txt(far(s.far)), txt(high(s.drop)) + " down", "top " + kmh(s.max) + " " + su(), turnsText(s), s.own ? "corrected by you" : "counts for now"])}</small>${askRow(s, i)}</div>${t}</div>`;
+  if (s.type === "run") return `<button class="row" data-k="${key(s)}" data-seg="${i}"><span class="k run">${IC.run}</span><div><b>Run ${s.no}</b><small>${s.names.length ? `<i class="d ${esc(s.diff)}"></i>${esc(s.names.map(piste).join(", "))}<br>` : ""}${w([txt(far(s.far)), txt(high(s.drop)) + " down", "top " + kmh(s.max) + " " + su(), turnsText(s)])}</small></div>${t}</button>`;
   if (s.type === "lift") return `<button class="row" data-k="${key(s)}" data-seg="${i}"><span class="k lift">${IC.lift}</span><div><b>${esc(s.name || KINDS[s.kind] || "Lift")}</b><small>${w([s.name && KINDS[s.kind], txt(high(Math.abs(s.rise))) + (s.down ? " down" : " up"), s.queue >= 45 && "waited " + mins(s.queue)])}</small></div>${t}</button>`;
   if (s.type === "food") return `<button class="row" data-k="${key(s)}" data-seg="${i}"><span class="k food">${IC.food}</span><div><b>${esc(s.name)}</b><small>${w([FOOD[s.kind] || "Restaurant", clock(s.t0) + " to " + clock(s.t1)])}</small></div>${t}</button>`;
   if (s.type === "part") return `<div class="row part" data-k="${key(s)}"><span class="k start">${IC.play}</span><div><b>${esc(s.area ? "Went on in " + s.area : "Went on")}</b><small>${mins(s.t0 - s.from)} in between, the way there doesn't count</small></div>${`<div class="n">${clock(s.t0)}</div>`}</div>`;
@@ -531,7 +535,7 @@ function sheet(h) {
   const s = $("#sheet"), on = !s.hidden && h && s.dataset.of === U.sheet && s.firstElementChild; s.hidden = !h; s.dataset.of = h ? U.sheet : "";
   if (on) Morph.still(s.firstElementChild, s.firstElementChild, h); else s.innerHTML = h ? `<div>${h}</div>` : "";
 }
-const SHEETS = { areas: () => areasSheet(), break: () => breakSheet(), starts: () => startSheet(), auto: () => autoSheet(), set: () => setSheet(), front: () => frontSheet(), voice: () => voiceSheet(), test: () => testSheet(), pass: () => passSheet() };
+const SHEETS = { improve: improveSheet, areas: () => areasSheet(), break: () => breakSheet(), starts: () => startSheet(), auto: () => autoSheet(), set: () => setSheet(), front: () => frontSheet(), voice: () => voiceSheet(), test: () => testSheet(), pass: () => passSheet() };
 /** brings the open sheet up to date once the page rests, when it is still the same one */
 function redo(k) { Morph.calm("sheet", () => { if (U.sheet === k && !$("#sheet").hidden) SHEETS[k](); }); }
 const packsNow = () => Morph.calm("packs", () => { const b = $("#packs"); if (b) { const t = document.createElement("template"); t.innerHTML = packsHtml(); Morph.lay(b, t.content.firstElementChild.innerHTML); } });
@@ -602,10 +606,25 @@ function setSheet() {
   <button class="row" data-a="auto"><div>Finish by itself<small>${esc(autoText())}</small></div></button>
   <button class="row" data-a="areas"><div>Ski areas<small>Search one and fly there</small></div></button>
   ${api.testCheck ? '<button class="row" data-a="tests"><div>Test<small>The sounds, the voice, starting and finishing by itself, every Moonbase Shortcuts trigger</small></div></button>' : ""}
+  ${api.motion ? `<button class="row" data-a="improve"><div>Help improve detection<small>${esc(improveText())}</small></div><span class="n" style="color:var(--muted);font-size:20px">›</span></button>` : ""}
   ${api.nfc ? `<button class="row" data-a="passes"><div>Ski passes<small>Hold one to the phone to read it</small></div></button>` : ""}
   ${packsHtml()}${backupHtml()}
   <div class="row"><div>Version ${esc(U.st.version || "")}<small>${esc(up.note || (up.latest ? "Version " + up.latest + " is ready" : up.checked ? "Up to date" : "Moonbase Ski updates itself after you confirm"))}</small></div><button class="sm" data-a="${up.latest ? "update" : "check"}">${up.latest ? "Update" : "Check"}</button></div>
   <div class="foot">GPS speed is usually right to within 1 or 2 km/h in the open, less so between rocks and trees. Map data © OpenStreetMap contributors (ODbL). Terrain: Terrain Tiles on AWS. Forests: © ESA WorldCover project 2021 (CC BY 4.0).</div>`);
+}
+
+/** the motion sensors' own readings, kept on the phone when somebody switches it on, and only exported by hand (Motion.kt) */
+const size = (b) => (b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + " kB" : Math.round(b / 1e6) + " MB");
+const improveText = () => { const m = ask("motion") || {}; return (m.on ? "On" : "Off") + (m.bytes ? ", " + size(m.bytes) + " kept on this phone" : ""); };
+function improveSheet() {
+  U.sheet = "improve"; const m = ask("motion") || {}, sw = (v, t) => `<button class="sm ${!!m.on === (v === "1") ? "on" : ""}" data-set="improve" data-val="${v}">${t}</button>`;
+  sheet(`<header><b>Help improve detection</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>
+  ${m.accel ? `<div class="row" style="margin-top:8px"><div>Keep the motion signal<small>From the next recording on, about 4 MB an hour and a little more battery</small></div>${sw("1", "On")}${sw("0", "Off")}</div>` : '<div class="note">This phone has no motion sensor. Everything works from the positions alone.</div>'}
+  ${m.accel && !m.gyro ? '<div class="note">This phone has no gyroscope, so turns can\'t be counted.</div>' : ""}
+  ${m.full ? '<div class="note bad">There is no more room for it: 300 MB are kept, or the phone is nearly full. Export and delete it first.</div>' : ""}
+  ${m.bytes ? `<div class="row"><div>Export<small>${m.days === 1 ? "1 day" : m.days + " days"}, ${size(m.bytes)}. You choose where the file goes${m.note ? "<br>" + esc(m.note) : ""}</small></div><button class="sm" data-a="motionout">Export</button></div>
+  <div class="row"><div>Delete<small>Only the motion signal. Your days stay</small></div><button class="sm bad" data-a="motiondrop">${U.delA === "motion" ? "Sure?" : "Delete"}</button></div>` : ""}
+  <div class="foot">Telling skis from a car, and counting turns, was only tried with made-up signals. The real ones of a ski day show what has to change. They stay on this phone, also out of the backup, until you export or delete them. The exported file also has the tracks of those days, so it shows where you were and when. Give it only to someone who may know that.</div>`);
 }
 
 /** the page over the lock screen (Front.kt): what it needs, what is missing, and trying it out */
@@ -721,7 +740,7 @@ let wantHere = false;
 function here() { wantHere = Date.now(); api.locate(); sheet(""); U.sheet = ""; go("map"); }
 async function act(a) {
   if (a === "start") { U.st.note = ""; Fx.play("go"); api.start(); setTimeout(tick, 300); }
-  else if (a === "voice") voiceSheet(); else if (a === "voiceset") api.voiceSettings(); else if (a === "fronttest") api.frontTest(); else if (a === "front") frontSheet(); else if (a === "fronttry") { api.frontTry(); setTimeout(() => redo("front"), 500); }
+  else if (a === "voice") voiceSheet(); else if (a === "voiceset") api.voiceSettings(); else if (a === "fronttest") api.frontTest(); else if (a === "front") frontSheet(); else if (a === "improve") { U.delA = ""; improveSheet(); } else if (a === "motionout") api.motionExport(); else if (a === "motiondrop") { if (U.delA === "motion") { U.delA = ""; api.motionClear(); } else U.delA = "motion"; improveSheet(); } else if (a === "fronttry") { api.frontTry(); setTimeout(() => redo("front"), 500); }
   else if (a === "sure") { U.sure = true; paint(); } else if (a === "no") { U.sure = false; paint(); }
   else if (a === "stop") { U.sure = false; api.stop(); Fx.say("Day finished and saved"); setTimeout(() => { tick(); live(true); }, 400); }
   else if (a === "break") breakSheet(); else if (a === "goon") { Fx.say("Measuring again"); api.goOn(); setTimeout(tick, 400); } else if (a === "auto") autoSheet();
@@ -751,7 +770,7 @@ document.addEventListener("click", (e) => {
   if (d.break) { Fx.say("Break started", "break"); api.pause(+d.break); sheet(""); U.sheet = ""; return void setTimeout(tick, 400); }
   if (d.hear) { if (api.hear) api.hear(d.hear); return; }
   if (d.test) { const n = (TESTS.find((x) => x[0] === d.test) || [0, d.test])[1]; U.sent = api.testEvent(JSON.stringify(testEvent(d.test))) ? `Sent “${n}” to Moonbase Shortcuts.` : "Moonbase Shortcuts didn't take it. Is version 1.8 or newer on this phone?"; return testSheet(); }
-  if (d.set) { api.setPref(d.set, d.val); if (d.set === "taps") Fx.play("ok"); (U.sheet === "set" ? setSheet : U.sheet === "front" ? frontSheet : autoSheet)(); return paint(); }
+  if (d.set) { api.setPref(d.set, d.val); if (d.set === "taps") Fx.play("ok"); (U.sheet === "set" ? setSheet : U.sheet === "front" ? frontSheet : U.sheet === "improve" ? improveSheet : autoSheet)(); return paint(); }
   if (d.start) { const [x, y] = startTimes(); api.setPref("auto", (d.start === "on" ? "" : "off:") + x + "-" + y); startSheet(); return paint(); }
   if (d.pdrop) { if (U.delP !== d.pdrop) U.delP = d.pdrop; else { U.delP = ""; api.setPref("passes", Passes.drop(pf("passes"), d.pdrop)); } return passSheet(); }
   if (d.fix) { const x = U.day && U.day.d ? U.day : U.live, s = x && x.d.segs[+d.i]; if (!s) return; if ((d.fix === "s") === (s.type === "run") && !(s.type === "run" && !s.sure)) return; if (U.view === "map") { const t = U.live === U.day; if (t) U.day = null; go(t ? "ski" : "log"); } return void correct(x, s, d.fix); }
@@ -774,6 +793,7 @@ function tick() {
   if (api.sugar && Date.now() - (U.sugarAt || 0) > 20000) { U.sugarAt = Date.now(); const g = ask("sugar"); if (JSON.stringify(g) !== JSON.stringify(U.sugar || null)) { U.sugar = g; if (U.view === "ski") paint(); } }
   if (U.sheet === "voice" && U.voices && !U.voices.ready) redo("voice");
   if (U.sheet === "test" && U.check && U.check.busy) { const c = ask("testChecked"); if (c && !c.busy) { U.check = c; redo("test"); } }
+  if (U.sheet === "improve" && api.motion) { const k = api.motion(); if (k !== U.motionK) { U.motionK = k; redo("improve"); } }
   if (U.sheet === "front" && api.front) { const k = api.front(); if (k !== U.frontK) { U.frontK = k; redo("front"); } }
   if (U.nav && api.nav) { const n = ask("nav") || {}; if (n.said !== U.nav.said || n.on !== U.nav.on) { U.nav = n.on ? n : null; if (U.route) paintRoute(); } } if (Date.now() - checked > 60000) { checked = Date.now(); api.checkMap(); } const was = U.st, s = U.st = ask("state") || {};
   if (was.rec !== s.rec || !!was.brk !== !!s.brk || was.ended !== s.ended || was.note !== s.note || was.id !== s.id || JSON.stringify(was.update) !== JSON.stringify(s.update)) { if (was.id !== s.id) U.live = null; paint(); }

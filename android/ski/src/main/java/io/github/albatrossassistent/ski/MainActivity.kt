@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION") runCatching { startActivityForResult(i, 7) }
     }
     @Deprecated("the plain Activity has nothing newer") override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (code == 7 && result == RESULT_OK) data?.data?.let { Backup.restore(this, it) } else @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code == 7 && result == RESULT_OK) data?.data?.let { Backup.restore(this, it) } else if (code == 8) { if (result == RESULT_OK) data?.data?.let { Raw.export(this, it) } } else @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
     }
 
     private fun ready(what: String): Boolean {
@@ -210,6 +210,10 @@ class MainActivity : Activity() {
             if (!name(id) || !Days.track(c, id).exists() || !(from > 0 && to > from) || k !in setOf("c", "s")) return
             java.io.FileOutputStream(Days.track(c, id), true).use { it.write(String.format(java.util.Locale.US, "\n#k,%.1f,%.1f,%s\n", from, to, k).toByteArray()) }; Link.tell(c); Backup.soon(c)
         }
+        /** "Help improve detection": what is kept, saving it where the user says, deleting it (Motion.kt) */
+        @JavascriptInterface fun motion(): String = Raw.json(c).toString()
+        @JavascriptInterface fun motionClear() = Raw.clear(c)
+        @JavascriptInterface fun motionExport() { ui.post { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, "Moonbase Ski motion " + LocalDate.now() + ".zip"), 8) } } }
         @JavascriptInterface fun frontAllow(what: String) { ui.post { Front.settings(this@MainActivity, what) } }
         @JavascriptInterface fun frontTest() { ui.post { startActivity(Intent(this@MainActivity, FrontActivity::class.java).putExtra("test", true)) } }
         @JavascriptInterface fun testCheck() { Auto.check(c) }

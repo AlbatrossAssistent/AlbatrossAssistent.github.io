@@ -34,6 +34,7 @@ import java.util.Locale
  * Writes down where the phone is, once a second, until the day is finished: also with the screen off (a foreground service with a
  * notification and a wake lock). It understands nothing of lifts and runs; the page works those out from the file (analyze.js).
  * One line per position: seconds, latitude, longitude, altitude, speed, accuracy, altitude by the barometer.
+ * How the phone is shaken and turned comes as lines of its own, #m, every two seconds (Motion.kt).
  * A break (Breaks) switches GPS down to a look every half minute (look()) and writes #p,<seconds> and #r,<seconds> around it; it ends by the
  * button, after the chosen time, or when somebody has gone 250 m. The day can finish by itself (done()), as chosen in the app.
  * A second start on the same date goes on in the same file, and so does the app after it was killed (Days.active).
@@ -43,6 +44,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     private lateinit var work: Handler
     private var out: FileOutputStream? = null
     private var wake: PowerManager.WakeLock? = null
+    private var shake: Shake? = null
     private var baro = Float.NaN
     private var baroAt = 0L
     private var shown = ""
@@ -86,6 +88,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             listen(); work.postDelayed(tick, 20_000)
             val sm = getSystemService(SensorManager::class.java)
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 500_000, work) }
+            shake = Shake(this, work) { w -> if (!ended && !testing) runCatching { out?.write(w.line().toByteArray()) } }; if (!Breaks.on(this)) shake?.start(day = id)
             listenScreen(true); Link.tell(this)
             val p = Days.prefs(this); cheered = (p.getString("cheer", "") ?: "").split(",").let { if (it.size == 2 && it[0] == id) it[1].toFloatOrNull() ?: 0f else 0f }
             if (System.currentTimeMillis() - p.getLong("began", 0L) < 90_000) Sound.play(this, Sound.START)      // the day has just begun
@@ -121,7 +124,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
     /** the positions since somebody started to move during a break: when it turns out they are off, the run counts from here */
     private val moving = ArrayList<Location>()
     private fun mark(k: String, at: Long = System.currentTimeMillis()) { try { out?.write(String.format(Locale.US, "#%s,%.1f\n", k, at / 1000.0).toByteArray()) } catch (_: Exception) {} }
-    private fun pause() { rest = null; moving.clear(); if (!Breaks.on(this)) Breaks.begin(this, 0); mark("p"); listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
+    private fun pause() { rest = null; moving.clear(); if (!Breaks.on(this)) Breaks.begin(this, 0); mark("p"); shake?.stop(); listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
     /** during a break: a look every half minute, every second once somebody moves, and 250 m away the break is over */
     private fun look(l: Location) {
         if (l.accuracy >= 40) return
@@ -135,7 +138,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
             goOn(maxOf(all[0].time, Breaks.since(this))); all.forEach { write(it, "") }
         } else if (moving.isNotEmpty() && l.time - wentAt > 120_000) { moving.clear(); calm = l; listen() }
     }
-    private fun goOn(at: Long = System.currentTimeMillis()) { Breaks.end(this); mark("r", at); moving.clear(); rest = null; calm = null; here = null; listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
+    private fun goOn(at: Long = System.currentTimeMillis()) { Breaks.end(this); mark("r", at); shake?.start(day = Days.active(this)); moving.clear(); rest = null; calm = null; here = null; listen(); shown = ""; saidAt = 0; say(); Link.tell(this) }
     private val tick = object : Runnable {
         override fun run() {
             val c = this@Recorder
@@ -233,6 +236,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         runCatching { getSystemService(LocationManager::class.java).removeUpdates(this) }
         runCatching { getSystemService(SensorManager::class.java).unregisterListener(this) }
         work.post {
+            shake?.stop(); shake = null
             // finished by hand: what is recorded later today is a new part, and the way there doesn't count
             if (!ended && !testing && Days.active(this).isEmpty()) mark("e"); runCatching { out?.close() }; out = null; if (empty.isNotEmpty()) { val f = Days.track(this, empty); if (runCatching { Book.parts(f.readText()).isEmpty() }.getOrDefault(false)) f.delete() }; thread.quitSafely()
         }
@@ -314,7 +318,7 @@ object Days {
     fun prefs(c: Context) = c.getSharedPreferences("ski", Context.MODE_PRIVATE)!!
     fun active(c: Context): String = prefs(c).getString("active", "") ?: ""
     /** what the page may keep (pref, setPref) and the backup holds */
-    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds", "tone", "front", "taps", "voice")
+    val PREFS = setOf("mph", "area", "at", "still", "leave", "battery", "view", "level", "flat", "passes", "auto", "sounds", "tone", "front", "taps", "voice", "improve")
     fun setActive(c: Context, id: String) { val was = active(c); prefs(c).edit().putString("active", id).commit(); if (id.isEmpty() && was.isNotEmpty()) Backup.soon(c) }
     fun dir(c: Context) = File(c.filesDir, "days").also { it.mkdirs() }
     fun areas(c: Context) = File(c.filesDir, "areas").also { it.mkdirs() }

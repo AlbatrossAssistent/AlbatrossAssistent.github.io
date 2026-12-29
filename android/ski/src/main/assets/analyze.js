@@ -11,12 +11,14 @@ const STAY = 90, MEAL = 300, LONG = 600;       // seconds: standing still (a bre
  * The recorder's lines: seconds, lat, lon, altitude, speed, accuracy, barometer altitude (empty = unknown). Between them:
  * #p and #r = a break and its end; #e,<t> = the day finished here: what was written after t doesn't count, and what follows this line is a
  * new part of the day (another ski area, or the same one again); #k,<from>,<to>,<c or s> = corrected by hand: a vehicle or skis.
+ * #m,<t>,... = the motion sensors (Motion.kt), two seconds each.
  * old: what was read before, when only the new lines of a file come. cuts: the positions that begin a new part
  */
 function parse(text, old) {
-  const out = old ? old.slice() : [], o = old || {}; out.marks = (o.marks || []).slice(); out.cuts = (o.cuts || []).slice(); out.fixed = (o.fixed || []).slice(); out.ended = !!o.ended;
+  const out = old ? old.slice() : [], o = old || {}; out.marks = (o.marks || []).slice(); out.cuts = (o.cuts || []).slice(); out.fixed = (o.fixed || []).slice(); out.ended = !!o.ended; out.motion = o.motion || new Map();
   for (const l of text.split("\n")) {
     if (l[0] === "#") {
+      if (l[1] === "m") { const m = /^#m,(\d+),(\d+),(\d*),(-?\d*),(-?\d*),(-?\d*),(-?\d*)$/.exec(l.trim()); if (m) out.motion.set(+m[1], [+m[1], m[2] / 100, m[3] === "" ? -1 : +m[3], +m[4], +m[5], +m[6], +m[7]]); continue; }
       const m = /^#([pre]),(\d+(?:\.\d+)?)$/.exec(l.trim()), k = /^#k,(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),([cs])$/.exec(l.trim()); if (k) out.fixed.push([+k[1], +k[2], k[3]]);
       if (m && m[1] === "e") { const from = out.cuts.length ? out.cuts[out.cuts.length - 1] : 0; while (out.length > from && out[out.length - 1].t > +m[2]) out.pop(); out.ended = true; } else if (m) out.marks.push([m[1], +m[2]]);
       continue;
@@ -129,6 +131,8 @@ function rides(D, area) {
         const st = []; for (let j = a, c = a; j <= b; j++) { const dt = t[p[j][0]] - t[p[c][0]]; if (dt >= 12) { st.push(Math.abs(p[j][1] - p[c][1]) / dt); c = j; } }
         const mv = st.filter((q) => q > .5), m = mv.reduce((q, w) => q + w, 0) / (mv.length || 1), sd = Math.sqrt(mv.reduce((q, w) => q + (w - m) ** 2, 0) / (mv.length || 1));
         if (mv.length > 3 && sd / m > .25) return;
+        // legs and snow all the way down: not in the cabin
+        if (D.motion && D.motion.size) { let legs = 0, k = 0; for (let j = t[i0]; j < t[i1]; j += 6) { k++; if (Travel.moved(D.motion, j, j + 4) < 0) legs++; } if (legs > k * .6) return; }
         const sp = [...D.v.slice(i0, i1 + 1)].filter((q) => q > .5).sort((q, w) => q - w);
         if (sp.length > 20 && (sp[sp.length * 3 >> 2] - sp[sp.length >> 2]) / sp[sp.length >> 1] > .22) return;
       }
@@ -218,6 +222,34 @@ function nearOf(area) {
   f.slopes = area.runs.length > 0; f.roads = !!area.roads; nears.set(area, f); return f;
 }
 
+// ---------- turns ----------
+const SWING = 25;                                                               // degrees: less is a wobble, not a turn
+/**
+ * How often somebody turned left and right between a and b: from the turns around the vertical that the gyroscope felt, where they go back and
+ * forth. Only a guess, and null when the signal is too poor for one: it has to be there nearly all the time, and it has to turn the way GPS
+ * does (a phone in the hand or loose in a bag turns on its own). Short turns with a still upper body are missed.
+ */
+function turns(D, a, b) {
+  const M = D.motion, { t, x, y, v } = D; if (!M || !M.size || t[b] - t[a] < 20) return null;
+  const Y = [], H = new Map(); let h = 0, all = 0, got = 0;                       // Y: [second, turned so far]; H: the same by half seconds
+  for (let k = Math.floor(t[a] / 2) * 2; k <= t[b]; k += 2) { const m = M.get(k); all++; if (!m || m[2] < 0) { Y.push(null); continue; } got++; for (let i = 0; i < 4; i++) { h += m[3 + i]; Y.push([k + i / 2 + .5, h]); H.set(k * 2 + i + 1, h); } }
+  if (got < 5 || got < all * .8) return null;
+  // the way GPS goes against the way the phone turns, over six seconds each
+  const cut = [a]; for (let i = a + 1; i <= b; i++) if (t[i] - t[cut[cut.length - 1]] >= 3) cut.push(i);
+  const way = (i) => { const p = cut[i], q = cut[i + 1], dx = x[q] - x[p], dy = y[q] - y[p]; if (t[q] - t[p] > 6 || Math.hypot(dx, dy) < 10) return null; let s = 0, n = 0; for (let k = Math.ceil(t[p] * 2); k <= t[q] * 2; k++) if (H.has(k)) { s += H.get(k); n++; } return n > 3 ? [-Math.atan2(dx, dy) * 180 / Math.PI, s / n] : null; };
+  const off = []; let last = null; for (let i = 0; i < cut.length - 1; i++) { const w = way(i); if (w && last) { const g = ((w[0] - last[0] + 540) % 360) - 180, d = (((w[1] - last[1] - g) % 360) + 540) % 360 - 180; off.push(Math.abs(d)); } last = w; }
+  if (off.length < 4 || median(off) > 35) return null;
+  // back and forth: each way of at least SWING degrees is a turn
+  let left = 0, right = 0, lo = Infinity, hi = -Infinity, dir = 0; const sp = (s) => { let i = a, j = b; while (i < j) { const m = (i + j) >> 1; if (t[m] < s) i = m + 1; else j = m; } return v[i]; };
+  for (const p of Y) {
+    if (!p) { dir = 0; lo = Infinity; hi = -Infinity; continue; } const q = p[1];
+    if (dir > 0) { if (q > hi) hi = q; else if (hi - q >= SWING) { dir = -1; lo = q; if (sp(p[0]) >= 2.5) right++; } }
+    else if (dir < 0) { if (q < lo) lo = q; else if (q - lo >= SWING) { dir = 1; hi = q; if (sp(p[0]) >= 2.5) left++; } }
+    else { if (q < lo) lo = q; if (q > hi) hi = q; if (q - lo >= SWING) { dir = 1; hi = q; if (sp(p[0]) >= 2.5) left++; } else if (hi - q >= SWING) { dir = -1; lo = q; if (sp(p[0]) >= 2.5) right++; } }
+  }
+  return { left, right, n: left + right };
+}
+
 // ---------- runs ----------
 function runStats(D, a, b) {
   const { t, x, y, h, v } = D; let far = 0, drop = 0, top = h[a], max = 0, maxAt = a, idle = 0, p = a, skiFar = 0, skiSecs = 0;
@@ -258,13 +290,13 @@ function day(fixes, area, height) {
   return { segs, D, stats: st, parts };
 }
 function part(fixes, area, height, all, P) {
-  const D = prepare(fixes, area, height, P); D.own = pauses(D, all.marks); const { n, t, h, x, y } = D, segs = [];
+  const D = prepare(fixes, area, height, P); D.own = pauses(D, all.marks); D.motion = all.motion; const { n, t, h, x, y } = D, segs = [];
   const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } }, out = { segs, D, stats: st };
   if (n < 2) return out;
   const by = (p, q) => p.a - q.a;
   const gaps = (list, a, b) => { const r = []; let at = a; for (const s of list) { if (s.a > at) r.push([at, s.a]); at = Math.max(at, s.b); } if (at < b) r.push([at, b]); return r; };
   // in a car, bus or train: the guess, then what was corrected by hand
-  const tr = Travel.make(nearOf(area)); for (const f of fixes) tr.add(f); const G = Travel.correct(tr.spans(), all.fixed), asked = (a, b) => G.ski.some((q) => q.a < t[b] && q.b > t[a]);
+  const tr = Travel.make(nearOf(area), all.motion); for (const f of fixes) tr.add(f); const G = Travel.correct(tr.spans(), all.fixed), asked = (a, b) => G.ski.some((q) => q.a < t[b] && q.b > t[a]);
   let L = area ? rides(D, area).sort(by) : [], C = [];
   for (const q of G.spans) { let a = 0, b = n - 1; while (a < b && t[a] < q.a) a++; while (b > a && t[b] > q.b) b--; if (b - a < 2) continue; if (q.own) L = L.filter((l) => l.b <= a || l.a >= b); for (const [c, d] of gaps(L.filter((l) => l.b > a && l.a < b), a, b)) if (t[d] - t[c] >= 30 || q.own) C.push({ type: "car", a: c, b: d, sure: !!q.sure, own: !!q.own }); }
   L = L.concat(C).sort(by); for (const [a, b] of gaps(L, 0, n - 1)) L = L.concat(unknownLifts(D, a, b));
@@ -314,7 +346,7 @@ function part(fixes, area, height, all, P) {
     if (s.type === "run") {
       // after a short stop on the way down it is the same run, not a new one
       const prev = segs[segs.length - 1], same = prev && prev.type === "rest" && prev.dur < LONG && segs.length > 1 && segs[segs.length - 2].type === "run";
-      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, sure: s.sure, own: s.own, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs });
+      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, sure: s.sure, own: s.own, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs, turns: turns(D, s.a, s.b) });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
       Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });
@@ -335,5 +367,5 @@ function now(d) {
   if (s && t - s.t1 < 25 && (s.type !== "run" || D.v[i] > .8)) return { type: s.type, seg: s, dur: t - s.t0 };
   return { type: D.v[i] > 1.5 ? "move" : "still" };
 }
-return { parse, prepare, day, now, roads, near: nearOf, KIND };
+return { parse, prepare, day, now, roads, near: nearOf, KIND, turns };
 });

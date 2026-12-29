@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -13,7 +14,7 @@ import kotlin.math.min
  * tracks in test/ski-tracks hold them together. Pure, for the tests: near(lat, lon) gives the metres to the nearest slope, lift and road
  * or railway (infinite: none close), slopes and roads whether the map knows any at all.
  */
-class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Boolean = false, var roads: Boolean = false) {
+class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Boolean = false, var roads: Boolean = false, val moves: HashMap<Long, DoubleArray> = HashMap()) {
     class Span(val a: Double, val b: Double, val sure: Boolean, val open: Boolean = false, val own: Boolean = false)
     private class Bin(val from: Double) { var n = 0; var t = 0.0; var x = 0.0; var y = 0.0; var la = 0.0; var lo = 0.0; var hb = 0.0; var nb = 0; var ha = 0.0; var na = 0; var v = 0.0; var nv = 0; var acc = 0.0; var swing = 0.0; var turn = 0.0 }
     private class Sample(val t: Double, val x: Double, val y: Double, val la: Double, val lo: Double, val hb: Double, val ha: Double, val v: Double, val acc: Double, val w: Double, val s: Double) { var m: DoubleArray? = null }
@@ -43,6 +44,12 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
         if (d > 3 && dt < 4) { val h = atan2(x - lx, y - ly) * 180 / PI; if (!head.isNaN()) { val c = ((h - head + 540) % 360) - 180; b.swing += abs(c); b.turn += c }; head = h } else if (dt >= 4) head = Double.NaN
         lt = t; lx = x; ly = y
     }
+    /** the motion sensors around a sample: -1 skis, 1 a smooth ride, 0 nobody knows (Motion) */
+    private fun moved(t: Double): Int {
+        var r = 0.0; var g = 0.0; var n = 0; var k = floor((t - STEP / 2) / 2).toLong() * 2
+        while (k <= t + STEP / 2) { moves[k]?.let { r += it[1]; g += it[2]; n++ }; k += 2 }
+        return if (n == 0) 0 else if (Motion.lively(r / n, g / n)) -1 else if (Motion.calm(r / n, g / n)) 1 else 0
+    }
     private fun engines(): BooleanArray {
         val n = q.size; val on = BooleanArray(n)
         for (w in doubleArrayOf(400.0, 1200.0)) { var i = 0; var hole = 0
@@ -67,6 +74,8 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
             else if (s < 30) e -= 1.2 else if (roads) e -= if (r > 60) 1.0 else .5 else if (slopes && s > 38 && c.v > 4 && g < .12) e += .5
             if (abs(g) > .17) e -= 2 else if (s < 30 && g > .1) e -= .4
             if (c.v > 4 && c.w + (if (k > 0) q[k - 1].w else 0.0) > 120) e -= .8
+            // the sensors only help: they never outweigh the map or steep ground
+            if (c.v > 3) when (moved(c.t)) { -1 -> e -= .8; 1 -> if (c.v > 4 && e > -1) e += .4 }
             o[k] = e
         }
         return o
@@ -112,9 +121,10 @@ class Book {
     var stale = false; private set
     private fun away(t: Double) = spans.any { t >= it.a && (it.open || t <= it.b) }
     fun add(l: String) {
+        if (l.startsWith("#m")) { Motion.read(l)?.let { travel.moves[it[0].toLong()] = it }; return }
         if (l.startsWith("#")) { E.matchEntire(l.trim())?.let { if (last > it.groupValues[1].toDouble()) stale = true; done = true }; K.matchEntire(l.trim())?.let { stale = true }; return }
         val t = l.substringBefore(',').toDoubleOrNull() ?: return; if (t <= last) return
-        if (done) { done = false; if (today.to > 0) today.part(true); travel = Travel(travel.near, travel.slopes, travel.roads); kept = kept + spans.map { Travel.Span(it.a, if (it.open) last else it.b, it.sure, false, it.own) } }
+        if (done) { done = false; if (today.to > 0) today.part(true); travel = Travel(travel.near, travel.slopes, travel.roads, travel.moves); kept = kept + spans.map { Travel.Span(it.a, if (it.open) last else it.b, it.sure, false, it.own) } }
         last = t; travel.add(l); if (away(t)) today.part() else today.add(l)
     }
     /** the vehicles of the finished parts */
@@ -128,8 +138,8 @@ class Book {
     fun driving(): Double? = spans.lastOrNull()?.takeIf { it.open }?.a
     /** counts the whole file again. known: use these stretches; else they are looked for first */
     fun again(text: String) {
-        val near = travel.near; val sl = travel.slopes; val ro = travel.roads; val parts = parts(text); fixes.clear(); fixes += corrections(text); stale = false; kept = emptyList(); var all = emptyList<Travel.Span>()
-        parts.forEachIndexed { i, p -> travel = Travel(near, sl, ro); p.forEach { travel.add(it) }; val s = travel.spans(); if (i < parts.size - 1) kept = kept + s; all = all + s.map { if (i < parts.size - 1) Travel.Span(it.a, it.b, it.sure) else it } }
+        val near = travel.near; val sl = travel.slopes; val ro = travel.roads; val mo = travel.moves; for (l in text.lineSequence()) if (l.startsWith("#m")) Motion.read(l)?.let { mo[it[0].toLong()] = it }; val parts = parts(text); fixes.clear(); fixes += corrections(text); stale = false; kept = emptyList(); var all = emptyList<Travel.Span>()
+        parts.forEachIndexed { i, p -> travel = Travel(near, sl, ro, mo); p.forEach { travel.add(it) }; val s = travel.spans(); if (i < parts.size - 1) kept = kept + s; all = all + s.map { if (i < parts.size - 1) Travel.Span(it.a, it.b, it.sure) else it } }
         spans = Travel.correct(all, fixes); today = Today(); last = 0.0
         parts.forEachIndexed { i, p -> if (i > 0) today.part(true); for (l in p) { val t = l.substringBefore(',').toDoubleOrNull() ?: continue; if (t <= last) continue; last = t; if (away(t)) today.part() else today.add(l) } }
         done = ended(text)

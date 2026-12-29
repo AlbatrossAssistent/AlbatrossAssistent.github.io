@@ -241,6 +241,34 @@ test("pieces without roads (an old map on the phone) still know the engine: near
   for (const t of TR.tracks) if (t.want === "c" && t.name !== "pass road down") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 0, t.name);
   for (const t of TR.tracks) if (t.want === "s") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 1, t.name);
 });
+const Mo = require("./ski-motion.js"), Travel = require(A + "travel.js"), bare = Object.assign({}, tArea, { roads: null });
+test("the motion sensors (made-up signals) help, and never make a car of skiing or a run of a drive on a known road", () => {
+  assert.equal(TR.moved.length, 14); const cars = (d) => d.segs.filter((s) => s.type === "car").reduce((a, s) => a + s.dur, 0);
+  for (const t of TR.moved) {
+    const n = t.kind + ", " + t.name, d = An.day(An.parse(t.text), tArea, null), k = d.segs.map((s) => s.type).join(" "), b = An.day(An.parse(t.text), bare, null), plain = An.day(An.parse(t.text.replace(/#m.*\n/g, "")), bare, null);
+    if (t.want === "c") { assert.equal(d.stats.runs, 0, n); assert.ok(cars(b) >= cars(plain) - 5, n + ": without roads no worse than before"); } else assert.equal(k, t.want === "s" ? "run" : t.want, n);
+    if (t.want === "s") assert.equal(b.stats.runs, 1, n + " without roads");
+    assert.deepEqual(tracks.judge(tArea, t.text), t.spans, n + ": run node test/ski-tracks.js"); assert.deepEqual(tracks.judge(bare, t.text), t.bare, n);
+  }
+  const car = TR.moved.find((t) => t.kind === "car"), own = An.parse(car.text + `#k,${1766220000},${1766220000 + 900},s\n`); assert.equal(An.day(own, tArea, null).stats.runs, 1, "what somebody corrected wins");
+});
+test("each made-up signal is where it belongs: skis lively, seats not", () => {
+  const f = tracks.fixes(of("glacier")).slice(0, 200), straight = f.map((q, i) => [q[0], 0, -i * 12, 12]), say = (k, o) => { const w = Mo.windows(Mo.signal(straight, k, Object.assign({ hz: 25 }, o))), m = new Map(w.map((q) => [q[0], q])); let s = 0, c = 0; for (const q of w) { const r = Travel.moved(m, q[0], q[0] + 1); if (r < 0) s++; if (r > 0) c++; } return [s / w.length, c / w.length]; };
+  for (const mount of [[0, 0, 0], [70, 25, 130], [180, 0, 40], [90, 90, 0]]) {
+    assert.ok(say("ski", { mount })[0] > .9, "ski " + mount); assert.ok(say("walk", { mount })[0] > .7); for (const k of ["car", "bumpy", "bus", "chair", "gondola", "hand", "glide"]) assert.ok(say(k, { mount })[0] < .05, k + " " + mount);
+    for (const k of ["car", "gondola"]) assert.ok(say(k, { mount })[1] > .9, k + " " + mount); assert.equal(say("ski", { mount })[1], 0);
+  }
+});
+test("turns: counted left and right as they were, whatever way the phone lies and how often it is read; no number for a poor signal", () => {
+  // 15 bends each way, six seconds for both
+  let x = 0, y = 0; const f = [], t0 = 1766220000; for (let i = 0; i <= 90; i++) { f.push([t0 + i, x, y, 11]); const a = 50 * Math.PI / 180 * Math.cos((i + .5) / 6 * 2 * Math.PI); x += 11 * Math.sin(a); y -= 11 * Math.cos(a); }
+  const D = { t: f.map((q) => q[0]), x: f.map((q) => q[1]), y: f.map((q) => q[2]), v: f.map((q) => q[3]) }, count = (kind, o = {}, gyro) => An.turns(Object.assign({}, D, { motion: new Map(Mo.windows(Mo.signal(f, kind, Object.assign({ hz: 25 }, o)), gyro).map((m) => [m[0], m])) }), 0, 90);
+  for (const mount of [[0, 0, 0], [70, 25, 130], [180, 0, 40], [90, 90, 0]]) for (const hz of [25, 50]) { const r = count("ski", { mount, hz }); close(r.left, 15, 1, "left"); close(r.right, 15, 1, "right"); assert.equal(r.n, r.left + r.right); }
+  assert.equal(count("hand"), null, "in the hand"); assert.equal(count("ski", {}, false), null, "no gyroscope"); assert.equal(An.turns(D, 0, 90), null, "an old track"); const m = new Map(Mo.windows(Mo.signal(f, "ski", { hz: 25 })).slice(0, 25).map((q) => [q[0], q])); assert.equal(An.turns(Object.assign({}, D, { motion: m }), 0, 90), null, "half of it is missing");
+});
+test("tracks without the sensors' lines are what they were, and a broken line harms nothing", () => {
+  const text = of("glacier"), a = An.day(An.parse(text), tArea, null), b = An.day(An.parse(text.replace("\n", "\n#m,12,\n#m,x,1,2,3,4,5,6\n#m\n")), tArea, null); assert.equal(a.segs[0].turns, null); assert.deepEqual(b.stats, a.stats);
+});
 test("the day goes on after leaving: each part for itself, and the time, way and height between count for nothing", () => {
   const one = sim(area, height, full), P2 = Area.proj(area.lat0, area.lon0), gap = 5400, two = sim(area, height, [{ lift: "Sonnenlift", v: 2.6 }, { ski: B }], { t0: one.end + gap });
   const a = An.day(An.parse(one.text), area, height), b = An.day(An.parse(two.text), area, height), text = one.text + `#e,${(one.end - 1).toFixed(1)}\n` + two.text, d = An.day(An.parse(text), area, height);

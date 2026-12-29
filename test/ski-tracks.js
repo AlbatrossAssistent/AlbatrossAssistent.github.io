@@ -3,7 +3,7 @@
 // phone on it, in a car or on skis. node test/ski-tracks.js writes them with what travel.js makes of them to test/ski-tracks/tracks.json.gz,
 // which test/ski.js and TravelTest.kt read: so the app's page and its recorder are held to the same answers.
 const fs = require("fs"), path = require("path"), zlib = require("zlib"), A = path.join(__dirname, "../android/ski/src/main/assets/");
-const Area = require(A + "area.js"), An = require(A + "analyze.js"), Travel = require(A + "travel.js"), FILE = path.join(__dirname, "ski-tracks/tracks.json.gz");
+const Area = require(A + "area.js"), An = require(A + "analyze.js"), Travel = require(A + "travel.js"), Mo = require("./ski-motion.js"), FILE = path.join(__dirname, "ski-tracks/tracks.json.gz");
 const LAT = 46.9, LON = 11.25, P = Area.proj(LAT, LON), W = (f, a, b, n) => Array.from({ length: n + 1 }, (_, i) => f(a + (b - a) * i / n));
 // [x, y, height], metres
 const valley = W((x) => [x, -1640 + 60 * Math.sin(x / 700), 1000 + 12 * Math.sin(x / 900)], -3200, 3200, 90);
@@ -54,12 +54,37 @@ const TRACKS = {
   "flat slope beside the valley road": ["s", (p) => p.go(part(meadow, 0, .5).map((q, i) => [q[0], q[1], 1040 - i * 65 * .05]), ski(7), 4)],
   "lift, run, bus, lift, run": ["lift run rest car lift run", (p) => { p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(15), 8); p.stand(down[4], 60); p.go([down[4], valley[45]], () => 1.3); p.stand(valley[45], 200); p.go(part(valley, .5, 1), bus(13, 800)); p.stand(valley[90], 60); p.go(back(part(valley, .5, 1)), bus(13, 800)); p.stand(valley[45], 30); p.go([valley[45], rise[0]], () => 1.3); p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(13), 8); }],
 };
+/** the same tracks with the motion sensors (made up, test/ski-motion.js) in the pocket: [kind of signal, track, does the phone have a gyroscope] */
+const MOVED = [["car", "valley road beside a slope"], ["bumpy", "valley road beside a slope"], ["car", "pass road down"], ["bumpy", "pass road down"], ["hand", "ski bus with stops"], ["bus", "ski bus with stops"], ["ski", "glacier"], ["ski", "slope across the pass road"], ["glide", "long flat run, straight and fast"], ["glide", "slow traverse"], ["ski", "flat slope beside the valley road"], ["hand", "glacier"], ["ski", "glacier", false]];
+/** a track's positions, as signal() wants them */
+const fixes = (text) => An.parse(text).map((f) => [f.t, ...P.xy(f.lat, f.lon), f.v]);
+const tracksOf = () => Object.fromEntries(Object.entries(TRACKS).map(([name, [, f]], i) => { const p = phone(11 + i * 7, 1766220000); f(p); return [name, p.text()]; }));
+/** the whole day with lifts and a bus, each stretch with its own signal */
+function dayMotion(text) {
+  const l = text.trim().split("\n"), kind = { lift: "chair", run: "ski", car: "bus", rest: "hand", walk: "walk" }, segs = An.day(An.parse(text), area(map), null).segs, w = []; let from = 0;
+  const f = fixes(text), of = (t) => (segs.find((s) => t >= s.t0 && t <= s.t1) || { type: "walk" }).type;
+  for (let i = 1; i <= f.length; i++) if (i === f.length || of(f[i][0]) !== of(f[from][0])) { if (i - from > 6) w.push(...Mo.windows(Mo.signal(f.slice(from, i), kind[of(f[from][0])] || "hand", { hz: 25 }))); from = i; }
+  return l.join("\n") + "\n" + w.map(Mo.line).join("");
+}
+/** 20 seconds of readings of every kind, for Motion.kt, and what ski-motion.js makes of them */
+function clips() {
+  const f = fixes(tracksOf()["glacier"]).slice(60, 81);
+  return Object.keys(Mo.KINDS).map((kind, i) => { const sig = Mo.signal(f, kind, { hz: 25, seed: 3 + i, mount: [20 + i * 37, i * 53, i * 71] }).map((e) => [Math.round((e[0] - f[0][0]) * 1000), e[1], ...e.slice(2).map((q) => Math.round(q * 10000) / 10000)]); return { kind, from: f[0][0], sig: sig.map((e) => e.join(",")).join("\n"), want: Mo.windows(sig.map((e) => [f[0][0] + e[0] / 1000, ...e.slice(1)])) }; });
+}
+/** the lines of the sensors put between the positions, as the recorder writes them: some seconds late */
+function withMotion(text, kind, gyro = true, o) {
+  const w = Mo.windows(Mo.signal(fixes(text), kind, Object.assign({ hz: 25 }, o)), gyro).map((m) => [m[0] + 7, Mo.line(m)]), out = [];
+  for (const l of text.trim().split("\n")) { while (w.length && w[0][0] < +l.split(",")[0]) out.push(w.shift()[1]); out.push(l + "\n"); } return out.concat(w.map((q) => q[1])).join("");
+}
 function build() {
-  return { map, tracks: Object.entries(TRACKS).map(([name, [want, f]], i) => { const p = phone(11 + i * 7, 1766220000); f(p); return { name, want, text: p.text() }; }) };
+  const T = tracksOf();
+  return { map, tracks: Object.entries(TRACKS).map(([name, [want]]) => ({ name, want, text: T[name] })), moved: MOVED.map(([kind, name, gyro = true]) => ({ name, kind, gyro, want: TRACKS[name][0], text: withMotion(T[name], kind, gyro) })).concat({ name: "lift, run, bus, lift, run", kind: "day", gyro: true, want: "lift run rest car lift run", text: dayMotion(T["lift, run, bus, lift, run"]) }), clips: clips() };
 }
 /** what travel.js says: [[from, to, sure]...] */
-function judge(area, text) { const t = Travel.make(An.near(area)); for (const f of An.parse(text)) t.add(f); return t.spans().map((s) => [Math.round(s.a), Math.round(s.b), s.sure ? 1 : 0]); }
+function judge(area, text) { const l = An.parse(text), t = Travel.make(An.near(area), l.motion); for (const f of l) t.add(f); return t.spans().map((s) => [Math.round(s.a), Math.round(s.b), s.sure ? 1 : 0]); }
 /** the map as the app takes it out of its pieces */
 function area(m) { const track = [[LAT, LON]]; for (let i = -5; i <= 5; i++) for (let j = -8; j <= 8; j++) track.push([LAT + i / 100, LON + j / 100]); const a = Area.lite([m], track); a.roads = An.roads([m], a); return a; }
-module.exports = { build, judge, area, phone, P, car, bus, ski, bends, FILE, read: () => JSON.parse(zlib.gunzipSync(fs.readFileSync(FILE))) };
-if (require.main === module) { const all = build(), a = area(all.map); for (const t of all.tracks) { t.spans = judge(a, t.text); const f = An.parse(t.text), d = An.day(f, a, null); t.day = { runs: d.stats.runs, lifts: d.stats.lifts, top: Math.round(d.stats.max * 10) / 10, far: Math.round(d.segs.filter((q) => q.type === "run").reduce((a, q) => a + (q.skiFar || 0), 0)) }; console.log(t.name.padEnd(38), t.want.length < 2 ? t.want : "", f.length + " s", JSON.stringify(t.spans.map((s) => [s[0] - 1766220000, s[1] - 1766220000, s[2]])), d.segs.map((s) => s.type + (s.sure === false ? "?" : "")).join(" "), "runs", d.stats.runs, "top", (d.stats.max * 3.6).toFixed(0)); } fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, zlib.gzipSync(JSON.stringify(all), { level: 9 })); console.log(fs.statSync(FILE).size + " bytes"); }
+module.exports = { withMotion, fixes, build, judge, area, phone, P, car, bus, ski, bends, FILE, read: () => JSON.parse(zlib.gunzipSync(fs.readFileSync(FILE))) };
+if (require.main === module) { const all = build(), a = area(all.map); for (const t of all.tracks) { t.spans = judge(a, t.text); const f = An.parse(t.text), d = An.day(f, a, null); t.day = { runs: d.stats.runs, lifts: d.stats.lifts, top: Math.round(d.stats.max * 10) / 10, far: Math.round(d.segs.filter((q) => q.type === "run").reduce((a, q) => a + (q.skiFar || 0), 0)) }; console.log(t.name.padEnd(38), t.want.length < 2 ? t.want : "", f.length + " s", JSON.stringify(t.spans.map((s) => [s[0] - 1766220000, s[1] - 1766220000, s[2]])), d.segs.map((s) => s.type + (s.sure === false ? "?" : "")).join(" "), "runs", d.stats.runs, "top", (d.stats.max * 3.6).toFixed(0)); } const bare = Object.assign({}, a, { roads: null });
+  for (const t of all.moved) { t.spans = judge(a, t.text); t.bare = judge(bare, t.text); const say = (m) => An.day(An.parse(t.text), m, null).segs.map((s) => s.type + (s.sure === false ? "?" : "") + (s.turns ? " " + s.turns.left + "+" + s.turns.right : "")).join(" "), was = An.day(An.parse(t.text.replace(/#m.*\n/g, "")), bare, null).segs.map((s) => s.type + (s.sure === false ? "?" : "")).join(" "); console.log((t.kind + (t.gyro ? "" : " (no gyroscope)")).padEnd(20), t.name.padEnd(36), t.want, "| roads:", say(a), "| no roads:", say(bare), "| no roads, no sensors:", was); }
+  for (const c of all.clips) { const m = (i) => c.want.reduce((p, q) => p + q[i], 0) / c.want.length; console.log(c.kind.padEnd(10), "rough", m(1).toFixed(2), "tilt", m(2).toFixed(0), c.want.length); } fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, zlib.gzipSync(JSON.stringify(all), { level: 9 })); console.log(fs.statSync(FILE).size + " bytes"); }
