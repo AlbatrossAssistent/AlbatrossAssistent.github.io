@@ -26,6 +26,16 @@ internal object SpareValues {
             if (o != null && (s == null || o.at >= s.at)) put(k, o to false) else if (s != null) put(k, s to true)
         }
     }
+    /**
+     * What is shown and passed on. A value the spare phone read more than half an hour ago (it is offline, or CamAPS isn't read there)
+     * is not a value any more: null, shown as "N/A" with when it was last read, also after a day. Its menu is read every 15 minutes.
+     */
+    data class Shown(val value: String?, val at: Long, val spare: Boolean)
+    const val STALE = 30 * 60_000L
+    fun shown(own: Map<String, Seen>, spare: Map<String, Seen>, now: Long): Map<String, Shown> = buildMap {
+        for ((k, s) in newest(own, spare, now)) put(k, Shown(s.first.value.takeUnless { s.second && now - s.first.at > STALE }, s.first.at, s.second))
+        for ((k, s) in spare) if (k !in this && s.at in 1 until now) put(k, Shown(null, s.at, true))
+    }
     /** only what this app knows, only plain numbers and short texts */
     fun valid(key: String, value: String) = if (key in texts) value.length in 1..120 else key in numbers && value.toDoubleOrNull()?.let { it.isFinite() && it in -1e6..1e6 } == true
 
@@ -52,12 +62,13 @@ internal object SpareValues {
     }
     fun clear(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
 
-    /** the newest of both phones, for showing: {key: {value, seenAt, spare}} — numbers and texts apart */
+    /** the newest of both phones, for showing: {key: {value, seenAt, spare}}, or {na: true, seenAt, spare} without a value when it is too old — numbers and texts apart */
     fun latest(c: Context): Pair<JSONObject, JSONObject> {
         val n = JSONObject(); val t = JSONObject()
-        for ((k, s) in newest(stored(c, OWN), stored(c, PREFS), System.currentTimeMillis())) {
-            val o = JSONObject().put("seenAt", s.first.at).put("spare", s.second)
-            if (k in texts) t.put(k, o.put("value", s.first.value)) else s.first.value.toDoubleOrNull()?.let { n.put(k, o.put("value", it)) }
+        for ((k, s) in shown(stored(c, OWN), stored(c, PREFS), System.currentTimeMillis())) {
+            val o = JSONObject().put("seenAt", s.at).put("spare", s.spare)
+            if (s.value == null) (if (k in texts) t else n).put(k, o.put("na", true))
+            else if (k in texts) t.put(k, o.put("value", s.value)) else s.value.toDoubleOrNull()?.let { n.put(k, o.put("value", it)) }
         }
         return n to t
     }

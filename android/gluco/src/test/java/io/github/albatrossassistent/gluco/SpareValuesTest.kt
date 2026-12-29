@@ -24,6 +24,15 @@ class SpareValuesTest {
         // an old own value never hides a good one from the spare phone
         assertEquals("83", SpareValues.newest(mapOf("reservoirUnits" to s("90", 25 * 60)), mapOf("reservoirUnits" to s("83", 5)), now)["reservoirUnits"]!!.first.value)
     }
+    @Test fun anOldValueFromTheSparePhoneIsNoValue() {
+        val r = SpareValues.shown(mapOf("activeInsulin" to s("1.2", 90), "reservoirUnits" to s("90", 60)),
+            mapOf("reservoirUnits" to s("83", 31), "pumpBatteryPercent" to s("60", 30), "autoMode" to s("1.0", 3 * 24 * 60), "loopMode" to s("x", -10)), now)
+        assertEquals(SpareValues.Shown(null, now - 31 * 60_000L, true), r["reservoirUnits"])          // nor does the older own one come back
+        assertEquals("60", r["pumpBatteryPercent"]!!.value)
+        assertEquals(SpareValues.Shown(null, now - 3 * 24 * 60 * 60_000L, true), r["autoMode"])       // still said after days
+        assertEquals(SpareValues.Shown("1.2", now - 90 * 60_000L, false), r["activeInsulin"])         // read here: shown with its age, as before
+        assertFalse("loopMode" in r)
+    }
     @Test fun onlyKnownPlainValuesAreTaken() {
         assertTrue(SpareValues.valid("reservoirUnits", "83.0")); assertTrue(SpareValues.valid("loopMode", "CamAPS Liberty"))
         for ((k, v) in listOf("reservoirUnits" to "NaN", "reservoirUnits" to "x", "calculatorTotalUnits" to "5", "bolusReviewUnits" to "2", "companion" to "1", "loopMode" to "")) assertFalse("$k $v", SpareValues.valid(k, v))

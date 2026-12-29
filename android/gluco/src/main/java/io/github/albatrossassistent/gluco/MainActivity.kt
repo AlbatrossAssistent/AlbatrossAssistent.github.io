@@ -36,16 +36,18 @@ class MainActivity : Activity() {
         io.github.albatrossassistent.app.UpdateNotice.start(this)    // "update ready" notifications
         // black or white only, as the phone is set (dark or light)
         val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val bg = if (light) Color.rgb(244, 247, 252) else Color.rgb(11, 16, 25)     // as gluco.html's --bg
-        window.statusBarColor = bg; window.navigationBarColor = bg
+        val bg = if (light) Color.rgb(242, 242, 247) else Color.BLACK     // as calm.css's --bg
+        val bar = if (light) Color.rgb(249, 249, 251) else Color.rgb(22, 22, 24)     // the tabs at the bottom go on under Android's own bar
+        window.statusBarColor = bg; window.navigationBarColor = bar
         if (light) window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (Build.VERSION.SDK_INT >= 26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         web = WebView(this).apply { setBackgroundColor(bg) }
         val frame = FrameLayout(this).apply { setBackgroundColor(bg) }
         frame.addView(web, FrameLayout.LayoutParams(-1, -1))
-        setContentView(frame)
+        val low = android.view.View(this).apply { setBackgroundColor(bar) }
+        setContentView(FrameLayout(this).apply { addView(frame, FrameLayout.LayoutParams(-1, -1)); addView(low, FrameLayout.LayoutParams(-1, 0, android.view.Gravity.BOTTOM)) })
         if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener { v, ins ->
             val b = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-            v.setPadding(b.left, b.top, b.right, b.bottom); android.view.WindowInsets.CONSUMED
+            v.setPadding(b.left, b.top, b.right, b.bottom); low.layoutParams = low.layoutParams.apply { height = b.bottom }; android.view.WindowInsets.CONSUMED
         }
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true          // the page remembers which sections are folded
@@ -77,6 +79,8 @@ class MainActivity : Activity() {
         if (cameraAllowed()) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
     }
     override fun onStop() { super.onStop(); if (::web.isInitialized) web.evaluateJavascript("window.stopScan&&stopScan()", null) }
+    // back: first closes the sheet, the page or the tab (gluco.html goBack), then leaves Gluco
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") override fun onBackPressed() { web.evaluateJavascript("window.goBack?goBack():false") { if (it != "true" && !isDestroyed) super.onBackPressed() } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); updateNow(i) }
     // "Update now" / a tap on the "update ready" notification: the download starts at once, then Android asks to confirm
     private fun updateNow(i: Intent?) {

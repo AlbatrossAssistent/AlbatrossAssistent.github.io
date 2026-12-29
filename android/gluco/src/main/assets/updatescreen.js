@@ -37,5 +37,5 @@ function showUpdate(up, s, other, act) {
   foot.append(text("p", "Your settings and history stay. Gluco's alarms pause for a few seconds while it installs."));
   if (v.button) { const b = text("button", v.button); b.className = "btn solid"; b.onclick = () => { b.disabled = true; act(); }; foot.append(b); }
   if (!v.busy) { const l = text("button", "Later"); l.className = "btn"; l.onclick = () => { try { localStorage.setItem("gluUpdLater", JSON.stringify({ v: v.version, at: Date.now() })); } catch (e) {} el.remove(); }; foot.append(l); }
-  el.append(mid, foot);
+  el.append(mid, foot); if (typeof I18N !== "undefined") I18N.walk(el);
 }

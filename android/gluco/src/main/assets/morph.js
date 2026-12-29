@@ -6,7 +6,7 @@
 //   data-atom: replaced as a whole when anything in it differs (the graph's drawing)     data-keep in the new text: leave that part as it is this time
 (() => {
 const LIVE = new WeakMap();
-const parse = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content; };
+const parse = (html) => { const t = document.createElement("template"); t.innerHTML = html; if (Morph.text) Morph.text(t.content); return t.content; };
 function tie(copy, live) { LIVE.set(copy, live); for (let a = copy.firstChild, b = live.firstChild; a; a = a.nextSibling, b = b.nextSibling) tie(a, b); }
 const make = (copy) => { const live = document.importNode(copy, true); tie(copy, live); return live; };
 // what makes two parts "the same one": a button never turns into another button, a section never into another section
@@ -65,6 +65,8 @@ function patch(copy, now) {
 const copies = new WeakMap();
 const Morph = {
   frozen: null,
+  /** called with every new content before it is compared (the translation, de.js) */
+  text: null,
   /** the whole content of [root] */
   all(root, html) { const now = parse(html); let copy = copies.get(root); if (!copy) { copies.set(root, (copy = document.createElement("div"))); LIVE.set(copy, root); } children(copy, now, root); },
   /** only the parts of [root] that are in [html] (found by id) */
