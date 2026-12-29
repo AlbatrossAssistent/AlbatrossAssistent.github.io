@@ -12,11 +12,14 @@
 (() => {
 const T = THREE, RAD = Math.PI / 180;
 const THEME = {
-  light: { sky: 0xcfe2f8, lit: [1.0, 0.985, 0.955], dark: [0.38, 0.54, 0.82], line: [0.26, 0.37, 0.58], wood: [[0.05, 0.21, 0.16], [0.36, 0.60, 0.36]], rock: [[0.27, 0.22, 0.24], [0.78, 0.66, 0.54]], side: 0xb9a48f, lift: 0x2b313b, glass: 0x2f3d4d, sea: [[0.76, 0.85, 0.95], [0.56, 0.69, 0.87]], dot: 0xd6246e, edge: [1, 1, 1], route: 0xf76707, runs: { novice: 0x1f9d55, easy: 0x0f6fdc, intermediate: 0xe3262e, advanced: 0x111318, expert: 0x111318, extreme: 0x111318, freeride: 0xf08400, "": 0x7d8896 }, track: [0xb48cff, 0x4a148c], ride: 0x6b7280 },
-  dark: { sky: 0x0a1428, lit: [0.60, 0.68, 0.86], dark: [0.05, 0.09, 0.21], line: [0.62, 0.71, 0.88], wood: [[0.02, 0.09, 0.08], [0.15, 0.35, 0.25]], rock: [[0.09, 0.07, 0.09], [0.44, 0.36, 0.34]], side: 0x1d1713, lift: 0xe9edf3, glass: 0x1c232d, sea: [[0.075, 0.115, 0.19], [0.03, 0.05, 0.095]], dot: 0xff5c9c, edge: [0.93, 0.94, 0.96], route: 0xff8a1e, runs: { novice: 0x40c07a, easy: 0x4a9bf5, intermediate: 0xff5d5d, advanced: 0x15181d, expert: 0x15181d, extreme: 0x15181d, freeride: 0xe39a3b, "": 0x8e98a6 }, track: [0x8a5cf0, 0xf0e4ff], ride: 0x9aa3af },
+  light: { sky: 0xe6ecf1, lit: [.985, .99, .995], dark: [.66, .725, .80], line: [.40, .47, .55], wood: [[.36, .47, .40], [.66, .77, .67]], rock: [[.53, .54, .56], [.83, .825, .815]], side: 0xb9bcc0, lift: 0x59626d, glass: 0x55616e, sea: [[.77, .84, .90], [.66, .75, .84]], dot: 0x0066d6, edge: [1, 1, 1], route: 0x0066d6, runs: { novice: 0x24904f, easy: 0x1766c4, intermediate: 0xd12f2f, advanced: 0x1c1c1e, expert: 0x1c1c1e, extreme: 0x1c1c1e, freeride: 0xd07a1c, "": 0x868e98 }, track: [0xb48cff, 0x4a148c], ride: 0x6b7280 },
+  dark: { sky: 0x0d0f12, lit: [.335, .36, .40], dark: [.085, .098, .12], line: [.60, .65, .72], wood: [[.055, .085, .072], [.165, .235, .19]], rock: [[.10, .105, .115], [.30, .305, .315]], side: 0x17191c, lift: 0xa3abb6, glass: 0x1c2228, sea: [[.07, .10, .14], [.045, .065, .095]], dot: 0x409cff, edge: [.80, .82, .85], route: 0x409cff, runs: { novice: 0x3fae6c, easy: 0x3f84d6, intermediate: 0xd24e4a, advanced: 0x0c0d0f, expert: 0x0c0d0f, extreme: 0x0c0d0f, freeride: 0xd9923f, "": 0x8e98a6 }, track: [0x8a5cf0, 0xf0e4ff], ride: 0x9aa3af },
 };
-// the 2D map: the look of the painted piste maps of the Alps, the same in both themes
-const PAPER = { sky: 0xeef2f7, lit: [1.0, 1.0, 1.0], dark: [0.55, 0.65, 0.86], line: [0.45, 0.52, 0.66], wood: [[0.05, 0.21, 0.12], [0.31, 0.53, 0.29]], rock: [[0.33, 0.30, 0.30], [0.80, 0.76, 0.72]], sea: [[0.70, 0.82, 0.94], [0.52, 0.67, 0.86]], lift: 0x1f232b };
+// the 2D map: quieter still, so that slopes, numbers and names stand out
+const PAPER = {
+  light: { sky: 0xf1f4f7, lit: [.97, .98, .99], dark: [.80, .845, .89], line: [.42, .50, .58], wood: [[.62, .735, .645], [.755, .85, .765]], rock: [[.74, .75, .765], [.885, .885, .885]], sea: [[.76, .85, .92], [.68, .79, .88]], lift: 0x4a525c },
+  dark: { sky: 0x15171a, lit: [.185, .20, .222], dark: [.105, .115, .132], line: [.56, .62, .70], wood: [[.085, .12, .10], [.13, .18, .15]], rock: [[.14, .145, .155], [.235, .24, .25]], sea: [[.075, .115, .165], [.05, .08, .12]], lift: 0xb4bcc7 },
+};
 const TOP = 9500, KX = 111195 * .7, WRAP = 7200;      // 2D: the camera's height; metres of a degree of longitude for the trees' pattern (the same everywhere, so tiles fit); it repeats every WRAP metres
 // how a lift of each kind looks: pylon height, distance between pylons, sag of the cable (share of the span), half the track
 // width, metres between carriers, speed for the animation, carrier (shape), its size
@@ -226,34 +229,10 @@ class Map3D {
         // the pattern repeats every 7200 m (wp is kept small for the phone's GPU): n squares of it a side
         float hm(vec2 p, float n) { return hash(mod(p, n)); }
         float noise(vec2 p, float n) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hm(i, n), hm(i + vec2(1., 0.), n), f.x), mix(hm(i + vec2(0., 1.), n), hm(i + 1., n), f.x), f.y); }
-        // trees: a round crown in each square of s metres, lit from the north-west, with its shadow to the south-east: (crown, its light, shadow)
-        vec3 crowns(vec2 w, float s) {
-          vec2 g = floor(w / s), f = w / s - g; float k = 0., l = 0., sh = 0., n = 7200. / s;
-          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-            vec2 o = vec2(float(x), float(y)), c = mod(g + o, n), d = f - o - .25 - .5 * vec2(hash(c), hash(c + 19.19)); float r = .3 + .13 * hash(c + 7.7), q = 1. - smoothstep(r * .75, r, length(d));
-            if (q > k) { k = q; l = clamp(.55 - dot(d / r, vec2(.62)) * .8, 0., 1.); } sh = max(sh, 1. - smoothstep(r * .7, r * 1.05, length(d - r * .55)));
-          }
-          return vec3(k, l, sh);
-        }
-        // the forest up close: trees on snow (2D) or on darker ground (3D); far away only its colour
+        // the forest: one quiet green with soft lighter and darker places; where single trees stand (3D, near) the snow shows between them
         vec3 forest(vec3 snow, vec3 green, float fw) {
-          vec3 c = mix(snow, green * .78, mix(.9, .62, paper)); if (stand > 0.) c = mix(mix(snow, green * .8, .62), c, smoothstep(stand * .75, stand, vD));
-          for (int i = 0; i < 2; i++) {
-            float s = i == 0 ? 12. : 45., on = (1. - smoothstep(s * .1, s * .26, fw)) * (i == 0 ? 1. : smoothstep(12. * .1, 12. * .26, fw)); if (stand > 0.) on *= smoothstep(stand * .75, stand, vD); if (on < .01) continue;
-            vec3 t = crowns(wp, s); vec3 leaf = mix(w0 * .85, w1 * 1.18, t.y), d = mix(c, c * .55, t.z * (1. - t.x) * .85); c = mix(c, mix(d, leaf, t.x), on);
-          }
-          return c;
-        }
-        // rock: strokes down the fall line, as a map's hachures
-        float hatch(vec2 down, float fw) {
-          float sum = 0.;
-          for (int i = 0; i < 2; i++) {
-            float cs = i == 0 ? 36. : 144., sp = i == 0 ? 4.5 : 16., on = (1. - smoothstep(sp * .28, sp * .5, fw)) * (i == 0 ? 1. : smoothstep(4.5 * .28, 4.5 * .5, fw)); if (on < .01) continue;
-            vec2 cell = floor(wp / cs), p = wp - (cell + .5) * cs; cell = mod(cell, 7200. / cs); float a = dot(p, down), q = dot(p, vec2(-down.y, down.x)) / sp + hash(cell) * 7.;
-            float st = 1. - smoothstep(.1, .3, abs(fract(q) - .5)), len = .5 + .5 * hash(vec2(floor(q), cell.x + cell.y * 31.));
-            sum = max(sum, on * st * (1. - smoothstep(cs * .5 * len - cs * .15, cs * .5 * len, abs(a))));
-          }
-          return sum;
+          float soft = 0.; if (fw < 40.) soft = (noise(wp / 60., 120.) - .5) * (1. - smoothstep(14., 40., fw));
+          vec3 c = mix(snow, green * (1. + .16 * soft), .94); return stand > 0. ? mix(mix(snow, green, .42), c, smoothstep(stand * .6, stand, vD)) : c;
         }
         void main() {
           // towards a side without a neighbour as fine as this tile it gets as soft as what is drawn there
@@ -266,16 +245,15 @@ class Map3D {
           float wood = t.a; vec3 green = mix(w0, w1, s); green = mix(green, w1 * 1.12, .45 * (1. - smoothstep(.0005, .012, 1. - m.z)));
           float fw = max(length(fwidth(wp)), 1e-3), rock = smoothstep(.17, .36, steep);
           if (real < .5) wood *= mix(1., smoothstep(.3, .52, noise(wp / 240., 30.) * .7 + noise(wp / 80., 90.) * .3), .8 * (1. - smoothstep(25., 70., fw)));        // clearings, only where they don't turn into speckles
-          c *= 1. + (noise(wp / 24., 300.) - .5) * .05 * (1. - smoothstep(3., 10., fw));                                  // grain in the snow up close
-          vec3 snow = c; c = mix(c, wood > .02 ? forest(snow, green, fw) : green, .86 * wood); c = mix(c, mix(r0, r1, s), .85 * rock);
-          if (rock > .02) c = mix(c, r0 * .72, rock * .5 * hatch(m.xy / max(length(m.xy), 1e-3), fw));
-          // lakes lie frozen, glaciers are bluer than the snow around them, with crevasses across the fall line
+          if (fw < 10.) c *= 1. + (noise(wp / 24., 300.) - .5) * .05 * (1. - smoothstep(3., 10., fw));                                  // grain in the snow up close
+          vec3 snow = c; c = mix(c, wood > .02 ? forest(snow, green, fw) : green, .86 * wood); c = mix(c, mix(r0, r1, s), .8 * rock);
+          // lakes lie frozen, glaciers are a little bluer than the snow around them
           if (real > .5) { vec2 q = texture2D(wat, u, ed * 4.5).rg; float ice = smoothstep(.3, .7, q.g), lake = smoothstep(.38, .62, q.r) * (1. - smoothstep(.03, .1, 1. - m.z));
-            if (ice > .01) { vec3 blue = mix(dark, lit, min(1., s + .06)) * vec3(.93, .985, 1.03); float cr = fw < 14. ? smoothstep(.62, .8, noise(vec2(dot(wp, m.xy / max(length(m.xy), 1e-3)) / 9., dot(wp, vec2(-m.y, m.x) / max(length(m.xy), 1e-3)) / 90.), 800.)) * smoothstep(.02, .08, 1. - m.z) * (1. - smoothstep(6., 14., fw)) : 0.; c = mix(c, blue * (1. - .16 * cr), ice * .8); }
+            c = mix(c, mix(dark, lit, min(1., s + .05)) * vec3(.93, .98, 1.02), ice * .8);
             c = mix(c, mix(sea, lit, .28 + .1 * noise(wp / 60., 120.)), lake * .92); }
           // the pistes, as wide as they are, in the light of the slope; a sharp edge up close (the picture is about 5 m a point)
           if (pon > 0.) { vec4 q = texture2D(pist, pu); if (q.a > .004) { float fa = fwidth(q.a), al = mix(clamp((q.a - .5) / max(fa * 1.3, 1e-3) + .5, 0., 1.), q.a, smoothstep(.1, .35, fa));
-            c = mix(c, q.rgb / q.a * mix(.66 + .42 * s, .86 + .16 * s, paper), al * pon * mix(.92 * see, 1., paper)); } } c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD)) * (1. - paper)); // from far away low land and sea take the colours of the world around the ski areas, so that no edges show
+            c = mix(c, q.rgb / q.a * mix(.80 + .24 * s, 1., paper), al * pon * mix(.92 * see, 1., paper)); } } c = mix(c, ink, (ring(100.) * .13 + ring(500.) * .14) * (1. - smoothstep(4e4, 1.6e5, vD))); // from far away low land and sea take the colours of the world around the ski areas, so that no edges show
           vec3 water = sea; if (won > 0.) { float far = max(smoothstep(60., 260., fw), ed * last); if (far > 0.) {
             vec4 q = texture2D(wmap, vec2((geo.y + u.x * geo.w + 27.) / 75., (73. - geo.x + u.y * geo.z) / 40.)); vec3 land = (q.rgb - (1. - q.a) * sea) / max(q.a, .35);
             c = mix(c, land, far * smoothstep(.3, .7, q.a) * (1. - smoothstep(tree * .28, tree * .62, h) * (1. - ed * last)) * (1. - .75 * rock * (1. - ed * last))); water = mix(sea, mix(q.rgb, sea, q.a), far); } }
@@ -286,7 +264,8 @@ class Map3D {
     this.tint(m); return m;
   }
   /** the colours the ground is painted in: the theme's, or the 2D map's */
-  pal() { return this.flat ? PAPER : this.C; }
+  pal() { return this.flat ? this.map2() : this.C; }
+  map2() { return this.light ? PAPER.light : PAPER.dark; }
   tint(m) { const C = this.pal(), u = m.uniforms; u.sea.value.set(...C.sea[0]); u.lit.value.set(...C.lit); u.dark.value.set(...C.dark); u.ink.value.set(...C.line); u.w0.value.set(...C.wood[0]); u.w1.value.set(...C.wood[1]); u.r0.value.set(...C.rock[0]); u.r1.value.set(...C.rock[1]); u.paper.value = this.flat ? 1 : 0; const w = this.flat && this.wtexP ? this.wtexP : this.wtex; u.wmap.value = w || NONE; u.won.value = w ? 1 : 0; }
   /** the 2D map: from straight above, north up, painted as the piste maps are; or back to 3D */
   setFlat(on) {
@@ -302,12 +281,12 @@ class Map3D {
   paint(c) {
     const L = Ground.LV[2], cv = this.pcv || (this.pcv = Object.assign(document.createElement("canvas"), { width: PS, height: PS })), x = cv.getContext("2d", { willReadFrequently: true });
     const m = (L.a * KY + L.b * KY * Math.cos(c.lat * RAD)) / 2 / PS, top = (c.i + 1) * L.a, left = c.j * L.b, X = (g) => (g[1] - left) / L.b * PS, Y = (g) => (top - g[0]) / L.a * PS;
-    x.clearRect(0, 0, PS, PS); x.lineJoin = x.lineCap = "round"; const C = this.C, e = Math.max(1.3, 2.6 / m);
+    x.clearRect(0, 0, PS, PS); x.lineJoin = x.lineCap = "round"; const C = this.C, e = Math.max(1.5, 5 / m);
     const path = (r) => { x.beginPath(); r.g.forEach((g, i) => (i ? x.lineTo(X(g), Y(g)) : x.moveTo(X(g), Y(g)))); if (r.area) x.closePath(); };
     for (const kinds of LAYERS) {
       const list = c.runs.filter((r) => kinds.includes(r.diff) || (!kinds[0] && !(r.diff in WIDE))); if (!list.length) continue;
-      const hex = C.runs[kinds[0]] != null ? C.runs[kinds[0]] : C.runs[""], black = this.black(kinds[0]), col = new T.Color(hex), edge = black ? css(new T.Color(...C.edge).getHex()) : "#" + col.clone().multiplyScalar(.62).getHexString(), dash = kinds[0] === "freeride";
-      for (const pass of [0, 1]) for (const r of list) {
+      const hex = C.runs[kinds[0]] != null ? C.runs[kinds[0]] : C.runs[""], black = this.black(kinds[0]), edge = css(new T.Color(...C.edge).getHex()), dash = kinds[0] === "freeride";
+      for (const pass of black || this.light ? [0, 1] : [1]) for (const r of list) {
         const w = (WIDE[r.diff] != null ? WIDE[r.diff] : 16) / m; path(r); x.setLineDash(dash ? [w * 2.2, w * 1.6] : []);
         if (pass === 0) { x.strokeStyle = edge; x.lineWidth = (r.area ? 0 : w) + e * 2; x.stroke(); }
         else { x.fillStyle = x.strokeStyle = css(hex); if (r.area) x.fill(); else { x.lineWidth = w; x.stroke(); } }
@@ -420,7 +399,7 @@ class Map3D {
       c = this.chunk(1, i, j); const pts = (g) => g.map((p) => c.P.xy(p[0], p[1])), runs = [], lifts = [], blacks = [];
       for (const r of got.runs) if (!r.area) { const col = this.runHex(r.diff); for (const p of this.drape(c, pts(r.g), 130, 5, box)) (this.black(r.diff) ? blacks : runs).push({ p, cell: p.cell, col: () => col }); }
       for (const l of got.lifts) if (l.type !== "magic_carpet") { const col = rgb(this.C.lift); for (const p of this.drape(c, pts(l.g), 220, 14, box)) lifts.push({ p, cell: p.cell, col: () => col }); }
-      if (runs.length) this.line(c, runs, { px: 2.1, world: 8, order: 2, run: true, pull: 60, far: true }); if (blacks.length) this.line(c, blacks, { px: 3.2, world: 10, order: 2, run: true, pull: 60, far: true, ring: .36, ringC: this.C.edge }); if (lifts.length) { this.line(c, lifts, { px: 1.7, world: 2, order: 3, pull: 70, far: true, only: "3d" }); const ink = rgb(PAPER.lift); this.line(c, lifts.map((q) => ({ p: q.p, cell: q.cell, col: () => ink })), { px: 1.6, world: 3, order: 3, pull: 70, far: true, only: "flat" }); }
+      if (runs.length) this.line(c, runs, { px: 2.6, world: 9, order: 2, run: true, pull: 60, far: true, ring: .62, ringC: this.light ? this.C.edge : [.09, .095, .105] }); if (blacks.length) this.line(c, blacks, { px: 2.6, world: 10, order: 2, run: true, pull: 60, far: true, ring: .6, ringC: this.C.edge }); if (lifts.length) { this.line(c, lifts, { px: 1.2, world: 2, order: 3, pull: 70, far: true, only: "3d" }); const ink = rgb(this.map2().lift); this.line(c, lifts.map((q) => ({ p: q.p, cell: q.cell, col: () => ink })), { px: 1.6, world: 3, order: 3, pull: 70, far: true, only: "flat" }); }
       this.sights(c, got.sights, true); this.far.set(k, c); this.fade(); this.picked = 0;
     } catch (e) { if (c) this.forget(c); this.failed.set("f" + k, performance.now()); if (e instanceof TypeError && !/fetch/i.test(e.message)) console.warn("lines", e); }
     this.drawing = false;
@@ -466,13 +445,13 @@ class Map3D {
       o.mid = pt(len * .5); o.phase = (L.id % 997) / 997 * 300; o.c = c; c.lifts.push(o);
     }
     if (rails.length) this.line(c, rails, { px: 1.6, world: 3, alpha: .9, bias: .0004, order: 3, only: "3d" });
-    if (strips.length) this.line(c, strips, { px: 1.7, world: .16, alpha: .95, bias: .0002, order: 3, cable: true, only: "3d" });
-    const flat = this.flatLifts(c, list.filter((L) => L.type !== "magic_carpet")); if (flat.length) this.line(c, flat, { px: 2.2, world: 4.5, bias: .0005, order: 4, only: "flat" });
+    if (strips.length) this.line(c, strips, { px: 1.1, world: .14, alpha: .85, bias: .0002, order: 3, cable: true, only: "3d" });
+    const flat = this.flatLifts(c, list.filter((L) => L.type !== "magic_carpet")); if (flat.length) this.line(c, flat, { px: 1.6, world: 4, bias: .0005, order: 4, only: "flat" });
     for (const t of towers) t.c = c; for (const t of halls) t.c = c; c.towers = towers; c.halls = halls;
   }
   /** the 2D map's lifts: straight dark lines, with a short bar across at each end */
   flatLifts(c, list) {
-    const col = rgb(PAPER.lift), out = [];
+    const col = rgb(this.map2().lift), out = [];
     for (const L of list) {
       const p = this.drape(c, L.line, 40, 3)[0]; if (!p) continue; out.push({ p, col: () => col });
       for (const [a, b] of [[L.line[0], L.line[1]], [L.line[L.line.length - 1], L.line[L.line.length - 2]]]) { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * 11, ny = dx / l * 11, y = c.h(a[0], a[1]) + 3; out.push({ p: [[a[0] + nx, y, -(a[1] + ny)], [a[0] - nx, y, -(a[1] - ny)]], col: () => col }); }
@@ -490,7 +469,7 @@ class Map3D {
   placeLifts(s) {
     const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(); let n = 0;
     const put = (mesh, i, t, y, sx, sy, sz) => { mesh.setMatrixAt(i, m.compose(p.set(t.c.ox + t.x * t.c.sx, y, t.c.oz + t.z), q.setFromEuler(e.set(0, t.rot, 0)), z.set(sx, sy, sz))); };
-    for (const t of this.towers) { if (n >= 5000) break; if (t.i % Math.ceil(30 * s / t.span)) continue; put(this.mTower, n, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t, t.y + t.up * s, s * .8, s * .8, t.half * 2.3 * s); n++; }
+    for (const t of this.towers) { if (n >= 5000) break; if (t.i % Math.ceil(66 * s / t.span)) continue; put(this.mTower, n, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t, t.y + t.up * s, s * .8, s * .8, t.half * 2.3 * s); n++; }
     this.mTower.count = this.mArm.count = n; n = 0;
     const at = { cabin: 0, chair: 0, drag: 0 }; for (const t of this.halls) { if (at[t.kind] >= 900) continue; const k = t.z0 * s; put(this.mHalls[t.kind], at[t.kind]++, t, t.y - .2 * k, k, k, k); } for (const k in at) this.mHalls[k].count = at[k];
     for (const a of [this.mTower, this.mArm, ...Object.values(this.mHalls)]) a.instanceMatrix.needsUpdate = true;
@@ -508,7 +487,7 @@ class Map3D {
       };
       const go = this.clock * o.k.v;
       if (o.cars) { const c = (go / o.len + o.phase) % 2, u = c < 1 ? c : 2 - c, ease = u * u * (3 - 2 * u); one(ease * o.len, 1, false); one((1 - ease) * o.len, ground ? 1 : -1, true); }
-      else { const gap = Math.max(o.k.gap, 24 * s), c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
+      else { const gap = Math.max(o.k.gap, 44 * s), c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
     }
     for (const k in n) { const c = this.mCars[k]; if (!n[k] && !c.count) continue; c.count = n[k]; c.instanceMatrix.needsUpdate = true; c.instanceColor.needsUpdate = true; }
   }
@@ -578,7 +557,7 @@ class Map3D {
 
   // ---------- names ----------
   labelsOf(c, got, pts) {
-    for (const o of c.lifts) { const r = o.L.line; o.L.rise = Math.round(c.h(...r[r.length - 1]) - c.h(...r[0])); if (o.L.name) c.labels.push({ t: o.L.name, c: "lf", cat: "lift", hex: o.hex, ch: c, x0: o.mid[0], y0: o.mid[1], g: c.h(...o.mid), up: 12, w: 60 + Math.min(60, o.len / 40), near: 13500 }); }
+    for (const o of c.lifts) { const r = o.L.line; o.L.rise = Math.round(c.h(...r[r.length - 1]) - c.h(...r[0])); if (o.L.name) c.labels.push({ t: o.L.name, c: "lf", cat: "lift", hex: o.hex, ch: c, x0: o.mid[0], y0: o.mid[1], g: c.h(...o.mid), up: 12, w: 44 + Math.min(40, o.len / 60), near: 8000 }); }
     const near = got.places.length ? [...got.lifts, ...got.runs].map((l) => { const p = pts(l.g); return [p, Area.cum(p), Area.bounds(p, 160)]; }) : [];
     for (const f of got.places) {
       const p = pts(f.g), m = p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0]), l = c.P.ll(...m); if (l[0] < c.box[0] || l[0] >= c.box[2] || l[1] < c.box[1] || l[1] >= c.box[3]) continue;
@@ -615,7 +594,7 @@ class Map3D {
     return out;
   }
   layLabels() {
-    const d = this.at.dist, done = this.covers(), v = new T.Vector3(), q = new T.Vector3(), cam = this.cam, eye = cam.position, max = this.flat ? (d > 7000 ? 34 : 50) : d > 14000 ? 17 : d > 7000 ? 18 : 34, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
+    const d = this.at.dist, done = this.covers(), v = new T.Vector3(), q = new T.Vector3(), cam = this.cam, eye = cam.position, max = this.flat ? (d > 7000 ? 26 : 34) : d > 14000 ? 15 : d > 7000 ? 16 : 24, c = this.P.ll(this.at.x, this.at.y), r = (d * 1.4 + 9000) / KY; let n = 0;
     // from far away the ski areas, the big ones first; a wide region's name only while it fits on the screen
     const land = d > 130000 ? this.over.filter((l) => d >= l.from && d <= l.to && Math.abs(l.lat - c[0]) < r * 1.5 && Math.abs(l.lon - c[1]) < r * 2.6) : [], areas = d > 6500 && d < 2.4e6 ? this.names.filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6 && l.wide < d * 1.2 && (d > 250000 || d < 25000 + l.w * 4500)) : [], tours = d < 140000 && d > 5000 ? (this.tours || []).filter((l) => Math.abs(l.lat - c[0]) < r && Math.abs(l.lon - c[1]) < r * 1.6) : [], rows = (d > 13500 ? land.filter((l) => l.c === "rg").concat(areas.slice(0, d > 700000 ? 9 : 400), d < 130000 ? this.farLabels || [] : [], tours, land.filter((l) => l.c === "tw")) : tours.concat(this.labels, areas.slice(0, 5))).filter((l) => !l.cat || !this.hide || !this.hide.has(l.cat)), now = new Set(rows);
     for (const l of this.up || []) if (!now.has(l) && l.el) { l.on = false; l.el.classList.remove("on"); }
@@ -624,7 +603,7 @@ class Map3D {
       if (show) {
         this.spot(l, v); const far = v.distanceTo(eye); q.copy(v).project(cam); const x = (q.x + 1) / 2 * this.W, y = (1 - q.y) / 2 * this.H;
         if (q.z > 1 || far > d * 3 + 30000 || y < 30 || Math.min(x, this.W - x) < Math.min(170, l.t.length * 6.4 + 26) / 2 - 14 || y > this.H - 30 || (!this.flat && d < 60000 && this.hides(eye, v))) show = false;
-        else { const w = l.sign ? 26 + Math.max(0, l.t.length - 2) * 8 : Math.min(170, l.t.length * 6.4 + 26), b = l.sign ? [x - w / 2 - 3, y - 16, x + w / 2 + 3, y + 16] : [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((e) => b[0] < e[2] && b[2] > e[0] && b[1] < e[3] && b[3] > e[1])) show = false; else { done.push(b); n++; } }
+        else { const w = l.sign ? 24 + Math.max(0, l.t.length - 2) * 7 : Math.min(170, l.t.length * 6.4 + 26), b = l.sign ? [x - w / 2 - 3, y - 16, x + w / 2 + 3, y + 16] : [x - w / 2 - 4, y - 26, x + w / 2 + 4, y + 2]; if (done.some((e) => b[0] < e[2] && b[2] > e[0] && b[1] < e[3] && b[3] > e[1])) show = false; else { done.push(b); n++; } }
       }
       if (show && !l.el) { const e = document.createElement("div"); e.className = "lb " + l.c; e.textContent = l.t; if (l.hex != null) e.style.setProperty("--c", css(l.hex)); this.lb.append(e); l.el = e; }
       if (l.el) { l.el.classList.toggle("on", show); l.on = show; }
@@ -702,7 +681,7 @@ class Map3D {
   /** europe.png in the 2D map's colours, painted the first time it is needed */
   async worldPaper() {
     const b = this.base; if (!b) return; const u = b.mesh.material.uniforms;
-    if (this.flat && !this.wtexP && this.wv && !this.painting) { this.painting = true; try { this.wtexP = await this.painted(PAPER); } catch {} this.painting = false; }
+    if (this.flat && !this.wtexP && this.wv && !this.painting) { this.painting = true; try { this.wtexP = await this.painted(this.map2()); } catch {} this.painting = false; }
     u.map.value = this.flat && this.wtexP ? this.wtexP : this.wtex; u.sea.value.set(...this.pal().sea[0]); for (const l of this.tiles) for (const t of l.values()) if (t.mesh) this.tint(t.mesh.material); this.dirty = 2;
   }
   /** height of Europe's ground (metres, 0 at sea and outside), between the four nearest of its points */
@@ -770,13 +749,13 @@ class Map3D {
     if (this.flat) { BEND.value.w = 0; c.up.set(0, 0, -1); c.position.set(a.x, TOP, -a.y); c.lookAt(a.x, 0, -a.y); c.near = 1; c.far = TOP + 1500; HAZE.r.value.set(1e9, 2e9); c.updateProjectionMatrix(); const hh = a.dist * Math.tan(c.fov / 2 * RAD), hw = hh * c.aspect; c.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, c.near, c.far); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     else { c.up.set(0, 1, 0); const u = Math.max(0, Math.min(1, (a.dist - 250000) / 900000)); BEND.value.set(a.x, -a.y, this.P.lat0 * RAD, u * u * (3 - 2 * u)); if (u > 0) y0 *= 1 + TALL * BEND.value.w; c.position.set(ex, Math.max(y0 + a.dist * Math.sin(ti), this.h(ex, ey) + 40), -ey); c.lookAt(a.x, y0, -a.y); c.near = Math.max(4, a.dist / 40); c.far = a.dist * 3 + 130000; HAZE.r.value.set(a.dist * 1.3 + 25000, a.dist * 2.5 + 100000); c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
-    const s = Math.max(1, Math.min(6, a.dist / (this.flat ? 600 : 1000))); if (Math.abs(s / this.built - 1) > .015 || !this.built) { this.built = s; this.s = s; this.placeLifts(s); }
+    const s = Math.max(1, Math.min(3.6, a.dist / 1700)); if (Math.abs(s / this.built - 1) > .015 || !this.built) { this.built = s; this.s = s; this.placeLifts(s); }
     this.placeCars(this.s);
     const pr = this.r.getPixelRatio(), thin = Math.max(.8, Math.min(1, 30000 / a.dist)); for (const m of this.lines) { const o = m.userData.line; m.visible = !o.only || (o.only === "flat") === !!this.flat; if (!m.parent.visible || !m.visible) continue; const u = m.material.uniforms; u.res.value.set(this.W * pr, this.H * pr); u.px.value = o.px * (o.far ? thin : 1) * (this.flat && o.run ? 1.5 : 1) * pr; u.most.value = Math.max(o.px, 6) * pr; if (o.cable) u.scale.value = this.s; }
     if (this.puck.visible) { const p = this.P.xy(...this.me), g = this.h(...p); this.puck.position.set(p[0], g + 4, -p[1]); this.puck.quaternion.copy(c.quaternion); const k = (this.flat ? a.dist : this.puck.position.distanceTo(c.position)) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }
     if (this.tour && this.tour.gen !== this.gen && !this.open && now - (this.tourAt || 0) > 900) { this.tourAt = now; this.setTour(this.tour.what); }
     if (!this.dots.userData.on && this.names.length) this.placeDots(); const da = Math.max(0, Math.min(1, (a.dist - 160000) / 200000)); this.dots.visible = da > 0; this.dots.material.uniforms.a.value = da; this.dots.material.uniforms.k.value = this.r.getPixelRatio() * (this.flat ? 1 : 1.05);
-    this.sc.frame(now, this.s); { const u = Math.max(0, Math.min(1, (a.dist - 500) / 2200)); SEE.value = .52 + .48 * u; } STAND.value = this.sc.count > 200 && !this.flat ? this.sc.reach : 0; this.placeBase(); this.r.clear(); this.r.render(this.scene, c);
+    this.sc.frame(now, this.s); { const u = Math.max(0, Math.min(1, (a.dist - 500) / 2200)); SEE.value = .56 + .44 * u; } STAND.value = this.sc.count > 200 && !this.flat ? this.sc.reach : 0; this.placeBase(); this.r.clear(); this.r.render(this.scene, c);
     if (now - (this.laid || 0) > 220) { this.laid = now; this.layLabels(); } this.moveLabels();
   }
 }

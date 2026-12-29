@@ -1,13 +1,18 @@
-/* The map's own things: names of peaks, villages and sights, their pages, what is shown, tours (places.js). */
-.lb.rg { background: none; color: var(--fg); font-size: 13px; font-weight: 650; letter-spacing: .06em; padding: 0; text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg), 0 0 9px var(--bg), 0 0 9px var(--bg); }
-.lb.tw { font-size: 10.5px; font-weight: 500; padding: 2px 6px; opacity: 0; color: var(--muted); } .lb.tw.on { opacity: .92; }
-.lb.sg { background: none; padding: 0; font-weight: 650; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 8px var(--bg); }
-.lb.sg::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: 0; background: currentColor; }
+/* The map's own things: names on it, pages of places, what is shown (places.js). Calm: plain words with a soft edge, colour only where it means something. */
+#labels { --on: #1c1c1e; --soft: #5a5e66; --hut: #8f4300; --halo: rgba(255, 255, 255, .92); }
+html:not(.light) #labels { --on: #f2f2f7; --soft: #b6bac2; --hut: #ffb340; --halo: rgba(12, 14, 17, .9); }
+.lb { background: none; padding: 0; border-radius: 0; color: var(--on); font-size: 12px; font-weight: 600; text-shadow: 0 0 2px var(--halo), 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 6px var(--halo); }
+.lb.rg { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.lb.tw { font-size: 11px; font-weight: 500; opacity: 0; color: var(--soft); } .lb.tw.on { opacity: 1; }
+.lb.lf { font-size: 11px; font-weight: 500; color: var(--soft); } .lb.lf::before { display: none; }
+.lb.fd { color: var(--hut); font-size: 11.5px; } .lb.fd::before, #labels.flat .lb.fd::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: 1px; border-radius: 50%; clip-path: none; background: var(--hut); }
+.lb.sg::before { content: ""; display: inline-block; width: 8px; height: 7px; margin-right: 4px; vertical-align: 1px; background: var(--soft); }
 .lb.sg.peak::before, .lb.sg.glacier::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); } .lb.sg.pass::before { clip-path: polygon(0 0, 50% 60%, 100% 0, 100% 100%, 0 100%); }
-.lb.sg.view::before { border-radius: 50%; background: radial-gradient(circle, transparent 0 25%, currentColor 30%); } .lb.sg.sight::before { clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 36%); }
-.lb.sg.city, .lb.sg.town, .lb.sg.village, .lb.sg.hamlet { font-weight: 700; } .lb.sg.town, .lb.sg.city { font-size: 13px; } .lb.sg.hamlet { font-weight: 550; font-size: 10.5px; } .lb.sg.city::before, .lb.sg.town::before, .lb.sg.village::before, .lb.sg.hamlet::before { width: 5px; height: 5px; border-radius: 50%; vertical-align: 2px; }
-.lb.tr { color: #fff; background: var(--c); font-weight: 700; }
-#sheet .row i.d { width: 10px; height: 10px; margin-right: 8px; }
-.facts { margin: 8px 0 0; font-size: 14px; line-height: 1.45; } .facts dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 0; } .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; } .facts small { display: block; margin-top: 8px; color: var(--muted); font-size: 11.5px; } .facts small a { color: inherit; }
-/* the 2D map is paper-white in the dark theme too */
-.flat .lb.sg, .flat .lb.rg { color: #14181d; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 8px #fff; }
+.lb.sg.view::before, .lb.sg.sight::before { width: 7px; border-radius: 50%; } .lb.sg.view::before { background: none; box-shadow: inset 0 0 0 1.5px var(--soft); }
+.lb.sg.town, .lb.sg.city { font-size: 14px; } .lb.sg.village { font-size: 13px; } .lb.sg.hamlet { font-weight: 500; font-size: 11px; color: var(--soft); } .lb.sg.city::before, .lb.sg.town::before, .lb.sg.village::before, .lb.sg.hamlet::before { display: none; }
+.lb.tr { color: #fff; background: var(--c); font-weight: 600; padding: 3px 9px; border-radius: 10px; text-shadow: none; }
+.lb.pn { padding: 0 4px; min-width: 24px; height: 24px; line-height: 21px; border-radius: 12px; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; background: #cc2b2b; border: 1.5px solid #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); margin-top: 12px; color: #fff; text-shadow: none; }
+.lb.pn.novice { background: #1f8547; } .lb.pn.easy { background: #1766c4; } .lb.pn.advanced { background: #1c1c1e; } .lb.pn.freeride { background: #b8650f; }
+#sheet .row i.d { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; } #mapCard > div:has(.facts) { max-height: 52vh; overflow-y: auto; }
+/* the facts about a place: name left, value right */
+.facts { margin: 8px 0 0; font-size: 15px; line-height: 1.4; } .facts dl { display: grid; grid-template-columns: auto 1fr; margin: 6px 0 0; } .facts dt, .facts dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line, rgba(120, 120, 128, .24)); } .facts dt:last-of-type, .facts dd:last-of-type { border-bottom: 0; } .facts dd { color: var(--muted); text-align: right; padding-left: 16px; overflow-wrap: anywhere; } .facts dd a { color: inherit; } .facts small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .facts small a { color: inherit; }

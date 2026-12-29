@@ -111,25 +111,25 @@ void main() {
     } else if (vB.z > 2.5) { c = mix(vec3(.30, .40, .48), vec3(.75), step(.94, fract(u / 1.6))); glow = .5; }
   } else {
     float snow = vF < 2.5 ? vSnow : vF < 3.5 ? step(vA.z - 9., vL.y) * .0 + vSnow * .75 : 0.; vec3 bare = vRoof * (vF > 3.5 ? .55 : .9); vec3 white = vec3(1.); c = mix(bare, white, snow * (1. - paper));
-    if (paper > .5) { c = mix(vRoof, vec3(.62, .52, .45), .55); c *= vF < 2.5 ? (dot(w.xz, vec2(-.8, -.6)) > 0. ? 1.12 : .82) : .6; gl_FragColor = vec4(c, 1.); return; }
+    if (paper > .5) { c = mix(dark, lit, .5) * mix(vec3(.80, .79, .78), vec3(1.7), night); c *= vF < 2.5 ? (dot(w.xz, vec2(-.8, -.6)) > 0. ? 1.06 : .92) : .8; gl_FragColor = vec4(c, 1.); return; }
     if (vF < 2.5 && snow > .5) { float edge = smoothstep(vA.y + .15, vA.y + 1.2, abs(vL.z)); c = mix(c, vec3(.93, .95, .99), edge); }
   }
   c = shone(c, w); c = mix(c, vec3(1., .80, .46), glow * night); gl_FragColor = vec4(c, 1.);
 }`;
-/** a fir of three cones, one metre high */
+/** a slim fir, one metre high: branches in three tiers, every second one shorter and higher, so its edge is uneven as a real one's */
 function treeShape() {
-  const p = [], N = 6; for (const [y0, y1, r] of [[.08, .55, .235], [.34, .78, .18], [.60, 1, .12]]) for (let i = 0; i < N; i++) { const a = i / N * 6.2832, b = (i + 1) / N * 6.2832; p.push(Math.cos(a) * r, y0, Math.sin(a) * r, 0, y1, 0, Math.cos(b) * r, y0, Math.sin(b) * r); }
+  const p = [], N = 6; [[.05, .58, .165, 0], [.30, .80, .125, .5], [.56, 1, .08, .2]].forEach(([y0, y1, r, t]) => { const at = (i) => { const a = (i + t) / N * 6.2832, k = i % 2 ? .66 : 1; return [Math.cos(a) * r * k, y0 + (i % 2 ? .07 : 0), Math.sin(a) * r * k]; }; for (let i = 0; i < N; i++) p.push(...at(i), 0, y1, 0, ...at((i + 1) % N)); });
   return new T.BufferAttribute(new Float32Array(p), 3);
 }
-const TREE_V = `attribute vec4 at; uniform float grow; varying vec3 vN; varying float vY, vS; void main() { float s = floor(at.w) / 10., k = fract(at.w) * 6.2832; vec2 r = vec2(cos(k), sin(k)); vec3 q = vec3(position.x * r.x - position.z * r.y, position.y, position.x * r.y + position.z * r.x); vN = normalize(vec3(q.x, .12, q.z)); vY = position.y; vS = fract(at.w * 7.31); q *= s * grow; gl_Position = projectionMatrix * modelViewMatrix * vec4(at.xyz + q, 1.); }`;
-const TREE_F = `${COLOURS} uniform vec3 w0, w1; varying vec3 vN; varying float vY, vS; void main() { vec3 n = normalize(vN); float s = clamp(.5 + .5 * dot(n, normalize(vec3(-.7, .3, -.6))), 0., 1.); vec3 c = mix(w0, w1 * (.82 + .3 * vS), s * (.35 + .65 * vY)); float layer = smoothstep(.0, .5, fract(vY * 3.4 + .2)); c = mix(c, mix(dark, lit, .35 + .6 * s), .34 * layer * step(.25, vS)); gl_FragColor = vec4(c, 1.); }`;
+const TREE_V = `attribute vec4 at; uniform float grow; varying vec3 vN; varying float vY, vS; void main() { float s = floor(at.w) / 10., k = fract(at.w) * 6.2832; vec2 r = vec2(cos(k), sin(k)); vec3 q = vec3(position.x * r.x - position.z * r.y, position.y, position.x * r.y + position.z * r.x); vN = normalize(vec3(q.x, .12, q.z)); vY = position.y; vS = fract(at.w * 7.31); q *= s * grow; q.xz *= .8 + .45 * vS; gl_Position = projectionMatrix * modelViewMatrix * vec4(at.xyz + q, 1.); }`;
+const TREE_F = `${COLOURS} uniform vec3 w0, w1; varying vec3 vN; varying float vY, vS; void main() { vec3 n = normalize(vN); float s = clamp(.5 + .5 * dot(n, normalize(vec3(-.7, .3, -.6))), 0., 1.); vec3 c = mix(w0 * .74, mix(w0, w1, .55) * (.9 + .16 * vS), s * (.3 + .6 * vY)); c = mix(c, mix(dark, lit, .3 + .6 * s), .16 * smoothstep(.35, 1., vY) * vS); gl_FragColor = vec4(c, 1.); }`;
 const NUMBER_V = `attribute vec4 at, cell; uniform vec2 right; uniform float grow; varying vec2 u; varying float vK; void main() { u = cell.xy + (position.xy + .5) * cell.zw; vK = at.w; float h = (1.75 + at.w * .98) * grow; vec3 p = at.xyz + vec3(right.x, 0., right.y) * position.x * .94 * grow + vec3(0., h + position.y * .94 * grow, 0.); vec4 e = modelViewMatrix * vec4(p, 1.); e.xyz *= 1. - min(.02, .5 / max(1., -e.z)); gl_Position = projectionMatrix * e; }`;
 const NUMBER_F = `uniform sampler2D map; varying vec2 u; void main() { vec4 t = texture2D(map, u); if (t.a < .5) discard; gl_FragColor = vec4(t.rgb, 1.); }`;
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new T.BoxGeometry(w, h, d).translate(x, y, z);
 /** the lift stations, seen from the end of the line, which runs off along +x: {cabin, chair, drag}; the rope is 5 m up */
 function stations(merge, C) {
-  const steel = 0x6f7883, grey = 0xb9bfc6, white = 0xffffff, floor = 0x9aa1a9, shell = (r, l, h, flat) => { const g = new T.CylinderGeometry(r, r, l, 18, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, flat, 1); g.computeBoundingBox(); g.translate(0, h - g.boundingBox.min.y, 0); g.computeVertexNormals(); return g; };
+  const night = C.lift > 0x909090, steel = night ? 0x4c535c : 0x7d8691, grey = night ? 0x4a5058 : 0xb9bfc6, white = night ? 0x6d747d : 0xf6f8fa, floor = night ? 0x3b4046 : 0xb0b6bd, shell = (r, l, h, flat) => { const g = new T.CylinderGeometry(r, r, l, 18, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, flat, 1); g.computeBoundingBox(); g.translate(0, h - g.boundingBox.min.y, 0); g.computeVertexNormals(); return g; };
   const wheel = (y) => new T.CylinderGeometry(2.6, 2.6, .28, 20).translate(-1.5, y, 0);
   return {
     // a hall with glass sides, open towards the rope
@@ -139,10 +139,10 @@ function stations(merge, C) {
     drag: merge([[box(.6, 5.4, .6, 0, 2.6, 0), steel], [box(3.6, .5, .6, .8, 5.2, 0), steel], [new T.CylinderGeometry(1.4, 1.4, .22, 16).translate(1, 4.9, 0), steel], [box(2.6, 2.4, 2.2, -1.5, 1.1, 3.4), 0x8a6446], [box(3.1, .4, 2.7, -1.5, 2.5, 3.4), white]]),
   };
 }
-const cannonShape = (merge) => { const drum = new T.CylinderGeometry(.62, .5, 1.5, 12, 1, true).rotateZ(-Math.PI / 2).rotateZ(.5).translate(.1, 3.05, 0), back = new T.CylinderGeometry(.5, .5, .1, 12).rotateZ(-Math.PI / 2).rotateZ(.5).translate(-.5, 2.72, 0); return merge([[drum, 0xf2b705], [back, 0x30363d], [new T.CylinderGeometry(.13, .17, 2.7, 8).translate(0, 1.3, 0), 0x59616b], [box(1, .3, 1, 0, .1, 0), 0x59616b], [box(.5, .8, .4, -.35, 1.4, 0), 0xd8dce1]]); };
+const cannonShape = (merge) => { const drum = new T.CylinderGeometry(.62, .5, 1.5, 12, 1, true).rotateZ(-Math.PI / 2).rotateZ(.5).translate(.1, 3.05, 0), back = new T.CylinderGeometry(.5, .5, .1, 12).rotateZ(-Math.PI / 2).rotateZ(.5).translate(-.5, 2.72, 0); return merge([[drum, 0xe9ecef], [back, 0x4a525b], [new T.CylinderGeometry(.13, .17, 2.7, 8).translate(0, 1.3, 0), 0x59616b], [box(1, .3, 1, 0, .1, 0), 0x59616b], [box(.5, .8, .4, -.35, 1.4, 0), 0xd8dce1]]); };
 const shadeShape = (merge) => merge([[new T.CylinderGeometry(.04, .04, 2.5, 5).translate(0, 1.25, 0), 0xcfcfcf], [new T.ConeGeometry(1.7, .62, 8).translate(0, 2.55, 0), 0xffffff], [new T.CylinderGeometry(.55, .55, .08, 8).translate(.0, .78, 0), 0xa9794d]]);
 
-const PATCH = 8, STEP = 9, GROW = [1, 1.5, 2.2], CAP = 26000, SIGNS = 4200, GUNS = 2600, TREES = 6500;
+const PATCH = 8, STEP = 9, GROW = [1, 1.5, 2.2], CAP = 26000, SIGNS = 1500, GUNS = 1800, TREES = 6500;
 class Scenery {
   constructor(m) {
     this.m = m; const s = houseShape(), u = this.u = { lit: { value: new T.Vector3() }, dark: { value: new T.Vector3() }, w0: { value: new T.Vector3() }, w1: { value: new T.Vector3() }, paper: { value: 0 }, night: { value: m.light ? 0 : 1 } };
@@ -150,7 +150,7 @@ class Scenery {
     this.tp = treeShape(); this.trees = GROW.map((g) => new T.ShaderMaterial({ uniforms: Object.assign({ grow: { value: g } }, u), vertexShader: TREE_V, fragmentShader: TREE_F, side: T.DoubleSide }));
     this.cv = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 }); this.cells = new Map(); const t = this.atlas = new T.CanvasTexture(this.cv); t.flipY = false; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4; t.colorSpace = T.NoColorSpace;
     this.sign = new T.ShaderMaterial({ uniforms: { map: { value: t }, right: { value: new T.Vector2(1, 0) }, grow: { value: 1 } }, vertexShader: NUMBER_V, fragmentShader: NUMBER_F, side: T.DoubleSide }); this.pole = new T.MeshLambertMaterial({ color: 0x5d646e }); this.poleG = new T.CylinderGeometry(.045, .045, 1, 6).translate(0, .5, 0);
-    this.paint = new T.MeshLambertMaterial({ vertexColors: true }); this.frustum = new T.Frustum(); this.mx = new T.Matrix4(); this.count = 0; this.cap = CAP; this.slow = 0; this.eye = new T.Vector3(); this.tint();
+    this.paint = new T.MeshLambertMaterial({ vertexColors: true, color: m.light ? 0xffffff : 0x7c828a }); this.frustum = new T.Frustum(); this.mx = new T.Matrix4(); this.count = 0; this.cap = CAP; this.slow = 0; this.eye = new T.Vector3(); this.tint();
   }
   tint() { const C = this.m.pal(), u = this.u; u.lit.value.set(...C.lit); u.dark.value.set(...C.dark); u.w0.value.set(...C.wood[0]); u.w1.value.set(...C.wood[1]); u.paper.value = this.m.flat ? 1 : 0; this.flat = this.m.flat; }
   /** builds what belongs to a chunk: its houses, huts, signs and cannons */
@@ -183,7 +183,7 @@ class Scenery {
     }
     S.boxes = rows.map((r) => [r[0], -r[2], r[4], r[5], r[3]]);
     if (rows.length > huts) { const M = this.houses(rows.slice(huts), S); S.extra.push(M); S.group.add(M); }
-    if (decks.length) { const M = new T.InstancedMesh(this.shade || (this.shade = shadeShape(m.merge)), this.paint, decks.length), x = new T.Matrix4(), col = new T.Color(); decks.forEach(([a, b, d, s], n) => { M.setMatrixAt(n, x.makeTranslation(a, b, -d)); M.setColorAt(n, col.setRGB(...[[.86, .16, .16], [.98, .80, .22], [.95, .93, .86], [.16, .45, .34]][s * 4 | 0])); }); S.shades = M; S.dispose.push(M); S.group.add(M); M.frustumCulled = false; }
+    if (decks.length) { const M = new T.InstancedMesh(this.shade || (this.shade = shadeShape(m.merge)), this.paint, decks.length), x = new T.Matrix4(), col = new T.Color(); decks.forEach(([a, b, d, s], n) => { M.setMatrixAt(n, x.makeTranslation(a, b, -d)); M.setColorAt(n, col.setRGB(...[[.93, .91, .86], [.86, .83, .76], [.96, .95, .92], [.72, .72, .70]][s * 4 | 0])); }); S.shades = M; S.dispose.push(M); S.group.add(M); M.frustumCulled = false; }
     this.signs(c, S); this.guns(c, S);
     m.dirty = 2;
   }
@@ -194,8 +194,8 @@ class Scenery {
   }
   /** a slope's number (or the start of its name) on its colour, as a picture in the atlas: [u, v, width, height] */
   cell(t, d) {
-    const k = t + "/" + d; if (this.cells.has(k)) return this.cells.get(k); const n = this.cells.size; if (n >= 255) return null; const X = n % 16 * 64, Y = (n >> 4) * 64, x = this.cv.getContext("2d"), C = { novice: "#168a49", easy: "#0b66d0", intermediate: "#e0202a", advanced: "#101216", expert: "#101216", extreme: "#101216", freeride: "#e07800" }[d] || "#6b7480";
-    x.clearRect(X, Y, 64, 64); x.fillStyle = "#fff"; x.beginPath(); x.arc(X + 32, Y + 32, 31, 0, 7); x.fill(); x.fillStyle = C; x.beginPath(); x.arc(X + 32, Y + 32, 27, 0, 7); x.fill(); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; const s = t.length < 2 ? 38 : t.length < 3 ? 33 : t.length < 4 ? 24 : 18; x.font = `800 ${s}px system-ui, sans-serif`; x.fillText(t, X + 32, Y + 34);
+    const k = t + "/" + d; if (this.cells.has(k)) return this.cells.get(k); const n = this.cells.size; if (n >= 255) return null; const X = n % 16 * 64, Y = (n >> 4) * 64, x = this.cv.getContext("2d"), C = { novice: "#1f8547", easy: "#1766c4", intermediate: "#cc2b2b", advanced: "#1c1c1e", expert: "#1c1c1e", extreme: "#1c1c1e", freeride: "#b8650f" }[d] || "#6b7480";
+    x.clearRect(X, Y, 64, 64); x.fillStyle = "#fff"; x.beginPath(); x.arc(X + 32, Y + 32, 31, 0, 7); x.fill(); x.fillStyle = C; x.beginPath(); x.arc(X + 32, Y + 32, 28, 0, 7); x.fill(); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle"; const s = t.length < 2 ? 38 : t.length < 3 ? 33 : t.length < 4 ? 24 : 18; x.font = `700 ${s}px system-ui, sans-serif`; x.fillText(t, X + 32, Y + 34);
     this.atlas.needsUpdate = true; const r = [X / 1024, (Y + 64) / 1024, 64 / 1024, -64 / 1024]; this.cells.set(k, r); return r;
   }
   signs(c, S) {
@@ -223,7 +223,8 @@ class Scenery {
   /** the trees of one patch (a 64th of a chunk), every tree at its own place whatever the level; coarser levels leave three of four out */
   patch(c, t, px, py, lv) {
     const G = Ground.LV[2], w = G.b * 111194.93 * Math.cos(c.lat * RAD), h = G.a * 111194.93, S = c.scn, W = Ground.N + 1, mask = S.mask || (S.mask = this.maskOf(c)), nx = Math.round(w / PATCH / STEP), ny = Math.round(h / PATCH / STEP), k = 1 << lv, out = [], real = t.real, tint = [0, 0, 0]; let lo = 1e9, hi = -1e9;
-    for (let j = 0; j < ny; j += k) for (let i = 0; i < nx; i += k) {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (k > 1 && dice(px * nx + i + 5 + c.j * 613, py * ny + j + 3 + c.i * 419) * k * k > 1) continue;                              // by chance, so that they stand in no rows
       const a = (px * nx + i) * 1 + c.j * 613, b = (py * ny + j) + c.i * 419, r = dice(a, b), u = (px + (i + dice(a, b + 7919)) / nx) / PATCH, v = (py + (j + dice(a + 7919, b)) / ny) / PATCH, wood = t.d[(Math.round(v * Ground.N) * W + Math.round(u * Ground.N)) * 4 + 3] / 255;
       if (r > (real ? wood * 1.25 - .18 : wood * .62) || mask[Math.min(511, v * 512 | 0) * 512 + Math.min(511, u * 512 | 0)]) continue;
       const x = (u - .5) * w, y = (.5 - v) * h, g = c.h(x, y), s = 11 + 11 * dice(a + 31, b + 17), hh = g > 1900 ? s * .72 : s; out.push(x, g - .4, -y, Math.round(hh * 10) + dice(b, a) * .96); lo = Math.min(lo, g); hi = Math.max(hi, g);
@@ -259,7 +260,7 @@ class Scenery {
     const todo = [...m.near.values()].find((c) => c.group.visible && !c.scn); if (todo) this.build(todo); this.busy = !!todo || this.waiting;
     this.frustum.setFromProjectionMatrix(this.mx.multiplyMatrices(m.cam.projectionMatrix, m.cam.matrixWorldInverse));
     if (now - (this.at || 0) > 120 || this.waiting) { this.at = now; this.forest(now, eye, d); }
-    const g = Math.max(3, Math.min(24, d / 85)), e = m.cam.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1; this.sign.uniforms.right.value.set(e[0] / l, e[2] / l); this.sign.uniforms.grow.value = g; let x = null;
+    const g = Math.max(1.6, Math.min(9, d / 150)), e = m.cam.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1; this.sign.uniforms.right.value.set(e[0] / l, e[2] / l); this.sign.uniforms.grow.value = g; let x = null;
     for (const c of m.near.values()) { const S = c.scn; if (!S || !c.group.visible) continue; const all = !(m.hide && m.hide.has("house")); if (S.group.userData.all !== all) { S.group.userData.all = all; for (const o of S.extra || []) o.visible = all; }
       if (S.sign) { S.sign.visible = all && !m.flat && d < SIGNS; if (S.sign.visible && Math.abs(S.grown / g - 1) > .03) { S.grown = g; x = x || new T.Matrix4(); S.poles.forEach((p, n) => S.pole.setMatrixAt(n, x.makeScale(g, (1.45 + p[3] * .98) * g, g).setPosition(p[0], p[1], p[2]))); S.pole.instanceMatrix.needsUpdate = true; } }
       if (S.guns) S.guns.visible = all && !m.flat && d < GUNS; if (S.shades) S.shades.visible = !m.flat && d < GUNS; }
