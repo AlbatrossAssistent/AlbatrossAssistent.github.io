@@ -38,7 +38,7 @@ import kotlin.math.abs
 /** The pages in assets/, served under an address that never leaves the phone. They can't open anything else. */
 object Pages {
     const val HOST = "appassets.androidplatform.net"
-    private val FILES = setOf("index.html", "view.html", "app.css", "app.js", "ai.js", "map.js", "view.js", "catalog.js", "ready.js", "de.js", "de-lines.js")
+    private val FILES = setOf("index.html", "view.html", "app.css", "calm.css", "app.js", "ai.js", "map.js", "view.js", "catalog.js", "ready.js", "de.js", "de-lines.js")
     fun client(c: Context) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
             if (r.url.host == HOST) return false
@@ -53,6 +53,8 @@ object Pages {
             return WebResourceResponse(when (f.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), c.assets.open(f))
         }
     }
+    /** the app's own pages: light or dark as chosen in its settings, otherwise as the phone. Pop-ups and screens always go by the phone */
+    fun appLight(c: Context) = when (Store.db.optString("theme")) { "light" -> true; "dark" -> false; else -> light(c) }
     fun light(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
     @SuppressLint("SetJavaScriptEnabled") fun web(c: Context, bg: Int) = WebView(c).apply { setBackgroundColor(bg); settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; isVerticalScrollBarEnabled = false; overScrollMode = WebView.OVER_SCROLL_NEVER; isHapticFeedbackEnabled = false; webViewClient = client(c.applicationContext) }
 }

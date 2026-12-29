@@ -201,7 +201,7 @@ function aiHelp(o = {}) {
   /** takes the proposal over; what was there before stays in m.back */
   function use(m) {
     const p = m.plan, f = p.flow, d = p.screen, k = f ? "flow" : "screen"; let to = kind === k ? now : null; m.back = { subs: [], added: [], kind: k };
-    if (!to) { to = f ? { id: newId(), color: COLORS[db.flows.length % COLORS.length], on: !(f.when || []).length, when: [], only: [], ...copy(f) } : { id: newId(), ...copy(d) }; m.back.fresh = to.id; (f ? db.flows : db.screens).push(to); if (!now) { now = to; kind = k; } }
+    if (!to) { to = f ? { id: newId(), color: COLORS[db.flows.length % COLORS.length], on: !(f.when || []).length, when: [], only: [], ...copy(f) } : { id: newId(), ...copy(d) }; m.back.fresh = to.id; if (f) for (const x of [f, ...p.subs]) Cat.walk(x.steps, Cat.calm); if (f) to.steps = copy(f.steps); (f ? db.flows : db.screens).push(to); if (!now) { now = to; kind = k; } }
     else { m.back.json = JSON.stringify(to); if (f) M.remember(to.id, m.back.json); const next = { ...copy(to), ...copy(f || d) }; if (f && !to.sub && (f.when || []).length) next.on = false; change(next); }
     m.back.id = to.id; for (const x of p.subs) { const had = by(db.flows, x.id); if (had) { m.back.subs.push(copy(had)); M.remember(had.id, JSON.stringify(had)); had.steps = copy(x.steps); } else { m.back.added.push(x.id); db.flows.push({ id: x.id, sub: true, of: to.id, on: true, name: x.name, icon: "▫️", color: to.color && f ? to.color : COLORS[9], when: [], steps: copy(x.steps) }); } }
     save(); toast(f && (f.when || []).length ? T("Taken over, switched off. Look at every step, then switch it on.") : T("Taken over")); draw();

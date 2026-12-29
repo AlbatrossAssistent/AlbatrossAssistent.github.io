@@ -22,15 +22,19 @@ import java.security.SecureRandom
 open class MainActivity : Activity() {
     private lateinit var web: WebView
     protected open val hash = ""
+    @Volatile private var bottom = 0                                                   // the height of the gesture area, in the page's pixels
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val light = Pages.light(this); val bg = if (light) Color.WHITE else Color.BLACK
-        window.decorView.setBackgroundColor(bg); @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg }
+        val light = Pages.appLight(this); val bg = if (light) 0xFFF2F2F7.toInt() else Color.BLACK
+        window.decorView.setBackgroundColor(bg); @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else bg }; if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         web = Pages.web(this, bg); web.addJavascriptInterface(Bridge(), "M"); setContentView(web, ViewGroup.LayoutParams(-1, -1))
-        if (Build.VERSION.SDK_INT >= 30) { web.setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                (web.layoutParams as ViewGroup.MarginLayoutParams).let { if (it.topMargin != s.top || it.bottomMargin != s.bottom || it.leftMargin != s.left || it.rightMargin != s.right) { it.setMargins(s.left, s.top, s.right, s.bottom); web.layoutParams = it } }; WindowInsets.CONSUMED }
+        if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); web.setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                // the page goes down to the edge and keeps the gesture area free itself; only a keyboard makes it shorter
+                val typing = i.getInsets(WindowInsets.Type.ime()).bottom > i.getInsets(WindowInsets.Type.systemBars()).bottom; val under = if (typing) s.bottom else 0; bottom = if (typing) 0 else (s.bottom / resources.displayMetrics.density).toInt(); js("sab($bottom)")
+                (web.layoutParams as ViewGroup.MarginLayoutParams).let { if (it.topMargin != s.top || it.bottomMargin != under || it.leftMargin != s.left || it.rightMargin != s.right) { it.setMargins(s.left, s.top, s.right, under); web.layoutParams = it } }; WindowInsets.CONSUMED }
             window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24) } else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (light) 0x2010 else 0 }
+        web.post { web.requestApplyInsets() }                                         // a window that is made anew is not told its sizes by itself
         web.loadUrl("https://${Pages.HOST}/index.html?theme=${if (light) "light" else "dark"}$hash")
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
     }
@@ -60,6 +64,12 @@ open class MainActivity : Activity() {
     inner class Bridge {
         private val c: Context get() = applicationContext
         @JavascriptInterface fun db(): String = Store.db.toString()
+        @JavascriptInterface fun bottom(): Int = bottom
+        /** light or dark was chosen: the open window takes the colours */
+        @JavascriptInterface fun theme() = runOnUiThread { val light = Pages.appLight(this@MainActivity); val bg = if (light) 0xFFF2F2F7.toInt() else Color.BLACK
+            window.decorView.setBackgroundColor(bg); web.setBackgroundColor(bg); @Suppress("DEPRECATION") run { window.statusBarColor = bg; if (Build.VERSION.SDK_INT < 30) window.navigationBarColor = bg }
+            if (Build.VERSION.SDK_INT >= 30) window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24) else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = if (light) 0x2010 else 0 }
+            js("document.documentElement.classList.toggle('light',$light);accent()") }
         @JavascriptInterface fun save(j: String): String = try { Engine.save(j); "" } catch (e: Exception) { e.message ?: "couldn't save" }
         @JavascriptInterface fun run(id: String) { Engine.start(id, "by hand") }
         @JavascriptInterface fun stop(id: String) { Engine.stop(id) }

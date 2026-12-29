@@ -69,6 +69,15 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | lists and editors are no longer built anew while something runs; they stay where they were scrolled to |
 | No | a chat that is muted or open on the screen gives no notification; Android 15 hides texts and numbers that look like a one-time code (the caller then counts as unknown); declined and missed calls look the same |
 
+### Calm look (1.11.0)
+The app's own pages follow C:/Burrow/Design/RULES.md (styles in calm.css; app.css stays the look of the user's pop-ups and screens).
+- Three pages: Shortcuts (list, search, switches, "Edit" for menus, folders, tiles and the pause), Activity (now, what ran, glucose, places, variables, files, live values) and Looks (screens, pop-ups, the app). Settings open from every page.
+- Shortcuts without a folder are grouped by what starts them. A tap opens a shortcut; the switch turns its trigger on or off; one without a trigger has a play button. As tiles a tap runs it.
+- Editing has Cancel (puts everything back, asks first) and Done. Up to six steps show their settings as rows. A trigger, condition or step is removed on its own page.
+- Light, dark or as the phone; an own colour for links and buttons.
+- New pop-ups and screens start with the "Calm" look. What was made before is not touched; the colourful templates are still there.
+- test/shortcuts-page.js tries the pages in Chrome with a made-up phone, also in German and on a very small phone.
+
 ## Building and trying
 | | |
 |---|---|
