@@ -21,7 +21,7 @@ class TravelTest {
     private fun line(t: Double, la: Double, h: Double, v: Double) = String.format(java.util.Locale.US, "%.1f,%.6f,10.3,%.1f,%.2f,5,%.1f", t, la, h, v, h)
 
     @Test fun theSameStretchesAsThePage() {
-        assertTrue(slopes.knowsRoads); assertEquals(4, slopes.roads.size)
+        assertTrue(slopes.knowsRoads); assertEquals(5, slopes.roads.size)
         for (t in tracks()) {
             val b = book(); b.again(t.getString("text")); val want = t.getJSONArray("spans"); val n = t.getString("name"); assertEquals(n, want.length(), b.spans.size)
             b.spans.forEachIndexed { i, s -> val w = want.getJSONArray(i); assertEquals("$n from", w.getDouble(0), s.a, 1.5); assertEquals("$n to", w.getDouble(1), s.b, 1.5); assertEquals(n, w.getInt(2) == 1, s.sure) }

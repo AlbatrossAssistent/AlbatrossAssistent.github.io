@@ -66,6 +66,11 @@ function make(near, motion) {
     return (e = o);
   }
   const mean = (a, b) => { let s = 0, m = 0, on = 0; const o = weigh(); for (let k = 0; k < T.length; k++) if (T[k] >= a && T[k] <= b && V[k] >= 1.5) { s += o[k]; m++; if (o[k] > 0) on += o[k]; } return { mean: m ? s / m : 0, sum: s, plus: on, n: m }; };
+  /** one gets in and out standing: a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
+  function edge(o, k, by) {
+    for (let i = k, p = k + by; p >= 0 && p < T.length && Math.abs(T[p] - T[k]) <= 60 && Math.abs(T[p] - T[i]) <= 15; i = p, p += by) { if (V[p] < 1.5) return i; if (o[p] <= -.8) return k; }
+    return k;
+  }
   /** the stretches in a vehicle: [{a, b, sure}], seconds; open: the last one still goes on */
   function spans() {
     if (bin && bin.n && last && last.t - bin.from >= STEP - 1.5) close(); const o = weigh(), n = T.length, back = [new Uint8Array(n), new Uint8Array(n)]; let c = [0, 2];
@@ -77,8 +82,9 @@ function make(near, motion) {
     for (let k = n - 1; k >= 0; k--) { const p = back[s][k]; if (p !== s || k === 0) { if (s === 1) { const from = p === 1 ? 0 : k; out.unshift({ i: from, j: to }); } to = k - 1; s = p; } }
     return out.map((q) => {
       while (q.i < q.j && V[q.i] < 1.5) q.i++; const open = q.j === n - 1; while (q.j > q.i && V[q.j] < 1.5) q.j--; const a = T[q.i] - STEP / 2, b = T[q.j] + STEP / 2, m = mean(a, b);
-      return { a, b, sure: m.sum >= 2 * COST && m.mean >= .6, open, far: S[q.j] - S[q.i] };
-    }).filter((q) => q.b - q.a >= 40 && q.far >= 200);
+      const [i, j] = [edge(o, q.i, -1), open ? q.j : edge(o, q.j, 1)];
+      return { a: T[i] - STEP / 2, b: T[j] + STEP / 2, sure: m.sum >= 2 * COST && m.mean >= .6, open, far: S[q.j] - S[q.i], long: b - a };
+    }).filter((q) => q.long >= 40 && q.far >= 200).map(({ long, ...q }) => q);
   }
   /** is it clear that this stretch was skied? */
   const skied = (a, b) => { const m = mean(a, b); return !(near && (near.slopes || near.roads)) ? m.plus < 6 : m.mean < -.25 || m.plus < 2; };

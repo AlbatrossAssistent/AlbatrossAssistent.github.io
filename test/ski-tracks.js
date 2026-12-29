@@ -16,11 +16,12 @@ const besidePass = pass.filter((_, i) => i % 11 === 5).map((p) => [p[0] + 12, p[
 const flat = W((d) => [-2900 + d * .55, 1500 - d * .6, 1500 - d * .055], 0, 3600, 60), lane = flat.map((p) => [p[0] + 34, p[1] + 26, p[2]]);   // a long flat run, 5.5 %, a road 43 m beside it
 const cross = W((x) => [x, 1200 + 40 * Math.sin(x / 300), 1950 - (x + 900) * .03], -900, 900, 30);                       // a traverse
 const ice = W((d) => [4200 + 250 * Math.sin(d / 900), 2600 - d, 2900 - d * .15], 0, 2600, 40);                          // a glacier without any slope on the map
+const home = [[-6000, 1500, 1560], [-6040, 900, 1420], [-6000, 300, 1290]], exit = [[-6000, 300, 1290], [-5850, 296, 1288], [-4000, 250, 1270]];   // a slope down to a road, that goes on beside it for 150 m
 const xy = (l) => l.map((p) => [p[0], p[1]]), deg = (l) => { const out = []; let a = 0, b = 0; for (const p of l) { const [la, lo] = P.ll(p[0], p[1]), y = Math.round(la * 1e5), x = Math.round(lo * 1e5); out.push(y - a, x - b); a = y; b = x; } return out; };
 const map = {
   l: [[1, "gondola", "Gipfelbahn", 8, "Musterberg", deg([[0, -1500], [0, 1500]])], [2, "drag_lift", "Talwiese", 1, "Musterberg", deg([[-700, -1560], [-100, -1560]])]],
-  r: [[10, "Talabfahrt", "", "easy", 0, deg(down)], [11, "Talwiese", "", "novice", 0, deg(meadow)], [12, "Skiweg", "", "easy", 0, deg(flat)], [13, "Querung", "", "easy", 0, deg(cross)], [14, "Passhang", "", "intermediate", 0, deg(besidePass)]],
-  t: [[1, deg(valley)], [1, deg(pass)], [1, deg(lane)], [2, deg(rail)]],
+  r: [[10, "Talabfahrt", "", "easy", 0, deg(down)], [11, "Talwiese", "", "novice", 0, deg(meadow)], [12, "Skiweg", "", "easy", 0, deg(flat)], [13, "Querung", "", "easy", 0, deg(cross)], [14, "Passhang", "", "intermediate", 0, deg(besidePass)], [15, "Zubringer", "", "easy", 0, deg([...home, exit[1]])]],
+  t: [[1, deg(valley)], [1, deg(pass)], [1, deg(lane)], [2, deg(rail)], [1, deg(exit)]],
 };
 function phone(seed, t0) {
   let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), g = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7;
@@ -52,6 +53,7 @@ const TRACKS = {
   "glacier": ["s", (p) => p.go(ice, ski(13), 10)],
   "slope across the pass road": ["s", (p) => p.go(besidePass, ski(13), 7)],
   "flat slope beside the valley road": ["s", (p) => p.go(part(meadow, 0, .5).map((q, i) => [q[0], q[1], 1040 - i * 65 * .05]), ski(7), 4)],
+  "run to a road, off by car": ["run car", (p) => { p.go(home, ski(13), 8); p.stand(home[2], 20); p.go(exit, () => 16); }],
   "lift, run, bus, lift, run": ["lift run rest car lift run", (p) => { p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(15), 8); p.stand(down[4], 60); p.go([down[4], valley[45]], () => 1.3); p.stand(valley[45], 200); p.go(part(valley, .5, 1), bus(13, 800)); p.stand(valley[90], 60); p.go(back(part(valley, .5, 1)), bus(13, 800)); p.stand(valley[45], 30); p.go([valley[45], rise[0]], () => 1.3); p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(13), 8); }],
 };
 /** the same tracks with the motion sensors (made up, test/ski-motion.js) in the pocket: [kind of signal, track, does the phone have a gyroscope] */

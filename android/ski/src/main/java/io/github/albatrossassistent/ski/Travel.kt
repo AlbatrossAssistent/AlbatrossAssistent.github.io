@@ -95,7 +95,13 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
         var i = from; var j = to; while (i < j && q[i].v < 1.5) i++; while (j > i && q[j].v < 1.5) j--
         val a = q[i].t - STEP / 2; val b = q[j].t + STEP / 2; if (b - a < 40 || q[j].s - q[i].s < 200) return null
         var s = 0.0; var m = 0; for (k in i..j) if (q[k].v >= 1.5) { s += o[k]; m++ }
-        return Span(a, b, s >= 2 * COST && s / max(1, m) >= .6, to == n - 1)
+        val open = to == n - 1; return Span(q[edge(o, i, -1)].t - STEP / 2, q[if (open) j else edge(o, j, 1)].t + STEP / 2, s >= 2 * COST && s / max(1, m) >= .6, open)
+    }
+    /** one gets in and out standing: a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
+    private fun edge(o: DoubleArray, k: Int, by: Int): Int {
+        var i = k; var p = k + by
+        while (p in q.indices && abs(q[p].t - q[k].t) <= 60 && abs(q[p].t - q[i].t) <= 15) { if (q[p].v < 1.5) return i; if (o[p] <= -.8) return k; i = p; p += by }
+        return k
     }
     companion object {
         private const val STEP = 5.0; private const val COST = 8.0; private const val KY = 111195.0; private const val G2 = 19.62
