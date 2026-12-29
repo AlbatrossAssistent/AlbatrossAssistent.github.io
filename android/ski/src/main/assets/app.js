@@ -30,7 +30,7 @@ const IC = {
 const piste = (n) => (/^\d+[a-z]?$/i.test(n) ? "Slope " + n : n);
 
 // ---------- the map's data: on the phone (World.kt), or piece by piece over the internet ----------
-const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, land: 25, europe: 91, lifts: 14 };
+const world = () => U.st.world || {}, pack = (k) => world()[k] || {}, MB = { alps: 49, land: 25, europe: 91, lifts: 13 };
 const cache = new Map(); let cacheOf = "";
 /** the piece's address: Europe's, or for a recorded day elsewhere the old ones of the whole world */
 const pieceAt = (n) => { const [i, j] = n.split("_").map((v) => (+v + .5) / 2); return (Area.europe(i, j) ? "net/piece/" : "net/world/") + n; };

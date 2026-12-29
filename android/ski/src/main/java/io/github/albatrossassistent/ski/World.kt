@@ -38,8 +38,14 @@ class Pack(private val name: String, private val url: String, private val most: 
         val n = r.readInt(); if (n <= 0 || n > 5_000_000 || n > r.length()) throw IOException("the file is damaged")
         parse(ByteArray(n).also { r.readFully(it) }, n)
     }
-    @Synchronized private fun open(c: Context): Table? { if (!looked) { looked = true; table = file(c).takeIf { it.exists() }?.let { f -> runCatching { read(f) }.getOrNull() } }; return table }
-    fun here(c: Context) = file(c).exists()
+    @Synchronized private fun open(c: Context): Table? { if (!looked) { looked = true; table = whole(file(c)) }; return table }
+    /** a file that is all there. One cut short (the phone went off before all of it was written) goes, so that it is downloaded again */
+    private fun whole(f: File): Table? {
+        if (!f.exists()) return null
+        val t = runCatching { read(f) }.getOrNull(); if (t != null && f.length() >= t.from + (t.files.values.maxOfOrNull { it.first + it.second } ?: 0L) + 32) return t
+        f.delete(); return null
+    }
+    fun here(c: Context) = open(c) != null
     fun at(c: Context) = open(c)?.at ?: ""
     fun json(c: Context): JSONObject = JSONObject().put("here", here(c)).put("bytes", file(c).length()).put("part", part(c).length()).put("busy", busy).put("progress", progress).put("note", note)
 
@@ -88,7 +94,7 @@ class Pack(private val name: String, private val url: String, private val most: 
             val code = h.responseCode; if (code == 200) got = 0 else if (code == 416) { tmp.delete(); throw IOException("the download was cut off") } else if (code != 206) throw IOException("the server answered $code")
             val total = got + h.contentLengthLong; if (total > most) throw IOException("it is too large"); if (total - got > dir(c).usableSpace - 50_000_000) throw IOException("there isn't enough space on the phone")
             progress = if (total > 0) (got * 100 / total).toInt() else 0
-            h.inputStream.use { i -> FileOutputStream(tmp, got > 0).use { o -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; got += n; if (got > most) throw IOException("it is too large"); o.write(b, 0, n); if (total > 0) progress = (got * 100 / total).toInt() } } }
+            h.inputStream.use { i -> FileOutputStream(tmp, got > 0).use { o -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; got += n; if (got > most) throw IOException("it is too large"); o.write(b, 0, n); if (total > 0) progress = (got * 100 / total).toInt() }; o.fd.sync() } }
             if (got < total) throw IOException("the download was cut off")
             // complete and undamaged, or the old one stays
             val sha = MessageDigest.getInstance("SHA-256"); var left = got - 32; val end = ByteArray(32); if (left < 100) { tmp.delete(); throw IOException("the file is damaged") }

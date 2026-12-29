@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-29.3";
+const APP_VERSION = "2026-12-29.4";
 const WHATS_NEW = [
+  ["2026-12-29.4", ["Moonbase Ski 1.19: a detailed map of the Alps and all of Europe. Real forests, lakes, houses and huts, trees, slope signs and snow cannons, in 3D and 2D. Peaks, viewpoints, sights, villages and known tours like the Sellaronda, each with a page and a way there"]],
   ["2026-12-29.3", ["Moonbase Shortcuts 1.10: scrolling no longer stutters or jumps back. New triggers for calls and messages, by person, number, app or words. Reading aloud with a voice of your choice, also only with headphones, and never into an alarm. Pop-ups and screens have ten looks to start from, pictures, gradients, sizes and places, with a preview"]],
   ["2026-12-29.2", ["New button sounds: small clicks and knocks instead of notes, a little different each time. Choose Click, Wood or Soft in Settings → Appearance → Sounds and feedback", "Moonbase Ski 1.17.1 and Moonbase Shortcuts 1.9.1: the same new button sounds, and pistes are now called slopes"]],
   ["2026-12-29.1", ["Moonbase Shortcuts 1.9: screens, pop-ups and the live chip move, colours follow your values, folders fold and the app is more colourful, with small sounds. New triggers, such as an alarm that rings, is stopped or put off. The AI answers sooner, can read more when you allow it, and keeps earlier talks. More values from Gluco arrive, and a page says why one is empty"]],
