@@ -39,7 +39,7 @@ object Live {
         val tag = "n:" + run.str(s, "id").ifBlank { name }; val text = run.str(s, "text")
         val b = Notification.Builder(c, channel(c, s.optString("how", "normal"))).setSmallIcon(R.drawable.ic_stat).setContentTitle(run.str(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setShowWhen(true).setOngoing(s.optBoolean("stay")).setAutoCancel(!s.optBoolean("stay")).buttons(c, s, run, tag)
-        colour(s.optString("color"))?.let { b.setColor(it) }
+        colour(Rules.pick(s.optJSONArray("rules"), run::fill)?.first?.ifEmpty { null } ?: s.optString("color"))?.let { b.setColor(it) }
         nm(c).notify(tag, 5, b.build())
     }
     fun off(c: Context, id: String) = nm(c).cancel("n:$id", 5)
@@ -51,7 +51,7 @@ object Live {
         val b = Notification.Builder(c, channel(c, "chip")).setContentTitle(run.str(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC).buttons(c, s, run, tag)
         // without Live Updates the short text itself becomes the little picture in the status bar
         b.setSmallIcon(if (!live && short.isNotBlank() && short.length <= 4) icon(short) else Icon.createWithResource(c, R.drawable.ic_stat))
-        colour(s.optString("color"))?.let { b.setColor(it) }
+        val rule = Rules.pick(s.optJSONArray("rules"), run::fill); val color = rule?.first?.ifEmpty { null } ?: s.optString("color"); colour(color)?.let { b.setColor(it) }; val face = s.optString("icon"); if (face.isNotEmpty()) b.setLargeIcon(icon(face))
         val p = run.str(s, "progress").let { if (it.isBlank()) null else Text.num(it) }; if (p != null) b.setProgress(100, p.toInt().coerceIn(0, 100), false)
         when (s.optString("clock")) { "down" -> if (secs > 0) b.setShowWhen(true).setWhen(System.currentTimeMillis() + (secs * 1000).toLong()).setUsesChronometer(true).setChronometerCountDown(true); "up" -> b.setShowWhen(true).setWhen(System.currentTimeMillis()).setUsesChronometer(true); else -> b.setShowWhen(false) }
         if (secs > 0) b.setTimeoutAfter((secs * 1000).toLong())
@@ -59,8 +59,11 @@ object Live {
             if (short.isNotBlank()) runCatching { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, short) }
             runCatching { b.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true) }
         }
-        nm(c).notify(tag, 6, b.build())
-        val f = s.optString("float", "auto"); if (f == "always" || (f == "auto" && !live && Allow.has(c, "overlay"))) Pop.pill(c, id, short.ifBlank { text }.ifBlank { run.str(s, "title") }, s.optString("color"), s.optString("tap"), secs, Phone.hand(s.optString("tap"), run))
+        val fresh = nm(c).activeNotifications.none { it.tag == tag }; nm(c).notify(tag, 6, b.build())
+        val f = s.optString("float", "auto"); if (f == "always" || (f == "auto" && !live && Allow.has(c, "overlay"))) {
+            val big = run.str(s, "title"); val main = short.ifBlank { big }.ifBlank { text }; val btn = Run.list(s.optJSONArray("buttons")).map { run.str(it, "text") to it.optString("flow") }.filter { it.first.isNotBlank() }
+            Pop.pill(c, id, Chip(main, listOf(big, text).filter { it.isNotBlank() && it != main }.joinToString("\n"), face, color, s.optString("skin", "solid"), p, s.optString("clock", "none"), secs, btn, s.optString("tap"), Phone.hand(s.optString("tap"), run) + btn.fold(emptyMap()) { m, b -> m + Phone.hand(b.second, run) }, rule?.second?.ifEmpty { null } ?: s.optString("fx"))) }
+        if (fresh) Tones.ui(c, s.optString("snd"))
     }
     fun chipOff(c: Context, id: String) { nm(c).cancel("c:$id", 6); Pop.pillOff(id) }
 

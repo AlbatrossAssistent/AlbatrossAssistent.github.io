@@ -41,6 +41,10 @@ object Store {
     private fun read(n: String): JSONObject = try { JSONObject(String(AtomicFile(File(dir, n)).readFully())) } catch (_: Exception) { JSONObject() }
     private fun write(n: String, s: String) = io.execute { val f = AtomicFile(File(dir, n)); try { val o = f.startWrite(); try { o.write(s.toByteArray()); f.finishWrite(o) } catch (e: Exception) { f.failWrite(o) } } catch (_: Exception) {} }
 
+    fun chats(): String = synchronized(this) { talks ?: read("chats.json").toString().also { talks = it } }
+    fun keepChats(j: String) = synchronized(this) { talks = j; write("chats.json", j) }
+    private var talks: String? = null
+
     fun save(json: String) { db = whole(JSONObject(json)); write("db.json", db.toString()); tidy(); backup() }
     fun flows() = Run.list(db.optJSONArray("flows"))
     fun flow(id: String) = flows().firstOrNull { it.optString("id") == id }
@@ -123,6 +127,7 @@ object Engine {
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
         "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
         "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },
+        "alarm" to { e -> when (e["on"]) { "ring" -> if (e["kind"] == "clock") "alarm clock rings" else "an alarm sounds"; "snooze" -> "alarm put off"; "set" -> "alarm set or changed"; else -> "alarm stopped" } }, "value" to { e -> "value ${e["value"]}" }, "first" to { _ -> "first unlock" }, "vol" to { e -> "volume ${e["to"]} %" }, "heat" to { e -> "battery ${e["to"]} °C" }, "zone" to { e -> "time zone ${e["zone"]}" }, "notifgone" to { e -> "notification gone from " + Phone.appName(e["app"] ?: "") },
         "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "state" to { e -> "${States.said(e["what"] ?: "")} ${e["on"]}" }, "loop" to { _ -> "pump and preview" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" }, "ski" to { e -> "Moonbase Ski: " + when (e["on"]) { "start" -> "day begun"; "end" -> "day finished"; "break" -> "break"; "goon" -> "going on"; "run" -> "run ${e["runs"]}"; "lift" -> "lift ${e["lifts"]}"; "still" -> "${e["to"]} min standing still"; "lifton" -> "on the lift ${e["name"]}"; "liftoff" -> "off the lift ${e["name"]}"; "pisteon" -> "on the piste ${e["name"]}"; "pisteoff" -> "off the piste ${e["name"]}"; "hut" -> "at ${e["name"]}"; "hutoff" -> "left ${e["name"]}"; "queue" -> "${e["to"]} min at ${e["name"]}"; "summit" -> "top of ${e["name"]}"; "newpiste" -> "new piste ${e["name"]}"; "fast" -> "${e["to"]} on a run"; "clock" -> "${e["down"]} min down"; "fall" -> "a sudden stop"; else -> "${e["on"]} ${e["to"]}" } })
 
     fun start(id: String, via: String, vars: Map<String, String> = emptyMap()): Boolean { val f = Store.flow(id) ?: return false; start(f, via, vars, false); return true }
@@ -137,13 +142,20 @@ object Engine {
             if (running.putIfAbsent(id, run) != null) return@execute                    // it is running already
             val lock = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "shortcuts:run").apply { setReferenceCounted(false); acquire(10 * 60_000L) }
             later.postDelayed({ if (running[id] === run) Watcher.sync(app) }, 2000)      // a longer one: Android must not end the app meanwhile
-            try { run.go(); Store.note(name, via, true, "") }
-            catch (_: Stopped) { Store.note(name, via, true, "Stopped") }
-            catch (e: Throwable) { Store.note(name, via, false, e.message ?: e.javaClass.simpleName); if (visible > 0 || !auto) Phone.show("$name: ${Lang.t(e.message ?: "")}") }
+            // outside the app nobody would see that something begins, or that it went wrong
+            val tell = !auto && via != "screen" && Store.db.optString("feedback") != "off"; val chip = "run:$id"; var told = false; val face = f.optString("icon", "⚡"); fun over() = tell && visible == 0
+            val say = Runnable { if (running[id] === run && over()) { told = true; Pop.pill(app, chip, Chip(name, icon = face, color = f.optString("color"), progress = -1.0)) } }; if (tell) later.postDelayed(say, 350)
+            fun end(good: Boolean) { later.removeCallbacks(say); if (tell && visible > 0) Tones.ui(app, if (good) "done" else "fail"); if (told || over() && !good) Pop.pill(app, chip, Chip((if (good) "✓ " else "✗ ") + name, icon = face, color = if (good) "#2B8A3E" else "#C92A2A", secs = 1.8)); done[id] = good to System.currentTimeMillis() }
+            try { run.go(); Store.note(name, via, true, ""); end(true) }
+            catch (_: Stopped) { Store.note(name, via, true, "Stopped"); end(true) }
+            catch (e: Throwable) { end(false); Store.note(name, via, false, e.message ?: e.javaClass.simpleName); if (visible > 0 || !auto) Phone.show("$name: ${Lang.t(e.message ?: "")}") }
             finally { running.remove(id, run); if (lock.isHeld) lock.release(); Watcher.sync(app); Home.refresh(app) }
         }
     }
     private val held = ConcurrentHashMap<String, Long>()
+    /** how each one ended last, and when: the tiles of the app show it */
+    private val done = ConcurrentHashMap<String, Pair<Boolean, Long>>()
+    fun ended(): String = JSONObject().also { j -> for ((k, v) in done) if (System.currentTimeMillis() - v.second < 5000) j.put(k, v.first) }.toString()
 
     // ---------- trying things out in the editor ----------
     @Volatile private var trial: Run? = null; private val steps = ArrayList<JSONObject>()
@@ -182,8 +194,11 @@ object Engine {
         if (paused) next = java.time.Instant.ofEpochMilli(pausedUntil).atZone(now.zone).plusSeconds(1)
         val cal = if (paused) null else calendar(was, now, due); if (cal != null && (next == null || cal.isBefore(next))) next = cal
         val am = app.getSystemService(AlarmManager::class.java)
+        if (!paused) am.nextAlarmClock?.triggerTime?.let { ring -> for ((f, t) in triggers()) if (t.optString("t") == "alarm" && t.optString("on") == "soon") {
+            val at = java.time.Instant.ofEpochMilli(ring).atZone(now.zone).minusMinutes(t.optLong("mins", 30).coerceIn(1, 1440))
+            if (at.isAfter(now)) { if (next == null || at.isBefore(next)) next = at } else if (at.isAfter(was) && f.optString("id") !in due) start(f, "alarm in ${t.optLong("mins", 30)} min", mapOf("trigger" to "alarm", "trigger_at" to Phone.live("alarm_next").orEmpty()), true) } }
         val pi = PendingIntent.getBroadcast(app, 1, Intent(app, ClockReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (next == null) am.cancel(pi) else { val at = next.toInstant().toEpochMilli(); if (Allow.exact(app)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
+        val then = next; if (then == null) am.cancel(pi) else { val at = then.toInstant().toEpochMilli(); if (Allow.exact(app)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
         for (f in due.values) start(f, now.toLocalTime().toString().take(5), mapOf("trigger" to "time"), true)
     }
     /** calendar events: looks two days ahead; the next look is the next event, or in 6 hours */
@@ -205,6 +220,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED) Engine.prefs().edit().putLong("checked", System.currentTimeMillis()).apply()
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) return
-        Engine.refresh(); if (i.action == Intent.ACTION_BOOT_COMPLETED) Engine.event("boot", emptyMap())
+        Engine.refresh(); if (i.action == Intent.ACTION_BOOT_COMPLETED) Engine.event("boot", emptyMap()); if (i.action == Intent.ACTION_TIMEZONE_CHANGED) Engine.event("zone", mapOf("zone" to java.time.ZoneId.systemDefault().id))
     }
 }

@@ -26,6 +26,8 @@ object Gluco {
         val s = if (!ok(c)) null else runCatching { c.contentResolver.call(Uri.parse("content://${pkg(c)}.link"), "state", "more", null)?.getString("json")?.let { Sugar(JSONObject(it).put("boosts", States.boosts()), t).also(States::learn) } }.getOrNull()
         got = s?.let { t to it }; return s
     }
+    /** what a page needs to say where a value is: which Gluco there is, whether it answers, and every value with its age */
+    fun about(c: Context): JSONObject { val j = JSONObject().put("app", pkg(c) ?: "").put("allowed", ok(c)); val s = now(c, true); j.put("answers", s != null); if (s != null) j.put("age", s.age ?: -1).put("values", s.about()); pkg(c)?.let { p -> runCatching { j.put("version", c.packageManager.getPackageInfo(p, 0).versionName) } }; return j }
     fun value(c: Context, name: String) = now(c)?.value(name) ?: ""
 
     private fun waiting() = Engine.triggers().map { it.second }.filter { it.optString("t") == "glucose" || it.optString("t") == "loop" }

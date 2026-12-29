@@ -1,6 +1,7 @@
 package io.github.albatrossassistent.shortcuts
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -42,6 +43,7 @@ import kotlin.math.sqrt
  */
 class Watcher : Service() {
     private val ui = Handler(Looper.getMainLooper())
+    private var heat = -1.0; private var loudness = -1
     private var level = -1; private var ringer = -1; private var calls = ""
     private var light = -1.0; private var near: Boolean? = null; private var face = ""; private var faceAt = 0L; private var shakes = ArrayDeque<Long>()
     private var top = ""; private var seenTo = 0L
@@ -51,9 +53,9 @@ class Watcher : Service() {
     override fun onBind(i: Intent?): IBinder? = null
     override fun onCreate() {
         super.onCreate(); me = this
-        ringer = getSystemService(AudioManager::class.java).ringerMode
+        ringer = getSystemService(AudioManager::class.java).ringerMode; loudness = Phone.live("volume")?.toIntOrNull() ?: -1
         val f = IntentFilter().apply { for (a in listOf(Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT,
-            Intent.ACTION_AIRPLANE_MODE_CHANGED, Intent.ACTION_HEADSET_PLUG, AudioManager.RINGER_MODE_CHANGED_ACTION, BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED, TelephonyManager.ACTION_PHONE_STATE_CHANGED)) addAction(a) }
+            Intent.ACTION_AIRPLANE_MODE_CHANGED, Intent.ACTION_HEADSET_PLUG, AudioManager.RINGER_MODE_CHANGED_ACTION, BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED, TelephonyManager.ACTION_PHONE_STATE_CHANGED, AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED, VOLUME)) addAction(a) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(got, f, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(got, f)
     }
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
@@ -64,7 +66,7 @@ class Watcher : Service() {
     override fun onDestroy() {
         me = null; runCatching { unregisterReceiver(got) }; getSystemService(SensorManager::class.java).unregisterListener(feel)
         val cm = getSystemService(ConnectivityManager::class.java); for (x in listOfNotNull(wifi, net)) runCatching { cm.unregisterNetworkCallback(x) }
-        if (hears) getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(tunes); around.stop()
+        val am = getSystemService(AudioManager::class.java); if (hears) am.unregisterAudioPlaybackCallback(tunes); if (listens) am.unregisterAudioPlaybackCallback(bells); around.stop()
         ui.removeCallbacksAndMessages(null); super.onDestroy()
     }
     private fun front() {
@@ -94,6 +96,7 @@ class Watcher : Service() {
         if (want != sensors) { val sm = getSystemService(SensorManager::class.java); sm.unregisterListener(feel); sensors = want; for (t in want) sm.getDefaultSensor(t)?.let { sm.registerListener(feel, it, if (t == Sensor.TYPE_ACCELEROMETER) 100_000 else SensorManager.SENSOR_DELAY_NORMAL) } }
         val am = getSystemService(AudioManager::class.java)
         if (Engine.uses("music") && !hears) { hears = true; music = am.isMusicActive; am.registerAudioPlaybackCallback(tunes, ui) } else if (!Engine.uses("music") && hears) { hears = false; am.unregisterAudioPlaybackCallback(tunes) }
+        if (Engine.uses("alarm") && !listens) { listens = true; bell = Bell(alarmAt()); am.registerAudioPlaybackCallback(bells, ui); ui.post(ring) } else if (!Engine.uses("alarm") && listens) { listens = false; am.unregisterAudioPlaybackCallback(bells) }
         around.sync()
         ui.removeCallbacks(states); if (States.watching()) ui.post(states)
         ui.removeCallbacks(look); if (Engine.uses("app")) ui.post(look)
@@ -104,6 +107,12 @@ class Watcher : Service() {
     private var hears = false; private var music = false
     private val tunes = object : AudioManager.AudioPlaybackCallback() { override fun onPlaybackConfigChanged(l: MutableList<android.media.AudioPlaybackConfiguration>?) { ui.removeCallbacks(tune); ui.postDelayed(tune, 2500) } }
     private val tune = Runnable { val on = getSystemService(AudioManager::class.java).isMusicActive; if (on != music) { music = on; val s = Notes.song(); Engine.event("music", mapOf("on" to if (on) "start" else "stop", "title" to (s?.first ?: ""), "artist" to (s?.second ?: ""))) } }
+    // ---------- alarm clocks: the sound of an alarm, or a clock that shows it. A short gap in the tune isn't the end ----------
+    private var listens = false; private var bell = Bell()
+    private val bells = object : AudioManager.AudioPlaybackCallback() { override fun onPlaybackConfigChanged(l: MutableList<android.media.AudioPlaybackConfiguration>?) = hear() }
+    private fun hear() { ui.removeCallbacks(ring); ui.postDelayed(ring, if (bell.rings) 3000 else 400) }
+    private val ring = Runnable { bell.see(Notes.rings() || States.sounds(), System.currentTimeMillis())?.let { Engine.event("alarm", mapOf("on" to it, "kind" to bell.kind)) } }
+    private fun alarmAt() = getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime ?: 0L
     private val around by lazy { Around(this, ui) }
 
     private fun on(n: Network, c: NetworkCapabilities, first: Long) {
@@ -118,11 +127,15 @@ class Watcher : Service() {
         override fun onReceive(c: Context, i: Intent) {
             fun on(t: String, v: String) = Engine.event(t, mapOf("on" to v))
             when (i.action) {
-                Intent.ACTION_BATTERY_CHANGED -> { val n = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / maxOf(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); if (n >= 0 && n != level) { if (level >= 0) { Engine.event("battery", mapOf("from" to "$level", "to" to "$n")); Home.refresh(c) }; level = n } }
+                Intent.ACTION_BATTERY_CHANGED -> { val h = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0; if (h > 0) { if (heat > 0 && h != heat) Engine.event("heat", mapOf("from" to "$heat", "to" to "$h")); heat = h }
+                    val n = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / maxOf(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); if (n >= 0 && n != level) { if (level >= 0) { Engine.event("battery", mapOf("from" to "$level", "to" to "$n")); Home.refresh(c) }; level = n } }
                 Intent.ACTION_POWER_CONNECTED -> on("power", "plugged"); Intent.ACTION_POWER_DISCONNECTED -> on("power", "unplugged")
                 Intent.ACTION_SCREEN_ON -> { on("screen", "on"); Home.refresh(c); Engine.soon { Gluco.look(c.applicationContext) }; if (Engine.uses("app")) { ui.removeCallbacks(look); ui.post(look) } }
                 Intent.ACTION_SCREEN_OFF -> { on("screen", "off"); ui.removeCallbacks(look) }
-                Intent.ACTION_USER_PRESENT -> on("screen", "unlock")
+                Intent.ACTION_USER_PRESENT -> { on("screen", "unlock"); if (Engine.uses("first")) { val p = Engine.prefs(); val now = java.time.LocalDateTime.now(); val m = now.hour * 60 + now.minute; val was = p.getString("unlocked", null)?.split(" ")
+                    val before = if (was != null && was[0] == now.toLocalDate().toString()) was[1].toInt() else -1; p.edit().putString("unlocked", "${now.toLocalDate()} $m").apply(); Engine.event("first", mapOf("was" to "$before", "now" to "$m")) } }
+                AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> { if (listens && bell.next(alarmAt(), System.currentTimeMillis())) Engine.event("alarm", mapOf("on" to "set", "kind" to "clock", "at" to Phone.live("alarm_next").orEmpty())); if (listens) Engine.soon { Engine.tick() } }
+                VOLUME -> if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) == AudioManager.STREAM_MUSIC) { val n = Phone.live("volume")?.toIntOrNull() ?: return; if (loudness in 0..100 && n != loudness) Engine.event("vol", mapOf("from" to "$loudness", "to" to "$n")); loudness = n }
                 Intent.ACTION_AIRPLANE_MODE_CHANGED -> on("airplane", if (i.getBooleanExtra("state", false)) "on" else "off")
                 Intent.ACTION_HEADSET_PLUG -> if (!isInitialStickyBroadcast) on("headset", if (i.getIntExtra("state", 0) == 1) "in" else "out")
                 AudioManager.RINGER_MODE_CHANGED_ACTION -> { val m = getSystemService(AudioManager::class.java).ringerMode; if (m != ringer) { ringer = m; on("ring", Phone.RINGERS[m] ?: "normal") } }
@@ -174,7 +187,10 @@ class Watcher : Service() {
     companion object {
         private const val CH = "watch"
         @SuppressLint("StaticFieldLeak") private var me: Watcher? = null
-        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear", "photo")
+        private val NEEDS = arrayOf("app", "battery", "power", "wifi", "net", "bt", "airplane", "headset", "screen", "shake", "flip", "light", "near", "steps", "call", "ring", "music", "wifinear", "btnear", "photo", "alarm", "first", "vol", "heat")
+        private const val VOLUME = "android.media.VOLUME_CHANGED_ACTION"
+        /** a clock began or ended to show its alarm (Reads.kt) */
+        fun bell() { me?.let { w -> w.ui.post { if (w.listens) w.hear() } } }
         fun front(p: String) { me?.let { w -> w.ui.post { w.front(p) } } }
         fun running() = me != null
         private fun needed() = Engine.uses(*NEEDS) || States.watching() || Engine.anyRunning()

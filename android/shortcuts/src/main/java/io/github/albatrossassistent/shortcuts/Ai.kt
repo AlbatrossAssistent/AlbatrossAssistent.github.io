@@ -45,14 +45,14 @@ object Ai {
     fun forget() { p().edit().remove("ai").apply() }
 
     /** talk: [{role: user or assistant, content}], the last one from the user */
-    fun ask(n: Int, rules: String, talk: JSONArray, tell: (String, String) -> Unit): String {
+    fun ask(n: Int, rules: String, talk: JSONArray, pace: String, tell: (String, String) -> Unit): String {
         val j = conf(); if (j.optString("url").isEmpty()) return Extra.ai(rules, AiTalk.words(talk), "", true)
         val m = j.optString("maker"); val model = j.optString("model").ifEmpty { throw Problem("Choose a model first (Settings, AI help)") }
         val url = j.optString("url") + if (m == "anthropic") "/messages" else "/chat/completions"; val key = open(j.optString("key"))
-        var pics = !blind() && AiTalk.hasPics(talk); val saw = pics; var think = m == "anthropic" && AiTalk.thinks(model)
+        var pics = !blind() && AiTalk.hasPics(talk); val saw = pics; var think = m == "anthropic" && AiTalk.thinks(model); var effort = AiTalk.effort(m, model, pace).takeIf { p().getString("ai_noeffort", "") != model } ?: ""
         try { while (true) try {
-            val r = stream(n, m, url, key, AiTalk.question(m, model, rules, if (pics) talk else AiTalk.words(talk), think).toString(), tell); if (saw && !pics) p().edit().putString("ai_blind", model).apply(); return r
-        } catch (e: AiTalk.Said) { if (e.st !in listOf(400, 404, 415, 422)) throw e; if (think && e.raw.contains("thinking", true)) think = false else if (pics) pics = false else throw e } } finally { stopped.remove(n) }
+            val r = stream(n, m, url, key, AiTalk.question(m, model, rules, if (pics) talk else AiTalk.words(talk), think, effort).toString(), tell); if (saw && !pics) p().edit().putString("ai_blind", model).apply(); return r
+        } catch (e: AiTalk.Said) { if (e.st !in listOf(400, 404, 415, 422)) throw e; if (effort.isNotEmpty() && e.raw.contains("effort", true)) { effort = ""; p().edit().putString("ai_noeffort", model).apply() } else if (think && e.raw.contains("thinking", true)) think = false else if (pics) pics = false else throw e } } finally { stopped.remove(n) }
     }
     /** this model can't look at pictures: found out by trying */
     fun blind() = conf().let { it.optString("url").isEmpty() || p().getString("ai_blind", "") == it.optString("model") }
@@ -139,14 +139,18 @@ object AiTalk {
     fun words(talk: JSONArray) = JSONArray(Run.list(talk).map { JSONObject().put("role", it.optString("role")).put("content", it.optString("content")) })
     /** Claude models that decide themselves how long to think; older ones refuse the setting */
     fun thinks(model: String) = !Regex("claude-(3|2|instant)|-4-[015](\\b|-)|-4-20\\d{6}").containsMatchIn(model)
+    /** how long it may think: quick, normal or deep. Only for models known to take it; "" says nothing */
+    fun effort(maker: String, model: String, pace: String): String { val e = when (pace) { "deep" -> "high"; "normal" -> "medium"; else -> "low" }
+        return if (maker == "anthropic" && thinks(model) || maker == "openai" && Regex("^(o\\d|gpt-5)").containsMatchIn(model)) e else "" }
     private fun say(maker: String, m: JSONObject): JSONObject {
         val pics = m.optJSONArray("pics") ?: return m; val l = JSONArray()
         for (i in 0 until pics.length()) { val u = pics.optString(i); if (!u.startsWith("data:image/jpeg;base64,")) continue
             l.put(if (maker == "anthropic") JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", u.substringAfter(','))) else JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", u))) }
         return JSONObject().put("role", m.optString("role")).put("content", l.put(JSONObject().put("type", "text").put("text", m.optString("content"))))
     }
-    fun question(maker: String, model: String, rules: String, asked: JSONArray, think: Boolean = false): JSONObject {
+    fun question(maker: String, model: String, rules: String, asked: JSONArray, think: Boolean = false, effort: String = ""): JSONObject {
         val q = JSONObject().put("model", model).put("stream", true); val talk = JSONArray(Run.list(asked).map { say(maker, it) }); if (think) q.put("thinking", JSONObject().put("type", "adaptive").put("display", "summarized"))
+        if (effort.isNotEmpty()) { if (maker == "anthropic") q.put("output_config", JSONObject().put("effort", effort)) else q.put("reasoning_effort", effort) }
         if (maker == "anthropic") return q.put("max_tokens", if (think) 32_000 else 16_000).put("system", JSONArray().put(JSONObject().put("type", "text").put("text", rules).put("cache_control", JSONObject().put("type", "ephemeral")))).put("messages", talk)
         val l = JSONArray().put(JSONObject().put("role", "system").put("content", rules)); for (m in Run.list(talk)) l.put(m); return q.put("messages", l)
     }

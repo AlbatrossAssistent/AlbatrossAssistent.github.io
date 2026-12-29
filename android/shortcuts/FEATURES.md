@@ -1,6 +1,6 @@
 # Moonbase Shortcuts: feature list
 
-The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.4.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
+The plan, compared with Tasker and with what Moonbase's own Shortcuts page can do. **Now** = built (1.9.0), **Later** = possible, not built yet, **No** = Android doesn't allow it to an ordinary app.
 
 ## When (triggers)
 | | |
@@ -17,6 +17,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | something goes on or off, or has been so for some minutes: Boost, Ease-off, Auto mode, pump, sensor, glucose low / in range / high, 25 things of the phone, PC online / locked |
 | Now | new bolus, new meal, glucose preview goes below / above a value, sensor ends soon, little insulin or battery in the pump |
 | Now | Moonbase Ski: a day begins or ends, a break, a run or lift ride begins, new top speed, metres downhill, number of runs |
+| Now | an alarm clock rings, is stopped, is put off, rings soon, is set or changed; also timers and other alarm sounds (Gluco's alarms count only as "other") |
+| Now | first unlock of the day, another time zone, volume, battery temperature, a notification goes away, the next song, any value or formula reaches something |
 | Now | a new photo or screenshot, phone unused for hours (“Something goes on or off”: screen off for … minutes) |
 | No | any other new file: Android shows apps only photos, videos and music of others |
 | Later | listening for a word all the time |
@@ -49,6 +51,15 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | English and German |
 | Later | sliders and text fields that work inside a widget (Android widgets have none) |
 
+### Movement, colour and sound (1.9.0)
+| | |
+|---|---|
+| Now | ways to appear and to leave for pop-ups and screens, a transition from screen to screen and from page to page, parts that appear one after the other; calm when the phone is set to reduce movement |
+| Now | rules on parts, pop-ups, screens, chips and tiles: colour, blend of two colours, movement or hidden, following any value; a value that isn't known fits no rule |
+| Now | floating chip with ring, icon and clock, can be pushed around, opens to text and buttons |
+| Now | short sounds of its own; off on silent, while an alarm rings, and in Settings |
+| Now | folders that fold, tiles / small tiles / list, live text on tiles, what runs now and next, tick or cross after a run |
+
 ## Building and trying
 | | |
 |---|---|
@@ -63,6 +74,8 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 - A value older than 15 minutes counts as no value. A trigger fires once when its line is crossed and again only after the value has clearly come back (8 mg/dL).
 - These triggers are extras and may come minutes late. Gluco's alarms are the ones to rely on; the app says so where the trigger is set.
 - Values leave the phone only if one of the user's own steps sends them.
+
+Data > "Values from Gluco" shows every value, how old it is, whether it came from the other phone, and why it is empty.
 
 ## Deliberately left out
 - Changing the alarm volume and "total silence", and dismissing notifications of Gluco or CamAPS FX: they could silence a diabetes alarm.

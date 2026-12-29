@@ -16,9 +16,9 @@ test("every trigger is noticed somewhere", () => {
   for (const t of Object.keys(Cat.when)) if (!clock.includes(t) && t !== "link") assert.ok(new RegExp(`"${t}"`).test(kt("Core.kt").slice(kt("Core.kt").indexOf("object Fits"))), t + " in Fits");
 });
 test("choices offered are choices Kotlin knows", () => {
-  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt") + kt("Ski.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
+  const p = kt("Phone.kt") + kt("Reads.kt") + kt("Live.kt") + kt("Pop.kt") + kt("Places.kt") + kt("Core.kt") + kt("Watcher.kt") + kt("Sugar.kt") + kt("Gluco.kt") + kt("More.kt") + kt("Capture.kt") + kt("States.kt") + kt("Extra.kt") + kt("Ski.kt") + kt("Tones.kt") + kt("Pill.kt"), host = fs.readFileSync(path.join(__dirname, "../host/shortcuts.js"), "utf8");
   // http: the method is passed on as it is; the last choice of a `when` is often its "else", so one unknown word a field is allowed
-  for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k) && !["style", "buzz"].includes(f)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
+  for (const [list, L] of [["steps", Cat.steps], ["when", Cat.when]]) for (const [k, e] of Object.entries(L)) for (const [f, kind, , m] of e.f) if (kind === "pick" && !["pc", "kind", "http"].includes(k) && !["style", "buzz", "move", "fx"].includes(f)) { const no = Object.keys(m.o).filter((v) => !new RegExp(`"${v}"`).test(p)); assert.ok(no.length <= 1, `${list} ${k}.${f}: ${no}`); }
   for (const k of Object.keys(Cat.KIND)) assert.match(kt("Places.kt"), new RegExp(`"${k}" to`)); const pc = Cat.steps.pc.f[0][3].o; for (const v of Object.keys(pc)) assert.match(host, new RegExp(`case "${v}"`));
   for (const op of Object.keys(Cat.OPS)) assert.match(kt("Core.kt"), new RegExp(`"${op}"`));
 });
@@ -27,7 +27,7 @@ test("permissions: what the editor asks for exists in Kotlin", () => {
   for (const e of [...Object.values(Cat.when), ...Object.values(Cat.steps), ...Object.values(Cat.cond)]) for (const n of Cat.needs(e, {})) assert.ok(n in Cat.NEED, n);
 });
 test("each entry makes a fresh one and says it in a line", () => {
-  for (const [L, key] of [[Cat.when, "t"], [Cat.cond, "c"], [Cat.steps, "k"]]) for (const [k, e] of Object.entries(L)) { const o = Cat.make(L, k, key), s = e.s(o, X); assert.ok(typeof s === "string" && s.length > 1 && !/undefined|NaN|\[object/.test(s), `${k}: ${s}`); assert.ok(!/undefined/.test(e.s({ [key]: k }, X)) || ["repeat", "alarm", "vol", "bright", "every", "time", "date", "battery", "light", "steps", "pc", "glucose", "swipe"].includes(k), k); }
+  for (const [L, key] of [[Cat.when, "t"], [Cat.cond, "c"], [Cat.steps, "k"]]) for (const [k, e] of Object.entries(L)) { const o = Cat.make(L, k, key), s = e.s(o, X); assert.ok(typeof s === "string" && s.length > 1 && !/undefined|NaN|\[object/.test(s), `${k}: ${s}`); assert.ok(!/undefined/.test(e.s({ [key]: k }, X)) || ["repeat", "alarm", "vol", "bright", "every", "time", "date", "battery", "light", "steps", "pc", "glucose", "swipe", "heat"].includes(k), k); }
   assert.equal(Cat.when.time.s({ at: "07:00", days: [1, 2, 3, 4, 5] }), "At 07:00, on weekdays"); assert.equal(Cat.days([0, 6]), "at the weekend"); assert.equal(Cat.days([3, 1, 0]), "Mon, Wed, Sun"); assert.equal(Cat.days([]), "every day");
 });
 test("everything can be read in German too", () => {
@@ -103,6 +103,24 @@ test("styles, ways to press and vibrations the editor offers are drawn and felt"
   for (const x of o(b, "buzz").slice(2)) assert.ok(look.includes(`"${x}" ->`), x); for (const k of Object.keys(Cat.items)) assert.ok(v.includes(`it.k === "${k}"`), k);
   // a finger on a button must never push away the vibration of an alarm
   assert.ok(!/USAGE_ALARM|USAGE_NOTIFICATION/.test(look)); assert.match(look, /USAGE_TOUCH/);
+});
+test("what moves: every choice is drawn, and every sound exists", () => {
+  const v = asset("view.js"), css = asset("app.css"), o = (l, f) => Object.keys(l.find((x) => x[0] === f)[3].o), moves = o(Cat.steps.popup.f, "move"), rule = Object.keys(Cat.RULE[6][3].o), tones = kt("Tones.kt");
+  assert.deepEqual(o(Cat.LOOK, "open"), moves); assert.deepEqual(o(Cat.steps.screen.f, "move"), ["own", ...moves]); for (const m of moves) { assert.ok(v.match(/MOVES = \[([^\]]*)/)[1].includes(`"${m}"`), m); if (m !== "none") for (const w of ["in-", "out-"]) assert.match(css, new RegExp(`\\.${w}${m}[ ,]`)); }
+  for (const x of o(Cat.LOOK, "anim")) assert.ok(new RegExp(`anim = [^;]*\\b${x}\\b`).test(v) && (["none", "fade"].includes(x) || css.includes(".en-" + x)), x); for (const x of o(Cat.LOOK, "turn")) assert.ok(new RegExp(`turn = [^;]*\\b${x}\\b`).test(v) && (x === "none" || css.includes(".tn-" + x)), x);
+  for (const x of [...o(Cat.items.text.f, "fx"), ...rule].filter((x) => !["none", "hide"].includes(x))) assert.ok(v.match(/FX = \[([^\]]*)/)[1].includes(`"${x}"`) && css.includes(".fx-" + x), x); for (const x of o(Cat.steps.popup.f, "snd").slice(1)) assert.ok(tones.includes(`"${x}" to`), x);
+  // sounds of the app are never an alarm or a notification, stay away from one that rings, and can be switched off
+  assert.ok(!/USAGE_ALARM|USAGE_NOTIFICATION/.test(tones)); assert.match(tones, /fun ui[^\n]*"off"[^\n]*RINGER_MODE_NORMAL[^\n]*glucose_alarm/); assert.match(css, /prefers-reduced-motion: reduce\) \{ \*::before/);
+});
+test("colours that follow a value: the first rule that fits, and none while the value isn't known", () => {
+  const vm = require("node:vm"), root = { document: { addEventListener() {}, getElementById: () => null }, parseInt, parseFloat, isFinite, Math }; root.window = root; vm.runInNewContext(asset("view.js"), root); const f = (l, ...v) => { const r = root.View.rule(l, v); return r && r.color + "|" + r.fx; }, red = { op: "lt", color: "#FF0000", fx: "pulse" }, ok = { op: "between", color: "#00FF00" }, mix = { op: "mix", color: "#000000", color2: "#FFFFFF" };
+  assert.equal(f([red, ok], ["60", "70", ""], ["60", "70", "180"]), "#FF0000|pulse"); assert.equal(f([red, ok], ["5,5", "3.9", ""], ["5,5", "3.9", "10"]), "#00FF00|"); for (const no of ["", "–", "⚠ x"]) assert.equal(f([red, ok, mix], [no, "70", ""], [no, "70", "180"], [no, "0", "100"]), null, no);
+  assert.equal(f([mix], ["50", "0", "100"]), "#808080|"); assert.equal(f([mix], ["500", "0", "100"]), "#FFFFFF|"); assert.equal(f([{ op: "is", fx: "hide" }], ["TRUE", "true", ""]), "|hide"); assert.equal(f([{ op: "has", color: "#123456" }], ["abc", "", ""]), null);
+});
+test("AI help: it reads more only when the user says so", () => {
+  const a = asset("ai.js"); for (const k of ["log", "apps", "allowed", "variables", "values", "glucose"]) assert.match(a, new RegExp(`\\b${k}: \\[T\\(`)); assert.match(a, /await mayRead\(more\); if \(!on\(\)\) return null; if \(!y\)/); assert.match(a, /none: \(\) => yes\(false\)/); assert.ok(!/"chats/.test(asset("app.js")));
+  const db = { flows: [], screens: [], places: [] }, c = page(db); const r = c.planOf(JSON.stringify({ say: "x", see: ["log", "glucose"] }), [], null, ""); assert.deepEqual([...r.see], ["log", "glucose"]);
+  const p = c.planOf(JSON.stringify({ say: "x", screen: { name: "S", open: "evil", anim: "pop", rules: [{ a: "{glucose}", op: "lt", b: 70, color: "#ff0000", fx: "bad" }, { op: "nope" }], items: [{ k: "text", text: "a", rules: [{ a: "{battery}", op: "mix", b: "0", to: "100", color: "#000000", color2: "x" }] }] } }), [], null, ""); assert.equal(p.screen.open, "slide"); assert.equal(p.screen.anim, "pop"); assert.equal(JSON.stringify(p.screen.rules), '[{"op":"lt","a":"{glucose}","b":"70","color":"#FF0000"}]'); assert.equal(p.screen.items[0].rules.length, 1);
 });
 test("AI help: it finds its own mistakes, and neither they nor the pictures hold values of the phone", () => {
   const db = { flows: [], screens: [], places: [] }, c = page(db, { VARS: { battery: "x" } }), raw = JSON.stringify({ say: "x", screen: { name: "S", style: "neon", font: "evil", color: "#112233", items: [{ k: "button", text: "Go", press: "hold", secs: 99, look: "wrong" }, { k: "slider", text: "V" }, { k: "text", text: "{battery} {nonsense}" }], subs: [{ name: "Lost", steps: [{ k: "toast", text: "hi" }] }] } });

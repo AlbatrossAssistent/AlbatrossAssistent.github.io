@@ -59,7 +59,7 @@ object Pages {
 /** Pop-ups, questions, the user's own screens and floating chips: one page (view.html) in a window over the other apps, or full screen. */
 object Pop {
     private val ui = Handler(Looper.getMainLooper())
-    private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false; @Volatile var up = "" }
+    private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false; @Volatile var left = false; var shown: () -> Unit = {}; @Volatile var up = "" }
     private val open = ConcurrentHashMap<String, Win>()
     private var n = 0
 
@@ -70,10 +70,11 @@ object Pop {
         try { while (!l.await(300, TimeUnit.MILLISECONDS)) { if (run.stopped) throw Stopped(); if (System.currentTimeMillis() > end) return null } } finally { shut(w) }
         return r
     }
-    fun screen(c: Context, id: String, how: String, lock: Boolean, vars: Map<String, String> = emptyMap()) {
+    fun screen(c: Context, id: String, how: String, lock: Boolean, vars: Map<String, String> = emptyMap(), move: String = "", swap: Boolean = false, snd: String = "") {
         val s = Store.screen(id) ?: throw Problem("That screen is gone")
         open.values.filter { it.def.optString("id") == id }.forEach { shut(it.id) }          // picked now, before the new one is among them
-        show(c, JSONObject().put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s).put("vars", JSONObject(vars))) {}
+        if (swap) { val l = open.values.filter { it.def.optString("kind") == "screen" }.map { it.id }; ui.postDelayed({ l.forEach(::shut) }, 700) }          // when the new one covers them
+        show(c, JSONObject().put("move", move).put("snd", snd).put("kind", "screen").put("id", id).put("as", how).put("lock", lock).put("screen", s).put("vars", JSONObject(vars))) {}
     }
     fun closeAll() { open.keys.toList().forEach(::shut) }
     private fun shut(id: String) { ui.post { open.remove(id)?.let { letGo(it); it.close() } } }
@@ -108,7 +109,10 @@ object Pop {
         @JavascriptInterface fun held(up: String) { val x = w ?: return; if (up.isEmpty()) letGo(x) else synchronized(x) { x.up = up } }
         /** what a map on the screen shows; only for a screen that has one */
         @JavascriptInterface fun map(what: String): String = if (w?.def?.optString("kind") == "screen") Maps.data(what).toString() else "{}"
-        @JavascriptInterface fun done(j: String) { w?.let { answer(it, JSONObject(j)) } }
+        @JavascriptInterface fun sound(kind: String) = Tones.ui(Engine.app, kind)
+        /** it has come in: what is behind it needn't show any more */
+        @JavascriptInterface fun shown() { ui.post { w?.shown?.invoke() } }
+        @JavascriptInterface fun done(j: String) { w?.let { it.left = true; answer(it, JSONObject(j)) } }
         @JavascriptInterface fun size(dp: Int) { ui.post { size.invoke(dp) } }
     }
     fun fillOne(s: String, first: (String) -> String? = { null }): String = try { Text.fill(s) { first(it) ?: Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
@@ -119,7 +123,7 @@ object Pop {
         val wm = c.getSystemService(WindowManager::class.java); val float = w.def.optString("as") == "float"; val m = c.resources.displayMetrics
         val lp = WindowManager.LayoutParams(minOf(m.widthPixels - dp(c, 24f), dp(c, if (float) 260f else 400f)), dp(c, 120f), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             if (float) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT)
-        lp.dimAmount = .45f; lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE; lp.windowAnimations = android.R.style.Animation_Dialog
+        lp.dimAmount = .45f; lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE; lp.windowAnimations = 0          // the page itself moves
         lp.gravity = if (float) Gravity.TOP or Gravity.START else when (w.def.optString("pos")) { "top" -> Gravity.TOP; "bottom" -> Gravity.BOTTOM; else -> Gravity.CENTER }; if (float) { lp.x = dp(c, 12f); lp.y = dp(c, 80f) } else if (lp.gravity != Gravity.CENTER) lp.y = dp(c, 40f)
         val web = Pages.web(c, Color.TRANSPARENT); val max = (m.heightPixels * .8).toInt()
         web.addJavascriptInterface(Bridge(w.id) { h -> lp.height = dp(c, h.toFloat()).coerceIn(dp(c, 40f), max); if (w.over) runCatching { wm.updateViewLayout(web, lp) } }, "V")
@@ -128,40 +132,39 @@ object Pop {
                 MotionEvent.ACTION_MOVE -> { if (abs(e.rawX - x) + abs(e.rawY - y) > dp(c, 12f)) moved = true; if (moved) { lp.x = sx + (e.rawX - x).toInt(); lp.y = sy + (e.rawY - y).toInt(); if (w.over) wm.updateViewLayout(web, lp) }; moved }
                 MotionEvent.ACTION_UP -> { if (moved) { val t = MotionEvent.obtain(e).also { it.action = MotionEvent.ACTION_CANCEL }; web.onTouchEvent(t); t.recycle() }; moved } else -> false } } }
         else web.setOnKeyListener { _, k, e -> if (k == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP) { answer(w, JSONObject().put("cancel", true)); true } else false }
-        w.close = { w.over = false; runCatching { wm.removeView(web) }; web.destroy() }
+        w.close = { val end = { w.over = false; runCatching { wm.removeView(web) }; web.destroy() }; if (w.left) end() else { web.evaluateJavascript("window.BYE && BYE()", null); ui.postDelayed(end, 200) } }
         web.loadUrl("https://${Pages.HOST}/view.html"); wm.addView(web, lp); w.over = true
     }
 
     // ---------- the floating chip ----------
-    private val pills = HashMap<String, View>()
-    fun pillOff(id: String) { ui.post { pills.remove(id)?.let { v -> runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) } } } }
-    @SuppressLint("SetTextI18n", "ClickableViewAccessibility")
-    fun pill(c: Context, id: String, text: String, color: String, tap: String, secs: Double, vars: Map<String, String> = emptyMap()) { if (Allow.has(c, "overlay")) ui.post {
-        val old = pills[id] as? TextView; val t = old ?: TextView(c); val bg = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
-        t.text = text.take(40); t.maxLines = 1; t.textSize = 13f; t.setTextColor(if (Color.luminance(bg) > .5f) Color.BLACK else Color.WHITE); t.setPadding(dp(c, 12f), dp(c, 5f), dp(c, 12f), dp(c, 5f)); t.background = GradientDrawable().apply { cornerRadius = dp(c, 20f).toFloat(); setColor(bg); setStroke(1, 0x44888888) }
-        t.setOnClickListener { if (tap.isNotEmpty()) Engine.start(tap, "chip", vars) else pillOff(id) }
-        if (old == null) { val lp = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(c, 6f + 34f * pills.size) }
-            runCatching { c.getSystemService(WindowManager::class.java).addView(t, lp); pills[id] = t } }
-        t.handler?.removeCallbacksAndMessages(id); if (secs > 0) ui.postDelayed({ if (pills[id] === t) pillOff(id) }, (secs * 1000).toLong())
-    } }
+    private val pills = HashMap<String, Pill>()
+    fun pillOff(id: String) { ui.post { pills.remove(id)?.leave() } }
+    fun pill(c: Context, id: String, s: Chip) { if (Allow.has(c, "overlay")) ui.post { runCatching {
+        val p = pills[id] ?: Pill(c, id, pills.size) { pillOff(id) }.also { pills[id] = it }; p.show(s)
+        ui.removeCallbacksAndMessages(p); if (s.secs > 0) ui.postAtTime({ if (pills[id] === p) pillOff(id) }, p, android.os.SystemClock.uptimeMillis() + (s.secs * 1000).toLong())
+    } } }
 
     /** a page of its own: a full-screen screen, or a pop-up while the app itself is open */
     class PageActivity : Activity() {
-        private var w: Win? = null; private var web: WebView? = null
+        private var leaving = false; private var w: Win? = null; private var web: WebView? = null
         override fun onCreate(b: Bundle?) {
             val w = open[intent.data?.schemeSpecificPart ?: ""]; val full = w?.def?.optString("as") == "full"; if (full) setTheme(R.style.AppTheme)
             super.onCreate(b); if (w == null) return finish(); this.w = w; val light = Pages.light(this)
             if (w.def.optBoolean("lock") && Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
-            val v = Pages.web(this, if (full) (if (light) Color.WHITE else Color.BLACK) else Color.TRANSPARENT); web = v
+            val v = Pages.web(this, Color.TRANSPARENT); web = v; still()
             val m = resources.displayMetrics
             v.addJavascriptInterface(Bridge(w.id) { h -> if (!full) window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, h.toFloat()).coerceAtMost((m.heightPixels * .8).toInt())) }, "V")
             setContentView(v, ViewGroup.LayoutParams(-1, -1)); w.close = { finish() }
-            if (full) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (light) Color.WHITE else Color.BLACK)); window.setLayout(-1, -1); window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            if (full) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); w.shown = { if (!leaving) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (light) Color.WHITE else Color.BLACK)) }; window.setLayout(-1, -1); window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24)
                     v.setOnApplyWindowInsetsListener { x, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); (x.layoutParams as ViewGroup.MarginLayoutParams).let { it.setMargins(s.left, s.top, s.right, s.bottom); x.layoutParams = it }; WindowInsets.CONSUMED } } }
             else { window.setGravity(Gravity.CENTER); window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, 120f)) }
             v.loadUrl("https://${Pages.HOST}/view.html")
         }
+        /** no movement by Android on top of the page's own */
+        private fun still() { @Suppress("DEPRECATION") overridePendingTransition(0, 0) }
+        override fun finish() { val v = web; if (leaving) return; leaving = true; val end = { super.finish(); still() }; if (v == null || w?.left == true) return end()
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); v.evaluateJavascript("window.BYE && BYE()", null); ui.postDelayed(end, 200) }
         override fun onStart() { super.onStart(); Engine.visible++ }
         override fun onStop() { Engine.visible--; super.onStop() }
         override fun onDestroy() { val x = w; if (x != null && isFinishing && open.remove(x.id) != null) { letGo(x); x.done(JSONObject().put("cancel", true)) }; web?.destroy(); super.onDestroy() }

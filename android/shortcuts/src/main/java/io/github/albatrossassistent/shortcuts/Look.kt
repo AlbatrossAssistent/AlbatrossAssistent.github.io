@@ -41,6 +41,8 @@ object Look {
         @JavascriptInterface fun run(flow: String, item: String) {}
         @JavascriptInterface fun buzz(kind: String, secs: Double) {}
         @JavascriptInterface fun held(up: String) {}
+        @JavascriptInterface fun sound(kind: String) {}
+        @JavascriptInterface fun shown() {}
         @JavascriptInterface fun done(j: String) {}
         @JavascriptInterface fun size(dp: Int) {}
     }

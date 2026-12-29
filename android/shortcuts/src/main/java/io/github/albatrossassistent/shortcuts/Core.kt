@@ -361,6 +361,40 @@ object Small {
         while (!i.finished()) { val n = i.inflate(b); if (n == 0 && (i.needsInput() || i.needsDictionary())) break; o.write(b, 0, n); require(o.size() < 2_000_000) }; val done = i.finished(); i.end(); if (done) o.toString("UTF-8") else null } catch (_: Exception) { null }
 }
 
+// ---------- a colour or a movement that follows a value ----------
+object Rules {
+    private val HEX = Regex("#[0-9a-fA-F]{6}")
+    /** the first rule that fits, else null: its colour ("" none) and movement. A value that isn't known fits nothing (view.js, rule(), does the same) */
+    fun pick(l: org.json.JSONArray?, fill: (String) -> String): Pair<String, String>? {
+        for (r in Run.list(l).take(12)) { val a = fill(r.optString("a")).trim(); if (a.isEmpty() || a.startsWith("⚠")) continue; val b = fill(r.optString("b")).trim(); val x = Text.num(a); val y = Text.num(b); val fx = r.optString("fx").takeIf { it != "none" } ?: ""; val c = r.optString("color").takeIf(HEX::matches) ?: ""
+            if (r.optString("op") == "mix") { val z = Text.num(fill(r.optString("to")).trim()); val d = r.optString("color2"); if (x == null || y == null || z == null || y == z || c.isEmpty() || !HEX.matches(d)) continue; return mix(c, d, ((x - y) / (z - y)).coerceIn(0.0, 1.0)) to fx }
+            val fits = when (r.optString("op")) { "between" -> { val z = Text.num(fill(r.optString("to")).trim()); x != null && y != null && z != null && x >= minOf(y, z) && x <= maxOf(y, z) }; "is" -> Check.compare(a, "is", b); "not" -> Check.compare(a, "not", b); "has" -> b.isNotEmpty() && a.contains(b, true); "lt" -> x != null && y != null && x < y; else -> x != null && y != null && x > y }
+            if (fits) return c to fx }
+        return null
+    }
+    fun mix(a: String, b: String, f: Double) = "#" + listOf(1, 3, 5).joinToString("") { val x = a.substring(it, it + 2).toInt(16); val y = b.substring(it, it + 2).toInt(16); "%02X".format(Math.floor(x + (y - x) * f + .5).toInt()) }
+}
+
+// ---------- an alarm clock rings, is stopped or put off ----------
+/** Fed with what Android shows: whether an alarm sound plays (or a clock shows its alarm), and when the next alarm clock is due */
+class Bell(private var next: Long = 0) {
+    private val due = ArrayDeque<Long>().apply { if (next > 0) addLast(next) }; private var had = 0L; private var ended = 0L; private var gone = 0L
+    var rings = false; private set
+    /** what rings: "clock" when an alarm clock was due just now, else "other" (a timer, another app) */
+    var kind = "other"; private set
+    /** the next alarm is at another time now. True: somebody set or changed it, it wasn't just its turn, and it wasn't put off */
+    fun next(at: Long, now: Long): Boolean {
+        if (at == next) return false; val was = next; next = at; if (was > 0 && was <= now + 5_000) gone = now; if (at > 0) { due.addLast(at); while (due.size > 6) due.removeFirst() }
+        return !rings && now - ended > 15_000 && now - gone > 15_000
+    }
+    /** "ring", "stop" or "snooze" when something changed, else null */
+    fun see(on: Boolean, now: Long): String? {
+        if (on == rings) return null; rings = on
+        if (on) { kind = if (due.any { now - it in -5_000..120_000 }) "clock" else "other"; had = next; return "ring" }
+        ended = now; return if (kind == "clock" && next != had && next - now in 1..31 * 60_000L) "snooze" else "stop"
+    }
+}
+
 // ---------- which event fits which trigger ----------
 object Fits {
     private fun word(want: String, got: String?) = want.isBlank() || want.split("|").any { it.isNotBlank() && (got ?: "").contains(it.trim(), true) }
@@ -383,6 +417,12 @@ object Fits {
             "share" -> word(t.optString("text"), e["text"])
             "var" -> t.optString("name") == e["name"]
             "ring" -> on(t, e, "silent")
+            "alarm" -> t.optString("on", "ring").let { w -> (w == e["on"] || w == "end" && (e["on"] == "stop" || e["on"] == "snooze")) && (e["on"] == "set" || t.optString("which", "clock") == "any" || e["kind"] == "clock") }
+            // the first time after that hour: the time before was earlier (yesterday: below zero)
+            "first" -> { val at = Check.mins(t.optString("at", "05:00")) ?: 300; (e["was"]?.toIntOrNull() ?: -1) < at && (e["now"]?.toIntOrNull() ?: 0) >= at }
+            "vol", "heat" -> { val l = t.optDouble("level", 50.0); val a = e["from"]!!.toDouble(); val b = e["to"]!!.toDouble(); if (t.optString("dir", "above") == "below") a > l && b <= l else a < l && b >= l }
+            "value" -> valueKey(t) in (e["hit"] ?: "").split("\n")
+            "notifgone" -> (t.optString("app").isBlank() || t.optString("app") == e["app"]) && word(t.optString("text"), e["title"] + " " + e["text"])
             "calendar" -> word(t.optString("text"), e["title"])
             "glucose" -> Sugar.key(t) in (e["hit"] ?: "").split("\n")
             "moving" -> t.optString("on", "walk") == e["on"]
@@ -410,10 +450,11 @@ object Fits {
                     in SkiDay.SPOTS -> w == e["on"] && named() && (!w.startsWith("piste") || colour())
                     else -> w == e["on"] && (w !in setOf("top", "drop", "count") || cross(t.optDouble("level", 0.0)))
                 } }
-            "boot", "shake" -> true
+            "boot", "shake", "zone" -> true
             else -> false
         }
     }
+    fun valueKey(t: JSONObject): String = listOf(t.optString("a"), t.optString("op", "gt"), t.optString("b")).joinToString("\u0001") { it.replace("\n", " ") }
     /** the same plug-in with the same settings */
     fun plugKey(t: JSONObject): String = t.optJSONObject("plug").let { p -> (p?.optString("pkg") ?: "") + "/" + (p?.optString("cls") ?: "") + "#" + (p?.optString("bundle") ?: "").hashCode() }
     private val FIRST = mapOf("power" to "plugged", "net" to "lost", "airplane" to "on", "headset" to "in", "screen" to "on", "near" to "near", "call" to "ring", "flip" to "down")

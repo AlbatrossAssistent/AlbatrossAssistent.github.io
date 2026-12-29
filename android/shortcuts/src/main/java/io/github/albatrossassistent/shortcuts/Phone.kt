@@ -85,7 +85,7 @@ object Phone : Host {
     // ---------- values ----------
     /** the names the page lists under Data, with what they are now */
     val LIVE = listOf("time", "date", "weekday", "hour", "minute", "battery", "charging", "battery_temp", "network", "wifi", "ip", "airplane", "bluetooth", "headphones", "screen", "locked", "app", "app_name", "volume", "volume_ring", "ringer", "dnd", "brightness", "dark",
-        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
+        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next", "alarm_in") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
 
     override fun live(name: String): String? = try { value(name) } catch (_: Exception) { "" }
     private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.getDefault()).format(ZonedDateTime.now())
@@ -156,7 +156,7 @@ object Phone : Host {
     }
     private fun level(run: Run, s: JSONObject, k: String = "level") = run.num(s, k, 50.0).roundToInt().coerceIn(0, 100)
 
-    private fun dress(d: JSONObject, s: JSONObject) { d.put("style", s.optString("style", "plain")).put("bg", s.optString("bg")).put("hold", s.optDouble("hold", 0.0).let { if (it.isNaN()) 0.0 else it }).put("buzz", s.optString("buzz", "auto")) }
+    private fun dress(d: JSONObject, s: JSONObject, run: Run) { val r = Rules.pick(s.optJSONArray("rules"), run::fill); d.put("move", s.optString("move")).put("snd", s.optString("snd")).put("fx", r?.second?.ifEmpty { null } ?: s.optString("fx")); d.put("style", s.optString("style", "plain")).put("bg", r?.first?.ifEmpty { null } ?: s.optString("bg")).put("ruled", !r?.first.isNullOrEmpty()).put("hold", s.optDouble("hold", 0.0).let { if (it.isNaN()) 0.0 else it }).put("buzz", s.optString("buzz", "auto")) }
     override fun act(s: JSONObject, run: Run) {
         val save = s.optString("save").trim()
         fun keep(v: String) { if (save.isNotEmpty()) run.put(save, v) }
@@ -164,14 +164,14 @@ object Phone : Host {
             // show
             "notify" -> { need("notifications", "Notifications"); Live.notify(c, run.name, s, run) }
             "notifyoff" -> Live.off(c, run.str(s, "id").ifBlank { run.name })
-            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s) }.put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
-            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s) }.put("ask", kind).put("preset", run.str(s, "preset"))
+            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
+            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("ask", kind).put("preset", run.str(s, "preset"))
                     .put("options", org.json.JSONArray(run.str(s, "options").split("\n").map { it.trim() }.filter { it.isNotEmpty() })), run.num(s, "secs", 0.0), run)
                 run.vars["ok"] = yes(r != null && !r.optBoolean("cancel")); if (r != null && !r.optBoolean("cancel")) run.put(save.ifEmpty { "answer" }, r.optString("v")) else if (s.optBoolean("must")) throw Stopped() else run.put(save.ifEmpty { "answer" }, "") }
             "toast" -> show(run.str(s, "text"))
             "chip" -> { need("notifications", "Notifications"); Live.chip(c, run.name, s, run) }
             "chipoff" -> Live.chipOff(c, run.str(s, "id").ifBlank { run.name })
-            "screen" -> Pop.screen(c, s.optString("screen"), s.optString("as", "full"), s.optBoolean("lock"), run.all())
+            "screen" -> Pop.screen(c, s.optString("screen"), s.optString("as", "full"), s.optBoolean("lock"), run.all(), s.optString("move").takeIf { it != "own" } ?: "", s.optBoolean("swap"), s.optString("snd"))
             "screenoff" -> Pop.closeAll()
             "say" -> say(run.str(s, "text"), s.optString("lang"))
             // phone
@@ -185,7 +185,7 @@ object Phone : Host {
             "rotate" -> { need("settings", "Change phone settings"); Settings.System.putInt(c.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (s.optString("on", "on") == "on") 1 else 0) }
             "torch" -> torch(s.optString("on", "toggle"))
             "vibrate" -> { val p = run.str(s, "pattern", "300").split(",", " ").mapNotNull { it.trim().toLongOrNull()?.coerceIn(0, 10_000) }.take(40); if (p.isNotEmpty()) @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0) + p, -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
-            "sound" -> sound(s.optString("sound", "notification"), s.optBoolean("loud"), run.num(s, "secs", 5.0))
+            "sound" -> if (Tones.has(s.optString("sound"))) Tones.step(s.optString("sound")) else sound(s.optString("sound", "notification"), s.optBoolean("loud"), run.num(s, "secs", 5.0))
             "soundoff" -> hush()
             "media" -> media(s.optString("key", "playpause"))
             "app" -> { val p = s.optString("app"); open(c.packageManager.getLaunchIntentForPackage(p) ?: throw Problem("That app isn't on this phone")) }
@@ -254,12 +254,14 @@ object Phone : Host {
     private fun torch(how: String) { val m = sys<CameraManager>(); torchSeen; if (how == "toggle") Thread.sleep(80); val id = m.cameraIdList.firstOrNull { m.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: throw Problem("This phone has no torch"); try { m.setTorchMode(id, if (how == "toggle") !torchOn else how == "on") } catch (_: Exception) { throw Problem("The camera is in use, so the torch can't be switched") } }
 
     private var playing: Ringtone? = null
-    private fun hush() = onMain { playing?.stop(); playing = null }
+    /** a shortcut itself plays something as an alarm: that is no alarm clock */
+    @Volatile var loud = false; private set
+    private fun hush() = onMain { playing?.stop(); playing = null; loud = false }
     private fun sound(what: String, loud: Boolean, secs: Double) = onMain {
         playing?.stop(); val type = when (what) { "alarm" -> RingtoneManager.TYPE_ALARM; "ringtone" -> RingtoneManager.TYPE_RINGTONE; else -> RingtoneManager.TYPE_NOTIFICATION }
         val r = RingtoneManager.getRingtone(c, RingtoneManager.getActualDefaultRingtoneUri(c, type) ?: RingtoneManager.getDefaultUri(type)) ?: throw Problem("The phone has no such sound")
         r.audioAttributes = AudioAttributes.Builder().setUsage(if (loud) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA).build(); if (Build.VERSION.SDK_INT >= 28 && what != "notification") r.isLooping = true
-        r.play(); playing = r; ui.postDelayed({ if (playing === r) { r.stop(); playing = null } }, (secs.coerceIn(1.0, 600.0) * 1000).toLong()); Unit
+        this.loud = loud; r.play(); playing = r; ui.postDelayed({ if (playing === r) { r.stop(); playing = null; this.loud = false } }, (secs.coerceIn(1.0, 600.0) * 1000).toLong()); Unit
     }
     private fun media(k: String) { val code = when (k) { "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; "play" -> KeyEvent.KEYCODE_MEDIA_PLAY; "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "stop" -> KeyEvent.KEYCODE_MEDIA_STOP; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }; val a = sys<AudioManager>(); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
 

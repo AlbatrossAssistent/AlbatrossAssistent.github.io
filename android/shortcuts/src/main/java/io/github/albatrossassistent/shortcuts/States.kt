@@ -21,7 +21,7 @@ import org.json.JSONObject
 
 /** Is it on? Everything on the phone, on the PC and at the pump that can be on or off, and since when. */
 object States {
-    val PHONE = listOf("wifi_on", "bluetooth", "mobile_data", "online", "airplane", "location_on", "nfc_on", "vpn", "dnd", "battery_saver", "charging", "usb", "dark", "torch", "screen_on", "locked", "rotation", "landscape", "playing", "headphones", "car", "camera_used", "mic_used", "in_call", "alarm_set")
+    val PHONE = listOf("wifi_on", "bluetooth", "mobile_data", "online", "airplane", "location_on", "nfc_on", "vpn", "dnd", "battery_saver", "charging", "usb", "dark", "torch", "screen_on", "locked", "rotation", "landscape", "playing", "headphones", "car", "camera_used", "mic_used", "in_call", "alarm_set", "alarm_ringing")
     val PC = listOf("pc_on", "pc_locked"); val PCVALUES = listOf("pc_cpu", "pc_memory", "pc_temp", "pc_free")
     val ALL = PHONE + PC + Sugar.STATES + SkiDay.STATES
     private val c: Context get() = Engine.app
@@ -47,6 +47,8 @@ object States {
         "landscape" -> yes(c.resources.displayMetrics.let { it.widthPixels > it.heightPixels })
         "car" -> yes(c.resources.configuration.uiMode and 0x0f == 3 || androidAuto())
         "alarm_set" -> yes(sys<AlarmManager>().nextAlarmClock != null)
+        "alarm_ringing" -> yes(Notes.rings() || sounds())
+        "alarm_in" -> sys<AlarmManager>().nextAlarmClock?.let { "${(it.triggerTime - System.currentTimeMillis()).coerceAtLeast(0) / 60_000}" } ?: ""
         "alarm_next" -> sys<AlarmManager>().nextAlarmClock?.let { java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", java.util.Locale.getDefault()).format(java.time.Instant.ofEpochMilli(it.triggerTime).atZone(java.time.ZoneId.systemDefault())) } ?: ""
         "pc_on" -> pc(); "pc_locked" -> if (pc() == "true") stats.opt("locked").let { if (it is Boolean) yes(it) else "" } else ""
         "pc_cpu" -> num("cpu"); "pc_memory" -> if (pc() == "true" && stats.optDouble("memTotalGB") > 0) "${Math.round(stats.optDouble("memUsedGB") * 100 / stats.optDouble("memTotalGB"))}" else ""
@@ -54,6 +56,8 @@ object States {
         "pc_free" -> if (pc() == "true") stats.optJSONObject("disk")?.let { Text.show(Math.round(it.optDouble("freeGB")).toDouble()) } ?: "" else ""
         else -> if (n.endsWith("_for") && n.dropLast(4) in ALL) mins(n.dropLast(4))?.let { "${it.toInt()}" } ?: "" else null
     }
+    /** an alarm sound plays, and it isn't the one a shortcut plays itself */
+    fun sounds() = !Phone.loud && sys<AudioManager>().activePlaybackConfigurations.any { it.audioAttributes.usage == android.media.AudioAttributes.USAGE_ALARM }
     private fun num(k: String) = if (pc() == "true") stats.optDouble(k).takeIf { !it.isNaN() }?.let { "${Math.round(it)}" } ?: "" else ""
     /** Android Auto says through its own provider whether a car is connected */
     private fun androidAuto() = runCatching { c.contentResolver.query(android.net.Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)?.use { it.moveToFirst() && it.getInt(0) != 0 } ?: false }.getOrDefault(false)
@@ -102,7 +106,14 @@ object States {
     fun ski(s: SkiDay, start: (String) -> Long?) = go(SkiDay.STATES, s::value, start)
     fun sugar(s: Sugar) = go(Sugar.STATES, s::value, s::start)
     /** the phone and the PC; false: nothing to look at */
-    fun look() { val l = (PHONE + PC).filter { it in use }; if (l.isNotEmpty()) go(l, { runCatching { Phone.live(it) }.getOrNull() }) { null } }
+    fun look() { values(); val l = (PHONE + PC).filter { it in use }; if (l.isNotEmpty()) go(l, { runCatching { Phone.live(it) }.getOrNull() }) { null } }
     fun said(n: String) = n.replace("_on", "").replace('_', ' ')
-    fun watching() = use.any { it in PHONE || it in PC }
+    fun watching() = use.any { it in PHONE || it in PC } || Engine.uses("value")
+    // ---------- "a value goes over or under": starts something each time it becomes true ----------
+    private val been = HashMap<String, Boolean>()
+    @Synchronized private fun values() {
+        val l = Engine.triggers().map { it.second }.filter { it.optString("t") == "value" }.distinctBy(Fits::valueKey); been.keys.retainAll(l.map(Fits::valueKey).toSet())
+        for (t in l) { val a = Pop.fillOne(t.optString("a")); val b = Pop.fillOne(t.optString("b")); if (a.isBlank() || a.startsWith("⚠") || b.startsWith("⚠")) continue          // unknown just now: neither
+            val k = Fits.valueKey(t); val yes = Check.compare(a, t.optString("op", "gt"), b); if (been.put(k, yes) == false && yes) Engine.event("value", mapOf("hit" to k, "value" to a)) }
+    }
 }

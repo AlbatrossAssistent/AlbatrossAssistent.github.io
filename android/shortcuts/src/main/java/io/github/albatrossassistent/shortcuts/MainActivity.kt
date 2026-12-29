@@ -65,6 +65,7 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun stop(id: String) { Engine.stop(id) }
         @JavascriptInterface fun stopAll() = Engine.stopAll()
         @JavascriptInterface fun running(): String = JSONArray(Store.flows().map { it.optString("id") }.filter(Engine::isRunning)).toString()
+        @JavascriptInterface fun ended(): String = Engine.ended()
         @JavascriptInterface fun vars(): String = Store.vars().toString()
         @JavascriptInterface fun setVar(n: String, v: String) { if (Run.NAME.matches(n)) Phone.setGlobal(n, v) }
         @JavascriptInterface fun dropVar(n: String) = Phone.setGlobal(n, null)
@@ -126,12 +127,18 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun lang(): String = Lang.code()
         @JavascriptInterface fun files(): String = JSONArray((Phone.files().listFiles() ?: emptyArray()).sortedBy { it.name }.map { JSONObject().put("name", it.name).put("size", it.length()) }).toString()
         /** AI help. n: which question it was; rules: the page's own list of what exists; the page checks what comes back */
-        @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(n, rules, JSONArray(talk)) { t, k -> got("aistep$n", JSONObject().put("t", t).put("k", k)) }).put("blind", Ai.blind()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
+        @JavascriptInterface fun aiAsk(n: Int, rules: String, talk: String, pace: String) = Engine.soon { got("ai$n", try { JSONObject().put("text", Ai.ask(n, rules, JSONArray(talk), pace) { t, k -> got("aistep$n", JSONObject().put("t", t).put("k", k)) }).put("blind", Ai.blind()) } catch (e: Exception) { JSONObject().put("error", e.message ?: "The AI gave no answer") }) }
         @JavascriptInterface fun aiWork(stage: String) { working = stage.isNotEmpty(); AiWork.now(c, stage.take(100)); if (!working) runOnUiThread { if (Engine.visible <= 0 && !isDestroyed) web.onPause() } }
         @JavascriptInterface fun aiReady(good: Boolean) { AiWork.ready(c, good) }
         @JavascriptInterface fun aiGuess(key: String): String = AiTalk.guess(key.trim())
         @JavascriptInterface fun aiTry(id: String) = Engine.soon { got("aitry", try { Ai.tryOut(id) } catch (e: Exception) { JSONObject().put("error", e.message ?: "No connection") }) }
+        /** earlier talks with the AI: only on this phone, never in a backup or a shared shortcut */
+        @JavascriptInterface fun chats(): String = Store.chats()
+        @JavascriptInterface fun keepChats(j: String) = Store.keepChats(j)
         @JavascriptInterface fun aiStop(n: Int) = Engine.soon { Ai.stop(n) }
+        @JavascriptInterface fun sound(kind: String) = Tones.ui(c, kind)
+        /** every diabetes value: is it there, how old, and if not, why */
+        @JavascriptInterface fun sugar(): String = Gluco.about(c).toString()
         @JavascriptInterface fun buzz(kind: String, secs: Double) = Buzz.go(c, kind, secs)
         /** draws a pop-up or a screen behind this window, with made-up values, and says what is wrong with it. The answer: look$n */
         @JavascriptInterface fun look(n: Int, def: String) = runOnUiThread { try { Look.at(this@MainActivity, web, JSONObject(def)) { got("look$n", it) } } catch (e: Exception) { got("look$n", JSONObject().put("error", e.message ?: "")) } }

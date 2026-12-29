@@ -53,6 +53,31 @@ class StatesTest {
     // ---------- the pump ----------
     private fun cam(readings: String, wide: String = "{}", more: String = "") = JSONObject("""{"last":120,"lastAt":${t0 - min},"readings":[[${t0 - 11 * min},190],[${t0 - 6 * min},110],[${t0 - min},120]],"camapsScreen":{"readings":$readings,"wide":$wide}$more}""")
     private fun seen(k: String, v: Number, ago: Number) = """"$k":{"value":$v,"seenAt":${t0 - (ago.toDouble() * min).toLong()}}"""
+    /** CamAPS shows a number on its screen and in its notification: the newest one counts, and an empty value says why */
+    @Test fun newest() {
+        fun s(screen: Int, note: Int) = Sugar(cam("{" + seen("pumpBatteryPercent", 50, screen) + "}").also { it.getJSONObject("camapsScreen").put("notificationReadings", JSONObject("{" + seen("pumpBatteryPercent", 40, note) + "}")) }, t0)
+        fun Sugar.row(n: String) = Run.list(about()).first { it.getString("n") == n }
+        assertEquals("40", s(5000, 3).value("pump_battery")); assertEquals("50", s(2, 5000).value("pump_battery")); val old = s(50_000, 40_000).row("pump_battery"); assertEquals("", old.getString("v")); assertEquals("old", old.getString("why")); assertEquals("40", old.getString("last"))
+        val far = Sugar(cam("{" + seen("pumpBatteryPercent", 50, 90) + "}").also { it.getJSONObject("camapsScreen").put("latest", JSONObject("""{"pumpBatteryPercent":{"value":30,"seenAt":${t0 - 4 * min},"spare":true},"reservoirUnits":{"value":88,"seenAt":${t0 - 4 * min},"spare":true}}""")).put("latestTexts", JSONObject("""{"loopMode":{"value":"Auto mode","seenAt":${t0 - 4 * min},"spare":true}}""")) }, t0)
+        assertEquals("30", far.value("pump_battery")); assertEquals("88", far.value("insulin_left")); assertEquals("Auto mode", far.value("loop_mode")); assertTrue(far.row("insulin_left").getBoolean("spare")); assertTrue(far.row("loop_mode").getBoolean("spare")); assertFalse(s(2, 5).row("pump_battery").has("spare"))
+        val none = Sugar(JSONObject("""{"last":null,"readings":[]}"""), t0); assertEquals("never", none.row("pump_battery").getString("why")); assertEquals("none", none.row("glucose").getString("why")); for (r in Run.list(none.about())) assertTrue(r.toString(), r.getString("v").isNotEmpty() || r.getString("why").isNotEmpty())
+    }
+    /** an alarm clock: rings, is put off, is stopped; a timer; an alarm that is only set */
+    @Test fun bell() {
+        val s = 1000L; val b = Bell(t0); assertEquals("ring", b.see(true, t0 + s)); assertEquals("clock", b.kind); assertFalse(b.next(t0 + 600 * s, t0 + 20 * s)); assertNull(b.see(true, t0 + 20 * s)); assertEquals("snooze", b.see(false, t0 + 23 * s))
+        assertEquals("ring", b.see(true, t0 + 601 * s)); assertEquals("clock", b.kind); b.next(t0 + 86_400 * s, t0 + 601 * s); assertEquals("stop", b.see(false, t0 + 640 * s)); assertFalse(b.next(0, t0 + 645 * s)); assertTrue(b.next(t0 + 90_000 * s, t0 + 700 * s))
+        assertEquals("ring", b.see(true, t0 + 5000 * s)); assertEquals("other", b.kind); assertEquals("stop", b.see(false, t0 + 5010 * s))
+        fun fits(t: String, on: String, kind: String) = Fits.ok(JSONObject(t), "alarm", mapOf("on" to on, "kind" to kind))
+        assertTrue(fits("""{"t":"alarm"}""", "ring", "clock")); assertFalse(fits("""{"t":"alarm"}""", "ring", "other")); assertTrue(fits("""{"t":"alarm","which":"any"}""", "ring", "other")); assertTrue(fits("""{"t":"alarm","on":"end"}""", "snooze", "clock")); assertFalse(fits("""{"t":"alarm","on":"stop"}""", "snooze", "clock")); assertFalse(fits("""{"t":"alarm","on":"soon"}""", "ring", "clock"))
+    }
+    @Test fun rules() {
+        fun p(l: String, vararg v: Pair<String, String>) = Rules.pick(JSONArray(l)) { t -> v.toMap()[t] ?: t }
+        val l = """[{"a":"g","op":"lt","b":"70","color":"#FF0000","fx":"pulse"},{"a":"g","op":"between","b":"70","to":"180","color":"#00FF00","fx":"none"},{"a":"g","op":"mix","b":"180","to":"280","color":"#000000","color2":"#FFFFFF"}]"""
+        assertEquals("#FF0000" to "pulse", p(l, "g" to "60")); assertEquals("#00FF00" to "", p(l, "g" to "118")); assertEquals("#808080" to "", p(l, "g" to "230")); assertNull(p(l, "g" to "")); assertNull(p(l, "g" to "⚠ no")); assertNull(p(l, "g" to "–")); assertNull(Rules.pick(null) { it })
+        val e = { t: String, x: Map<String, String> -> JSONObject(t).let { Fits.ok(it, it.getString("t"), x) } }; assertTrue(e("""{"t":"first","at":"05:00"}""", mapOf("was" to "-1", "now" to "420"))); assertFalse(e("""{"t":"first","at":"05:00"}""", mapOf("was" to "400", "now" to "420"))); assertTrue(e("""{"t":"vol","level":80}""", mapOf("from" to "70", "to" to "85"))); assertFalse(e("""{"t":"heat","level":40}""", mapOf("from" to "41.0", "to" to "42.0")))
+    }
+    /** short, not too loud, and no click at either end */
+    @Test fun tones() { for (k in Tones.kinds()) { val d = Tones.pcm(k); assertTrue(k, d.size in 300..Tones.RATE); assertTrue(k, d.maxOf { Math.abs(it.toInt()) } in 4000..26000); assertTrue(k, Math.abs(d.first().toInt()) < 400 && Math.abs(d.last().toInt()) < 400) } }
     @Test fun boost() {
         fun s(vararg r: String) = Sugar(cam("{${r.joinToString(",")}}"), t0)
         val on = s(seen("boostSecondsSeen", 3600, 10), seen("autoMode", 1, 10)); assertEquals("true", on.value("boost")); assertEquals("50", on.value("boost_left")); assertEquals("false", on.value("easeoff"))

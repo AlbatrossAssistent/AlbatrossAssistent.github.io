@@ -25,8 +25,13 @@ class Sugar(private val state: JSONObject, private val now: Long) {
     val rate: Double? = if (fresh == null || readings.size < 2) null else { val l = readings.last(); readings.lastOrNull { l.first - it.first >= 5 * MIN }?.takeIf { l.first - it.first <= 25 * MIN }?.let { (l.second - it.second) / ((l.first - it.first) / MIN.toDouble()) } }
 
     /** a number CamAPS FX showed (insulin, pump, sensor), with how many minutes ago it was read */
-    private fun seen(key: String): Pair<Double, Double>? { for (g in listOf("readings", "notificationReadings")) screen?.optJSONObject(g)?.optJSONObject(key)?.let { val v = it.optDouble("value"); val m = (now - it.optLong("seenAt")) / MIN.toDouble(); if (!v.isNaN() && m >= 0) return v to m }; return null }
+    private fun seen(key: String): Pair<Double, Double>? = listOf("readings", "notificationReadings", "latest").mapNotNull { g -> screen?.optJSONObject(g)?.optJSONObject(key)?.let { it.optDouble("value") to (now - it.optLong("seenAt")) / MIN.toDouble() } }
+        .filter { !it.first.isNaN() && it.second >= -2 }.minByOrNull { it.second }?.let { it.first to it.second.coerceAtLeast(0.0) }          // seen in two places: the newest counts
     private fun seen(key: String, atMost: Int, f: (Double, Double) -> Double = { v, _ -> v }) = seen(key)?.takeIf { it.second <= atMost }?.let { Text.show((f(it.first, it.second) * 100).roundToInt() / 100.0) } ?: ""
+    /** the mode CamAPS FX showed last, on this phone or (since Gluco 1.9.0) on the other one */
+    private fun mode() = listOf("texts", "latestTexts").mapNotNull { screen?.optJSONObject(it)?.optJSONObject("loopMode") }.maxByOrNull { it.optLong("seenAt") }
+    /** read on the other phone? */
+    private fun afar(n: String): Boolean { val o = if (n == "loop_mode") mode() else SOURCE[n]?.let { screen?.optJSONObject("latest")?.optJSONObject(it) }?.takeIf { l -> val mine = listOf("readings", "notificationReadings").maxOf { screen?.optJSONObject(it)?.optJSONObject(SOURCE[n])?.optLong("seenAt") ?: 0L }; l.optLong("seenAt") > mine }; return o?.optBoolean("spare") == true }
     fun show(mg: Double) = if (mmol) String.format(Locale.ROOT, "%.1f", mg / 18) else "${mg.roundToInt()}"
 
     fun value(n: String): String = when (n) {
@@ -67,9 +72,22 @@ class Sugar(private val state: JSONObject, private val now: Long) {
         "glucose_curve_12" -> long.joinToString(",") { show(it.second.toDouble()) }
         "glucose_marks" -> marks(readings.takeLast(80)); "glucose_marks_12" -> marks(long)
         in STATS -> stats(n)
-        "loop_mode" -> screen?.optJSONObject("texts")?.optJSONObject("loopMode")?.takeIf { now - it.optLong("seenAt") < 60 * MIN }?.optString("value") ?: ""
+        "loop_mode" -> mode()?.takeIf { now - it.optLong("seenAt") < 60 * MIN }?.optString("value") ?: ""
         else -> ""
     }
+    /** why a value is there or not, for the page that explains it: n, v, age in minutes (when known), last (what was read, when it is too old to use), why (never, old, stale, none, few, notnow, forecast, graph) */
+    fun about(): JSONArray = JSONArray(NAMES.map { n -> val v = value(n); val j = JSONObject().put("n", n).put("v", v); val s = SOURCE[n]?.let(::seen); s?.let { j.put("age", it.second.toInt()) }; if (afar(n)) j.put("spare", true)
+        if (v.isEmpty()) j.put("why", when {
+            n in SOURCE -> if (s == null) "never" else { j.put("last", two(s.first)); "old" }
+            n == "loop_mode" -> mode()?.let { j.put("last", it.optString("value")).put("age", ((now - it.optLong("seenAt")) / MIN).toInt()); "old" } ?: "never"
+            n.startsWith("insulin_") -> if (read <= 0) "graph" else { j.put("age", ((now - read) / MIN).toInt()); if (now - read > 30 * MIN) "old" else "notnow" }
+            n.startsWith("bolus_") || n.startsWith("meal_") -> if (read <= 0) "graph" else "notnow"
+            n in STATS -> "few"; last == null -> "none"
+            fresh == null -> { j.put("age", age ?: 0); "stale" }
+            n in listOf("glucose_in_30", "glucose_in_60", "glucose_in_120", "glucose_soon_low", "glucose_soon_high", "glucose_preview") -> "forecast"
+            n == "low_in" || n == "high_in" -> if (points.isEmpty()) "forecast" else "notnow"
+            n == "glucose_rate" || n == "glucose_arrow" -> "few"; else -> "notnow" })
+        j })
     private fun two(v: Double) = Text.show((v * 100).roundToInt() / 100.0)
     private fun since(key: String, unit: Int) = seen(key)?.let { Text.show(((it.first + it.second) / unit * 10).roundToInt() / 10.0) } ?: ""
 
@@ -163,6 +181,9 @@ class Sugar(private val state: JSONObject, private val now: Long) {
             "boost", "boost_left", "easeoff", "easeoff_left", "auto_mode", "pump_ok", "sensor_ok", "glucose_low", "glucose_high", "glucose_ok", "insulin_more", "insulin_less", "insulin_change", "insulin_usual", "insulin_yesterday", "glucose_target", "bolus_last", "bolus_ago", "meal_carbs", "meal_ago", "sensor_days", "reservoir_days", "calibration_hours",
             "glucose_in_30", "glucose_in_60", "glucose_in_120", "glucose_soon_low", "glucose_soon_high", "low_in", "high_in", "glucose_preview", "glucose_curve_12", "glucose_marks", "glucose_marks_12") + STATS
         val STATS get() = listOf("today", "yesterday", "week").flatMap { d -> listOf("average", "lowest", "highest", "in_range", "low", "high").map { "${d}_$it" } }
+        /** the number in CamAPS FX a value comes from */
+        private val SOURCE = mapOf("insulin_active" to "activeInsulin", "insulin_rate" to "infusionRate", "insulin_today" to "insulinToday", "insulin_yesterday" to "insulinYesterday", "insulin_bolus" to "lastBolusUnits", "carbs_seen" to "carbsShown", "insulin_left" to "reservoirUnits", "pump_battery" to "pumpBatteryPercent", "pump_contact" to "pumpContactMinutesAgo", "pump_ok" to "pumpContactMinutesAgo",
+            "sensor_hours" to "sensorEndsInMinutes", "sensor_days" to "sensorInsertedMinutes", "reservoir_days" to "reservoirFilledMinutes", "calibration_hours" to "lastCalibrationMinutes", "glucose_target" to "glucoseTarget", "auto_mode" to "autoMode", "boost" to "boostSecondsSeen", "boost_left" to "boostSecondsSeen", "easeoff" to "easeOffSecondsSeen", "easeoff_left" to "easeOffSecondsSeen")
         /** what can be on or off */
         val STATES = listOf("boost", "easeoff", "auto_mode", "glucose_alarm", "glucose_low", "glucose_high", "glucose_ok", "insulin_more", "insulin_less", "pump_ok", "sensor_ok")
         val WORDS = Regex("glucose|insulin_|carbs_seen|pump_|sensor_|loop_mode|boost|easeoff|auto_mode|bolus_|meal_|reservoir_|calibration_|low_in|high_in|today_|yesterday_|week_")
