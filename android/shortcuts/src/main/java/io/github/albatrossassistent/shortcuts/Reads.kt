@@ -22,6 +22,7 @@ class Notes : NotificationListenerService() {
         if (n.notification.category == Notification.CATEGORY_ALARM && n.notification.fullScreenIntent != null && !kept(n.packageName) && n.packageName != packageName) { if (ringing.add(n.key)) Watcher.bell() } else if (ringing.remove(n.key)) Watcher.bell()
         if (n.notification.category == Notification.CATEGORY_TRANSPORT) tune()
         if (n.packageName == packageName || n.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (!kept(n.packageName)) Talk.seen(this, n)
         val e = read(n); if (e["title"].isNullOrBlank() && e["text"].isNullOrBlank()) return
         // the same words again (a progress bar, a clock that ticks) isn't a new one
         val sum = e["title"] + "\n" + e["text"]; if (seen.put(n.key, sum) == sum) return
@@ -29,7 +30,7 @@ class Notes : NotificationListenerService() {
         last = e; Engine.event("notif", e)
     }
     override fun onNotificationRemoved(n: StatusBarNotification) {
-        if (ringing.remove(n.key)) Watcher.bell(); if (seen.remove(n.key) != null && Engine.uses("notifgone")) Engine.event("notifgone", read(n))
+        Talk.gone(n); if (ringing.remove(n.key)) Watcher.bell(); if (seen.remove(n.key) != null && Engine.uses("notifgone")) Engine.event("notifgone", read(n))
     }
     private var song: String? = null
     private fun tune() { if (!Engine.uses("music")) return; val s = runCatching { song() }.getOrNull() ?: return; if (!s.third || s.first.isEmpty() || s.first == song) return; val had = song; song = s.first; if (had != null) Engine.event("music", mapOf("on" to "next", "title" to s.first, "artist" to s.second)) }

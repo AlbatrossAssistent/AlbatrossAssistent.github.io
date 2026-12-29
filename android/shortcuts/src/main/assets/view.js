@@ -42,9 +42,10 @@ function press(b, o, api) {
 }
 
 function popup(d, done, api = {}) {
-  const box = el("div", "card"), col = okColor(d.color) || "#3B5BDB", held = num(d.hold) > 0; let field = null; dress(box, { style: d.style, color: d.bg }); if (okColor(d.color)) box.style.setProperty("--c", col);
+  const box = el("div", "card"), col = okColor(d.color) || "#3B5BDB", held = num(d.hold) > 0; let field = null; dress(box, { ...d, color: d.bg, color2: d.bg2 }); const one = (v, l) => (l.includes(v) ? v : ""); if (okColor(d.color)) box.style.setProperty("--c", col);
+  if (d.cross === true) { const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", word("Close")); x.onclick = () => done({ cancel: true }); box.append(x); } if (one(d.tall, ["half", "high"])) { box.classList.add("tall"); box.style.minHeight = Math.round((api.room || root.screen.height) * (d.tall === "half" ? .5 : .84)) + "px"; }
   if (d.icon) box.append(el("div", "e", d.icon)); if (d.title) box.append(el("h3", "", d.title)); if (d.text) box.append(el("div", "tx", d.text));
-  const bs = el("div", "bs"), add = (t0, main, f) => { const b = el("button", main ? "main" : ""); if (main && d.ruled && okColor(d.bg)) { b.style.background = ink(d.bg); b.style.color = d.bg; } else if (main) { b.style.background = col; b.style.color = ink(col); } if (held && f.hold !== false) press(b, { mode: "hold", secs: d.hold, buzz: d.buzz, act: f }, api); else b.onclick = f; const t = el("span", "", t0); b.append(t); bs.append(b); }, no = (f) => { f.hold = false; return f; };
+  const bs = el("div", ["bs", ...[["bl-", one(d.blay, ["row", "col", "two"])], ["bk-", one(d.blook, ["fill", "soft", "outline", "glass", "plain"])], ["bh-", one(d.bshape, ["pill", "square"])]].filter((x) => x[1]).map((x) => x.join(""))].join(" ")), add = (t0, main, f) => { const b = el("button", main ? "main" : ""); if (main && d.ruled && okColor(d.bg)) { b.style.background = ink(d.bg); b.style.color = d.bg; } else if (main) { b.style.background = col; b.style.color = ink(col); } if (held && f.hold !== false) press(b, { mode: "hold", secs: d.hold, buzz: d.buzz, act: f }, api); else b.onclick = f; const t = el("span", "", t0); b.append(t); bs.append(b); }, no = (f) => { f.hold = false; return f; };
   if (d.ask === "text" || d.ask === "number") {
     field = el("input", "in1"); field.value = d.preset || ""; if (d.ask === "number") field.inputMode = "decimal"; field.setAttribute("aria-label", d.title || "Answer"); box.append(field);
     const ok = () => done({ v: field.value }); field.onkeydown = (e) => { if (e.key === "Enter" && !held) ok(); }; add(word("Cancel"), false, no(() => done({ cancel: true }))); add("OK", true, ok);
@@ -57,10 +58,13 @@ function popup(d, done, api = {}) {
 const STYLES = ["plain", "glass", "outline", "neon", "paper", "big"];
 /** a background and what can be read on it: light or dark, and an own colour for the texts */
 function dress(box, s) {
-  const st = STYLES.includes(s.style) ? s.style : "plain", own = okColor(s.color), bg = own || { neon: "#07070F", paper: "#FBF5E6" }[st] || "", two = own && okColor(s.color2), fg = okColor(s.ink); for (const c of [...box.classList]) if (/^(st|fo)-|^on(light|dark)$/.test(c)) box.classList.remove(c);
-  if (st !== "plain") box.classList.add("st-" + st); if (/^(light|bold|mono|serif)$/.test(s.font)) box.classList.add("fo-" + s.font); box.style.background = two ? `linear-gradient(160deg, ${bg}, ${two})` : bg; if (bg) box.classList.add(ink(bg) === "#fff" ? "ondark" : "onlight");
-  if (bg) box.style.setProperty("--muted", ink(bg) === "#fff" ? "rgba(255,255,255,.82)" : "rgba(0,0,0,.68)"); else box.style.removeProperty("--muted");
-  if (fg) box.style.setProperty("--fg", fg); else box.style.removeProperty("--fg"); box.style.color = bg || fg ? "var(--fg)" : "";
+  const st = STYLES.includes(s.style) ? s.style : "plain", own = okColor(s.color), bg = own || { neon: "#07070F", paper: "#FBF5E6" }[st] || "", two = own && okColor(s.color2), fg = okColor(s.ink); for (const c of [...box.classList]) if (/^(st|fo|ts)-|^on(light|dark)$/.test(c)) box.classList.remove(c);
+  if (st !== "plain") box.classList.add("st-" + st); if (/^(light|bold|mono|serif)$/.test(s.font)) box.classList.add("fo-" + s.font); const thin = Math.max(0, Math.min(95, num(s.clear))), A = (c) => (thin ? c + Math.round(255 * (1 - thin / 100)).toString(16).padStart(2, "0") : c), pic = /^[^/\\"]{1,80}\.(jpe?g|png|webp)$/i.test(s.pic || "") ? s.pic : "", given = (v) => v !== undefined && v !== null && v !== "";
+  const base = two ? (s.dir === "round" ? `radial-gradient(circle at 50% 35%, ${A(bg)}, ${A(two)})` : `linear-gradient(${{ down: "180deg", right: "90deg" }[s.dir] || "160deg"}, ${A(bg)}, ${A(two)})`) : bg ? A(bg) : thin ? `color-mix(in srgb, var(--sheet) ${100 - thin}%, transparent)` : "", dark = given(s.dim) ? Math.max(0, Math.min(90, num(s.dim))) / 100 : .35;
+  box.style.background = pic ? `linear-gradient(rgba(0,0,0,${dark}), rgba(0,0,0,${dark})), url("pic/${encodeURIComponent(pic).replace(/[()']/g, escape)}") center / cover` : base; if (pic || bg) box.classList.add(pic || ink(bg) === "#fff" ? "ondark" : "onlight");
+  box.style.borderRadius = given(s.round) ? Math.max(0, Math.min(80, num(s.round))) + "px" : ""; box.style.border = okColor(s.line) ? "1.5px solid " + s.line : ""; box.style.textAlign = /^(center|right)$/.test(s.align) ? s.align : ""; if (/^(s|l|xl)$/.test(s.tsize)) box.classList.add("ts-" + s.tsize);
+  if (pic) box.style.setProperty("--muted", "rgba(255,255,255,.85)"); else if (bg) box.style.setProperty("--muted", ink(bg) === "#fff" ? "rgba(255,255,255,.82)" : "rgba(0,0,0,.68)"); else box.style.removeProperty("--muted");
+  if (fg) box.style.setProperty("--fg", fg); else box.style.removeProperty("--fg"); box.style.color = bg || fg || pic ? "var(--fg)" : "";
 }
 /** numbers as a line, with a band for the good range, dots for what probably comes next, and marks ("0.42:💉 2.5,…") */
 let tints = 0;
@@ -139,7 +143,7 @@ function check(root, boxes) {
   for (let a = 0; a < list.length; a++) for (let z = a + 1; z < list.length; z++) { const p = list[a][0].getBoundingClientRect(), q = list[z][0].getBoundingClientRect(), w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (w > 4 && h > 4 && w * h > .12 * Math.min(p.width * p.height, q.width * q.height)) say(list[z][1], "lies over part " + list[a][1]); }
   return out.slice(0, 20);
 }
-root.View = { rule, popup, screen, el, dress, ink, press, check };
+root.View = { rule, move, popup, screen, el, dress, ink, press, check };
 
 // ---------- in a window of its own ----------
 const V = root.V, page = document.getElementById("page");
@@ -147,16 +151,17 @@ if (V && page) {
   document.documentElement.classList.toggle("light", V.light());
   const d = JSON.parse(V.def()), W = JSON.parse(V.words()); word = (s) => W[s] || s; const full = d.as === "full"; let size = () => {}; const feel = { buzz: (k, s) => V.buzz(k, s), held: (f) => V.held(f), sound: (k) => V.sound(k) };
   // how the window comes and goes. Kotlin calls BYE() when it closes it, and waits a moment
-  let body = null, left = false; const how = MOVES.includes(d.move) ? d.move : MOVES.includes((d.screen || {}).open) ? d.screen.open : full ? "slide" : "spring";
+  let body = null, left = false; const how = MOVES.includes(d.move) ? d.move : MOVES.includes((d.screen || {}).open) ? d.screen.open : full ? "slide" : "spring", last = d.out || (d.screen || {}).out, gone = MOVES.includes(last) ? last : how;
+  const mine = (s, r) => { const o = { ...s, ...(r.color ? { color: r.color, color2: "", pic: "" } : {}) }; if (full) { o.round = ""; o.line = ""; o.clear = 0; } return o; };
   const comes = (e) => { body = e; if (d.look) return; if (how !== "none") { e.classList.add("mv", "in-" + how); setTimeout(() => { e.classList.remove("mv", "in-" + how); V.shown(); }, 430); } else V.shown(); if (d.snd && d.snd !== "none") V.sound(d.snd); };
-  const bye = root.BYE = () => { if (left || !body) return; left = true; if (how !== "none") body.classList.add("mv", "out-" + how); }, leave = (r) => { if (left) return; bye(); setTimeout(() => V.done(r), how === "none" ? 0 : 190); };
+  const bye = root.BYE = () => { if (left || !body) return; left = true; if (gone !== "none") body.classList.add("mv", "out-" + gone); }, leave = (r) => { if (left) return; bye(); setTimeout(() => V.done(r), gone === "none" ? 0 : 190); };
   if (d.kind === "popup") { const p = popup(d, (r) => leave(JSON.stringify(r)), feel); root.LOOK = () => ({ h: Math.ceil(page.scrollHeight), found: check(p.box, [...p.box.children].filter((e) => !e.matches(".bs")).map((e) => [e, "text"]).concat([...p.box.querySelectorAll(".bs button")].map((e, i) => [e, "button " + i]))) }); page.append(p.box); comes(p.box); if (FX.includes(d.fx)) setTimeout(() => move(p.box, d.fx), 450); setTimeout(p.focus, 450); }
   else if (d.screen) {
-    const close = () => leave("{}"), on = full ? page : el("div", "card" + (d.as === "float" ? " float" : "")), s = screen(d.screen, { calm: !!d.look, dressed: (r) => dress(on, { ...d.screen, ...(r.color ? { color: r.color, color2: "" } : {}) }), fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close, map: (w) => JSON.parse(V.map(w)), page: d.page, ...feel });
+    const close = () => leave("{}"), on = full ? page : el("div", "card" + (d.as === "float" ? " float" : "")), s = screen(d.screen, { calm: !!d.look, dressed: (r) => dress(on, mine(d.screen, r)), fill: (l) => JSON.parse(V.fill(JSON.stringify(l))), set: (n, v) => V.set(n, v), run: (f, i) => V.run(f, i), close, map: (w) => JSON.parse(V.map(w)), page: d.page, ...feel });
     root.LOOK = () => { s.fit(); return { h: Math.ceil(page.scrollHeight), found: check(s.grid, s.boxes.map(([b, it]) => [b, (d.screen.items || []).indexOf(it)])) }; };
     const x = el("button", "ic closex", "✕"); x.setAttribute("aria-label", word("Close")); x.onclick = close;
-    if (full) { page.classList.add("full"); if (!(d.screen.rules || []).length) dress(page, d.screen); page.append(x, s.grid); }
-    else { if (!(d.screen.rules || []).length) dress(on, d.screen); on.append(x, s.grid); page.append(on); } comes(on); s.fit();
+    if (full) { page.classList.add("full"); if (!(d.screen.rules || []).length) dress(page, mine(d.screen, {})); page.append(x, s.grid); }
+    else { if (!(d.screen.rules || []).length) dress(on, mine(d.screen, {})); on.append(x, s.grid); page.append(on); } comes(on); s.fit();
     if (!d.look) setInterval(() => { if (!document.hidden) { s.refresh(); size(); } }, 1000);
   }
   if (!full) { let was = 0; size = () => { const h = Math.ceil(body ? body.offsetHeight + 4 : page.scrollHeight) + 2; if (h !== was && h > 10) V.size(was = h); }; new ResizeObserver(size).observe(page); size(); }

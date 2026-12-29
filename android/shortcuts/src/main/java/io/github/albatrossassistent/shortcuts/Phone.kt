@@ -16,6 +16,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -45,6 +46,7 @@ import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.Tasks
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -156,7 +158,7 @@ object Phone : Host {
     }
     private fun level(run: Run, s: JSONObject, k: String = "level") = run.num(s, k, 50.0).roundToInt().coerceIn(0, 100)
 
-    private fun dress(d: JSONObject, s: JSONObject, run: Run) { val r = Rules.pick(s.optJSONArray("rules"), run::fill); d.put("move", s.optString("move")).put("snd", s.optString("snd")).put("fx", r?.second?.ifEmpty { null } ?: s.optString("fx")); d.put("style", s.optString("style", "plain")).put("bg", r?.first?.ifEmpty { null } ?: s.optString("bg")).put("ruled", !r?.first.isNullOrEmpty()).put("hold", s.optDouble("hold", 0.0).let { if (it.isNaN()) 0.0 else it }).put("buzz", s.optString("buzz", "auto")) }
+    private fun dress(d: JSONObject, s: JSONObject, run: Run) { val r = Rules.pick(s.optJSONArray("rules"), run::fill); d.put("move", s.optString("move")).put("snd", s.optString("snd")).put("fx", r?.second?.ifEmpty { null } ?: s.optString("fx")); d.put("style", s.optString("style", "plain")).put("bg", r?.first?.ifEmpty { null } ?: s.optString("bg")).put("ruled", !r?.first.isNullOrEmpty()).put("hold", s.optDouble("hold", 0.0).let { if (it.isNaN()) 0.0 else it }).put("buzz", s.optString("buzz", "auto")); for (k in Pop.LOOKS) if (s.has(k)) d.put(k, s.get(k)); if (!r?.first.isNullOrEmpty()) { d.put("bg2", ""); d.put("pic", "") } }
     override fun act(s: JSONObject, run: Run) {
         val save = s.optString("save").trim()
         fun keep(v: String) { if (save.isNotEmpty()) run.put(save, v) }
@@ -173,7 +175,7 @@ object Phone : Host {
             "chipoff" -> Live.chipOff(c, run.str(s, "id").ifBlank { run.name })
             "screen" -> Pop.screen(c, s.optString("screen"), s.optString("as", "full"), s.optBoolean("lock"), run.all(), s.optString("move").takeIf { it != "own" } ?: "", s.optBoolean("swap"), s.optString("snd"))
             "screenoff" -> Pop.closeAll()
-            "say" -> say(run.str(s, "text"), s.optString("lang"))
+            "say" -> if (s.has("out")) aloud(s, run) else say(run.str(s, "text"), s.optString("lang"))
             // phone
             "ring" -> { val m = s.optString("mode", "vibrate"); if (m != "normal" || !Allow.has(c, "policy")) need("policy", "Ring mode and Do not disturb"); sys<AudioManager>().ringerMode = RINGERS.entries.first { it.value == m }.key }
             // never "total silence": that would also silence alarms, a diabetes alarm too
@@ -266,14 +268,28 @@ object Phone : Host {
     private fun media(k: String) { val code = when (k) { "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; "play" -> KeyEvent.KEYCODE_MEDIA_PLAY; "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "stop" -> KeyEvent.KEYCODE_MEDIA_STOP; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }; val a = sys<AudioManager>(); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
 
     private var tts: TextToSpeech? = null
-    @Synchronized private fun say(text: String, lang: String) {
-        if (text.isBlank()) return
-        val t = tts ?: run { val l = CountDownLatch(1); var ok = false; val x = onMain { TextToSpeech(c) { ok = it == TextToSpeech.SUCCESS; l.countDown() } }; l.await(10, TimeUnit.SECONDS); if (!ok) throw Problem("This phone has no voice set up"); tts = x; x }
-        t.language = if (lang.isBlank()) Locale.getDefault() else Locale.forLanguageTag(lang)
+    /** reading aloud with the rules of the step. Never into an alarm: when one begins it is quiet at once */
+    private fun aloud(s: JSONObject, run: Run) {
+        var t = run.str(s, "text"); if (s.optBoolean("plain")) t = Talk.aloud(t, Lang.t("a link")); var told = 0L; var sugar = false
+        fun alarm(): Boolean { val n = System.currentTimeMillis(); if (n - told > 2000) { told = n; sugar = live("glucose_alarm") == "true" }; return sugar || Notes.rings() || States.sounds() }
+        fun no() = alarm() || !s.optBoolean("calls") && live("in_call") == "true" || s.optString("out") == "head" && live("headphones") != "true"
+        if (t.isBlank() || !s.optBoolean("silent") && sys<AudioManager>().ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        val a = sys<AudioManager>(); val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+        var asked = false
+        try { say(t, s.optString("lang"), s.optString("voice"), when (s.optString("speed")) { "slow" -> .75f; "fast" -> 1.3f; "faster" -> 1.7f; else -> 1f }, when (s.optString("pitch")) { "low" -> .75f; "high" -> 1.35f; else -> 1f }) { no().also { if (!it && !asked) { asked = true; a.requestAudioFocus(f) } } } } finally { if (asked) a.abandonAudioFocusRequest(f) }
+    }
+    private fun voice(): TextToSpeech = tts ?: run { val l = CountDownLatch(1); var ok = false; val x = onMain { TextToSpeech(c) { ok = it == TextToSpeech.SUCCESS; l.countDown() } }; l.await(10, TimeUnit.SECONDS); if (!ok) throw Problem("This phone has no voice set up"); tts = x; x }
+    /** the voices of the phone: [{ id, lang, net }] */
+    fun voices(): JSONArray = JSONArray((voice().let { t -> var l = t.voices.orEmpty(); var n = 0; while (l.isEmpty() && n++ < 12) { Thread.sleep(400); l = runCatching { t.voices }.getOrNull().orEmpty() }; l }).filter { "notInstalled" !in it.features.orEmpty() }.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.name })).map { JSONObject().put("id", it.name).put("lang", it.locale.toLanguageTag()).put("net", it.isNetworkConnectionRequired) })
+    @Synchronized private fun say(text: String, lang: String, who: String = "", speed: Float = 1f, pitch: Float = 1f, no: (() -> Boolean)? = null) {
+        if (text.isBlank() || no?.invoke() == true) return
+        val t = voice(); fun usual(k: String) = Settings.Secure.getInt(c.contentResolver, k, 100).coerceIn(20, 400) / 100f
+        t.setSpeechRate(usual("tts_default_rate") * speed); t.setPitch(usual("tts_default_pitch") * pitch)
+        t.language = if (lang.isBlank()) Locale.getDefault() else Locale.forLanguageTag(lang); if (who.isNotEmpty()) t.voices.orEmpty().firstOrNull { it.name == who }?.let { t.voice = it }
         val done = CountDownLatch(1); val id = "s" + System.nanoTime()
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() { override fun onStart(i: String?) {}; override fun onDone(i: String?) { if (i == id) done.countDown() }; @Deprecated("needed") override fun onError(i: String?) { if (i == id) done.countDown() } })
         if (t.speak(text.take(3900), TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) { tts = null; throw Problem("The voice didn't start") }
-        try { done.await(5, TimeUnit.MINUTES) } catch (e: InterruptedException) { t.stop(); throw e }
+        try { val end = System.currentTimeMillis() + 300_000; while (!done.await(250, TimeUnit.MILLISECONDS)) if (no?.invoke() == true || System.currentTimeMillis() > end) { t.stop(); break } } catch (e: InterruptedException) { t.stop(); throw e }
     }
     private fun sysset(ns: String, key: String, v: String) {
         if (key.isEmpty()) throw Problem("Which setting? It needs a name")

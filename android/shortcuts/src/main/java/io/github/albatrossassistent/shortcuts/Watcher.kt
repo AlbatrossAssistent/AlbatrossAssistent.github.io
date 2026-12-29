@@ -144,7 +144,7 @@ class Watcher : Service() {
                     val name = runCatching { (if (Build.VERSION.SDK_INT >= 30) d?.alias else null) ?: d?.name }.getOrNull() ?: ""
                     Engine.event("bt", mapOf("on" to if (i.action == BluetoothDevice.ACTION_ACL_CONNECTED) "connect" else "disconnect", "name" to name))
                 }
-                TelephonyManager.ACTION_PHONE_STATE_CHANGED -> { val s = i.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return; if (s != calls) { val was = calls; calls = s; when (s) { TelephonyManager.EXTRA_STATE_RINGING -> on("call", "ring"); TelephonyManager.EXTRA_STATE_OFFHOOK -> on("call", "answer"); else -> if (was.isNotEmpty()) on("call", "end") } } }
+                TelephonyManager.ACTION_PHONE_STATE_CHANGED -> { val s = i.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return; if (s != calls) { val was = calls; calls = s; Talk.phone(this@Watcher, was, s); when (s) { TelephonyManager.EXTRA_STATE_RINGING -> on("call", "ring"); TelephonyManager.EXTRA_STATE_OFFHOOK -> on("call", "answer"); else -> if (was.isNotEmpty()) on("call", "end") } } }
             }
         }
     }

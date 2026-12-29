@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-29.2";
+const APP_VERSION = "2026-12-29.3";
 const WHATS_NEW = [
+  ["2026-12-29.3", ["Moonbase Shortcuts 1.10: scrolling no longer stutters or jumps back. New triggers for calls and messages, by person, number, app or words. Reading aloud with a voice of your choice, also only with headphones, and never into an alarm. Pop-ups and screens have ten looks to start from, pictures, gradients, sizes and places, with a preview"]],
   ["2026-12-29.2", ["New button sounds: small clicks and knocks instead of notes, a little different each time. Choose Click, Wood or Soft in Settings → Appearance → Sounds and feedback", "Moonbase Ski 1.17.1 and Moonbase Shortcuts 1.9.1: the same new button sounds, and pistes are now called slopes"]],
   ["2026-12-29.1", ["Moonbase Shortcuts 1.9: screens, pop-ups and the live chip move, colours follow your values, folders fold and the app is more colourful, with small sounds. New triggers, such as an alarm that rings, is stopped or put off. The AI answers sooner, can read more when you allow it, and keeps earlier talks. More values from Gluco arrive, and a page says why one is empty"]],
   ["2026-12-28.1", ["More colour and feedback: every tool has its own colour, messages show whether something worked, and presses light up. Short sounds too, with their own switch in Settings → Appearance → Sounds and feedback", "Moonbase Ski 1.17: a new main screen, also when you take out the phone, with top speed, average, runs, length, your last runs and glucose. Nicer maps, slope numbers that are easy to read, and a voice you can choose"]],

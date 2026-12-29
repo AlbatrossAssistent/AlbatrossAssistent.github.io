@@ -7,7 +7,7 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 |---|---|
 | Now | time on weekdays, date (once or yearly), every x minutes, sunrise/sunset, phone started |
 | Now | arriving at / leaving a place (circle or area, drawn on the map or copied from Moonbase), arriving at / leaving a kind of place (OpenStreetMap) |
-| Now | app opened / closed, notification arrives (app, title, text), incoming call / answered / ended, calendar event starts |
+| Now | app opened / closed, notification arrives (app, title, text), call (rings, answered, ended, not answered; anybody, a contact, somebody unknown, or names and numbers), message (SMS, WhatsApp, Signal, Telegram and others; app, person, group, words), calendar event starts |
 | Now | battery level, charger, Wi-Fi (by name), internet lost / back, Bluetooth device, headphones, flight mode, ring mode |
 | Now | screen on / off / unlocked, shake, turned face down / up, brightness of the room, something close to the screen, steps today |
 | Now | NFC tag, a secret link, text shared from another app, a variable changed |
@@ -60,11 +60,20 @@ The plan, compared with Tasker and with what Moonbase's own Shortcuts page can d
 | Now | short sounds of its own; off on silent, while an alarm rings, and in Settings |
 | Now | folders that fold, tiles / small tiles / list, live text on tiles, what runs now and next, tick or cross after a run |
 
+### Calls, messages, reading aloud, looks (1.10.0)
+| | |
+|---|---|
+| Now | who calls or writes comes from the notification of the phone app or the messenger. Names and texts stay on the phone: not in the log, blanked when a shortcut is shared, and only sent to an AI if its step is allowed to |
+| Now | reading aloud with a voice, language, speed and pitch, only with headphones, silent when the phone is silent or in a call unless allowed; never into an alarm of the clock or of Gluco |
+| Now | pop-ups and screens: ten looks to start from, gradient, picture, border, corners, see-through, letters, size, nine places, darkness behind, buttons, movement in and out, closing by a cross or a tap beside, all with a preview |
+| Now | lists and editors are no longer built anew while something runs; they stay where they were scrolled to |
+| No | a chat that is muted or open on the screen gives no notification; Android 15 hides texts and numbers that look like a one-time code (the caller then counts as unknown); declined and missed calls look the same |
+
 ## Building and trying
 | | |
 |---|---|
 | Now | test run with every step (for real, or only shown), try one step, what a text says right now, green / red dot on conditions, next times of clock triggers |
-| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 48 ready-made shortcuts, AI help that builds, tests, looks at and corrects shortcuts and screens, and shows what it is doing (own key of any AI service, or the AI on the PC; a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
+| Now | undo, folders, search, drag and select steps, the last ten versions, a copy of everything each day (seven days), pause all triggers, share as text or QR code, 58 ready-made shortcuts, AI help that builds, tests, looks at and corrects shortcuts and screens, and shows what it is doing (own key of any AI service, or the AI on the PC; a draft that stays off), when it would have started in the last 24 hours, a glucose report to print or save as a PDF, a preview of widgets, a larger glucose widget with colours out of range |
 | Later | a watch app |
 
 ## Diabetes

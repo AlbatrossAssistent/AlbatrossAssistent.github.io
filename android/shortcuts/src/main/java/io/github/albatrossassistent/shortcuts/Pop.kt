@@ -48,6 +48,7 @@ object Pages {
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
             if (r.url.host != HOST) return null                                           // pictures of a screen; the page's own rules allow nothing else
             Maps.parts(r.url.pathSegments)?.let { t -> val b = Maps.tile(c, t); return WebResourceResponse(if (b == null) "text/plain" else "image/png", null, if (b == null) 404 else 200, if (b == null) "No picture" else "OK", mapOf("Cache-Control" to "max-age=3600"), ByteArrayInputStream(b ?: ByteArray(0))) }
+            if (r.url.pathSegments.size == 2 && r.url.pathSegments[0] == "pic") { val b = Pop.picture(r.url.pathSegments[1]); return WebResourceResponse(if (b == null) "text/plain" else "image/jpeg", null, if (b == null) 404 else 200, if (b == null) "No picture" else "OK", mapOf("Cache-Control" to "max-age=3600"), ByteArrayInputStream(b ?: ByteArray(0))) }
             val f = r.url.pathSegments.singleOrNull()?.takeIf { it in FILES } ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             return WebResourceResponse(when (f.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "text/javascript"; else -> "text/css" }, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), c.assets.open(f))
         }
@@ -62,6 +63,15 @@ object Pop {
     private class Win(val id: String, val def: JSONObject, val done: (JSONObject) -> Unit) { var close: () -> Unit = {}; var over = false; @Volatile var left = false; var shown: () -> Unit = {}; @Volatile var up = "" }
     private val open = ConcurrentHashMap<String, Win>()
     private var n = 0
+    /** what a pop-up can look like besides its style (catalog.js, DESIGN); view.js draws it */
+    val LOOKS = listOf("bg2", "dir", "pic", "dim", "clear", "round", "line", "font", "ink", "tsize", "align", "wide", "tall", "shade", "blay", "blook", "bshape", "out", "cross", "away")
+    /** a picture the user chose, as large as a screen needs it */
+    fun picture(name: String): ByteArray? = runCatching { if (name.any { it in "/\\" } || name.startsWith(".")) return null; val b = More.picture(java.io.File(Phone.files(), name), 1440) ?: return null; java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, it) }.toByteArray() }.getOrNull()
+    /** said by the step, or by the screen it shows */
+    private fun look(w: Win, k: String) = w.def.optString(k).ifEmpty { w.def.optJSONObject("screen")?.optString(k) ?: "" }
+    private fun side(p: String, none: Int) = when (p) { "top" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL; "bottom" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; "tl" -> Gravity.TOP or Gravity.LEFT; "tr" -> Gravity.TOP or Gravity.RIGHT; "bl" -> Gravity.BOTTOM or Gravity.LEFT; "br" -> Gravity.BOTTOM or Gravity.RIGHT; "center" -> Gravity.CENTER; else -> none }
+    private fun wide(c: Context, w: Win, usual: Float): Int { val m = c.resources.displayMetrics.widthPixels; return when (look(w, "wide")) { "s" -> minOf(m - dp(c, 24f), dp(c, 250f)); "l" -> minOf(m - dp(c, 12f), dp(c, 640f)); "full" -> m; else -> minOf(m - dp(c, 24f), dp(c, usual)) } }
+    private fun tall(c: Context, w: Win) = (c.resources.displayMetrics.heightPixels * if (look(w, "tall") == "high") .92 else .8).toInt()
 
     /** shows it and waits; null: nobody answered in time */
     fun ask(c: Context, def: JSONObject, secs: Double, run: Run): JSONObject? {
@@ -121,17 +131,20 @@ object Pop {
     @SuppressLint("ClickableViewAccessibility")
     private fun over(c: Context, w: Win) {
         val wm = c.getSystemService(WindowManager::class.java); val float = w.def.optString("as") == "float"; val m = c.resources.displayMetrics
-        val lp = WindowManager.LayoutParams(minOf(m.widthPixels - dp(c, 24f), dp(c, if (float) 260f else 400f)), dp(c, 120f), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val lp = WindowManager.LayoutParams(wide(c, w, if (float) 260f else 400f), dp(c, 120f), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             if (float) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT)
-        lp.dimAmount = .45f; lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE; lp.windowAnimations = 0          // the page itself moves
-        lp.gravity = if (float) Gravity.TOP or Gravity.START else when (w.def.optString("pos")) { "top" -> Gravity.TOP; "bottom" -> Gravity.BOTTOM; else -> Gravity.CENTER }; if (float) { lp.x = dp(c, 12f); lp.y = dp(c, 80f) } else if (lp.gravity != Gravity.CENTER) lp.y = dp(c, 40f)
-        val web = Pages.web(c, Color.TRANSPARENT); val max = (m.heightPixels * .8).toInt()
-        web.addJavascriptInterface(Bridge(w.id) { h -> lp.height = dp(c, h.toFloat()).coerceIn(dp(c, 40f), max); if (w.over) runCatching { wm.updateViewLayout(web, lp) } }, "V")
+        lp.dimAmount = look(w, "shade").toFloatOrNull()?.let { it.coerceIn(0f, 95f) / 100 } ?: .45f; lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE; lp.windowAnimations = 0          // the page itself moves
+        lp.gravity = if (float) Gravity.TOP or Gravity.START else side(look(w, "pos"), Gravity.CENTER); val full = look(w, "wide") == "full"; if (float) { lp.x = dp(c, 12f); lp.y = dp(c, 80f) } else if (lp.gravity != Gravity.CENTER) { lp.y = dp(c, if (full) 0f else 40f); if (!full && lp.gravity and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.CENTER_HORIZONTAL) lp.x = dp(c, 12f) }
+        val web = Pages.web(c, Color.TRANSPARENT); val max = tall(c, w); var pushed = false; val pos = look(w, "pos").takeIf { it.isNotEmpty() && it != "auto" }
+        /** a floating one begins where it was asked for, until somebody pushes it away */
+        fun place() { if (!float || pushed || pos == null) return; lp.x = when (pos) { "tl", "bl" -> dp(c, 12f); "tr", "br" -> m.widthPixels - lp.width - dp(c, 12f); else -> (m.widthPixels - lp.width) / 2 }; lp.y = when (pos) { "top", "tl", "tr" -> dp(c, 80f); "bottom", "bl", "br" -> m.heightPixels - lp.height - dp(c, 60f); else -> (m.heightPixels - lp.height) / 2 } }
+        web.addJavascriptInterface(Bridge(w.id) { h -> lp.height = dp(c, h.toFloat()).coerceIn(dp(c, 40f), max); place(); if (w.over) runCatching { wm.updateViewLayout(web, lp) } }, "V")
         if (float) { var x = 0f; var y = 0f; var sx = 0; var sy = 0; var moved = false              // it can be pushed around
             web.setOnTouchListener { _, e -> when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { x = e.rawX; y = e.rawY; sx = lp.x; sy = lp.y; moved = false; false }
-                MotionEvent.ACTION_MOVE -> { if (abs(e.rawX - x) + abs(e.rawY - y) > dp(c, 12f)) moved = true; if (moved) { lp.x = sx + (e.rawX - x).toInt(); lp.y = sy + (e.rawY - y).toInt(); if (w.over) wm.updateViewLayout(web, lp) }; moved }
+                MotionEvent.ACTION_MOVE -> { if (abs(e.rawX - x) + abs(e.rawY - y) > dp(c, 12f)) { moved = true; pushed = true }; if (moved) { lp.x = sx + (e.rawX - x).toInt(); lp.y = sy + (e.rawY - y).toInt(); if (w.over) wm.updateViewLayout(web, lp) }; moved }
                 MotionEvent.ACTION_UP -> { if (moved) { val t = MotionEvent.obtain(e).also { it.action = MotionEvent.ACTION_CANCEL }; web.onTouchEvent(t); t.recycle() }; moved } else -> false } } }
-        else web.setOnKeyListener { _, k, e -> if (k == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP) { answer(w, JSONObject().put("cancel", true)); true } else false }
+        else if (look(w, "away") == "true") web.setOnTouchListener { v, e -> val out = e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height; if (out && e.actionMasked == MotionEvent.ACTION_DOWN) answer(w, JSONObject().put("cancel", true)); out }
+        if (!float) web.setOnKeyListener { _, k, e -> if (k == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP) { answer(w, JSONObject().put("cancel", true)); true } else false }
         w.close = { val end = { w.over = false; runCatching { wm.removeView(web) }; web.destroy() }; if (w.left) end() else { web.evaluateJavascript("window.BYE && BYE()", null); ui.postDelayed(end, 200) } }
         web.loadUrl("https://${Pages.HOST}/view.html"); wm.addView(web, lp); w.over = true
     }
@@ -153,12 +166,12 @@ object Pop {
             if (w.def.optBoolean("lock") && Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
             val v = Pages.web(this, Color.TRANSPARENT); web = v; still()
             val m = resources.displayMetrics
-            v.addJavascriptInterface(Bridge(w.id) { h -> if (!full) window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, h.toFloat()).coerceAtMost((m.heightPixels * .8).toInt())) }, "V")
+            v.addJavascriptInterface(Bridge(w.id) { h -> if (!full) window.setLayout(wide(this, w, 400f), dp(this, h.toFloat()).coerceAtMost(tall(this, w))) }, "V")
             setContentView(v, ViewGroup.LayoutParams(-1, -1)); w.close = { finish() }
             if (full) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); w.shown = { if (!leaving) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (light) Color.WHITE else Color.BLACK)) }; window.setLayout(-1, -1); window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 if (Build.VERSION.SDK_INT >= 30) { window.setDecorFitsSystemWindows(false); window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24)
                     v.setOnApplyWindowInsetsListener { x, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); (x.layoutParams as ViewGroup.MarginLayoutParams).let { it.setMargins(s.left, s.top, s.right, s.bottom); x.layoutParams = it }; WindowInsets.CONSUMED } } }
-            else { window.setGravity(Gravity.CENTER); window.setLayout(minOf(m.widthPixels - dp(this, 24f), dp(this, 400f)), dp(this, 120f)) }
+            else { window.setGravity(side(look(w, "pos").takeIf { w.def.optJSONObject("screen") != null || Pop.LOOKS.any { k -> w.def.has(k) } } ?: "", Gravity.CENTER)); window.setLayout(wide(this, w, 400f), dp(this, 120f)); look(w, "shade").toFloatOrNull()?.let { window.setDimAmount(it.coerceIn(0f, 95f) / 100) }; if (look(w, "away").isNotEmpty()) setFinishOnTouchOutside(look(w, "away") == "true") }
             v.loadUrl("https://${Pages.HOST}/view.html")
         }
         /** no movement by Android on top of the page's own */

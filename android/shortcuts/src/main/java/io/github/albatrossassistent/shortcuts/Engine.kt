@@ -125,7 +125,7 @@ object Engine {
     private val SAID: Map<String, (Map<String, String>) -> String> = mapOf(
         "place" to { e -> (if (e["on"] == "leave") "left " else "arrived at ") + e["name"] }, "skiarea" to { e -> (if (e["on"] == "leave") "left the ski area " else "arrived at the ski area ") + e["name"] }, "kind" to { e -> (if (e["on"] == "leave") "left a " else "at a ") + e["id"] },
         "app" to { e -> Phone.appName(e["app"] ?: "") + " " + (if (e["on"] == "open") "opened" else "closed") }, "battery" to { e -> "battery ${e["to"]} %" }, "power" to { e -> "charger ${e["on"]}" },
-        "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
+        "wifi" to { e -> "Wi-Fi ${e["name"]} ${e["on"]}ed" }, "bt" to { e -> "${e["name"]} ${e["on"]}ed" }, "net" to { e -> "internet ${e["on"]}" }, "msg" to { e -> "message in " + e["in"] }, "call" to { e -> when (e["on"]) { "ring" -> "a call"; "answer" -> "a call begins"; "miss" -> "a call wasn't answered"; else -> "a call has ended" } }, "notif" to { e -> "notification from " + Phone.appName(e["app"] ?: "") },
         "screen" to { e -> if (e["on"] == "unlock") "phone unlocked" else "screen ${e["on"]}" }, "boot" to { _ -> "phone started" }, "nfc" to { _ -> "NFC tag" }, "var" to { e -> "${e["name"]} changed" }, "calendar" to { e -> "event ${e["title"]}" },
         "alarm" to { e -> when (e["on"]) { "ring" -> if (e["kind"] == "clock") "alarm clock rings" else "an alarm sounds"; "snooze" -> "alarm put off"; "set" -> "alarm set or changed"; else -> "alarm stopped" } }, "value" to { e -> "value ${e["value"]}" }, "first" to { _ -> "first unlock" }, "vol" to { e -> "volume ${e["to"]} %" }, "heat" to { e -> "battery ${e["to"]} °C" }, "zone" to { e -> "time zone ${e["zone"]}" }, "notifgone" to { e -> "notification gone from " + Phone.appName(e["app"] ?: "") },
         "glucose" to { e -> "glucose ${e["value"]} ${e["arrow"]}" }, "moving" to { e -> "moving: ${e["on"]}" }, "music" to { e -> "music ${e["on"]}" }, "wifinear" to { e -> "${e["name"]} ${e["on"]}" }, "btnear" to { e -> "${e["name"]} ${e["on"]}" }, "state" to { e -> "${States.said(e["what"] ?: "")} ${e["on"]}" }, "loop" to { _ -> "pump and preview" }, "voice" to { e -> "heard “${e["text"]}”" }, "plug" to { _ -> "plug-in" }, "ski" to { e -> "Moonbase Ski: " + when (e["on"]) { "start" -> "day begun"; "end" -> "day finished"; "break" -> "break"; "goon" -> "going on"; "run" -> "run ${e["runs"]}"; "lift" -> "lift ${e["lifts"]}"; "still" -> "${e["to"]} min standing still"; "lifton" -> "on the lift ${e["name"]}"; "liftoff" -> "off the lift ${e["name"]}"; "pisteon" -> "on the piste ${e["name"]}"; "pisteoff" -> "off the piste ${e["name"]}"; "hut" -> "at ${e["name"]}"; "hutoff" -> "left ${e["name"]}"; "queue" -> "${e["to"]} min at ${e["name"]}"; "summit" -> "top of ${e["name"]}"; "newpiste" -> "new piste ${e["name"]}"; "fast" -> "${e["to"]} on a run"; "clock" -> "${e["down"]} min down"; "fall" -> "a sudden stop"; else -> "${e["on"]} ${e["to"]}" } })
@@ -136,10 +136,13 @@ object Engine {
         val id = f.optString("id"); val name = f.optString("name", "Shortcut"); if (auto && paused) return
         pool.execute {
             val run = Run(f, vars, Phone)
-            try { if (auto && !run.checks(f.optJSONArray("only"), f.optBoolean("any"))) { if (System.currentTimeMillis() - (held.put(id, System.currentTimeMillis()) ?: 0L) > 600_000) Store.note(name, via, true, "Not run: “Only if” wasn't true"); return@execute } } catch (e: Exception) { Store.note(name, via, false, "Only if: " + e.message); return@execute }
+            try { if (auto && !run.checks(f.optJSONArray("only"), f.optBoolean("any"))) { if (System.currentTimeMillis() - (held.put(id, System.currentTimeMillis()) ?: 0L) > 600_000) Store.note(name, via, true, "Not run: “Only if” wasn't true"); return@execute } } catch (e: Exception) { Store.note(name, via, false, "Only if: " + Talk.hush(e.message ?: "", vars)); return@execute }
             if (tooOften(id)) { if (auto) { Store.note(name, via, false, "Started more than 40 times in a minute, so it was switched off"); runCatching { Store.switchFlow(id, false) }; Watcher.sync(app) }; return@execute }
             if (f.optString("again") == "restart") running.remove(id)?.cancel()
-            if (running.putIfAbsent(id, run) != null) return@execute                    // it is running already
+            if (running.putIfAbsent(id, run) != null) {                                  // it is running already; but no message gets lost, they wait for each other
+                if (vars["trigger"] == "msg") synchronized(queue) { queue.getOrPut(id) { ArrayDeque() }.let { if (it.size < 10) it.addLast { start(f, via, vars, auto) } } }
+                return@execute
+            }
             val lock = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "shortcuts:run").apply { setReferenceCounted(false); acquire(10 * 60_000L) }
             later.postDelayed({ if (running[id] === run) Watcher.sync(app) }, 2000)      // a longer one: Android must not end the app meanwhile
             // outside the app nobody would see that something begins, or that it went wrong
@@ -148,11 +151,11 @@ object Engine {
             fun end(good: Boolean) { later.removeCallbacks(say); if (tell && visible > 0) Tones.ui(app, if (good) "done" else "fail"); if (told || over() && !good) Pop.pill(app, chip, Chip((if (good) "✓ " else "✗ ") + name, icon = face, color = if (good) "#2B8A3E" else "#C92A2A", secs = 1.8)); done[id] = good to System.currentTimeMillis() }
             try { run.go(); Store.note(name, via, true, ""); end(true) }
             catch (_: Stopped) { Store.note(name, via, true, "Stopped"); end(true) }
-            catch (e: Throwable) { end(false); Store.note(name, via, false, e.message ?: e.javaClass.simpleName); if (visible > 0 || !auto) Phone.show("$name: ${Lang.t(e.message ?: "")}") }
-            finally { running.remove(id, run); if (lock.isHeld) lock.release(); Watcher.sync(app); Home.refresh(app) }
+            catch (e: Throwable) { end(false); Store.note(name, via, false, Talk.hush(e.message ?: e.javaClass.simpleName, vars)); if (visible > 0 || !auto) Phone.show("$name: ${Lang.t(e.message ?: "")}") }
+            finally { running.remove(id, run); synchronized(queue) { queue[id]?.removeFirstOrNull().also { if (queue[id]?.isEmpty() == true) queue.remove(id) } }?.invoke(); if (lock.isHeld) lock.release(); Watcher.sync(app); Home.refresh(app) }
         }
     }
-    private val held = ConcurrentHashMap<String, Long>()
+    private val held = ConcurrentHashMap<String, Long>(); private val queue = HashMap<String, ArrayDeque<() -> Unit>>()
     /** how each one ended last, and when: the tiles of the app show it */
     private val done = ConcurrentHashMap<String, Pair<Boolean, Long>>()
     fun ended(): String = JSONObject().also { j -> for ((k, v) in done) if (System.currentTimeMillis() - v.second < 5000) j.put(k, v.first) }.toString()

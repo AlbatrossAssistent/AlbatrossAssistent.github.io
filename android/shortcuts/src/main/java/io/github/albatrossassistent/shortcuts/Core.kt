@@ -288,6 +288,8 @@ class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, 
 
     private fun tick() { if (stopped) throw Stopped(); val top = root(); if (++top.steps > MAX) throw Problem("Stopped after $MAX steps: it looks like it goes round in circles") }
     private fun root(): Run = parent?.root() ?: this
+    /** started by a call or a message: names and texts of others are in it */
+    val private: Boolean get() = root().given["trigger"].let { it == "msg" || it == "call" }
     private fun pause(ms: Long) { if (root().dry) return; var left = ms; while (left > 0) { if (stopped) throw Stopped(); val n = min(left, 1000L); try { host.sleep(n) } catch (_: InterruptedException) { throw Stopped() }; left -= n } }
 
     private fun tell(p: String, s: JSONObject, how: String, msg: String = "") { val t = root().trace ?: return
@@ -408,7 +410,10 @@ object Fits {
             "skiarea" -> on(t, e, "arrive") && word(t.optString("name"), e["name"])
             "app" -> on(t, e, "open") && t.optString("app") == e["app"]
             "battery" -> { val l = t.optInt("level", 20); val a = e["from"]!!.toInt(); val b = e["to"]!!.toInt(); if (t.optString("dir", "below") == "below") a > l && b <= l else a < l && b >= l }
-            "power", "net", "airplane", "headset", "screen", "near", "call", "flip" -> on(t, e, FIRST[type]!!)
+            "power", "net", "airplane", "headset", "screen", "near", "flip" -> on(t, e, FIRST[type]!!)
+            // a shortcut from before there was a "who" starts at once, as always; the others a moment later, when it is known who it is
+            "call" -> on(t, e, FIRST[type]!!) && if (e["full"] == null) !t.has("who") else t.has("who") && (e["via"] != "app" || t.optBoolean("apps")) && Talk.fits(t.optString("who"), t.optString("person"), e["name"] ?: "", e["number"] ?: "", e["known"] ?: "")
+            "msg" -> (t.optString("app").isBlank() || t.optString("app") == e["app"]) && t.optString("chat", "any").let { it == "any" || it == e["chat"] } && (t.optString("chat") == "direct" || word(t.optString("group"), e["group"])) && Talk.fits(t.optString("who", "any"), t.optString("person"), e["name"] ?: "", e["number"] ?: "", e["known"] ?: "") && word(t.optString("text"), e["text"])
             "wifi", "bt" -> on(t, e, "connect") && word(t.optString("name"), e["name"])
             "notif" -> (t.optString("app").isBlank() || t.optString("app") == e["app"]) && word(t.optString("title"), e["title"]) && word(t.optString("text"), e["text"])
             "light" -> { val l = t.optDouble("level", 10.0); val a = e["from"]!!.toDouble(); val b = e["to"]!!.toDouble(); if (t.optString("dir", "below") == "below") a > l && b <= l else a < l && b >= l }

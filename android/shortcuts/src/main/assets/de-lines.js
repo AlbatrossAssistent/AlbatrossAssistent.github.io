@@ -8,6 +8,7 @@ const Q = (s, n) => q(s, n) || "…";
 const PISTE = { beginner: "eine Anfängerpiste", easy: "eine leichte Piste", medium: "eine mittlere Piste", difficult: "eine schwere Piste", route: "eine Skiroute" }, PISTE2 = { beginner: "einer Anfängerpiste", easy: "einer leichten Piste", medium: "einer mittleren Piste", difficult: "einer schweren Piste", route: "einer Skiroute" };
 const days = (d) => { const a = (d && d.length ? d : [0, 1, 2, 3, 4, 5, 6]).slice().sort(), k = a.join(""); return k === "0123456" ? "jeden Tag" : k === "12345" ? "an Werktagen" : k === "06" ? "am Wochenende" : a.map((x) => (x + 6) % 7).sort().map((x) => TAGE[(x + 1) % 7]).join(", "); };
 const hol = (p) => p.hol === "skip" ? ", nicht an Feiertagen" : p.hol === "only" ? ", nur an Feiertagen" : "", an = (on) => on === "off" ? "aus" : "an", sun = (e) => e === "sunrise" ? "Sonnenaufgang" : "Sonnenuntergang", re = (on) => on === "gone" ? "außer Reichweite" : "in Reichweite", con = (on) => on === "disconnect" ? "getrennt" : "verbunden";
+const von = (p) => ({ contact: " von einem Kontakt", unknown: " von jemand Unbekanntem", name: " von " + (q(p.person, 30) || "…") })[p.who] || "";
 const seit = (p) => Number(p.mins) ? ` seit ${p.mins} min` : "";
 const when = {
   time: (p) => `Um ${p.at}, ${days(p.days)}${hol(p)}`,
@@ -24,7 +25,8 @@ const when = {
   app: (p, x) => `${x.app(p.app)} wird ${p.on === "close" ? "verlassen" : "geöffnet"}`,
   notif: (p, x) => `Benachrichtigung von ${p.app ? x.app(p.app) : "jeder App"}` + (p.title || p.text ? ` mit ${q(p.title || p.text)}` : ""),
   share: (p) => "Geteilter Text" + (p.text ? " mit " + q(p.text) : ""),
-  call: (p) => ({ answer: "Ein Anruf beginnt", end: "Ein Anruf ist beendet" })[p.on] || "Das Handy klingelt",
+  call: (p) => (({ answer: "Ein Anruf beginnt", end: "Ein Anruf ist beendet", miss: "Ein Anruf wurde nicht angenommen" })[p.on] || "Das Handy klingelt") + von(p),
+  msg: (p, x) => "Nachricht" + (p.app ? " in " + x.app(p.app) : "") + von(p) + (p.chat === "group" ? " in " + (q(p.group) || "einer Gruppe") : "") + (p.text ? " mit " + q(p.text) : ""),
   voice: (p) => `Ich sage ${q(p.text) || "…"}`,
   alarm: (p) => ({ stop: "Der Wecker wird ausgeschaltet", snooze: "Der Wecker wird verschoben", end: "Der Wecker wird ausgeschaltet oder verschoben", soon: `${p.mins || 30} min bevor der Wecker klingelt`, set: "Ein Wecker wird gestellt oder geändert" })[p.on] || (p.which === "any" ? "Ein Wecker oder Timer klingelt" : "Der Wecker klingelt"),
   first: (p) => `Erstes Entsperren nach ${p.at || "05:00"}`,
