@@ -261,6 +261,8 @@ internal object CamapsPeer {
     }
     /** what the spare phone said it is doing (asked every 10 s while Gluco is open on this phone) */
     fun doing(c: Context, text: String) { if (text.isNotEmpty()) p(c).edit().putString("doing", text.take(300)).putLong("doingAt", System.currentTimeMillis()).apply() }
+    /** for the page: is the spare phone answering, and when did its values come */
+    fun stamp(c: Context) = p(c).getString("error", "") + "/" + p(c).getLong("dataAt", 0)
     fun failed(c: Context, e: Exception) = p(c).edit().putString("error", e.message ?: e.javaClass.simpleName).apply()
 
     private fun seal(code: String, id: String, text: String): String {

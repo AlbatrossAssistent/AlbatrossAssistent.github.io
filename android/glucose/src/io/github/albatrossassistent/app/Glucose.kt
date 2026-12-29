@@ -531,6 +531,8 @@ object Glucose {
         l.optString("noteSound").takeIf { it in SOUNDS }?.let { preview(c, it, low = key == "low" || key == "urgent") }
     }
     fun canOverlay(c: Context) = android.provider.Settings.canDrawOverlays(c)
+    /** changes with every reading, alarm and stop; only for showing them at once */
+    fun stamp(c: Context) = prefs(c).let { p -> "${p.getInt("last", 0)}/${p.getLong("lastAt", 0)}/${alarming(c) || testKey != null}/${p.getString("kind", "")}/${on(c)}/${GlucoseListener.allowed(c)}" }
     fun state(c: Context): JSONObject {
         val p = prefs(c); val l = readings(c); val now = System.currentTimeMillis()
         return JSONObject().put("on", on(c)).put("alarming", alarming(c) || testKey != null).put("dnd", p.getBoolean("dnd", true))

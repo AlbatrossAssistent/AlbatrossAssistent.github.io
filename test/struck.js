@@ -8,8 +8,8 @@ test("button sounds: short, level, clean at the end, never twice the same", () =
   }
   assert.notDeepEqual(Struck.render("tap", 48000), Struck.render("tap", 48000)); assert.ok(Struck.has("send") && !Struck.has("nothing"));
 });
-test("Moonbase and Moonbase Ski share one recipe, and Ski hands the file out", () => {
+test("Moonbase, Moonbase Ski and Gluco share one recipe, and Ski hands the file out", () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/\r/g, ""), ski = "android/ski/src/main/";
-  assert.equal(read("public/struck.js"), read(ski + "assets/struck.js"));
+  assert.equal(read("public/struck.js"), read(ski + "assets/struck.js")); assert.equal(read("public/struck.js"), read("android/gluco/src/main/assets/struck.js"));
   const files = /FILES = setOf\(([^)]*)\)/.exec(read(ski + "java/io/github/albatrossassistent/ski/MainActivity.kt"))[1]; for (const [, f] of read(ski + "assets/index.html").matchAll(/<script src="([^"]+)"/g)) assert.ok(files.includes(`"${f}"`), f);
 });

@@ -84,9 +84,13 @@ class MainActivity : Activity() {
         i.removeExtra(io.github.albatrossassistent.app.UpdateNotice.EXTRA); io.github.albatrossassistent.app.UpdateNotice.clear(this); GlucoUpdate.install(this)
     }
     // for the spare phone's trips to CamAPS (CamapsScreen): Gluco is on screen, and when it was last touched
-    companion object { @Volatile var shown = false; @Volatile var touchedAt = 0L }
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { touchedAt = System.currentTimeMillis(); return super.dispatchTouchEvent(ev) }
-    override fun onPause() { shown = false; super.onPause() }
+    companion object { @Volatile var shown = false; @Volatile var touchedAt = 0L; @Volatile var finger = false }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        touchedAt = System.currentTimeMillis()
+        finger = ev.actionMasked != android.view.MotionEvent.ACTION_UP && ev.actionMasked != android.view.MotionEvent.ACTION_CANCEL
+        return super.dispatchTouchEvent(ev)
+    }
+    override fun onPause() { shown = false; finger = false; super.onPause() }
     override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this) { refresh() }; if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
 
     // the update check has finished: the page shows the "update available" screen right away
@@ -104,6 +108,10 @@ class MainActivity : Activity() {
         private val c get() = this@MainActivity
         @JavascriptInterface fun state(): String = Gluco.state(c).put("update", GlucoUpdate.json(c)).put("move", Move.state(c))
             .put("albatross", try { c.packageManager.getPackageInfo("io.github.albatrossassistent.app", 0); true } catch (_: Exception) { false }).toString()
+        /** a finger is on the screen: the page then only changes values, nothing else */
+        @JavascriptInterface fun touching(): Boolean = finger
+        /** changes when a value, an alarm or the connection does: the page asks every second and then draws at once */
+        @JavascriptInterface fun tick(): String = Glucose.stamp(c) + "/" + CamapsPeer.stamp(c)
         // the move to the new Gluco (Move): install it, open it, switch the old one off, remove the old one
         @JavascriptInterface fun moveInstall() { runOnUiThread { GlucoUpdate.install(this@MainActivity, move = true) } }
         @JavascriptInterface fun moveOpen() { runOnUiThread { Move.openOther(c, if (Move.isNew(c)) Move.OLD else Move.NEW) } }
