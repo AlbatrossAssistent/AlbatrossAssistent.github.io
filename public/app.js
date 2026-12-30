@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-29.5";
+const APP_VERSION = "2026-12-30.1";
 const WHATS_NEW = [
+  ["2026-12-30.1", ["Moonbase Ski 1.20: a calm new look on every page, light and dark, with a search for slopes, huts and lifts on the map. The phone's motion sensors help to tell skiing from a car, bus or train, and count your turns, about. Both still have to prove themselves on a real ski day"]],
   ["2026-12-29.5", ["Moonbase Shortcuts 1.11 has a new, calm look: simple rows, clear names, three pages for shortcuts, activity and looks, and light or dark as you like. Editing a shortcut now has Cancel and Done, and a tap on a row opens it. Every function is still there, and the pop-ups and screens you made look as before"]],
   ["2026-12-29.4", ["Moonbase Ski 1.19: a detailed map of the Alps and all of Europe. Real forests, lakes, houses and huts, trees, slope signs and snow cannons, in 3D and 2D. Peaks, viewpoints, sights, villages and known tours like the Sellaronda, each with a page and a way there"]],
   ["2026-12-29.3", ["Moonbase Shortcuts 1.10: scrolling no longer stutters or jumps back. New triggers for calls and messages, by person, number, app or words. Reading aloud with a voice of your choice, also only with headphones, and never into an alarm. Pop-ups and screens have ten looks to start from, pictures, gradients, sizes and places, with a preview"]],
