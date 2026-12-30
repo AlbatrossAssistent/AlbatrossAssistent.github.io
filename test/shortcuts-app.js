@@ -35,13 +35,14 @@ test("everything can be read in German too", () => {
   for (const e of [Cat.when, Cat.cond, Cat.steps, Cat.items].flatMap(Object.values)) { [e.n, e.g, e.h].forEach(add); for (const [, n] of e.blocks || []) add(n); for (const [, kind, l, m = {}] of e.f) { [l, m.ph, m.any].forEach(add); Object.values(m.o || {}).forEach(add); if (typeof m.d === "string" && !["code", "pick"].includes(kind) && /[A-Z]/.test(m.d)) add(m.d); } }
   for (const [, , l, m = {}] of Cat.LOOK) { add(l); Object.values(m.o || {}).forEach(add); }
   Cat.LOOKS.forEach(([n]) => add(n)); for (const e of Object.values(Cat.steps)) for (const f of e.f) if (f[3] && f[3].look) add(f[3].look);
-  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); for (const m of (asset("app.js") + asset("ai.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
+  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); Object.values(Cat.RISKS).forEach(add); for (const m of (asset("app.js") + asset("ai.js") + asset("text.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
+  for (const m of asset("lang.js").replace(/^const example[^]*$/m, "").matchAll(/\bsay\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`)); for (const m of asset("text.js").matchAll(/>([^<>`$={}]*[A-Za-z]{3}[^<>`$={}]*)</g)) add(m[1]); for (const m of asset("text.js").matchAll(/aria-label="([^"$]+)"/g)) add(m[1]);
   const deep = (o) => { for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") deep(v); else if (typeof v === "string" && !["k", "t", "c", "op", "icon", "color"].includes(k) && /^[^a-z]|\s/.test(v) && plain(v)) add(v); }; deep(READY); deep(READY.SCREENS);
   for (const f of fs.readdirSync(K)) for (const m of kt(f).matchAll(/(?:Problem|toast|Lang\.t)\("((?:[^"\\]|\\.)*)"\)/g)) add(m[1].replace(/\$\{[^}]*\}|\$\w+/g, "%").replace(/\\"/g, '"'));
   assert.deepEqual([...need].filter((s) => !(s in DE) && !/^Allow “(?!%)/.test(s)), []); for (const [k, v] of Object.entries(DE)) { assert.equal(k.split("%").length, v.split("%").length, k); assert.deepEqual((v.match(/\{\w+\}/g) || []).sort(), (k.match(/\{\w+\}/g) || []).sort(), k); }
   for (const [n, list, key] of [["when", Cat.when, "t"], ["cond", Cat.cond, "c"], ["steps", Cat.steps, "k"]]) { assert.deepEqual(Object.keys(L[n]).sort(), Object.keys(list).sort()); for (const k in list) { const o = Cat.make(list, k, key), s = L[n][k](o, X); assert.ok(s && !/undefined|NaN/.test(s), `${k}: ${s}`); } }
   for (const t of ["Map", "Closer", "Further away"]) assert.ok(t in DE, t);
-  assert.deepEqual([...(asset("app.js") + asset("ai.js")).matchAll(/'<[^']*>[^<']*[A-Za-z]{3}[^']*'/g)].map((m) => m[0]), [], "plain HTML with words: use H`…`");
+  assert.deepEqual([...(asset("app.js") + asset("ai.js") + asset("text.js")).matchAll(/'<[^']*>[^<']*[A-Za-z]{3}[^']*'/g)].map((m) => m[0]), [], "plain HTML with words: use H`…`");
   JSON.parse(asset("de.js").split("/*[*/")[1].split("/*]*/")[0]);
 });
 test("the ready-made shortcuts only use what exists", () => {

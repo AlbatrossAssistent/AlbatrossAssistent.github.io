@@ -109,7 +109,7 @@ ${list(Cat.items)}`);
 const namesForAi = () => { const l = (a) => [...new Set(a.map((x) => x.name).filter(Boolean))].slice(0, 80).join(" | ") || "–"; return `MY PLACES: ${l(db.places)}\nMY SHORTCUTS: ${l(main())}\nMY SCREENS: ${l(db.screens)}\nMY VARIABLES: ${Object.keys(J(M.vars(), {})).slice(0, 80).join(" | ") || "–"}`; };
 
 /** the steps as lines to read, blocks further in */
-const outline = (l, deep = 0) => (l || []).map((s) => { const e = Cat.steps[s.k], conds = s.conds ? " " + s.conds.map((c) => line(Cat.cond, "c", c)).join(s.any ? T(" or ") : T(" and ")) : ""; return H`<div class="ol" style="padding-left:${deep * 16}px">${badge(e.g)}<span>${esc(line(Cat.steps, "k", s) + conds)}</span></div>` + (e.blocks || []).map(([b, n], i) => (s[b] || []).length ? (i ? H`<div class="ol dim" style="padding-left:${deep * 16}px">${esc(n)}</div>` : "") + outline(s[b], deep + 1) : "").join(""); }).join("");
+const outline = (l, deep = 0) => (l || []).map((s) => { const e = Cat.steps[s.k], conds = s.conds ? " " + s.conds.map((c) => line(Cat.cond, "c", c)).join(s.any ? T(" or ") : T(" and ")) : ""; return H`<div class="ol" style="padding-left:${deep * 16}px">${badge(e.g)}<span>${esc(line(Cat.steps, "k", s) + conds)}</span></div>` + ((s.buttons || []).length ? H`<div class="ol dim" style="padding-left:${deep * 16 + 34}px"><span>${esc(T("Buttons: %", s.buttons.map((b) => b.text).join(", ")))}</span></div>` : "") + (e.blocks || []).map(([b, n], i) => (s[b] || []).length ? (i ? H`<div class="ol dim" style="padding-left:${deep * 16}px">${esc(n)}</div>` : "") + outline(s[b], deep + 1) : "").join(""); }).join("");
 
 // ---------- trying a draft out: nothing in it is really done ----------
 /** made-up values for a picture, so nothing of the phone is in it */

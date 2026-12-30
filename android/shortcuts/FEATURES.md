@@ -78,6 +78,16 @@ The app's own pages follow C:/Burrow/Design/RULES.md (styles in calm.css; app.cs
 - New pop-ups and screens start with the "Calm" look. What was made before is not touched; the colourful templates are still there.
 - test/shortcuts-page.js tries the pages in Chrome with a made-up phone, also in German and on a very small phone.
 
+## Shortcuts as text, for any AI
+"New shortcut" > "Write it with any AI". `lang.js` writes and reads the text, `text.js` has the pages.
+- The language is made from catalog.js: a new trigger, condition, step or screen part can be written, is read and stands in the guide at once. First line `moonbase-shortcuts 1` (the version), one line for each thing, `end` closes a block. Shortcut, text, shortcut gives the same one (test/shortcuts-lang.js tries it for the whole catalog and every ready-made one).
+- The guide is one text of about 25 000 characters to copy, share or save: rules, everything the app can do, examples, and what it can't do. Nothing of the user is in it.
+- In: paste, open a file, scan, or share the text to the app. Sentences and code blocks around it don't matter.
+- Before anything is saved, a preview shows it in plain words, its screens, the permissions it needs, and each step that sends, calls, opens links, reads private things, changes settings or runs a script, with its full texts and addresses. Pictures from the internet and maps aren't loaded there. Only the button "Take it over" keeps it, and it arrives switched off.
+- Mistakes say the line, what is wrong and what would be right; one button copies them for the AI.
+- What is read is only data: known kinds and fields, checked values, at most 6000 lines, 1500 steps and 12 blocks inside each other. `Cat.RISK` has to name for every new step what it touches; a test asks for it.
+- A shortcut's menu has "Copy as text for an AI", to have one changed. Names of other people in its triggers are left out.
+
 ## Building and trying
 | | |
 |---|---|

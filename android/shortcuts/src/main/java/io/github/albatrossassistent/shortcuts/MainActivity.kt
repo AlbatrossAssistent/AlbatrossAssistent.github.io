@@ -129,6 +129,11 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun pcList() = Engine.soon { try { val j = Phone.pc().call("GET", "/pc/shortcuts"); got("pclist", JSONObject().put("items", j.optJSONArray("items")).put("places", j.optJSONArray("places"))) } catch (e: Exception) { got("pclist", JSONObject().put("error", e.message ?: "No connection")) } }
 
         @JavascriptInterface fun export(name: String, json: String) { saving = json; runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), 1) } } }
+        @JavascriptInterface fun saveText(name: String, text: String) { saving = text; runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, name), 1) } } }
+        /** what was copied. Only read when the user taps “Paste” */
+        @JavascriptInterface fun paste(): String = runCatching { getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(400_000) }.getOrNull() ?: ""
+        /** a shortcut as text that another app shared: the page shows its preview, once */
+        @JavascriptInterface fun handed(): String = if (this@MainActivity.javaClass == MainActivity::class.java) handed.getAndSet("") else ""
         @JavascriptInterface fun import() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) }; Unit }
         /** the voices for reading aloud */
         @JavascriptInterface fun voices() = Engine.soon { try { got("voices", JSONObject().put("items", Phone.voices())) } catch (e: Exception) { got("voices", JSONObject().put("error", e.message ?: "This phone has no voice set up")) } }
@@ -177,6 +182,8 @@ open class MainActivity : Activity() {
     }
     protected open fun widgetDone(j: String) {}
     companion object {
+        /** a shortcut as text that was shared with the app and waits for the page (EntryActivity) */
+        val handed = java.util.concurrent.atomic.AtomicReference("")
         fun key(): String = Engine.prefs().getString("key", null) ?: ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { Engine.prefs().edit().putString("key", it).apply() }
         fun hex(t: Tag) = t.id.joinToString("") { "%02x".format(it) }
     }
@@ -200,9 +207,14 @@ class EntryActivity : Activity() {
         super.onCreate(b); val i = intent
         when (i.action) {
             Intent.ACTION_VIEW -> { val u: Uri? = i.data; if (u?.scheme == "moonbase-shortcuts" && java.security.MessageDigest.isEqual((u.getQueryParameter("key") ?: "").toByteArray(), MainActivity.key().toByteArray())) Engine.start(u.getQueryParameter("id") ?: "", "its link", mapOf("trigger" to "link", "trigger_text" to (u.getQueryParameter("text") ?: "").take(20_000))) else Phone.toast("This link isn't valid") }
-            Intent.ACTION_SEND -> { val t = (i.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: "").toString().take(100_000); if (!Engine.uses("share")) Phone.toast("No shortcut waits for shared text yet") else Engine.event("share", mapOf("text" to t, "title" to (i.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""))) }
+            Intent.ACTION_SEND -> { val all = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(400_000) ?: file(i); val t = all.take(100_000)
+                if (LANG.containsMatchIn(all)) { MainActivity.handed.set(all); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else if (!Engine.uses("share")) Phone.toast("No shortcut waits for shared text yet") else Engine.event("share", mapOf("text" to t, "title" to (i.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""))) }
             NfcAdapter.ACTION_TECH_DISCOVERED, NfcAdapter.ACTION_TAG_DISCOVERED -> @Suppress("DEPRECATION") i.getParcelableExtra<Tag>(NfcAdapter.EXTRA_TAG)?.let { Engine.event("nfc", mapOf("tag" to MainActivity.hex(it))) }
         }
         finish()
     }
+    /** a text file that was shared: only through another app's provider, and not more than a shortcut can have */
+    private fun file(i: Intent): String { @Suppress("DEPRECATION") val u = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return ""; if (u.scheme != "content" || u.authority?.startsWith(packageName) == true) return ""
+        return runCatching { contentResolver.openInputStream(u)!!.use { s -> val b = ByteArray(400_000); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; String(b, 0, n) } }.getOrDefault("") }
+    companion object { private val LANG = Regex("^[\\s`*>]*moonbase-shortcuts\\s+v?\\d", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)) }
 }
