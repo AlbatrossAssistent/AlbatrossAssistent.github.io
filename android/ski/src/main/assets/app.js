@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? "" :
 const api = window.Ski, ask = (f, ...a) => { try { return JSON.parse(api[f](...a) || "null"); } catch { return null; } };
 const light = new URLSearchParams(location.search).get("theme") === "light"; document.documentElement.classList.toggle("light", light);
 const U = { view: "ski", st: ask("state") || {}, areas: ask("areas") || [], mph: api.pref("mph") === "1", live: null, day: null, sel: null, sure: false, found: null };
-const VER = 8;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
+const VER = 9;                                                                  // raise when analyze.js counts differently: the logbook's saved sums are redone
 
 // ---------- words and numbers ----------
 const kmh = (v) => Math.round(v * (U.mph ? 2.23694 : 3.6)), su = () => (U.mph ? "mph" : "km/h");
