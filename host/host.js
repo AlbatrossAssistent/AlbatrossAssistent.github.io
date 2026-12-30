@@ -185,6 +185,7 @@ const pcPower = {
     // the Monitor: a picture or video full screen on this PC's screen (see monitor.js)
     if (p === "/pc/monitor") return monitor.handle(method, body, PANEL_PORT);
     // Tasks: Claude's sessions on this PC and the requests made in them (see tasks.js)
+    if (p === "/pc/phonenote") return require("./phonenote").handle(method, body);      // a message to the phone (phonenote.js)
     if (method === "POST" && p === "/pc/tasks") return require("./tasks").handle(method, body);
     // lists of requests that run here one after the other (see list.js)
     if (p === "/pc/list") { const [uid, b] = await account.fromBody(body); return listRunner.handle(method, b, { upstream, note, changed, activity: schedule.activity, uid }); }
@@ -1351,6 +1352,7 @@ panel = startPanel({
     notify.start({ note, mail: mailTools, name: NAME });
     shortcuts.start({ note, hookBase: () => `${SERVER}/hook/${state.code}/`, desk: (cmd, arg) => pcDesk.call(cmd, arg), sleepNow: () => schedule.sleepNow(), cover: (on) => remoteDesk.cover(JSON.stringify({ on })),
       jarvis: (t) => jarvis.handle("POST", "/jarvis/ask", JSON.stringify({ text: t }), note, freeImageModels) });
+    require("./phonenote").start({ note, link: () => shortcuts.glucoLink() });
     monitor.setNote(note);
     comfy.retireOutdated(note);
     pollOllama();

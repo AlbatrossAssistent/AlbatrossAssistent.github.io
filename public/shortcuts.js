@@ -147,7 +147,8 @@ function phonePane() {
     <h4 class="sc-glu-h" style="margin-top:14px">Permissions</h4>
     <div class="sc-perms" id="scPerms"></div>
     <p class="sc-tip" id="scPhoneState"></p>
-    <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button></div>
+    <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button>${A.pcNotes ? '<button class="btn small" data-a="phone-pcnote" type="button">Test a message from your PC</button>' : ""}</div>
+    ${A.pcNotes ? '<p class="sc-tip">Your PC can send messages here, for example when a long job is done. They also arrive with Moonbase closed, usually within 15 minutes, and later if the phone has been lying still for a long time.</p>' : ""}
     <h4 class="sc-glu-h" style="margin-top:14px">Updates</h4>
     ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label><p class="sc-tip">If updating here doesn’t work: <a href="${APK}">download the newest app in the browser</a> and open the file (Android asks to allow the browser once).</p>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
 }
@@ -167,6 +168,13 @@ document.addEventListener("click", (e) => {
     if (a === "glu-install") { try { A.glucoInstall(); } catch {} setTimeout(paintGlucose, 400); return; }
     if (a === "phone-perm") { A.askPermission(b.dataset.perm); setTimeout(paintPhone, 1500); return; }
     if (a === "phone-test") { A.test(); return; }
+    if (a === "phone-pcnote") {
+      b.disabled = true;
+      pcCall("/pc/phonenote", { title: "Your PC", text: "Messages from your PC arrive like this." })
+        .then((r) => { if (!r.ok) throw new Error(r.error || "The message couldn't be sent"); A.pcNotes(); toast("Sent. It should show up in a few seconds."); })
+        .catch((err) => toast(err.message)).finally(() => { b.disabled = false; });
+      return;
+    }
     if (a === "glu-test") { A.glucoseTest(); return; }
     if (a === "glu-testlow") { if (A.glucoseTestLow) A.glucoseTestLow(); else toast("Update the app first (Settings → This phone)"); return; }
     if (a === "glu-own-add" || a === "glu-own-del") {

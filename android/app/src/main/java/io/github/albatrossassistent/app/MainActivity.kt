@@ -169,7 +169,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); Thread { GlucoLink.sync(this) }.start(); askStop() }
+    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); PcNotes.start(this); PcNotes.soon(this); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); Thread { GlucoLink.sync(this) }.start(); askStop() }
     override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
@@ -204,8 +204,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setRules(json: String) {
             if (!ours() || json.length > 2_000_000) return
             Store.saveRules(this@MainActivity, json)
-            runOnUiThread { Engine.start(this@MainActivity) }
+            runOnUiThread { Engine.start(this@MainActivity); PcNotes.start(this@MainActivity) }
         }
+        // look for messages from the PC now (PcNotes.kt)
+        @JavascriptInterface fun pcNotes() { if (ours()) PcNotes.soon(this@MainActivity) }
 
         // updates (Updater.kt): the state as JSON, look now, install the newer version, and automatic checks on/off
         @JavascriptInterface fun update(): String = Updater.json(this@MainActivity)
