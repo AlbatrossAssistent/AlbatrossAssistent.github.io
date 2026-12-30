@@ -643,7 +643,7 @@ function autoSheet() {
 }
 function setSheet() {
   U.sheet = "set"; const up = (U.st.update || {}), taps = ["wood", "soft", "0"].includes(pf("taps")) ? pf("taps") : "click";
-  sheet(`${top("Settings")}<div class="gh">Recording</div>${api.auto ? open("Start by itself", esc(startText()), 'data-a="starts"') : ""}${open("Finish by itself", esc(autoText()), 'data-a="auto"')}${api.front ? open("When I take out the phone", esc(frontText()), 'data-a="front"') : ""}${api.motion ? open("Help improve detection", esc(improveText()), 'data-a="improve"') : ""}
+  sheet(`${top("Settings")}<h2 hidden></h2>${window.Guides ? open(Guides.name, Guides.about, 'data-a="guides"') : ""}<div class="gh">Recording</div>${api.auto ? open("Start by itself", esc(startText()), 'data-a="starts"') : ""}${open("Finish by itself", esc(autoText()), 'data-a="auto"')}${api.front ? open("When I take out the phone", esc(frontText()), 'data-a="front"') : ""}${api.motion ? open("Help improve detection", esc(improveText()), 'data-a="improve"') : ""}
   <div class="gh">Sounds and voice</div>${line("Sounds", "A short tune when the day begins, and one for a new top speed on the next lift or stop", sw(pf("sounds") !== "0", set("sounds", "1"), set("sounds", "0"), "Sounds"))}
   <div class="row col"><div>New top speed</div>${seg([[pf("tone") !== "fanfare", set("tone", ""), "Message tone"], [pf("tone") === "fanfare", set("tone", "fanfare"), "Fanfare"]])}</div>
   <div class="row col"><div>Button sounds<small>Tap one to hear it</small></div>${seg([["click", "Click"], ["wood", "Wood"], ["soft", "Soft"], ["0", "Off"]].map(([k, n]) => [taps === k, set("taps", k), n]))}</div>
@@ -848,8 +848,8 @@ function tick() {
   if (s.rec) live(); if (U.view === "map") { if (!U.day) me(); paintCard(); }
 }
 /** Android's back button: true = the page used it */
-window.back = () => { if (!$("#sheet").hidden) { act("close"); return true; } if (U.view === "map" && !U.day && U.route) { noRoute(); return true; } if (U.view === "map" && U.day) { const t = U.live === U.day; if (t) U.day = null; go(t ? "ski" : "log"); return true; } if (U.day) { act("back"); return true; } if (U.view !== "ski") { go("ski"); return true; } return false; };
+window.back = () => { if (!$("#sheet").hidden) { if (U.sheet === "guide") { Guides.list(); return true; } act("close"); return true; } if (U.view === "map" && !U.day && U.route) { noRoute(); return true; } if (U.view === "map" && U.day) { const t = U.live === U.day; if (t) U.day = null; go(t ? "ski" : "log"); return true; } if (U.day) { act("back"); return true; } if (U.view !== "ski") { go("ski"); return true; } return false; };
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepView(); if (map) map.run(!document.hidden && U.view === "map"); if (!document.hidden) { tick(); live(true); } });
 go("ski"); tick(); setInterval(tick, 1000);
-window.skiUI = { U, map: () => map, go, sheet, paint: paintCard, top, sw, seg, act: act1, ON };
+window.skiUI = { U, map: () => map, go, sheet, paint: paintCard, top, sw, seg, act: act1, open, ON };
 })();
