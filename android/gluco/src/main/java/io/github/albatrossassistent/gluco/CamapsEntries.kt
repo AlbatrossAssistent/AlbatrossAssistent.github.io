@@ -1,6 +1,7 @@
 package io.github.albatrossassistent.gluco
 
 import android.content.Context
+import io.github.albatrossassistent.app.Glucose
 import io.github.albatrossassistent.app.GlucoseLive
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,24 @@ internal class EntrySession(val start: Long) {
     var confirmed = false              // the Information panel or the graph later showed it as given
     var deliveredAt: Long? = null
     var awaitCalc = true
+    /** how far it got: the patient pressed "Abgabe" or "Bestätigen", or the meal check with "Bestätigen" was open last */
+    var sent = false
+    var review = false
+    var clicks = false       // CamAPS reports what is pressed: then a meal check without "Bestätigen" was left, not sent
+    /** when the countdown before a delivery runs out (0: not seen) */
+    var startsAt = 0L
+    /** "Abbrechen" was the last thing pressed; [cancelled]: and nothing followed */
+    var cancelAt = 0L
+    var cancelled = false
+    /** a delivery that CamAPS reports with fewer units than were set: [units] is then what CamAPS reports, [planned] what was set */
+    var planned: Double? = null
+    var carbsConfirmed = false
+    /** insulin was seen running, a delivery was about to start, or it was sent off: only then can it have been given */
+    val reached: Boolean get() = delivering != null || sent || (review && !clicks)
+    /** stopped, or left, while CamAPS still counted */
+    val short: Boolean get() = planned != null || (!confirmed && (delivering ?: 0.0) > 0 && (cancelled || (units ?: 0.0) - delivering!! > 0.05))
+    /** worth showing: everything else was cancelled or left before anything could be given */
+    val shown: Boolean get() = confirmed || (reached && (!cancelled || (delivering ?: 0.0) > 0))
     val seen = mutableMapOf<String, Double>()
     val trail = mutableListOf<Triple<Long, String, Double>>()   // every change of a number, in order
     /** the calculator's lines as last shown: label -> (amount, units), e.g. "Glukose" -> (180, -1.0) */
@@ -36,7 +55,7 @@ internal class EntrySession(val start: Long) {
     }
     /** Units the patient changed on top of CamAPS's suggestion (negative: took some off). Null when no suggestion was seen. */
     val addedByPatient: Double? get() {
-        val u = units ?: return null; val c = calculated ?: return null
+        val u = planned ?: units ?: return null; val c = calculated ?: return null
         return ((u - c) * 20).roundToInt() / 20.0
     }
     /** How many times a number was changed after it first appeared. */
@@ -52,8 +71,10 @@ internal class EntryLog {
         val carbKeys = listOf("calculatorCarbsGrams", "mealFormGrams", "mealOrSnackFormGrams", "hypoTreatmentFormGrams", "slowMealFormGrams")
         val unitKeys = listOf("calculatorTotalUnits", "bolusReviewUnits", "deliveryUnits")
         val keys = carbKeys + unitKeys
-        fun wanted(key: String) = key in keys || key.startsWith("calcA:") || key.startsWith("calcU:")
+        fun wanted(key: String) = key in keys || key.startsWith("calcA:") || key.startsWith("calcU:") || key.startsWith("entry:")
         const val IDLE = 6_000L
+        /** an entry that was left before a delivery is not shown, but kept this long: a marker on CamAPS's graph can still prove it */
+        const val QUIET = 3 * 3_600_000L
 
         /**
          * What CamAPS's calculator used, read off its lines: "cr" = grams one unit covers (carbs line: amount / units) and
@@ -113,13 +134,40 @@ internal class EntryLog {
         const val KEEP = 48 * 3_600_000L
     }
 
-    /** [form] holds the form numbers read from one screen. Returns true when something changed. */
-    fun feed(now: Long, form: Map<String, Double>): Boolean {
+    /** the last bolus CamAPS's Information panel showed (0.0: none yet), and when: only a change of it can prove a delivery */
+    var lastBolus: Double? = null
+    var lastBolusAt = 0L
+
+    /**
+     * [form] holds the form numbers read from one screen; [home]: it was CamAPS's main screen, so no entry is open any more.
+     * Returns true when something changed.
+     */
+    fun feed(now: Long, form: Map<String, Double>, home: Boolean = false): Boolean {
         var changed = endIfIdle(now)
         val values = form.filterKeys { wanted(it) }
-        if (values.isEmpty()) return changed
+        if (values.keys.none { !it.startsWith("entry:") }) {
+            // the countdown is open, only its number could not be read
+            if ("entry:in" in values) current?.let { if (it.delivering == null) { it.delivering = 0.0; changed = true }
+                it.startsAt = now + (values["entry:in"]!! * 1000).toLong(); it.last = now; it.end = now; return changed }
+            if (home && current != null && now - current!!.last >= 1_000L) { close(now); changed = true }
+            return changed
+        }
+        val typing = values.keys.any { it != "deliveryUnits" && !it.startsWith("entry:") }
+        current?.let { c ->
+            if (typing && c.delivering != null) {
+                // back at the numbers before the countdown ran out: that delivery was cancelled, the entry goes on.
+                // After it, or with insulin already running: this is the next entry.
+                if (c.delivering == 0.0 && now < c.startsAt) { c.delivering = null; c.startsAt = 0L; c.sent = false; changed = true }
+                else { close(now); changed = true }
+            }
+        }
         val s = current ?: EntrySession(now).also { current = it }
+        // the numbers are still there well after "Abbrechen" was pressed: it goes on
+        if (s.cancelAt > 0 && now - s.cancelAt > 1_500L) { s.cancelAt = 0L; if (typing) s.sent = false }
+        if (typing) s.review = values["entry:review"] == 1.0
+        values["entry:in"]?.let { s.startsAt = now + (it * 1000).toLong() }
         for ((key, v) in values) {
+            if (key.startsWith("entry:")) continue
             if (s.seen[key] != v) { s.seen[key] = v; s.trail += Triple(now, key, v); changed = true }
             if (key.startsWith("calcA:") || key.startsWith("calcU:")) {
                 val name = key.substring(6); val old = s.parts[name] ?: (null to null)
@@ -140,7 +188,8 @@ internal class EntryLog {
                 "bolusReviewUnits" -> s.units = v
                 "deliveryUnits" -> {
                     s.delivering = maxOf(v, s.delivering ?: 0.0)
-                    if (s.units == null && v > 0) s.units = s.delivering   // the review screen was missed
+                    // the review screen was missed: what CamAPS has counted so far is all that is known
+                    if (v > 0 && "bolusReviewUnits" !in s.seen && "calculatorTotalUnits" !in s.seen) s.units = s.delivering
                 }
             }
         }
@@ -148,33 +197,95 @@ internal class EntryLog {
         return changed
     }
 
+    /** What the patient pressed in CamAPS while an entry was open (only noticed, never pressed by Gluco). */
+    fun pressed(now: Long, label: String) {
+        val s = current ?: return
+        s.clicks = true
+        when (label.trim().lowercase()) {
+            "abbrechen", "cancel" -> { s.cancelAt = now; s.last = now }
+            "abgabe", "bestätigen", "deliver", "confirm" -> { s.sent = true; s.cancelAt = 0L }
+            "zurück", "back" -> { s.sent = false; s.cancelAt = 0L }
+        }
+    }
+
     /** Call now and then: closes the session when the entry screens have been gone a few seconds. */
-    fun tick(now: Long): Boolean = endIfIdle(now)
+    fun tick(now: Long): Boolean = endIfIdle(now).or(done.removeAll { !it.shown && now - it.end > QUIET })
 
     private fun endIfIdle(now: Long): Boolean {
         val s = current ?: return false
-        if (now - s.last < IDLE) return false
-        current = null
-        done += s
-        done.removeAll { now - it.end > KEEP }
-        while (done.size > 60) done.removeAt(0)
+        if (now - maxOf(s.last, s.startsAt) < IDLE) return false      // the countdown itself is no idle time
+        close(now)
         return true
     }
+    private fun close(now: Long) {
+        val s = current ?: return
+        current = null
+        s.cancelled = s.cancelAt > 0
+        // cancelled before any insulin ran: nothing of it is kept
+        if (!s.cancelled || (s.delivering ?: 0.0) > 0) done += s
+        done.removeAll { now - it.end > KEEP }
+        while (done.size > 60) done.removeAt(0)
+    }
 
-    /** The Information panel shows the last bolus: a finished entry with the same units was really given. */
+    /**
+     * The Information panel shows the last bolus. It proves an entry only when it is a different one than the panel showed
+     * before: the same number as before may just as well be the bolus before. The same units as set: given. Fewer, after insulin
+     * was seen running: stopped, and only what CamAPS reports counts.
+     */
     fun confirmUnits(now: Long, units: Double): Boolean {
-        val s = done.lastOrNull { !it.confirmed && it.units != null && abs(it.units!! - units) < 0.06 && now - it.end < 40 * 60_000L } ?: return false
-        s.confirmed = true; s.deliveredAt = s.end
+        if (current != null) close(now)      // the panel is open, so the entry is over
+        val before = lastBolus; val beforeAt = lastBolusAt
+        lastBolus = units; lastBolusAt = now
+        if (before == null || abs(before - units) < 0.001 || units <= 0) return false
+        fun same(a: Double?) = a != null && abs(a - units) < 0.06
+        val open = done.filter { now - it.end < 40 * 60_000L && it.units != null }
+        val equal = open.filter { !it.confirmed && same(it.units) }
+        val sent = equal.filter { it.reached }
+        // two that fit equally well: nobody knows which, so neither is called given
+        val s = if (sent.isNotEmpty()) sent.singleOrNull() else equal.singleOrNull()?.takeIf { e ->
+            !e.reached && now - beforeAt < 12 * 3_600_000L && done.none { it !== e && it.end in beforeAt..e.start } }
+        if (s != null) { s.confirmed = true; s.carbsConfirmed = true; s.deliveredAt = s.end; return true }
+        if (sent.isNotEmpty()) return false
+        // the panel was first read while CamAPS was still giving it: the number has gone on since
+        done.lastOrNull()?.takeIf { it.planned != null && now - it.end < 5 * 60_000L && it.units!! < units && units <= it.planned!! + 0.06 }?.let {
+            if (same(it.planned)) { it.units = it.planned; it.planned = null; it.carbsConfirmed = true } else it.units = units
+            return true
+        }
+        val part = open.lastOrNull()?.takeIf { !it.confirmed && (it.delivering ?: 0.0) > 0 && units < it.units!! } ?: return false
+        part.planned = part.units; part.units = units; part.confirmed = true; part.deliveredAt = part.end
         return true
     }
 
     /** A marker on the graph (meal, correction...) matches an entry: same amounts, within ten minutes. */
-    fun confirmMarker(at: Long, units: Double?, grams: Double?): Boolean {
-        val s = done.firstOrNull { !it.confirmed && abs(it.end - at) < 10 * 60_000L &&
-            (units == null || it.units?.let { u -> abs(u - units) < 0.06 } == true) &&
-            (grams == null || it.carbs?.let { g -> abs(g - grams) < 0.6 } == true) && (units != null || grams != null) } ?: return false
-        s.confirmed = true; s.deliveredAt = at
-        return true
+    fun confirmMarker(at: Long, units: Double?, grams: Double?) = confirmMarkers(listOf(Triple(at, units, grams)))
+
+    /** All markers (time, units, grams) of one reading of the graph: each one proves one entry, the most likely one. */
+    fun confirmMarkers(markers: List<Triple<Long, Double?, Double?>>): Boolean {
+        var changed = false
+        val taken = mutableSetOf<EntrySession>()
+        fun sameUnits(a: Double?, b: Double?) = a != null && b != null && abs(a - b) < 0.06
+        fun sameGrams(a: Double?, b: Double?) = a != null && b != null && abs(a - b) < 0.6
+        for ((at, units, grams) in markers) {
+            if (units == null && grams == null) continue
+            val near = done.filter { it !in taken && abs((it.deliveredAt ?: it.end) - at) < 10 * 60_000L }
+            // without units on the marker only an entry without insulin fits
+            val s = near.filter { (if (units == null) (it.units ?: 0.0) < 0.05 else sameUnits(it.units, units)) && (grams == null || sameGrams(it.carbs, grams)) }
+                .sortedWith(compareBy({ !it.confirmed }, { !it.reached }, { it.cancelled }, { abs(it.end - at) })).firstOrNull()
+            if (s != null) {
+                taken += s
+                if (s.confirmed && (s.carbsConfirmed || grams == null)) continue
+                if (!s.confirmed) { s.confirmed = true; s.deliveredAt = at }
+                if (grams != null || s.planned == null) s.carbsConfirmed = true
+                changed = true; continue
+            }
+            // fewer units than were set, with insulin seen running: stopped halfway
+            val part = near.filter { !it.confirmed && units != null && (it.delivering ?: 0.0) > 0 && units < (it.units ?: 0.0) &&
+                (if (it.carbs == null) grams == null else sameGrams(it.carbs, grams)) }.minByOrNull { abs(it.end - at) } ?: continue
+            taken += part
+            part.planned = part.units; part.units = units; part.confirmed = true; part.carbsConfirmed = grams != null; part.deliveredAt = at
+            changed = true
+        }
+        return changed
     }
 }
 
@@ -185,7 +296,12 @@ internal object CamapsEntries {
     private fun load(c: Context) {
         if (loaded) return
         loaded = true
-        val old = runCatching { JSONArray(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("done", "[]")) }.getOrNull() ?: return
+        val kept = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // the last bolus as last read, from before this was followed too
+        val own = c.getSharedPreferences("camaps_visible", Context.MODE_PRIVATE)
+        log.lastBolus = (kept.getString("lastBolus", null) ?: own.getString("lastBolusUnits", null))?.toDoubleOrNull()
+        log.lastBolusAt = if (kept.contains("lastBolus")) kept.getLong("lastBolusAt", 0) else own.getLong("lastBolusUnitsAt", 0)
+        val old = runCatching { JSONArray(kept.getString("done", "[]")) }.getOrNull() ?: return
         for (i in 0 until old.length()) runCatching {
             val j = old.getJSONObject(i)
             log.done += EntrySession(j.getLong("start")).apply {
@@ -196,7 +312,9 @@ internal object CamapsEntries {
                 if (!j.isNull("calculated")) calculated = j.getDouble("calculated")
                 if (!j.isNull("units")) units = j.getDouble("units")
                 if (j.has("delivering") && !j.isNull("delivering")) delivering = j.getDouble("delivering")
-                confirmed = j.optBoolean("confirmed"); if (!j.isNull("deliveredAt")) deliveredAt = j.getLong("deliveredAt")
+                confirmed = j.optBoolean("confirmed"); carbsConfirmed = j.optBoolean("carbsConfirmed", confirmed)
+                sent = j.optBoolean("sent"); cancelled = j.optBoolean("cancelled"); if (!j.isNull("planned")) planned = j.getDouble("planned")
+                if (!j.isNull("deliveredAt")) deliveredAt = j.getLong("deliveredAt")
                 j.optJSONObject("parts")?.let { o -> for (k in o.keys()) o.optJSONArray(k)?.let { a ->
                     parts[k] = (if (a.isNull(0)) null else a.getDouble(0)) to (if (a.isNull(1)) null else a.getDouble(1)) } }
                 val t = j.optJSONArray("trail") ?: JSONArray()
@@ -208,7 +326,8 @@ internal object CamapsEntries {
         .put("carbsKey", s.carbsKey ?: "").put("carbsFirst", s.carbsFirst ?: JSONObject.NULL).put("carbs", s.carbs ?: JSONObject.NULL)
         .put("calculated", s.calculated ?: JSONObject.NULL).put("units", s.units ?: JSONObject.NULL)
         .put("addedByPatient", s.addedByPatient ?: JSONObject.NULL).put("corrections", s.corrections)
-        .put("delivering", s.delivering ?: JSONObject.NULL).put("confirmed", s.confirmed).put("deliveredAt", s.deliveredAt ?: JSONObject.NULL)
+        .put("delivering", s.delivering ?: JSONObject.NULL).put("planned", s.planned ?: JSONObject.NULL).put("short", s.short)
+        .put("sent", s.sent || (s.review && !s.clicks)).put("cancelled", s.cancelled).put("carbsConfirmed", s.carbsConfirmed).put("confirmed", s.confirmed).put("deliveredAt", s.deliveredAt ?: JSONObject.NULL)
         .put("trail", JSONArray(s.trail.map { JSONArray().put(it.first).put(it.second).put(it.third) }))
         .put("parts", JSONObject().apply { for ((k, p) in s.parts) put(k, JSONArray().put(p.first ?: JSONObject.NULL).put(p.second ?: JSONObject.NULL)) })
     private fun save(c: Context) {
@@ -221,7 +340,8 @@ internal object CamapsEntries {
         val rows = (0 until learned.length()).map { learned.getJSONArray(it) }.filter { now - it.getLong(0) < 90 * 86_400_000L }.toMutableList()
         for (s in log.done) if (s.start !in have) for ((kind, v) in EntryLog.ratios(s, target)) rows += JSONArray().put(s.start).put(kind).put(v)
         p.edit().putString("done", JSONArray(log.done.map(::json)).toString())
-            .putString("ratios", JSONArray(rows.takeLast(600)).toString()).apply()
+            .putString("ratios", JSONArray(rows.takeLast(600)).toString())
+            .putString("lastBolus", log.lastBolus?.toString()).putLong("lastBolusAt", log.lastBolusAt).apply()
     }
     /**
      * The alarm screen's "units to give": what CamAPS's own numbers make of [v] (mg/dL) now: its correction for this time of
@@ -275,20 +395,31 @@ internal object CamapsEntries {
         GlucoseLive.redraw(c)
     }
 
-    @Synchronized fun feed(c: Context, now: Long, form: Map<String, Double>, lastBolusUnits: Double?, screen: Boolean = false) {
+    @Synchronized fun feed(c: Context, now: Long, form: Map<String, Double>, lastBolusUnits: Double?, screen: Boolean = false, home: Boolean = false) {
         load(c)
         if (screen) screenAt = now
-        var changed = log.feed(now, form)
-        if (lastBolusUnits != null && log.confirmUnits(now, lastBolusUnits)) changed = true
+        var changed = log.feed(now, form, home)
+        if (home && log.current == null) screenAt = 0L          // the main screen: the live bar goes back to the glucose at once
+        if (lastBolusUnits != null) { val old = log.lastBolus; if (log.confirmUnits(now, lastBolusUnits) || old != lastBolusUnits) changed = true }
         if (changed) save(c)
         liveCheck(c, now)
     }
-    @Synchronized fun tick(c: Context, now: Long) { load(c); if (log.tick(now)) save(c); liveCheck(c, now) }
+    /** a button of CamAPS the patient pressed */
+    @Synchronized fun pressed(c: Context, label: String) { load(c); log.pressed(System.currentTimeMillis(), label) }
+    /** whether an entry is open right now: only then are its numbers shown (CamapsScreen.readings) */
+    @Synchronized fun typing() = log.current != null
+    @Synchronized fun tick(c: Context, now: Long) {
+        load(c)
+        var changed = log.tick(now)
+        // CamAPS's own "delivered" notifications prove an entry too
+        if (log.done.any { !it.confirmed && now - it.end < 3_600_000L })
+            if (log.confirmMarkers(Glucose.insulinDoses(c).filter { now - it.first < 2 * 3_600_000L }.map { Triple(it.first, it.second, null) })) changed = true
+        if (changed) save(c)
+        liveCheck(c, now)
+    }
     @Synchronized fun confirmMarkers(c: Context, events: List<CamapsChart.Event>) {
         load(c)
-        var changed = false
-        for (e in events) if (e.units != null || e.grams != null) if (log.confirmMarker(e.at, e.units, e.grams)) changed = true
-        if (changed) save(c)
+        if (log.confirmMarkers(events.map { Triple(it.at, it.units, it.grams) })) save(c)
     }
 
     /** Newest first, with the one being typed right now on top. */
@@ -296,11 +427,13 @@ internal object CamapsEntries {
         load(c)
         val midnight = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
         val today = log.done.filter { it.end >= midnight && it.confirmed && it.units != null }
-        val rows = (listOfNotNull(log.current) + log.done.reversed()).filter { now - it.end < EntryLog.KEEP }
+        val rows = (listOfNotNull(log.current) + log.done.filter { it.shown }.reversed()).filter { now - it.end < EntryLog.KEEP }
         // the glucose when it was typed (from the history), for the pin on the graph
         val hist = GlucoHistory.read(c, now - EntryLog.KEEP - 3_600_000L, now)
         fun near(t: Long) = hist.minByOrNull { abs(it.first - t) }?.takeIf { abs(it.first - t) < 10 * 60_000L }?.second
-        return JSONObject().put("profiles", runCatching { profilesUnlocked(c) }.getOrNull() ?: JSONObject()).put("sessions", JSONArray(rows.map { json(it).put("typing", it === log.current).put("glucose", near(it.start) ?: JSONObject.NULL) }))
+        return JSONObject().put("profiles", runCatching { profilesUnlocked(c) }.getOrNull() ?: JSONObject()).put("sessions", JSONArray(rows.map { json(it).also { j ->
+                // stopped halfway: the carbs are only what was typed until CamAPS's graph shows them, so nothing may take them as eaten
+                if (it.confirmed && !it.carbsConfirmed && it.carbs != null) j.put("carbsSet", it.carbs).put("carbs", JSONObject.NULL) }.put("typing", it === log.current).put("glucose", near(it.start) ?: JSONObject.NULL) }))
             .put("patientUnitsToday", today.sumOf { it.units!! })
             .put("addedByPatientToday", today.sumOf { it.addedByPatient ?: 0.0 })
             .put("count", today.size)

@@ -661,6 +661,9 @@ class CamapsScreen : AccessibilityService() {
         if (pkg !in packages || !screenReadable()) return
         if (event.eventType and (AccessibilityEvent.TYPE_VIEW_CLICKED or AccessibilityEvent.TYPE_VIEW_SCROLLED) != 0) usedAt = SystemClock.elapsedRealtime()
         lastWindow = event.windowId
+        // "Abbrechen", "Abgabe", "Bestätigen" pressed by the patient: tells a cancelled entry from one that was sent
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)
+            (event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString())).firstOrNull { it.isNotBlank() }?.let { CamapsEntries.pressed(this, it) }
         val root = eventRoot(event) ?: return
         if (root.packageName?.toString() != pkg) { root.recycle(); return }
         inspect(root)
@@ -712,8 +715,10 @@ class CamapsScreen : AccessibilityService() {
         // meal and bolus screens: every change of a number is followed, so what was typed, corrected and added is known
         val formOpen = CamapsForms.entering(labels) || found.keys.any { it in EntryLog.keys }
         if (formOpen) enteringAt = SystemClock.elapsedRealtime()
-        CamapsEntries.feed(this, now, found.filterKeys { EntryLog.wanted(it) }, found["lastBolusUnits"], formOpen)
-        val changed = (found.filterKeys { ':' !in it }.mapValues { it.value.toString() } + texts).filter { (key, value) ->
+        CamapsEntries.feed(this, now, found.filterKeys { EntryLog.wanted(it) } + CamapsForms.stage(labels),
+            if (formOpen) null else found["lastBolusUnits"] ?: if (CamapsInfo.noBolus(labels)) 0.0 else null, formOpen, !formOpen && labels.any { it.text == "Auto mode" })
+        // on the entry screens "Kohlenhydrate … g" is only what is being typed, not carbs that were given
+        val changed = (found.filterKeys { ':' !in it && !(formOpen && (it == "carbsShown" || it == "bolusDelivered")) }.mapValues { it.value.toString() } + texts).filter { (key, value) ->
             p.getString(key, null) != value || now - p.getLong(key + "At", 0) !in 0L until 60_000L
         }
         if (changed.isEmpty() && now - p.getLong("inspected", 0) in 0L until 60_000L) return
@@ -857,7 +862,10 @@ class CamapsScreen : AccessibilityService() {
             .any { ComponentName.unflattenFromString(it.id) == ComponentName(c, CamapsScreen::class.java) }
         private fun readings(p: android.content.SharedPreferences): JSONObject {
             val readings = JSONObject()
+            // what is typed in CamAPS counts only while the entry is open: cancelled or left, it is gone
+            val typing = CamapsEntries.typing()
             for (key in listOf("activeInsulin", "infusionRate", "carbsShown", "bolusDelivered") + CamapsForms.keys + CamapsInfo.keys) {
+                if (key in EntryLog.keys && !typing) continue
                 val value = p.getString(key, null)?.toDoubleOrNull() ?: continue
                 val at = p.getLong(key + "At", 0)
                 if (System.currentTimeMillis() - at in 0L until DAY)

@@ -30,6 +30,14 @@ internal object CamapsForms {
             ("Abgabe" in words && "Zurück" in words) || ("Mahlzeit" in words && "Bestätigen" in words && "Abbrechen" in words) || delivering(labels)
     }
 
+    private val startsIn = Regex("""(?:startet|starts) in (\d{1,2})\b""")
+    /** Where an entry stands: "entry:in" the seconds until CamAPS starts to deliver, "entry:review" the meal check with "Bestätigen". */
+    fun stage(labels: List<FormLabel>): Map<String, Double> = buildMap {
+        if (delivering(labels)) labels.firstNotNullOfOrNull { startsIn.find(it.text) }?.let { put("entry:in", it.groupValues[1].toDouble()) }
+        val words = labels.map { it.text }.toSet()
+        if ("Mahlzeit" in words && "Bestätigen" in words && "Abbrechen" in words) put("entry:review", 1.0)
+    }
+
     private val unitWords = setOf("g", "IE", "U", "E", "UI", "mg/dL", "mmol/L", "=", "+", "-", "−")
     /**
      * The calculator's lines "<label> <amount> <unit> = <units> IE" (carbs, glucose, active insulin... whatever CamAPS lists):

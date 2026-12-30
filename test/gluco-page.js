@@ -252,3 +252,13 @@ page("the care in German", async ({ run }) => {
     return [[...I18N.miss], document.querySelector('[data-page="Two phones"]').innerText.replace(/\s+/g, " ")]; });
   assert.deepEqual(miss[0], []); assert.match(miss[1], /Lädt nicht · vor 2 min/);
 }, { lang: "de-DE" });
+
+// an entry in CamAPS that was stopped or that nothing proves: never called given, and a stopped one shows only what CamAPS reported
+const ENTRIES = () => { const t = Date.now() - 20 * 60e3, e = (o) => ({ start: t, end: t, kind: "meal", carbs: 30, carbsFirst: 30, calculated: 3, units: 3, addedByPatient: 0, corrections: 0, delivering: 3, planned: null, short: false, confirmed: false, deliveredAt: null, typing: false, trail: [], parts: {}, glucose: 140, ...o });
+  M.cam = { entries: { sessions: [e({}), e({ start: t - 36e5, end: t - 36e5, short: true, delivering: 1.1 }), e({ start: t - 72e5, end: t - 72e5, deliveredAt: t - 72e5, confirmed: true, planned: 3, units: 1.2, carbs: null, carbsSet: 30 }), e({ start: t - 108e5, end: t - 108e5, deliveredAt: t - 108e5, confirmed: true, units: 2.5 })], patientUnitsToday: 3.7, addedByPatientToday: 0, count: 2 } }; };
+for (const [lang, want] of [["en", ["not confirmed", "1.1 U seen", "stopped or left, not confirmed", "1.2 of 3 U", "stopped, partly given", "30 g typed", "given"]], ["de", ["nicht bestätigt", "1.1 U gesehen", "gestoppt oder verlassen, nicht bestätigt", "1.2 von 3 U", "gestoppt, teilweise gegeben", "30 g getippt", "gegeben"]]])
+  page("entries in CamAPS: stopped and unproven ones say so, " + lang, async ({ run }) => {
+    const text = await run(() => { document.querySelector("[data-tab=more]")?.click(); openPage("Meals and graph"); return document.querySelector("#app").innerText; });
+    for (const w of want) assert.ok(text.includes(w), `${w} in: ${text.slice(0, 900)}`);
+    assert.ok(!/maybe cancelled|not seen as given/.test(text));
+  }, { first: ENTRIES, lang });

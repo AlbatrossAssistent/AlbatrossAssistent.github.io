@@ -108,7 +108,9 @@ object GlucoseHost {
                 val payload = JSONObject(body)
                 val observations by lazy { io.github.albatrossassistent.gluco.CamapsScreen.state(c) }
                 if (p.getString("screenShareHook", "") == hook)
-                    payload.put("screenReadings", observations.getJSONObject("readings"))
+                    payload.put("screenReadings", observations.getJSONObject("readings").also { r ->
+                        // not what is being typed: the PC would keep it after it was cancelled
+                        for (k in io.github.albatrossassistent.gluco.EntryLog.keys) r.remove(k) })
                 if (p.getString("notificationShareHook", "") == hook)
                     payload.put("notificationReadings", observations.getJSONObject("notificationReadings"))
                 conn.outputStream.use { it.write(payload.toString().toByteArray()) }

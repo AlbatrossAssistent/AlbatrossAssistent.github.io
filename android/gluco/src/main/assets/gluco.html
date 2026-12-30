@@ -105,12 +105,16 @@ const kindName = (k) => ({ meal: "Meal", correction: "Correction", hypoTreatment
 const sgn = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + u2(x);
 // everything worth a pin between t0 and t1: entries typed in CamAPS (with all their numbers), the graph's markers and the
 // notification doses that no entry already covers
+// a stopped delivery: only what CamAPS reported, never what was set
+const entryUnits = (s) => s.planned != null ? s.units + " of " + s.planned + " U" : s.short ? s.delivering + " U seen" : s.units + " U";
+const entryState = (s) => s.typing ? "typing now" : s.confirmed ? (s.planned != null ? "stopped, partly given" : "given") : s.short ? "stopped or left, not confirmed" : "not confirmed";
 function pinsFor(t0, t1) {
   const out = [];
   const sess = (S.camapsScreen?.entries?.sessions || []).filter((s) => s.units != null || s.carbs != null);
   for (const s of sess) {
+    if (s.typing) continue;            // nothing is given yet: no pin
     const t = s.deliveredAt || s.end; if (t < t0 || t > t1) continue;
-    out.push({ t, kind: s.kind, text: [s.carbs != null ? s.carbs + " g" : "", s.units != null ? s.units + " U" : ""].filter(Boolean).join(" · "),
+    out.push({ t, kind: s.kind, text: [s.carbs != null ? s.carbs + " g" : s.carbsSet != null ? s.carbsSet + " g typed" : "", s.units != null ? entryUnits(s) : "", s.confirmed ? "" : "not confirmed"].filter(Boolean).join(" · "),
       col: s.kind === "hypoTreatment" ? "#30D158" : "#FF9F0A", hollow: !s.confirmed, s });
   }
   for (const e of (S.camapsScreen?.wide?.events || [])) {
@@ -630,12 +634,14 @@ function showPin(m) {
   if (m.s) {
     const s = m.s, rows = [];
     if (s.carbs != null) rows.push(["Carbs", s.carbs + " g" + (s.carbsFirst != null && s.carbsFirst !== s.carbs ? ` (first typed ${s.carbsFirst} g)` : "")]);
+    if (s.carbsSet != null) rows.push(["Carbs typed, not confirmed", s.carbsSet + " g"]);
     for (const [label, [amount, units]] of Object.entries(s.parts || {})) rows.push([esc(label) + (amount != null ? " " + amount : ""), units != null ? sgn(units) + " U" : "–"]);
     if (s.calculated != null) rows.push(["Calculated by CamAPS", s.calculated + " U"]);
     if (s.addedByPatient) rows.push(["Changed by you", sgn(s.addedByPatient) + " U"]);
-    if (s.units != null) rows.push(["<b>Given</b>", "<b>" + s.units + " U</b>"]);
+    if (s.units != null) rows.push(["<b>" + (s.confirmed ? "Given" : s.short ? "Seen running" : "Set") + "</b>", "<b>" + (s.confirmed ? s.units : s.short ? s.delivering : s.units) + " U</b>"]);
+    if (s.short) rows.push(["Set before", (s.planned ?? s.units) + " U"]);
     rows.push(["Glucose then", s.glucose != null ? fmt(s.glucose) + " " + unit() : "–"]);
-    rows.push(["Status", s.typing ? "being typed now" : s.confirmed ? "given" + (s.deliveredAt ? " at " + hhmm(s.deliveredAt) : "") : "not seen as given (maybe cancelled)"]);
+    rows.push(["Status", s.typing ? "being typed now" : s.confirmed ? entryState(s) + (s.deliveredAt ? " at " + hhmm(s.deliveredAt) : "") : entryState(s) + ". CamAPS or the pump shows what was given."]);
     if (s.corrections) rows.push(["Numbers changed", s.corrections + " time" + (s.corrections > 1 ? "s" : "")]);
     const trail = (s.trail || []).filter((t) => !String(t[1]).includes(":")).map((t) => [new Date(t[0]).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), (KEYNAME[t[1]] || t[1]) + ": " + t[2]]);
     showSheet(kindName(s.kind) + " · " + hhmm(s.start), rows, trail.length ? "Typed, step by step:" : "", trail);
@@ -1391,8 +1397,9 @@ function phones(p, lv, up, missing) {
   const sess = (e?.sessions || []).slice(0, 6).map(s => {
     const parts = [];
     if (s.carbs != null) parts.push(s.carbsFirst != null && s.carbsFirst !== s.carbs ? s.carbsFirst + " → " + s.carbs + " g" : s.carbs + " g");
-    if (s.units != null) parts.push(s.calculated != null && s.calculated !== s.units ? "CamAPS " + s.calculated + " → " + s.units + " U" : s.units + " U");
-    const st = s.typing ? "typing now" : s.confirmed ? "given" : "not seen as given";
+    if (s.carbsSet != null) parts.push(s.carbsSet + " g typed");
+    if (s.units != null) parts.push(s.calculated != null && s.calculated !== s.units ? "CamAPS " + s.calculated + " → " + entryUnits(s) : entryUnits(s));
+    const st = entryState(s);
     return row((name[s.kind] || s.kind) + " · " + t(s.start), [st, s.addedByPatient ? sign(s.addedByPatient) + " U by you" : "", s.corrections ? s.corrections + " change" + (s.corrections > 1 ? "s" : "") : ""].filter(Boolean).join("<br>"), esc(parts.join(" · ")));
   });
   const ins = (c.latest?.insulinToday || rd("insulinToday"))?.value;

@@ -77,6 +77,9 @@ internal object CamapsInfo {
     private val loop = Regex("""CamAPS (?!FX\b)[\p{L} ]{2,24}""")
     private val trend = Regex("""(?:Glukose|Glucose) [^.]{3,40}\.(?: [^.]{3,60}\.?)?""")
 
+    /** the Information panel says there was no bolus yet ("Bolus: ---") */
+    fun noBolus(labels: List<FormLabel>) = labels.any { l -> l.text.lines().any { Regex("""Bolus\s*:\s*-{2,}""").matches(it.trim()) } }
+
     fun texts(labels: List<FormLabel>): Map<String, String> = buildMap {
         if (labels.none { it.text == "Auto mode" }) return@buildMap
         labels.map { it.text }.firstOrNull { loop.matches(it) }?.let { put("loopMode", it) }
