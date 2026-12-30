@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-30.10";
+const APP_VERSION = "2026-12-30.11";
 const WHATS_NEW = [
+  ["2026-12-30.11", ["Animated guides: Settings → Help shows step by step how to connect your phone, use your PC from it, answer Claude in Tasks, get messages from your PC and update every app. Moonbase Shortcuts 1.13 has its first one too."]],
   ["2026-12-30.10", ["Moonbase Ski 1.24: Today and the page on the lock screen show the last slopes instead of the last runs. Each slope you skied has its own line with its number, colour, time, length and top speed, also when one run went over several. While you ski, the slope you are on comes first. Away from the slopes it says so and doesn't guess. After a break of more than 10 minutes a new run begins, now counted the same everywhere. Tested with made-up tracks so far"]],
   ["2026-12-30.9", ["Moonbase Shortcuts 1.12: write a shortcut with any AI. Copy the guide into a chat, say what you want, and bring the answer back. The AI can check its text and play it through step by step first, with a small file or on a web page. The app shows what it would do, what it needs and what it sends before anything is saved"]],
   ["2026-12-30.8", ["Moonbase Ski 1.23: the lifts on the 3D map are bigger. Cabins, chairs, pylons and stations are easy to see close up and from far away, and zooming the map is smoother"]],
