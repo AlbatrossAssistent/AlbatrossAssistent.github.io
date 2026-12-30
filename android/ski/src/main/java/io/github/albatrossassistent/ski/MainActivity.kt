@@ -318,7 +318,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "europe.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "ways.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "pass.js", "fx.js", "struck.js", "europe.png")
         /** lifts and slopes in pieces (eu/: Europe, with huts and sights), made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"

@@ -134,6 +134,8 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
 class Book {
     var today = Today(); private set
     var travel = Travel(); private set
+    /** the slopes one after the other (Ways.kt) */
+    var ways = Ways(); private set
     private val fixes = ArrayList<Triple<Double, Double, String>>(); private var done = false; private var last = 0.0
     var spans: List<Travel.Span> = emptyList(); private set
     /** a line came that changes what was counted before it */
@@ -143,8 +145,8 @@ class Book {
         if (l.startsWith("#m")) { Motion.read(l)?.let { travel.moves[it[0].toLong()] = it }; return }
         if (l.startsWith("#")) { E.matchEntire(l.trim())?.let { if (last > it.groupValues[1].toDouble()) stale = true; done = true }; K.matchEntire(l.trim())?.let { stale = true }; return }
         val t = l.substringBefore(',').toDoubleOrNull() ?: return; if (t <= last) return
-        if (done) { done = false; if (today.to > 0) today.part(true); travel = Travel(travel.near, travel.slopes, travel.roads, travel.moves); kept = kept + spans.map { Travel.Span(it.a, if (it.open) last else it.b, it.sure, false, it.own) } }
-        last = t; travel.add(l); if (away(t)) today.part() else today.add(l)
+        if (done) { done = false; if (today.to > 0) today.part(true); ways.part(); travel = Travel(travel.near, travel.slopes, travel.roads, travel.moves); kept = kept + spans.map { Travel.Span(it.a, if (it.open) last else it.b, it.sure, false, it.own) } }
+        last = t; travel.add(l); if (away(t)) { today.part(); ways.part() } else { today.add(l); ways.add(l) }
     }
     /** the vehicles of the finished parts */
     private var kept: List<Travel.Span> = emptyList()
@@ -159,8 +161,8 @@ class Book {
     fun again(text: String) {
         val near = travel.near; val sl = travel.slopes; val ro = travel.roads; val mo = travel.moves; for (l in text.lineSequence()) if (l.startsWith("#m")) Motion.read(l)?.let { mo[it[0].toLong()] = it }; val parts = parts(text); fixes.clear(); fixes += corrections(text); stale = false; kept = emptyList(); var all = emptyList<Travel.Span>()
         parts.forEachIndexed { i, p -> travel = Travel(near, sl, ro, mo); p.forEach { travel.add(it) }; val s = travel.spans(); if (i < parts.size - 1) kept = kept + s; all = all + s.map { if (i < parts.size - 1) Travel.Span(it.a, it.b, it.sure) else it } }
-        spans = Travel.correct(all, fixes); today = Today(); last = 0.0
-        parts.forEachIndexed { i, p -> if (i > 0) today.part(true); for (l in p) { val t = l.substringBefore(',').toDoubleOrNull() ?: continue; if (t <= last) continue; last = t; if (away(t)) today.part() else today.add(l) } }
+        spans = Travel.correct(all, fixes); today = Today(); ways = Ways(ways.look); last = 0.0
+        parts.forEachIndexed { i, p -> if (i > 0) { today.part(true); ways.part() }; for (l in p) { val t = l.substringBefore(',').toDoubleOrNull() ?: continue; if (t <= last) continue; last = t; if (away(t)) { today.part(); ways.part() } else { today.add(l); ways.add(l) } } }
         done = ended(text)
     }
     companion object {

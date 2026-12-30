@@ -148,9 +148,11 @@ object Front {
     }
     private fun speed(b: JSONObject, k: String) = (b.optDouble(k, 0.0) * (if (b.optBoolean("mph")) 2.23694 else 3.6)).roundToInt()
     fun short(c: Context): String { val b = Link.board(c); val n = b.optInt("runs"); return "Top ${speed(b, "top")} ${if (b.optBoolean("mph")) "mph" else "km/h"}, $n ${if (n == 1) "run" else "runs"}" }
+    /** changes when another slope is the last one */
+    fun last(c: Context): String = Link.board(c).optJSONArray("slopes")?.optJSONObject(0)?.let { it.optString("title") + it.optString("from") } ?: ""
     fun lines(c: Context): String {
         val b = Link.board(c); val mph = b.optBoolean("mph"); val g = Sugar.now(c); fun far(m: Double) = String.format(Locale.US, "%.1f", m / (if (mph) 1609.34 else 1000.0)) + if (mph) " mi" else " km"
-        return listOfNotNull("Average ${speed(b, "avg")} ${if (mph) "mph" else "km/h"}, length ${far(b.optDouble("skied", 0.0))}", b.optJSONArray("rides")?.optJSONObject(0)?.let { r -> "Last run ${r.optString("name").ifEmpty { "" + r.optInt("no") }}: ${(r.optDouble("top", 0.0) * (if (mph) 2.23694 else 3.6)).roundToInt()} ${if (mph) "mph" else "km/h"}, ${far(r.optDouble("far", 0.0))}" },
+        return listOfNotNull("Average ${speed(b, "avg")} ${if (mph) "mph" else "km/h"}, length ${far(b.optDouble("skied", 0.0))}", b.optJSONArray("slopes")?.optJSONObject(0)?.let { r -> "Last slope: ${r.optString("title")}${r.optString("no").let { if (it.isEmpty() || r.optString("title").endsWith(" $it")) "" else " ($it)" }}, ${(r.optDouble("top", 0.0) * (if (mph) 2.23694 else 3.6)).roundToInt()} ${if (mph) "mph" else "km/h"}, ${far(r.optDouble("far", 0.0))}" },
             g?.takeIf { it.optString("text").isNotEmpty() }?.let { "Glucose ${it.optString("text")} ${it.optString("unit")} ${it.optString("arrow")}".trim() + ", " + Sugar.ago(it.optInt("age")) + if (it.optBoolean("old")) ", old. Look in CamAPS" else "" }).joinToString("\n")
     }
 }
@@ -161,7 +163,7 @@ class FrontActivity : Activity() {
         @Volatile var seen = false; private val work = Executors.newSingleThreadExecutor()
     }
     private val ui = Handler(Looper.getMainLooper())
-    private lateinit var where: TextView; private lateinit var top: TextView
+    private lateinit var where: TextView; private lateinit var here: TextView; private lateinit var top: TextView
     private val vals = ArrayList<TextView>(); private lateinit var runs: LinearLayout; private lateinit var runsTitle: TextView
     private lateinit var sugar: LinearLayout; private lateinit var sugarV: TextView; private lateinit var sugarAge: TextView
     // the calm look (C:/Burrow/Design/RULES.md), light or dark as the phone is
@@ -192,11 +194,12 @@ class FrontActivity : Activity() {
             setOnClickListener { finish() }; contentDescription = "Your day on skis. Tap to close"
         }
         page.addView(text(34f).apply { text = "Today"; typeface = Typeface.create("sans-serif", Typeface.BOLD); letterSpacing = -.02f; setPadding(dp(4), 0, dp(4), 0) })
-        where = text(16f, soft).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(4), dp(3), dp(4), 0) }; page.addView(where)
+        where = text(16f, soft).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }; here = badge("", "", 22).apply { visibility = View.GONE }
+        page.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(25); setPadding(dp(4), dp(3), dp(4), 0); addView(here); addView(where, LinearLayout.LayoutParams(0, -2, 1f)) })
         page.addView(text(16f, soft, true).apply { text = "Top speed"; setPadding(dp(4), dp(18), dp(4), 0) })
         top = text(92f, bold = true).apply { letterSpacing = -.045f; maxLines = 1; setPadding(dp(1), 0, 0, 0) }; page.addView(top)
         val g = box(8); for (n in listOf("Average", "Runs", "Length")) vals += row(g, n); page.addView(g)
-        runsTitle = text(20f, bold = true).apply { text = "Last runs"; setPadding(dp(4), dp(20), dp(4), 0) }; page.addView(runsTitle)
+        runsTitle = text(20f, bold = true).apply { text = "Last slopes"; setPadding(dp(4), dp(20), dp(4), 0) }; page.addView(runsTitle)
         runs = box(8); page.addView(runs)
         sugar = box(8).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(58); setPadding(dp(16), dp(8), dp(16), dp(8)); visibility = View.GONE }
         sugar.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(text(17f).apply { text = "Glucose" }); sugarAge = text(14f, soft).apply { setPadding(0, dp(3), dp(8), 0) }; addView(sugarAge) }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -220,6 +223,9 @@ class FrontActivity : Activity() {
         ui.postDelayed(this, 2000)
     } }
 
+    /** a slope's number in its colour */
+    private fun badge(no: String, diff: String, size: Int) = text(size * .46f, Color.WHITE, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(if (size < 28) 8 else 12) }; mark(this, no, diff, size) }
+    private fun mark(v: TextView, no: String, diff: String, size: Int) { v.text = if (no.length > 4) "" else no; v.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * (if (no.length > 2) .36f else .46f) * resources.displayMetrics.density); v.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(diff)); if (dark) setStroke(dp(1), 0x66FFFFFF) } }
     /** a number with its unit, small, behind it */
     private fun unit(v: String, u: String, size: Float) = SpannableString("$v $u").apply { setSpan(RelativeSizeSpan(size), v.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); setSpan(ForegroundColorSpan(soft), v.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     private fun paint(b: JSONObject, g: JSONObject?) {
@@ -227,15 +233,15 @@ class FrontActivity : Activity() {
         fun v(x: Double) = (x * (if (mph) 2.23694 else 3.6)).roundToInt().toString()
         fun far(m: Double) = String.format(Locale.US, "%.1f", m / (if (mph) 1609.34 else 1000.0))
         val fu = if (mph) "mi" else "km"
-        where.text = b.optString("doing"); top.text = unit(v(b.optDouble("top", 0.0)), su, 22f / 92f)
+        where.text = b.optString("doing"); val now = b.optJSONObject("now")?.takeIf { it.optString("diff").isNotEmpty() || it.optString("no").isNotEmpty() }; here.visibility = if (now == null) View.GONE else View.VISIBLE; where.setTextColor(if (b.has("now")) fg else soft); if (now != null) mark(here, now.optString("no"), now.optString("diff"), 22); top.text = unit(v(b.optDouble("top", 0.0)), su, 22f / 92f)
         vals[0].text = unit(v(b.optDouble("avg", 0.0)), su, 1f); vals[1].text = b.optInt("runs").toString(); vals[2].text = unit(far(b.optDouble("skied", 0.0)), fu, 1f)
-        val l = b.optJSONArray("rides") ?: JSONArray(); val h = resources.configuration.screenHeightDp; val most = if (h < 680) 1 else if (h < 790) 2 else 3
+        val l = b.optJSONArray("slopes") ?: JSONArray(); val h = resources.configuration.screenHeightDp; val most = if (h < 680) 1 else if (h < 790) 2 else 3
         runs.removeAllViews(); runsTitle.visibility = if (l.length() == 0) View.GONE else View.VISIBLE
         for (k in 0 until minOf(most, l.length())) { val r = l.getJSONObject(k)
-            val name = r.optString("name"); val slope = name.matches(Regex("\\d+[a-z]?")); if (k > 0) runs.addView(line(56))
+            if (k > 0) runs.addView(line(56))
             runs.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); setPadding(dp(16), dp(6), dp(16), dp(6))
-                addView(text(if (name.length > 2) 10.5f else 13f, Color.WHITE, true).apply { text = if (slope) name else ""; gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(colour(r.optString("diff"))); if (dark) setStroke(dp(1), 0x66FFFFFF) } }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) })
-                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(text(17f).apply { text = if (slope) "Slope $name" else name.ifEmpty { "Run ${r.optInt("no")}" }; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }); addView(text(14f, soft).apply { text = "${far(r.optDouble("far", 0.0))} $fu"; setPadding(0, dp(2), 0, 0) }) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(badge(r.optString("no"), r.optString("diff"), 28))
+                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(text(17f).apply { text = r.optString("title"); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }); addView(text(14f, soft).apply { text = "${SimpleDateFormat("HH:mm", Locale.US).format(Date((r.optDouble("from") * 1000).toLong()))}, ${far(r.optDouble("far", 0.0))} $fu"; setPadding(0, dp(2), 0, 0) }) }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(text(17f, soft).apply { text = "${v(r.optDouble("top", 0.0))} $su" }) }) }
         runs.visibility = runsTitle.visibility
         sugar.visibility = if (g == null) View.GONE else View.VISIBLE

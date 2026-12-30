@@ -213,11 +213,11 @@ test("a ski pass held to the phone is shown in words, and kept passes stay a sho
   for (let i = 0; i < 60; i++) t = P.keep(t, { id: "04" + "0".repeat(10) + i, kind: "MIFARE DESFire EV3", number: "1".repeat(17) }, "Pass number " + i + " with a long name", 1e9);
   assert.equal(P.list(t).length, P.MOST); assert.ok(t.length <= 8000, t.length);                // fits the setting
 });
-test("the main screen: top speed first, then average, runs and length, the last runs and glucose; the voice speaks like a person", () => {
+test("the main screen: top speed first, then average, runs and length, the last slopes and glucose; the voice speaks like a person", () => {
   const fs = require("fs"), app = fs.readFileSync(A + "app.js", "utf8"), kt = fs.readFileSync(path.join(A, "../java/io/github/albatrossassistent/ski/MainActivity.kt"), "utf8"), html = fs.readFileSync(A + "index.html", "utf8");
   const at = (s) => { const i = app.indexOf(s, app.indexOf("function board(")); assert.ok(i > 0, s); return i; };
   assert.ok(at("${label}") < at('"Average"') && at('"Average"') < at('"Runs"') && at('"Runs"') < at('"Length"'), "the order of the numbers");
-  assert.ok(at("lastRuns(today) :") < at("h += sugarHtml()"), "the runs come before glucose");
+  assert.ok(at("lastSlopes(today) :") < at("h += sugarHtml()"), "the runs come before glucose");
   // every file of the page is one the app serves
   const files = /FILES = setOf\(([^)]*)\)/.exec(kt)[1]; for (const [, f] of html.matchAll(/(?:src|href)="([\w.]+)"/g)) assert.ok(files.includes(`"${f}"`), f + " is served");
   const say = new Function("KINDS", "COLOUR", app.slice(app.indexOf("function sayStep("), app.indexOf("/** the plan for the voice")) + "return sayStep;")({ chair_lift: "Chairlift", gondola: "Gondola" }, { easy: "blue", intermediate: "red", freeride: "ski route" });
@@ -298,6 +298,27 @@ test("corrected by hand: a run that was the bus, a car that was skiing, and back
   const x = An.day(An.parse(of(n) + k(r, "c")), tArea, null); assert.equal(x.stats.runs, 1); const own = x.segs.find((s) => s.own); assert.equal(own.type, "car"); close(own.t0, r.t0, 6);
   const y = An.day(An.parse(of(n) + k(c, "s")), tArea, null); assert.ok(y.stats.time.run > d.stats.time.run + 500); assert.ok(!y.segs.some((s) => s.type === "car" && s.dur > 60));
   const z = An.day(An.parse(of(n) + k(r, "c") + k(r, "s")), tArea, null); assert.equal(z.stats.runs, 2);
+});
+const sw = require("./ski-ways.js"), WY = sw.read(), wArea = sw.area(WY.map), Ways = require(A + "ways.js");
+test("the slopes one after the other: several in a run, crossings, side by side, in pieces, off the slopes, weak GPS", () => {
+  assert.equal(WY.ways.length, 17);
+  for (const t of WY.ways) {
+    const d = An.day(An.parse(t.text), wArea, null); assert.equal(d.slopes.map(sw.label).join(" "), t.want, t.name); assert.equal(d.stats.runs, t.runs, t.name);
+    assert.deepEqual(d.slopes.map((q) => [q.no, q.name, q.diff, q.off ? 1 : 0, q.from, q.to]), t.slopes, t.name + ": ways.js changed, so change Ways.kt too and run node test/ski-ways.js");
+    for (const q of d.slopes) assert.ok(q.top <= d.stats.max && q.far > 80, t.name);
+  }
+  const of = (n) => An.day(An.parse(WY.ways.find((t) => t.name === n).text), wArea, null); assert.equal(of("a break of 12 minutes on the way").stats.runs, 2); assert.equal(of("a break of 6 minutes on the way").stats.runs, 1);
+  close(of("one slope in three pieces").slopes[0].far, 1700, 90, "its whole length"); assert.equal(of("one slope in three pieces").slopes[0].name, "Lange");
+});
+test("the slope that is shown while skiing never goes back and forth", () => {
+  for (const t of WY.ways) {
+    const w = Ways.make(An.look(wArea)), l = []; for (const f of An.parse(t.text)) { w.add(f); w.run(); const n = w.now(); if (n && l[l.length - 1] !== sw.label(n)) l.push(sw.label(n)); }
+    assert.ok(l.length <= t.want.split(" ").length + (t.name.includes("lift") ? 2 : 0), t.name + ": " + l.join(" ")); for (const n of l) assert.ok(t.want.split(" ").includes(n) || t.name.includes("lift"), t.name + ": " + l.join(" "));
+  }
+});
+test("slopes by their number and name, and what they are called", () => {
+  const s = Ways.slope; assert.ok(Ways.same(s("Adler", "1", "easy"), s("", "1", "easy"))); assert.ok(Ways.same(s("Adler, Gams", "", ""), s("Gams", "4", ""))); assert.ok(!Ways.same(s("Talabfahrt", "5", ""), s("Talabfahrt", "7", ""))); assert.ok(!Ways.same(s("", "", "easy"), s("", "", "novice"))); assert.ok(!Ways.same(s("", "", "easy"), s("Adler", "", "easy")));
+  assert.equal(Ways.title(s("30", "30", "easy")), "Slope 30"); assert.equal(s("Mittager 2 - Catino 2, Mittager 2", "", "").name, "Mittager 2 - Catino 2"); assert.equal(Ways.title(s("", "", "easy")), "Slope without a name"); assert.equal(Ways.title({ off: true }), "Off the slopes"); assert.equal(Ways.title({ off: true }, false), "Slope not known");
 });
 test("Europe: what belongs to it, and its pieces with huts, cannons, sights and roads", () => {
   for (const [a, b] of [[47, 10.3], [64, -20], [37.1, -3.4], [69, 20], [42.5, 44.5], [38.5, 27]]) assert.ok(Area.europe(a, b), `${a} ${b} is in`);

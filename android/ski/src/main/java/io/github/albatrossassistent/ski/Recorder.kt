@@ -218,7 +218,7 @@ class Recorder : Service(), LocationListener, SensorEventListener {
         saidAt = System.currentTimeMillis()
         val u = Breaks.until(this)
         val t = if (Breaks.on(this)) (if (u > 1) "Break until " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(u)) else "Break, until you go on") else Front.short(this)
-        val k = t + Front.channel(this); if (k != shown) { shown = k; getSystemService(NotificationManager::class.java).notify(NOTE, note(t)) }
+        val k = t + Front.channel(this) + Front.last(this); if (k != shown) { shown = k; getSystemService(NotificationManager::class.java).notify(NOTE, note(t)) }
     }
     override fun onProviderDisabled(p: String) { Live.on = false }
     override fun onProviderEnabled(p: String) { Live.on = true }

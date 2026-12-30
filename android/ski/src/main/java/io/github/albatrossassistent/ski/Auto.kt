@@ -37,7 +37,7 @@ import kotlin.math.min
 
 /** The lifts and slopes of the map pieces around a point, enough to tell whether somebody is on one. Pure, for the tests. */
 class Slopes(pieces: List<JSONObject>) {
-    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "", val id: String = "", val shut: Boolean = false) {
+    class Line(val kind: String, val name: String, val area: String, val g: List<DoubleArray>, val diff: String = "", val id: String = "", val shut: Boolean = false, val slope: Ways.Slope? = null) {
         private val a = g.minOf { it[0] }; private val b = g.minOf { it[1] }; private val c = g.maxOf { it[0] }; private val d = g.maxOf { it[1] }
         /** may it be within m metres? */
         fun maybe(lat: Double, lon: Double, m: Double, kx: Double): Boolean { val y = m / 111195.0; val x = m / kx; return lat > a - y && lat < c + y && lon > b - x && lon < d + x }
@@ -61,7 +61,7 @@ class Slopes(pieces: List<JSONObject>) {
         val seen = HashSet<String>()
         for (p in pieces) {
             p.optJSONArray("l")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("l" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("lift", r.optString(2), r.optString(4), it, "", "l" + r.opt(0)) } } }
-            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1).ifEmpty { r.optString(2) }, "", it, r.optString(3), "r" + r.opt(0), r.optInt(4) == 1) } } }
+            p.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("r" + r.opt(0) + r.opt(5))) line(r.optJSONArray(5))?.let { lines += Line("run", r.optString(1).ifEmpty { r.optString(2) }, "", it, r.optString(3), "r" + r.opt(0), r.optInt(4) == 1, Ways.slope(r.optString(1), r.optString(2), r.optString(3))) } } }
             p.optJSONArray("t")?.let { a -> knowsRoads = true; for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; line(r.optJSONArray(1))?.let { if (seen.add("t" + it[0][0] + it[0][1] + it[1][0] + it[1][1])) roads += Line(r.optString(0), "", "", it) } } }
             p.optJSONArray("p")?.let { a -> for (i in 0 until a.length()) { val r = a.optJSONArray(i) ?: continue; if (seen.add("p" + r.opt(0))) line(r.optJSONArray(3), 2)?.let { huts += Line(r.optString(2), r.optString(1), "", it) } } }
         }
@@ -84,6 +84,11 @@ class Slopes(pieces: List<JSONObject>) {
         val kx = 111195.0 * cos(Math.toRadians(lat)); val o = DoubleArray(3) { Double.POSITIVE_INFINITY }
         for (l in lines) if (l.maybe(lat, lon, 100.0, kx)) { val i = if (l.kind == "run") 0 else 1; o[i] = min(o[i], if (l.shut && l.inside(lat, lon)) 0.0 else l.metres(lat, lon, kx)) }
         for (l in roads) if (l.maybe(lat, lon, 100.0, kx)) o[2] = min(o[2], l.metres(lat, lon, kx)); return o
+    }
+    /** every slope and lift within 70 m, for Ways.kt. A slope drawn as an area has no middle: inside it counts like 12 m beside a line */
+    fun around(lat: Double, lon: Double): List<Ways.Near> {
+        val kx = 111195.0 * cos(Math.toRadians(lat)); val o = ArrayList<Ways.Near>()
+        for (l in lines) if (l.maybe(lat, lon, 70.0, kx)) { val d = if (l.shut) 12 + (if (l.inside(lat, lon)) 0.0 else l.metres(lat, lon, kx)) else l.metres(lat, lon, kx); if (d <= 70) o += Ways.Near(l.slope ?: Ways.lift, d) }; return o
     }
     /** the nearest bottom station of a lift: its name and metres */
     fun bottom(lat: Double, lon: Double): Pair<String, Double>? {

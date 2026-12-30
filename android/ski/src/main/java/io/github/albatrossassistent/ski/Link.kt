@@ -80,6 +80,9 @@ class Today {
     fun onLift() { if (way > 0) lift = true }
     private fun climb(t: Double) { if (ch.isNaN() || h < ch) { ch = h; ct = t } else if (t - ct >= 30) { if (t - ct < 90 && (h - ch) / (t - ct) >= .45 || t - ct >= 90 && h - ch > 40) lift = true; ch = h; ct = t } }
     private var step = 15.0
+    /** the last time somebody skied: after 10 minutes without it the next way down is a new run (analyze.js does the same) */
+    private var moved = 0.0
+    private fun rested() { if (way < 0) { done += max(0.0, mark0 - h); way = 0; mark = h; mark0 = h; low = h; pre = doubleArrayOf(0.0, 0.0, 0.0, to); preFar = 0.0; preSecs = 0.0; runTop = 0.0 }; cut = true }
 
     fun add(l: String) {
         val p = l.trim().split(","); if (p.size < 6 || p[0].startsWith("#")) return
@@ -94,6 +97,7 @@ class Today {
         if (c0 == null) { if (v0 < 1 && fastAt > 0 && t - fastAt <= 3) cand = doubleArrayOf(t, a, b) }
         else if (meters(c0[1], c0[2], a, b) > 15 || v0 > 2) cand = null
         else if (t - c0[0] >= 30) { stops++; stopLat = c0[1]; stopLon = c0[2]; cand = null; fastAt = 0.0 }
+        if (acc < 20 && v0 >= 2.5 && v0 < 60) { if (moved > 0 && t - moved >= 600 && !h.isNaN()) rested(); moved = t }
         if (acc < 20 && v0 < 60 && way <= 0) runTop = max(runTop, v0)
         val v = p[4].toDoubleOrNull() ?: 0.0; speed = if (v < 60) v else speed
         if (acc < 20 && v < 60 && way < 0) rides.lastOrNull()?.let { it.top = max(it.top, v) }
@@ -161,7 +165,7 @@ object Link {
     /** reads on from where it stopped the last time; a line still being written waits for the next time */
     @Synchronized private fun day(c: Context): Today? {
         val f: File = Days.track(c, id(c)); if (!f.exists()) return null
-        if (f.path != file || f.length() < read) { file = f.path; read = 0; book = Book().also { it.travel.near = ::near }; names.clear(); spot.clear(); stopsSeen = 0; falls = 0; waitLift = "" }
+        if (f.path != file || f.length() < read) { file = f.path; read = 0; book = Book().also { it.travel.near = ::near; it.ways.look = ::around }; names.clear(); spot.clear(); stopsSeen = 0; falls = 0; waitLift = "" }
         RandomAccessFile(f, "r").use { r ->
             while (true) { r.seek(read); val b = ByteArray(1 shl 16); val n = r.read(b); if (n <= 0) break; var e = n; while (e > 0 && b[e - 1] != '\n'.code.toByte()) e--; if (e == 0) break; String(b, 0, e, Charsets.US_ASCII).split('\n').forEach { book.add(it) }; read += e }
         }
@@ -182,13 +186,17 @@ object Link {
         if (!on && t != null) runCatching { val s = JSONObject(File(Days.dir(c), id(c) + ".sum").readText()); if (abs(s.optDouble("end") - t.to) < 120) j.put("top", s.getDouble("max")).put("far", s.getDouble("far")).put("drop", s.getDouble("drop")).put("runs", s.getInt("runs")).put("lifts", s.getInt("lifts")).put("exact", true) }
         return j
     }
-    /** what the screen shows when the phone is taken out (Front.kt): the day and its last runs, the newest first */
+    /** what the screen shows when the phone is taken out (Front.kt): the day, the slope somebody is on now ("now") and the last slopes, the newest first */
     @Synchronized fun board(c: Context): JSONObject {
         val j = state(c); val t = day(c); if (t == null) return j.put("doing", "No runs yet today")
-        val at = spot.now?.takeIf { j.optBoolean("on") && !j.optBoolean("break") }; val n = at?.optString("name").orEmpty().let { if (it.matches(Regex("\\d+[a-z]?"))) "Slope $it" else it }
-        if (!j.optBoolean("exact")) j.put("runs", t.rides.size); j.put("avg", t.avg).put("skied", t.skied).put("rides", JSONArray().also { a -> t.rides.takeLast(5).reversed().forEach { r -> a.put(JSONObject().put("no", r.no).put("from", r.from).put("top", r.top).put("far", r.far).put("drop", r.drop).put("name", r.name).put("diff", r.diff)) } })
-        return j.put("doing", if (j.optBoolean("break")) "Taking a break" else if (n.isNotEmpty()) (if (at?.optString("kind") == "lift") "On $n" else n) else if (book.driving() != null) "In a car, bus or train" else if (t.going == "lift") "On a lift" else if (t.going == "run") "On a run" else "Your day on skis")
+        val live = j.optBoolean("on") && !j.optBoolean("break"); val at = spot.now?.takeIf { live && it.optString("kind") != "run" }; val n = at?.optString("name").orEmpty()
+        val w = ways(); val known = pieces.values.any { s -> s!!.lines.any { it.kind == "run" } }; val here = w.now(); val drives = book.driving() != null
+        if (!j.optBoolean("exact")) j.put("runs", t.rides.size); j.put("avg", t.avg).put("skied", t.skied).put("slopes", JSONArray().also { a -> w.list().takeLast(5).reversed().forEach { r -> a.put(slope(r, known).put("from", r.from).put("top", r.top).put("far", r.far)) } })
+        // on a lift: its name. A lift over a slope is only one while nobody skis on that slope
+        val lift = at?.optString("kind") == "lift" && (here == null || t.going == "lift"); if (live && !drives && here != null && !lift && at?.optString("kind") != "hut") j.put("now", slope(here, known))
+        return j.put("doing", if (j.optBoolean("break")) "Taking a break" else if (n.isNotEmpty() && (lift || at?.optString("kind") == "hut")) (if (lift) "On $n" else n) else if (drives) "In a car, bus or train" else if (j.has("now")) j.getJSONObject("now").getString("title") else if (t.going == "lift") "On a lift" else if (t.going == "run") "Skiing" else "Your day on skis")
     }
+    private fun slope(w: Ways.Way, known: Boolean) = JSONObject().put("no", w.no).put("title", Ways.title(w, known)).put("diff", if (w.off) "" else w.diff)
     @Synchronized fun track(c: Context): JSONArray = JSONArray(day(c)?.way(500)?.map { JSONArray().put(it[0]).put(it[1]) } ?: emptyList<JSONArray>())
 
     /** what somebody is on now, from the map pieces around them (in the world map, or downloaded once) */
@@ -218,9 +226,13 @@ object Link {
     /** metres to the nearest slope, lift and road, from the pieces that are here already (judge() loads them) */
     private fun near(lat: Double, lon: Double): DoubleArray = seen.getOrPut(Math.round(lat * 1e5) * 100_000_000L + Math.round(lon * 1e5)) {
         val o = DoubleArray(3) { Double.POSITIVE_INFINITY }; for (n in Slopes.names(lat, lon)) pieces[n]?.close(lat, lon)?.forEachIndexed { i, d -> o[i] = min(o[i], d) }; o }
+    private val tried = HashSet<String>()
+    private fun around(lat: Double, lon: Double): List<Ways.Near> = Slopes.names(lat, lon).flatMap { pieces[it]?.around(lat, lon) ?: emptyList() }
+    /** the slopes so far, and the one now: only where the map was looked for already (judge()) */
+    private fun ways(): Ways = book.ways.also { w -> w.run { a, b -> Slopes.names(a, b).all { it in pieces || it in tried } } }
     /** looks where somebody was driven, and counts the day again when that changes it. Only on work's thread: it may load a piece of the map */
     private fun judge(c: Context) {
-        val want = synchronized(this) { day(c) ?: return; book.travel.places() }.filter { it !in pieces }; if (want.isNotEmpty()) { val got = want.map { it to Auto.piece(c, it)?.let { p -> Slopes(listOf(p)) } }; synchronized(this) { got.forEach { (k, s) -> if (s != null) pieces[k] = s }; seen.clear(); if (pieces.size > 12) pieces.remove(pieces.keys.first()) } }
+        val want = synchronized(this) { day(c) ?: return; book.travel.places() }.filter { it !in pieces }; if (want.isNotEmpty()) { val got = want.map { it to Auto.piece(c, it)?.let { p -> Slopes(listOf(p)) } }; synchronized(this) { var more = false; got.forEach { (k, s) -> if (s != null) { pieces[k] = s; if (tried.remove(k)) more = true } else tried += k }; if (more) book.ways.again(); seen.clear(); if (pieces.size > 12) pieces.keys.first().let { pieces.remove(it); tried += it } } }
         synchronized(this) {
             book.travel.slopes = pieces.values.any { s -> s!!.lines.any { it.kind == "run" } }; book.travel.roads = pieces.values.any { it!!.knowsRoads }
             if (!book.judge()) return

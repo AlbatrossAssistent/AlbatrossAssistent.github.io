@@ -38,7 +38,7 @@ const open = (t, sub, at) => `<button class="row" ${at}><div>${t}${sub ? `<small
 /** something to do, as a blue row (red when it can't be undone) */
 const act1 = (t, at, bad, sub) => `<button class="row act${bad ? " bad" : ""}" ${at}><div>${t}${sub ? `<small>${sub}</small>` : ""}</div></button>`;
 const top = (t) => `<header><b>${t}</b><button class="ic" data-a="close" aria-label="Close">${IC.x}</button></header>`;
-const num = (n) => /^\d{1,3}[a-z]?$/i.test(n || "");
+const num = (n) => /^[a-z]{0,2}\d{1,3}[a-z]?$/i.test(n || "");
 /** a run's slope: its number in its colour */
 const sign = (r) => { const n = (r.names || []).find(num) || ""; return `<i class="s ${esc(r.diff || "")}${n.length > 2 ? " long" : ""}">${esc(n) || IC.run}</i>`; };
 
@@ -244,17 +244,19 @@ function doing() {
   if (!s.t || Date.now() / 1000 - s.t > 20) return "Waiting for GPS";
   const n = U.live ? Analyze.now(U.live.d) : { type: "still" }, b = (t) => `<em>${esc(t)}</em>`;
   if (n.type === "lift") return `On ${b(n.seg.name || "a lift")}, ${short(n.dur)}`; if (n.type === "car") return "In a car, bus or train"; if (n.type === "food") return `At ${b(n.seg.name)}, ${mins(n.dur)}`;
-  if (n.type === "run" && s.v > 1) return `${b("Run " + n.seg.no)}${n.seg.names.length ? ", " + esc(piste(n.seg.names[n.seg.names.length - 1])) : ""}`; if (n.type === "rest") return `Break, ${mins(n.dur)}`; return s.v > 1.5 ? "Moving" : "Standing still";
+  // the slope, once it is clear which one (ways.js)
+  const on = U.live && U.live.d.on; if ((n.type === "run" || n.type === "move" && on && !on.off) && s.v > 1) return on ? (on.off ? "" : slopeSign(on)) + b(Ways.title(on, U.live.named)) : b("Skiing"); if (n.type === "rest") return `Break, ${mins(n.dur)}`; return s.v > 1.5 ? "Moving" : "Standing still";
 }
 /** the main screen's numbers, the same as on the screen that comes up when the phone is taken out (Front.kt): top speed large, the others below each other */
 function board(s, avg, label, wait) { const n = (v) => (wait ? "–" : v);   // wait: the day is still being read
   const r = (k, v) => `<div class="row"><div>${k}</div><div class="n">${v}</div></div>`;
   return `<div class="top"><span>${label}</span><b>${n(kmh(s.max || 0))}<i>${su()}</i></b></div>${r("Average", wait ? "–" : `${kmh(avg || 0)} ${su()}`)}${r("Runs", n(s.runs || 0))}${r("Length", wait ? "–" : txt(far(s.far || 0)))}`;
 }
-/** a few runs, the newest first */
-function lastRuns(x) {
-  const l = x.d.segs.map((q, i) => [q, i]).filter((q) => q[0].type === "run").slice(-3).reverse(); if (!l.length) return "";
-  return `<h2>Last runs</h2>${l.map(([r, i]) => `<button class="row" data-k="r${Math.round(r.t0)}" data-seg="${i}">${sign(r)}<div>${esc(runName(r) || "Run " + r.no)}<small>${clock(r.t0)}, ${txt(far(r.far))}</small></div><div class="n">${kmh(r.max)} ${su()}</div></button>`).join("")}`;
+const slopeSign = (q) => sign({ names: [q.no], diff: q.off ? "" : q.diff });
+/** the last slopes, the newest first: each one of a run for itself. A tap shows the run on the map */
+function lastSlopes(x) {
+  const l = x.d.slopes.slice(-5).reverse(); if (!l.length) return "";
+  return `<h2>Last slopes</h2>${l.map((q) => { const m = (q.from + q.to) / 2, i = x.d.segs.findIndex((r) => m >= r.t0 && m <= r.t1); return `<button class="row" data-k="r${Math.round(q.from)}"${i < 0 ? "" : ` data-seg="${i}"`}>${slopeSign(q)}<div>${esc(Ways.title(q, x.named))}<small>${clock(q.from)}, ${txt(far(q.far))}</small></div><div class="n">${kmh(q.top)} ${su()}</div></button>`; }).join("")}`;
 }
 const lastDays = (l) => `<h2>Last days</h2>${l.slice(0, 4).map((d) => `<button class="row" data-day="${esc(d.id)}"><div>${esc(new Date(d.id + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}<small>${esc([d.sum.name, d.sum.runs + (d.sum.runs === 1 ? " run" : " runs")].filter(Boolean).join(", "))}</small></div><div class="n">${kmh(d.sum.max)} ${su()}</div>${ON}</button>`).join("")}`;
 /** the value from Gluco, only to look at */
@@ -270,7 +272,7 @@ function skiHtml() {
   const today = x && x.d.D.n > 1 ? x : null, past = s.rec || today ? [] : (ask("days") || []).filter((d) => d.sum && d.sum.runs).sort((a, b) => (a.id < b.id ? 1 : -1));
   let h = `<header><div><span class="cap">${esc(date(new Date().toLocaleDateString("sv")).replace(",", "") + (s.rec ? s.brk ? ", break" : ", recording" : ""))}</span><h1>${esc(today && place1(today.areaName) || "Today")}</h1></div><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
   if (s.rec) h += `<div class="now"><i class="dot ${s.brk ? "brk" : ""}"></i><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.brk ? 0 : s.v || 0)}</span> ${su()}</b></div>`;
-  if (s.rec || today) h += board(today ? today.d.stats : {}, today ? more(today).avg : 0, "Top speed", s.rec && !x) + (today ? lastRuns(today) : "");
+  if (s.rec || today) h += board(today ? today.d.stats : {}, today ? more(today).avg : 0, "Top speed", s.rec && !x) + (today ? lastSlopes(today) : "");
   else if (past.length) h += board(past[0].sum, past[0].sum.avg, "Top speed on " + date(past[0].id).replace(",", "")) + lastDays(past);
   else h += '<div class="note" style="margin-top:20px;padding:0 4px;font-size:17px">Start once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>';
   h += sugarHtml();
@@ -399,10 +401,12 @@ function paintReplay() {
   $("#scrub").oninput = (e) => { stopPlay(); seek(+e.target.value); }; const p = U.seek; U.seek = null; seek(p == null ? D.n - 1 : p); if (p != null) map.go(Object.assign({ dist: 2600, tilt: 50 }, at(p)));
 }
 const at = (i) => { const D = U.day.d.D, p = D.P.ll(D.x[i], D.y[i]); return { lat: p[0], lon: p[1] }; };
+/** the slope at a moment of a run */
+const slopeAt = (x, t) => { const q = x.d.slopes.find((q) => t >= q.from && t <= q.to); return q ? Ways.title(q, x.named) : "Skiing"; };
 function seek(i) {
   const { D, segs } = U.day.d, s = segs.find((q) => i >= q.a && i <= q.b), end = i >= D.n - 1; i = Math.min(D.n - 1, i | 0); U.pos = i;
   $("#scrub").value = i; map.until(end ? null : i); const q = at(i); map.setMe(end ? null : q.lat, q.lon);
-  $("#rpT").textContent = end ? date(U.day.id) : s ? (s.type === "run" ? "Run " + s.no + (s.names.length ? " · " + piste(s.names[0]) : "") : segName(s)) : "On the way";
+  $("#rpT").textContent = end ? date(U.day.id) : s ? (s.type === "run" ? slopeAt(U.day, D.t[i]) : segName(s)) : "On the way";
   $("#rpS").textContent = end ? `${U.day.d.stats.runs} ${U.day.d.stats.runs === 1 ? "run" : "runs"} · ${txt(high(U.day.d.stats.drop))} · top ${kmh(U.day.d.stats.max)} ${su()}` : `${clock(D.t[i])} · ${kmh(D.v[i])} ${su()} · ${txt(high(D.h[i]))}`;
   // any run or ride can be corrected here, also one the app was sure of
   const f = $("#rpF"), on = !end && !play && s && api.correct && (s.type === "run" || s.type === "car"), k = on ? segs.indexOf(s) + s.type : ""; f.hidden = !on; if (f.dataset.k !== k) { f.dataset.k = k; f.innerHTML = on ? `<button class="link left" data-fix="${s.type === "run" ? "c" : "s"}" data-i="${segs.indexOf(s)}">${s.type === "run" ? "This was a car, bus or train" : "This was skiing"}</button>` : ""; }

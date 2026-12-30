@@ -2,7 +2,7 @@
 // What a day on skis was made of, worked out from the recorded positions and the lifts around them: which lifts (and how long
 // each ride and its queue took), which runs, which restaurants and for how long. A pure function of the two: it runs again
 // whenever either changes, so a map that arrives in the evening still names the day's lifts. height(x, y) is NaN where the ground isn't known.
-(function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js"), require("./travel.js")); else root.Analyze = make(root.Area, root.Travel); })(this, function (Area, Travel) {
+(function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js"), require("./travel.js"), require("./ways.js")); else root.Analyze = make(root.Area, root.Travel, root.Ways); })(this, function (Area, Travel, Ways) {
 // speed along the line in m/s: [slowest believable ride, fastest, people also ride it down]
 const KIND = { gondola: [1.3, 9, 1], cable_car: [1.5, 14, 1], funicular: [1.5, 16, 1], mixed_lift: [1.3, 8, 1], chair_lift: [1, 7, 1], drag_lift: [.9, 6, 0], "t-bar": [.9, 6, 0], "j-bar": [.9, 6, 0], platter: [.9, 6, 0], rope_tow: [.5, 5, 0], magic_carpet: [.3, 2.5, 0] };
 const STAY = 90, MEAL = 300, LONG = 600;       // seconds: standing still (a break, also on the piste), a restaurant visit, a break that ends a run
@@ -222,6 +222,17 @@ function nearOf(area) {
   f.slopes = area.runs.length > 0; f.roads = !!area.roads; nears.set(area, f); return f;
 }
 
+/** the slopes and lifts within 70 m of a point, for ways.js */
+const looks = new WeakMap();
+function lookOf(area) {
+  if (!area) return () => []; if (looks.has(area)) return looks.get(area);
+  const P = Area.proj(area.lat0, area.lon0), pre = (l, s, shut) => ({ l, s, shut, c: Area.cum(l), b: Area.bounds(l, 70) }), lift = { kind: "lift", words: new Set(), key: "lift" };
+  const all = area.runs.map((r) => pre(r.line, Ways.slope(r.name, r.ref, r.diff), r.area)).concat(area.lifts.map((l) => pre(l.line, lift)));
+  // a slope drawn as an area has no middle: inside it counts like 12 m beside a line
+  const f = (lat, lon) => { const [x, y] = P.xy(lat, lon), out = []; for (const q of all) { if (x < q.b[0] || y < q.b[1] || x > q.b[2] || y > q.b[3]) continue; const d = q.shut ? 12 + (Area.inside(q.l, x, y) ? 0 : Area.near(q.l, q.c, x, y)[0]) : Area.near(q.l, q.c, x, y)[0]; if (d <= 70) out.push({ s: q.s, d }); } return out; };
+  looks.set(area, f); return f;
+}
+
 // ---------- turns ----------
 const SWING = 25;                                                               // degrees: less is a wobble, not a turn
 /**
@@ -279,7 +290,7 @@ function pistes(D, area, a, b) {
 function day(fixes, area, height) {
   const cuts = (fixes.cuts || []).filter((c) => c > 0 && c < fixes.length); if (!cuts.length) { const o = part(fixes, area, height, fixes); o.parts = o.D.n ? [{ a: 0, b: o.D.n - 1, t0: o.stats.start, t1: o.stats.end }] : []; o.stats.away = 0; return o; }
   const P = area ? Area.proj(area.lat0, area.lon0) : Area.proj(fixes[0].lat, fixes[0].lon), got = [0, ...cuts].map((c, k) => part(fixes.slice(c, cuts[k] || fixes.length), area, height, fixes, P)).filter((g) => g.D.n > 1);
-  if (!got.length) return part([], area, height, fixes); const n = got.reduce((a, g) => a + g.D.n, 0), D = { n, P, own: new Set(), cuts: [] }, segs = [], parts = [], st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: got[0].stats.start, end: got[got.length - 1].stats.end, top: -Infinity, away: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } };
+  if (!got.length) return part([], area, height, fixes); const n = got.reduce((a, g) => a + g.D.n, 0), D = { n, P, own: new Set(), cuts: [] }, segs = [], parts = [], slopes = got.flatMap((g) => g.slopes), st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: got[0].stats.start, end: got[got.length - 1].stats.end, top: -Infinity, away: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } };
   for (const k of ["t", "x", "y", "h", "v", "acc"]) { D[k] = new Float64Array(n); let at = 0; for (const g of got) { D[k].set(g.D[k], at); at += g.D.n; } }
   let at = 0; for (const g of got) {
     const s = g.stats; if (at) { D.cuts.push(at); st.away += s.start - D.t[at - 1]; segs.push({ type: "part", a: at, b: at, t0: s.start, t1: s.start, dur: 0, from: D.t[at - 1], no: parts.length + 1 }); }
@@ -287,16 +298,20 @@ function day(fixes, area, height) {
     if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt + at; } for (const k of ["drop", "far", "runs", "lifts"]) st[k] += s[k]; for (const k in st.time) st.time[k] += s.time[k]; st.top = Math.max(st.top, s.top);
     parts.push({ a: at, b: at + g.D.n - 1, t0: s.start, t1: s.end }); at += g.D.n;
   }
-  return { segs, D, stats: st, parts };
+  return { segs, D, stats: st, parts, slopes, on: got[got.length - 1].on };
 }
 function part(fixes, area, height, all, P) {
   const D = prepare(fixes, area, height, P); D.own = pauses(D, all.marks); D.motion = all.motion; const { n, t, h, x, y } = D, segs = [];
-  const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } }, out = { segs, D, stats: st };
+  const st = { max: 0, maxAt: 0, drop: 0, far: 0, runs: 0, lifts: 0, start: 0, end: 0, top: 0, time: { run: 0, lift: 0, queue: 0, food: 0, rest: 0, car: 0 } }, out = { segs, D, stats: st, slopes: [], on: null };
   if (n < 2) return out;
   const by = (p, q) => p.a - q.a;
   const gaps = (list, a, b) => { const r = []; let at = a; for (const s of list) { if (s.a > at) r.push([at, s.a]); at = Math.max(at, s.b); } if (at < b) r.push([at, b]); return r; };
   // in a car, bus or train: the guess, then what was corrected by hand
   const tr = Travel.make(nearOf(area), all.motion); for (const f of fixes) tr.add(f); const G = Travel.correct(tr.spans(), all.fixed), asked = (a, b) => G.ski.some((q) => q.a < t[b] && q.b > t[a]);
+  // the slopes one after the other, without the time in a vehicle; their length and speed from the same numbers as the runs'
+  const W = Ways.make(lookOf(area)); for (const f of fixes) if (G.spans.some((q) => f.t >= q.a && (q.open || f.t <= q.b))) W.part(); else W.add(f); W.run();
+  const find = (s) => { let i = 0, j = n - 1; while (i < j) { const m = (i + j) >> 1; if (t[m] < s) i = m + 1; else j = m; } return i; };
+  out.slopes = W.list().map((q) => { const r = runStats(D, find(q.from), find(q.to)); return Object.assign(q, { far: r.far, top: r.max }); }); out.on = W.now();
   let L = area ? rides(D, area).sort(by) : [], C = [];
   for (const q of G.spans) { let a = 0, b = n - 1; while (a < b && t[a] < q.a) a++; while (b > a && t[b] > q.b) b--; if (b - a < 2) continue; if (q.own) L = L.filter((l) => l.b <= a || l.a >= b); for (const [c, d] of gaps(L.filter((l) => l.b > a && l.a < b), a, b)) if (t[d] - t[c] >= 30 || q.own) C.push({ type: "car", a: c, b: d, sure: !!q.sure, own: !!q.own }); }
   L = L.concat(C).sort(by); for (const [a, b] of gaps(L, 0, n - 1)) L = L.concat(unknownLifts(D, a, b));
@@ -344,9 +359,9 @@ function part(fixes, area, height, all, P) {
   for (const s of fixed.concat(runs).sort(by)) {
     const o = { type: s.type, a: s.a, b: s.b, t0: t[s.a], t1: t[s.b], dur: t[s.b] - t[s.a] };
     if (s.type === "run") {
-      // after a short stop on the way down it is the same run, not a new one
-      const prev = segs[segs.length - 1], same = prev && prev.type === "rest" && prev.dur < LONG && segs.length > 1 && segs[segs.length - 2].type === "run";
-      Object.assign(o, { no: same ? segs[segs.length - 2].no : ++st.runs, sure: s.sure, own: s.own, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs, turns: turns(D, s.a, s.b) });
+      // after less than 10 minutes on the way down it is the same run, not a new one, whatever the stop was for, unless it goes on 25 m higher up (Link.kt does the same)
+      let k = segs.length - 1; while (k >= 0 && (segs[k].type === "rest" || segs[k].type === "food")) k--; const prev = segs[k], same = prev && prev.type === "run" && o.t0 - prev.t1 < LONG && !(h[s.a] - h[prev.b] >= 25);
+      Object.assign(o, { no: same ? prev.no : ++st.runs, sure: s.sure, own: s.own, names: s.names, diff: s.diff, far: s.far, drop: s.drop, max: s.max, maxAt: s.maxAt, avg: s.far / Math.max(1, o.dur - s.idle), idle: s.idle, skiFar: s.skiFar, skiSecs: s.skiSecs, turns: turns(D, s.a, s.b) });
       st.far += s.far; st.drop += s.drop; T.run += o.dur; if (s.max > st.max) { st.max = s.max; st.maxAt = s.maxAt; }
     } else if (s.type === "lift") {
       Object.assign(o, { name: s.lift ? s.lift.name : "", kind: s.lift ? s.lift.type : "", id: s.lift ? s.lift.id : 0, down: s.down, queue: s.queue, rise: s.lift && height && isFinite(height(x[s.b], y[s.b]) - height(x[s.a], y[s.a])) ? height(x[s.b], y[s.b]) - height(x[s.a], y[s.a]) : h[s.b] - h[s.a], far: s.gone });
@@ -367,5 +382,5 @@ function now(d) {
   if (s && t - s.t1 < 25 && (s.type !== "run" || D.v[i] > .8)) return { type: s.type, seg: s, dur: t - s.t0 };
   return { type: D.v[i] > 1.5 ? "move" : "still" };
 }
-return { parse, prepare, day, now, roads, near: nearOf, KIND, turns };
+return { parse, prepare, day, now, roads, near: nearOf, look: lookOf, KIND, turns };
 });
