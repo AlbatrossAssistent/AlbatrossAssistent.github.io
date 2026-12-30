@@ -18,6 +18,7 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
     class Span(val a: Double, val b: Double, val sure: Boolean, val open: Boolean = false, val own: Boolean = false)
     private class Bin(val from: Double) { var n = 0; var t = 0.0; var x = 0.0; var y = 0.0; var la = 0.0; var lo = 0.0; var hb = 0.0; var nb = 0; var ha = 0.0; var na = 0; var v = 0.0; var nv = 0; var acc = 0.0; var swing = 0.0; var turn = 0.0; var s0 = 0.0; var s1 = 0.0 }
     private class Sample(val t: Double, val x: Double, val y: Double, val la: Double, val lo: Double, val hb: Double, val ha: Double, val v: Double, val acc: Double, val w: Double, val s: Double, val s0: Double, val s1: Double) { var m: DoubleArray? = null }
+    private var eng = BooleanArray(0); private var on = ByteArray(0); private var lift = BooleanArray(0)   // on: 1 on a road, 2 far from everything the map has; lift: going up on one
     private val q = ArrayList<Sample>(); private var bin: Bin? = null
     private var lt = Double.NaN; private var lx = 0.0; private var ly = 0.0; private var kx = 0.0; private var la0 = 0.0; private var lo0 = 0.0; private var head = Double.NaN
     val size get() = q.size
@@ -56,36 +57,36 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
             for (k in 1 until n) {
                 if (q[k].t - q[k - 1].t > 15) hole = k; if (i < hole) i = hole; while (i < k && q[k].s - q[i + 1].s >= w) i++
                 val d = q[k].s - q[i].s; if (d < w || d / (q[k].t - q[i].t) < 6) continue
-                val speed = (q[i].v * q[i].v - q[k].v * q[k].v) / G2; val need = .012 * d; val b = q[i].hb - q[k].hb + speed; val a = q[i].ha - q[k].ha + speed
-                if (if (!b.isNaN()) b < need - 2 && !(a > need + 12) else a < need - 8) on.fill(true, i, k + 1)
+                val dv = q[i].v * q[i].v - q[k].v * q[k].v; val speed = dv / G2; val need = .012 * d; val b = q[i].hb - q[k].hb + speed; val a = q[i].ha - q[k].ha + speed
+                if (if (!b.isNaN()) b < need - 5 - .04 * abs(dv) && !(a > need + 2) else a < need - 15) on.fill(true, i, k + 1)
             } }
         return on
     }
     private fun weigh(): DoubleArray {
-        val n = q.size; val eng = engines(); val o = DoubleArray(n); val none = doubleArrayOf(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY)
+        val n = q.size; eng = engines(); on = ByteArray(n); lift = BooleanArray(n); val o = DoubleArray(n); val none = doubleArrayOf(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY)
         for (k in 0 until n) {
-            val c = q[k]; if (c.v < 1.5) continue; val m = c.m ?: (near?.invoke(c.la, c.lo) ?: none).also { c.m = it }; val (s, l, r) = m; val tol = min(c.acc, 20.0) * .4; val road = r < 8 + tol
-            if (l < 14 + tol && l <= r + 5) { o[k] = -.5; continue }
+            val c = q[k]; if (c.v < 1.5) continue; val m = c.m ?: (near?.invoke(c.la, c.lo) ?: none).also { c.m = it }; val (s, l, r) = m; val tol = min(c.acc, 20.0) * .4; val road = r < 8 + tol; val slope = s < 45 && !(road && s > r + 12)
             var i = k; while (i > 0 && c.s - q[i].s < 80 && c.t - q[i - 1].t < 60) i--
             val d = c.s - q[i].s; val hb = !q[i].hb.isNaN() && !c.hb.isNaN(); val dh = if (hb) q[i].hb - c.hb else q[i].ha - c.ha; val g = if (d >= 60) dh / d else 0.0; val up = if (c.t > q[i].t) -dh / (c.t - q[i].t) else 0.0
+            if (l < 14 + tol && l <= r + 5) { o[k] = -.5; if (up > .5) lift[k] = true; continue }
             if (eng[k] && !road && up >= .45) continue
-            var e = if (eng[k]) 2.0 else 0.0
-            if (road) e += if (s > r + 12) 1.2 else -.2
-            else if (s < 30) e -= 1.2 else if (roads) e -= if (r > 60) 1.0 else .5 else if (slopes && s > 38 && c.v > 4 && g < .12) e += .5
-            if (abs(g) > .17) e -= 2 else if (s < 30 && g > .1) e -= .4
-            if (c.v > 4 && c.w + (if (k > 0) q[k - 1].w else 0.0) > 120) e -= .8
+            on[k] = if (r < 14 + tol && !(s < 12)) 1 else if (s > FAR && r > FAR) 2 else 0
+            var e = if (road && !slope) { if (eng[k]) 2.0 else 1.2 } else if (s < 45) -1.2 else if (roads && r <= FAR) { if (r > 60) -.8 else if (r > 14 + tol) -.4 else 0.0 } else if (eng[k]) .8 else 0.0
+            if (abs(g) > .17) e -= 2 else if (s < 45 && g > .1) e -= .4
+            if (c.v > 4 && c.w + (if (k > 0) q[k - 1].w else 0.0) > 120 && c.acc < 10) e -= .8
             // the sensors only help: they never outweigh the map or steep ground
-            if (c.v > 3) when (moved(c.t)) { -1 -> e -= .8; 1 -> if (c.v > 4 && e > -1) e += .4 }
+            if (c.v > 3) when (moved(c.t)) { -1 -> e -= .8; 1 -> if (c.v > 4 && e > 0) e += .4 }
             o[k] = e
         }
         return o
     }
     /** the stretches in a vehicle so far */
     fun spans(): List<Span> {
-        bin?.let { if (lt - it.from >= STEP - 1.5) close() }; val o = weigh(); val n = q.size; val toCar = BooleanArray(n); val toSki = BooleanArray(n); var c0 = 0.0; var c1 = 2.0
+        bin?.let { if (lt - it.from >= STEP - 1.5) close() }; val o = weigh(); val n = q.size; val toCar = BooleanArray(n); val toSki = BooleanArray(n); val gate = gates(); var c0 = 0.0; var c1 = FIRST; var top = -1e9
         for (k in 0 until n) {
-            val cost = if (k > 0 && q[k].t - q[k - 1].t > 300) 2.0 else COST; val a = c1 + cost < c0; val b = c0 + cost < c1; toSki[k] = a; toCar[k] = b
-            val x = (if (a) c1 + cost else c0) + max(0.0, o[k]); val y = (if (b) c0 + cost else c1) + max(0.0, -o[k]); c0 = x; c1 = y
+            if (lift[k]) top = q[k].t; val g = k > 0 && gate[k]; val into = (if (g) IN else ONWAY) + if (q[k].t - top < 600) LIFTED else 0.0; val back = if (g) OUT else BACK
+            val a = c1 + back < c0; val b = c0 + into < c1; toSki[k] = a; toCar[k] = b
+            val x = (if (a) c1 + back else c0) + max(0.0, o[k]); val y = (if (b) c0 + into else c1) + max(0.0, -o[k]); c0 = x; c1 = y
         }
         val out = ArrayList<Span>(); var car = c1 < c0; var to = n - 1
         for (k in n - 1 downTo 0) { val turn = if (car) toCar[k] else toSki[k]; if (turn || k == 0) { if (car) span(o, k, to, n)?.let { out.add(0, it) }; to = k - 1; if (turn) car = !car } }
@@ -93,9 +94,21 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
     }
     private fun span(o: DoubleArray, from: Int, to: Int, n: Int): Span? {
         var i = from; var j = to; while (i < j && q[i].v < 1.5) i++; while (j > i && q[j].v < 1.5) j--
-        val a = q[i].t - STEP / 2; val b = q[j].t + STEP / 2; if (b - a < 40 || q[j].s - q[i].s < 200) return null
+        val a = q[i].t - STEP / 2; val b = q[j].t + STEP / 2; if (b - a < LONG || q[j].s - q[i].s < 500 || !driven(i, j)) return null
         var s = 0.0; var m = 0; for (k in i..j) if (q[k].v >= 1.5) { s += o[k]; m++ }
-        val open = to == n - 1; return Span(edge(o, i, -1), if (open) b else edge(o, j, 1), s >= 2 * COST && s / max(1, m) >= .6, open)
+        val open = to == n - 1; return Span(edge(o, i, -1), if (open) b else edge(o, j, 1), s >= 25 && s / max(1, m) >= .6, open)
+    }
+    /** where one may have changed: after 15 seconds of standing or walking, or a hole of more than a minute */
+    private fun gates(): BooleanArray {
+        val g = BooleanArray(q.size); var slow = 0
+        for (k in q.indices) { if (k > 0 && q[k].t - q[k - 1].t > 60) { g[k] = true; slow = 0 }; if (slow >= 3) g[k] = true; slow = if (q[k].v < 2) slow + 1 else if (q[k].v < 4 && slow >= 3) slow else 0 }
+        return g
+    }
+    /** was it driven? Mostly on roads, where the map has them; else mostly by an engine and away from the slopes */
+    private fun driven(i: Int, j: Int): Boolean {
+        var n = 0; var road = 0; var off = 0; var by = 0
+        for (k in i..j) { if (q[k].v < 1.5) continue; n++; when (on[k].toInt()) { 1 -> road++; 2 -> {}; else -> off++ }; if (eng[k]) by++ }
+        return if (near != null && roads && road + off > 0) road >= .6 * (road + off) && (road >= 8 || by >= .4 * n) else if (near != null && slopes) by >= .5 * n && off <= .4 * n else by >= .85 * n && q[j].s - q[i].s >= 1500
     }
     /** one gets in and out standing: the second at which a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
     private fun edge(o: DoubleArray, k: Int, by: Int): Double {
@@ -104,7 +117,7 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
         return q[k].t + by * STEP / 2
     }
     companion object {
-        private const val STEP = 5.0; private const val COST = 8.0; private const val KY = 111195.0; private const val G2 = 19.62
+        private const val STEP = 5.0; private const val IN = 14.0; private const val ONWAY = 45.0; private const val LIFTED = 12.0; private const val OUT = 5.0; private const val BACK = 16.0; private const val FIRST = 6.0; private const val LONG = 100.0; private const val FAR = 90.0; private const val KY = 111195.0; private const val G2 = 19.62
         /** what somebody corrected by hand goes over the guess: "c" a vehicle, "s" skis; the later one counts */
         fun correct(spans: List<Span>, fixes: List<Triple<Double, Double, String>>): List<Span> {
             var out = spans

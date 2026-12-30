@@ -33,7 +33,7 @@ class TravelTest {
     }
     @Test fun theSameCount() {
         for (t in tracks()) { val n = t.getString("name"); val d = live(t.getString("text")).today; val w = t.getJSONObject("day")
-            if (t.getString("want") == "c") { assertEquals(n, 0, d.runs); assertEquals(n, 0.0, d.top, 0.0) } else if (t.getString("want") != "s") { assertEquals(n, w.getInt("runs"), d.runs); assertEquals(n, w.getInt("lifts"), d.lifts); assertEquals(n, w.getDouble("top"), d.top, 1.0); assertEquals(n, w.getDouble("far"), d.skied, w.getDouble("far") * .06) } }
+            if (t.getString("want") == "c") { assertEquals(n, 0, d.runs); assertEquals(n, 0.0, d.top, 0.0) } else if (t.getString("want") != "s") { assertEquals(n, w.getInt("runs"), d.runs); assertEquals(n, w.getInt("lifts"), d.lifts); assertEquals(n, w.getDouble("top"), d.top, 1.0); assertEquals(n, w.getDouble("far"), d.skied, w.getDouble("far") * if ("weak GPS" in n) .1 else .06) } }
     }
     @Test fun drivingIsNoticedOnTheWay() {
         val b = book(); val l = text("ski bus with stops").trim().split("\n"); l.take(240).forEach { b.add(it) }; b.judge(); assertTrue(b.driving() != null)
@@ -60,8 +60,15 @@ class TravelTest {
         for (n in listOf("valley road beside a slope", "valley road, slowly behind a tractor", "train", "ski bus with stops", "pass road down", "pass road up")) for (again in listOf(false, true)) { var was: Pair<String, Long>? = null
             for (k in 30..240 step 30) { val j = Auto.judge(way(n, k), slopes, again, was); assertFalse("$n at $k: ${j.kind}", j.go); was = if (j.kind.isEmpty()) null else j.kind to 60L } }
     }
-    @Test fun withoutRoadsADriveIsNoDayToKeep() {
-        for (n in listOf("valley road beside a slope", "valley road, slowly behind a tractor", "train", "ski bus with stops")) { val b = book(); b.travel.roads = false; b.travel.near = { a, o -> slopes.close(a, o).also { it[2] = Double.POSITIVE_INFINITY } }; b.again(text(n)); assertTrue(n, b.today.quiet) }
+    /** without roads on the map only what drives far from every slope is a vehicle for sure; the rest stays skiing */
+    @Test fun withoutRoadsSkiingStaysSkiing() {
+        fun bare(t: String) = book().also { b -> b.travel.roads = false; b.travel.near = { a, o -> slopes.close(a, o).also { it[2] = Double.POSITIVE_INFINITY } }; b.again(t) }
+        assertTrue(bare(text("train")).today.quiet); for (t in tracks()) if ("c" !in t.getString("want")) assertEquals(t.getString("name"), 0, bare(t.getString("text")).spans.size)
+    }
+    @Test fun skiingNeverTurnsIntoAVehicleOnTheWay() {
+        for (t in tracks()) { val want = t.getString("want"); val b = book(); var on = 0; var was = false
+            t.getString("text").trim().split("\n").forEachIndexed { i, l -> b.add(l); if (i % 20 == 19) { b.judge(); val now = b.driving() != null; if (now && !was) on++; was = now } }
+            assertTrue("${t.getString("name")}: $on", if ("c" !in want) on == 0 else if (want == "c") on == 1 else on <= 1) }
     }
     @Test fun skiingAndRidingStart() {
         val day = "lift, run, bus, lift, run"; for (again in listOf(false, true)) {

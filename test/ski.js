@@ -70,7 +70,8 @@ test("the day finished by itself after the bus: what came after #e doesn't count
 });
 test("down a road away from the pistes is the bus, not a run", () => {
   const road = [[0, -1500], [-800, -1700], [-1600, -1900], [-2400, -2100]];   // 2.5 km and 180 m down, beside no piste
-  const b = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: T }, { ski: road, v: 12 }]), k = kinds(An.day(An.parse(b.text), area, height)); assert.equal(k, "lift:Gipfelbahn run car", k);
+  const b = sim(area, height, [{ lift: "Gipfelbahn" }, { ski: T }, { ski: road, v: 12 }]), known = Object.assign({}, area, { roads: [road] }), k = kinds(An.day(An.parse(b.text), known, height)); assert.equal(k, "lift:Gipfelbahn run car", k);
+  assert.equal(kinds(An.day(An.parse(b.text), area, height)), "lift:Gipfelbahn run", "a map without that road: nobody knows, so it stays skiing");
 });
 test("a box out of our pieces: lifts, pistes, restaurants and pylons, each once", () => {
   const { pack, cells, rows, add } = require("../tools/ski-data.js"), feat = (props, l) => rows({ properties: Object.assign({ status: "operating" }, props), geometry: { type: "LineString", coordinates: deg(l) } })[0];
@@ -225,14 +226,14 @@ test("the main screen: top speed first, then average, runs and length, the last 
   assert.equal(say({ kind: "run", diff: "intermediate", level: 2 }, 1), "Take the red slope. Careful, there's no easier way here."); assert.equal(say({ kind: "walk", len: 84 }, 1), "Walk about 80 metres.");
 });
 // ---------- cars, buses and trains; several parts of a day; corrections ----------
-const tracks = require("./ski-tracks.js"), TR = tracks.read(), tArea = tracks.area(TR.map), of = (n) => TR.tracks.find((t) => t.name === n).text;
+const Travel = require(A + "travel.js"), tracks = require("./ski-tracks.js"), TR = tracks.read(), tArea = tracks.area(TR.map), of = (n) => TR.tracks.find((t) => t.name === n).text;
 test("a drive begins at the stop before it: its first seconds beside the slope give the run no top speed", () => {
   for (let cut = 0; cut < 5; cut++) {                                           // wherever the steps of 5 seconds fall
   const d = An.day(An.parse(of("run to a road, off by car").split("\n").slice(cut).join("\n")), tArea, null), [r, c] = d.segs; assert.equal(d.segs.map((s) => s.type).join(" "), "run car");
   assert.ok(d.stats.max < 14.2 && r.max === d.stats.max, "on skis " + d.stats.max); assert.ok(c.max > 15.5 && c.t0 - r.t1 < 25, "the drive " + c.max); }
 });
 test("car, bus and train on roads beside slopes never count; a traverse, a flat run and a glacier do", () => {
-  assert.equal(TR.tracks.length, 14);
+  assert.equal(TR.tracks.length, 22);
   for (const t of TR.tracks) {
     const f = An.parse(t.text), d = An.day(f, tArea, null), k = d.segs.map((s) => s.type).join(" "), T = d.stats.time;
     if (t.want === "c") { assert.equal(d.stats.runs, 0, t.name + ": " + k); assert.equal(d.stats.max, 0, t.name + ": a car's speed is no top speed"); assert.ok(T.car > .85 * f.length, t.name + " " + T.car); }
@@ -241,14 +242,21 @@ test("car, bus and train on roads beside slopes never count; a traverse, a flat 
     assert.deepEqual(tracks.judge(tArea, t.text), t.spans, t.name + ": travel.js changed, so change Travel.kt too and run node test/ski-tracks.js");
   }
 });
-test("pieces without roads (an old map on the phone) still know the engine: nearly every drive is no run", () => {
-  const old = Object.assign({}, tArea, { roads: null }); // a winding road down a pass looks like skiing until the roads are known
-  for (const t of TR.tracks) if (t.want === "c" && t.name !== "pass road down") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 0, t.name);
-  for (const t of TR.tracks) if (t.want === "s") assert.equal(An.day(An.parse(t.text), old, null).stats.runs, 1, t.name);
+test("while it is recorded, skiing never turns into a vehicle, and a drive is found once and stays one", () => {
+  const near = An.near(tArea);
+  for (const t of TR.tracks.concat(TR.moved)) {
+    const l = An.parse(t.text), day = An.day(l, tArea, null).segs.filter((s) => s.type === "run" || s.type === "lift"), v = Travel.make(near, l.motion); let was = false, on = 0, n = 0;
+    for (const f of l) { v.add(f); if (++n % 20) continue; const s = v.spans(), now = s.length > 0 && s[s.length - 1].open; if (now) assert.ok(!day.some((c) => f.t > c.t0 + 60 && f.t < c.t1), t.name + ": a vehicle at " + n); if (now && !was) on++; was = now; }
+    assert.ok(on <= 1, t.name + ": changed " + on + " times"); if (t.want === "c") assert.equal(on, 1, t.name);
+  }
 });
-const Mo = require("./ski-motion.js"), Travel = require(A + "travel.js"), bare = Object.assign({}, tArea, { roads: null });
+test("where the map has no roads nobody can tell for sure: skiing stays skiing, only what drives far from every slope is a vehicle", () => {
+  const old = Object.assign({}, tArea, { roads: null }), k = (t) => An.day(An.parse(t.text), old, null).segs.map((s) => s.type).join(" ");
+  for (const t of TR.tracks) if (!/c/.test(t.want)) assert.ok(!k(t).includes("car"), t.name); else if (t.name === "train") assert.equal(k(t), "car");
+});
+const Mo = require("./ski-motion.js"), bare = Object.assign({}, tArea, { roads: null });
 test("the motion sensors (made-up signals) help, and never make a car of skiing or a run of a drive on a known road", () => {
-  assert.equal(TR.moved.length, 14); const cars = (d) => d.segs.filter((s) => s.type === "car").reduce((a, s) => a + s.dur, 0);
+  assert.equal(TR.moved.length, 18); const cars = (d) => d.segs.filter((s) => s.type === "car").reduce((a, s) => a + s.dur, 0);
   for (const t of TR.moved) {
     const n = t.kind + ", " + t.name, d = An.day(An.parse(t.text), tArea, null), k = d.segs.map((s) => s.type).join(" "), b = An.day(An.parse(t.text), bare, null), plain = An.day(An.parse(t.text.replace(/#m.*\n/g, "")), bare, null);
     if (t.want === "c") { assert.equal(d.stats.runs, 0, n); assert.ok(cars(b) >= cars(plain) - 5, n + ": without roads no worse than before"); } else assert.equal(k, t.want === "s" ? "run" : t.want, n);

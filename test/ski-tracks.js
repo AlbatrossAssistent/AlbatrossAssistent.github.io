@@ -25,14 +25,14 @@ const map = {
 };
 function phone(seed, t0) {
   let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), g = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7;
-  let t = t0, ex = 0, ey = 0, eh = 0; const out = [];
-  const put = (x, y, h, v) => { ex = ex * .97 + g() * .8; ey = ey * .97 + g() * .8; eh = eh * .98 + g() * .8; const [a, b] = P.ll(x + ex, y + ey); out.push([t.toFixed(1), a.toFixed(6), b.toFixed(6), (h + 48 + eh).toFixed(1), Math.max(0, v + g() * .2).toFixed(2), "5.0", (h - 25 + g() * .25).toFixed(1)].join(",")); t++; };
+  let t = t0, ex = 0, ey = 0, eh = 0, o = {}, gust = 0; const out = [];                       // o: gps, a worse phone; wind, on the barometer; holes
+  const put = (x, y, h, v) => { ex = ex * .97 + g() * .8; ey = ey * .97 + g() * .8; eh = eh * .98 + g() * .8; const [a, b] = P.ll(x + ex * (o.gps || 1), y + ey * (o.gps || 1)); if (o.wind) { gust = gust * .8 + g() * .5; const u = v * (1 + .35 * gust); h += o.wind * u * u; } if (!o.holes || rnd() < .6) out.push([t.toFixed(1), a.toFixed(6), b.toFixed(6), (h + 48 + eh).toFixed(1), Math.max(0, v + g() * .2).toFixed(2), (o.gps ? 5 * o.gps : 5).toFixed(1), (h - 25 + g() * .25).toFixed(1)].join(",")); t++; };
   /** goes along a line; speed(d, length, second); wide: metres of turns to each side */
   const go = (line, speed, wide = 0, every = 26) => { const l = line, c = Area.cum(xy(l)), L = c[c.length - 1]; let d = 0, i = 0, was = null;
     while (d < L) { const v = speed(d, L, i++); let k = 1; while (k < c.length - 1 && c[k] < d) k++; const f = (d - c[k - 1]) / (c[k] - c[k - 1] || 1), a = l[k - 1], b = l[k], q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = Math.sin(d / every) * wide, x = a[0] + (b[0] - a[0]) * f - (b[1] - a[1]) / q * w, y = a[1] + (b[1] - a[1]) * f + (b[0] - a[0]) / q * w;
       put(x, y, a[2] + (b[2] - a[2]) * f, v); const slow = wide ? 1 / Math.hypot(1, wide / every * Math.cos(d / every)) : 1; d += Math.max(.2, v * slow); was = [x, y]; } };
   const stand = (p, n) => { for (let i = 0; i < n; i++) put(p[0], p[1], p[2], 0); };
-  return { go, stand, text: () => out.join("\n") + "\n", now: () => t, hole: (n) => { t += n; } };
+  return { go, stand, set: (q) => { o = q; }, text: () => out.join("\n") + "\n", now: () => t, hole: (n) => { t += n; } };
 }
 const car = (v) => (d, L, i) => Math.max(2, Math.min(v * (1 + .12 * Math.sin(i / 23)), 1 + i * 1.6, 2 + Math.sqrt(2 * (L - d))));
 const bends = (v) => (d, L, i) => Math.min(car(v)(d, L, i), 5 + (v - 5) * Math.abs(Math.sin(d / 640 * Math.PI)));                // slows for every hairpin
@@ -56,8 +56,21 @@ const TRACKS = {
   "run to a road, off by car": ["run car", (p) => { p.go(home, ski(13), 8); p.stand(home[2], 20); p.go(exit, () => 16); }],
   "lift, run, bus, lift, run": ["lift run rest car lift run", (p) => { p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(15), 8); p.stand(down[4], 60); p.go([down[4], valley[45]], () => 1.3); p.stand(valley[45], 200); p.go(part(valley, .5, 1), bus(13, 800)); p.stand(valley[90], 60); p.go(back(part(valley, .5, 1)), bus(13, 800)); p.stand(valley[45], 30); p.go([valley[45], rise[0]], () => 1.3); p.stand(rise[0], 40); p.go(rise, () => 5); p.go(down, ski(13), 8); }],
 };
+// what was taken for a car until 1.21: skiing with wind on the barometer, weak GPS, roads close by and breaks. Made up too, not from a real day
+const falls = (l, a) => { const c = Area.cum(xy(l)); return l.map((p, i) => [p[0], p[1], 1400 - a * (c[i] - 70 * Math.cos(c[i] / 110))]); }, fast = (v) => (d, L, i) => Math.max(2, Math.min(v * (1 + .3 * Math.sin(i / 15)), 3 + i, 3 + (L - d) / 6)), aside = (l, m) => l.map((p) => [p[0], p[1] + m, p[2]]);
+Object.assign(TRACKS, {
+  "long fast flat run in the wind": ["s", (p) => { p.set({ wind: .05 }); p.go(aside(falls(flat, .035), -42), fast(16)); }],
+  "flat run beside the road, with breaks": ["s", (p) => { const l = aside(falls(meadow, .035), -10); p.set({ wind: .05, gps: 1.6 }); for (let i = 0; i < 3; i++) { p.go(part(l, i / 3, (i + 1) / 3), fast(13)); p.stand(l[(i + 1) * 15], 30); } }],
+  "flat way home with small climbs, in the wind": ["s", (p) => { const l = aside(falls(flat, .02), -50); p.set({ wind: .05 }); for (let i = 0; i < 4; i++) { p.go(part(l, i / 4, (i + 1) / 4), fast(9)); p.stand(l[(i + 1) * 15], 20); } }],
+  "slope across the pass road, breaks at the road": ["s", (p) => { p.set({ wind: .04 }); for (let i = 0; i < 4; i++) { const l = part(besidePass, i / 4, (i + 1) / 4); p.go(l, fast(14), 2); p.stand(l[l.length - 1], 25); } }],
+  "weak GPS in the woods": ["s", (p) => { p.set({ gps: 5, holes: true, wind: .03 }); p.go(aside(falls(down, .05), 0).map((q) => [q[0] + 45, q[1], q[2]]), fast(12), 5); }],
+  "a long break, then on beside a road": ["run rest run", (p) => { const l = aside(falls(flat, .035), -42); p.set({ wind: .05 }); p.go(part(l, 0, .4), fast(15)); p.stand(l[24], 480); p.go(part(l, .4, 1), fast(15)); }],
+  "gondola with weak GPS, then a run": ["lift run", (p) => { p.stand(rise[0], 30); p.set({ gps: 3, holes: true }); p.go(rise, () => 6); p.set({ wind: .04 }); p.stand(rise[1], 40); p.go(falls(down, .06).map((q) => [q[0] + 45, q[1], q[2] + 500]), fast(17), 2); }],
+  "the last run, then home by car": ["run rest car", (p) => { p.set({ wind: .04 }); p.go(down, ski(15), 4); p.set({}); p.stand(down[4], 60); p.go([down[4], valley[45]], () => 1.3); p.stand(valley[45], 240); p.go(part(valley, .5, 1), car(17)); }],
+});
 /** the same tracks with the motion sensors (made up, test/ski-motion.js) in the pocket: [kind of signal, track, does the phone have a gyroscope] */
-const MOVED = [["car", "valley road beside a slope"], ["bumpy", "valley road beside a slope"], ["car", "pass road down"], ["bumpy", "pass road down"], ["hand", "ski bus with stops"], ["bus", "ski bus with stops"], ["ski", "glacier"], ["ski", "slope across the pass road"], ["glide", "long flat run, straight and fast"], ["glide", "slow traverse"], ["ski", "flat slope beside the valley road"], ["hand", "glacier"], ["ski", "glacier", false]];
+const MOVED = [["car", "valley road beside a slope"], ["bumpy", "valley road beside a slope"], ["car", "pass road down"], ["bumpy", "pass road down"], ["hand", "ski bus with stops"], ["bus", "ski bus with stops"], ["ski", "glacier"], ["ski", "slope across the pass road"], ["glide", "long flat run, straight and fast"], ["glide", "slow traverse"], ["ski", "flat slope beside the valley road"], ["hand", "glacier"], ["ski", "glacier", false],
+  ["hand", "long fast flat run in the wind"], ["car", "long fast flat run in the wind"], ["hand", "flat run beside the road, with breaks"], ["bumpy", "a long break, then on beside a road"]];   // loose in a jacket; a signal as smooth as a seat
 /** a track's positions, as signal() wants them */
 const fixes = (text) => An.parse(text).map((f) => [f.t, ...P.xy(f.lat, f.lon), f.v]);
 const tracksOf = () => Object.fromEntries(Object.entries(TRACKS).map(([name, [, f]], i) => { const p = phone(11 + i * 7, 1766220000); f(p); return [name, p.text()]; }));
