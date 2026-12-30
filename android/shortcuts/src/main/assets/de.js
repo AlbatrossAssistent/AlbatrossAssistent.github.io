@@ -151,7 +151,7 @@ const DE = /*[*/{
   "Run": "Starten",
   "One of them is enough": "Eine davon reicht",
   "Only if": "Nur wenn",
-  "Paste": "Einfügen:",
+  "Paste": "Einfügen",
   "Picture and colour": "Bild und Farbe",
   "Name": "Name",
   "When": "Wann",
@@ -2305,7 +2305,26 @@ const DE = /*[*/{
   "It sends nothing, reads nothing private and changes no settings.": "Er sendet nichts, liest nichts Privates und ändert keine Einstellungen.",
   "What it needs": "Was er braucht",
   "Not sure": "Nicht sicher",
-  "Take it over": "Übernehmen"
+  "Take it over": "Übernehmen",
+  "Guides": "Anleitungen",
+  "Short and animated, step by step": "Kurz und animiert, Schritt für Schritt",
+  "See how it works": "So geht es",
+  "Let an AI write a shortcut": "Eine KI schreiben lassen",
+  "Copy the guide, ask, paste the answer": "Anleitung kopieren, fragen, Antwort einfügen",
+  "Short and animated. Everything in them is made up, and nothing runs.": "Kurz und animiert. Alles darin ist erfunden, und nichts wird ausgeführt.",
+  "Battery low": "Akku schwach",
+  "Please charge me": "Bitte lade mich auf",
+  "Tap the plus, then “Write it with any AI”.": "Tippe auf das Plus, dann auf „Mit einer beliebigen KI schreiben“.",
+  "Copy the guide. It teaches the AI how shortcuts are written.": "Kopiere die Anleitung. Damit lernt die KI, wie man Kurzbefehle schreibt.",
+  "Paste it into a chat with your AI and say what you want.": "Füge sie in einen Chat mit deiner KI ein und sag, was du möchtest.",
+  "Tell me out loud when my battery is below 20 %.": "Sag mir laut Bescheid, wenn mein Akku unter 20 % ist.",
+  "Copy its answer, come back and tap Paste.": "Kopiere ihre Antwort, komm zurück und tippe auf Einfügen.",
+  "If there is a mistake, copy the check and give it back to the AI.": "Gibt es einen Fehler, kopiere die Prüfung und gib sie der KI zurück.",
+  "Here is the corrected text.": "Hier ist der korrigierte Text.",
+  "Read the preview, take it over and switch it on when you are ready.": "Lies die Vorschau, übernimm den Kurzbefehl und schalte ihn ein, wenn du so weit bist.",
+  "Tap the picture to play it again": "Tippe auf das Bild, um es noch einmal zu sehen",
+  "Play it again": "Noch einmal abspielen",
+  "Step % of %": "Schritt % von %"
 }/*]*/;
 if (typeof module !== "undefined") module.exports = DE; else if (root.M ? root.M.lang() === "de" : false) root.DE = DE;
 })(typeof window !== "undefined" ? window : globalThis);

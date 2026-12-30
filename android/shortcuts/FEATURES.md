@@ -113,3 +113,6 @@ A pump value the other phone read more than 30 minutes ago comes from Gluco (fro
 ## Deliberately left out
 - Changing the alarm volume and "total silence", and dismissing notifications of Gluco or CamAPS FX: they could silence a diabetes alarm.
 - Reading text messages and the call log: Google Play Protect blocks apps from outside the store that ask for it. A message's notification works as a trigger instead.
+
+## Guides
+Settings > "Guides" and "Write it with any AI" > "See how it works" open short animated guides (guide.js plays them, guides.js holds them). One sentence and one small scene a step, made-up things only, nothing runs. With "remove animations" each step shows how it ends. guide.js and guide.css know nothing about this app and are meant for every Moonbase app.

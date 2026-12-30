@@ -30,12 +30,19 @@ test("each entry makes a fresh one and says it in a line", () => {
   for (const [L, key] of [[Cat.when, "t"], [Cat.cond, "c"], [Cat.steps, "k"]]) for (const [k, e] of Object.entries(L)) { const o = Cat.make(L, k, key), s = e.s(o, X); assert.ok(typeof s === "string" && s.length > 1 && !/undefined|NaN|\[object/.test(s), `${k}: ${s}`); assert.ok(!/undefined/.test(e.s({ [key]: k }, X)) || ["repeat", "alarm", "vol", "bright", "every", "time", "date", "battery", "light", "steps", "pc", "glucose", "swipe", "heat"].includes(k), k); }
   assert.equal(Cat.when.time.s({ at: "07:00", days: [1, 2, 3, 4, 5] }), "At 07:00, on weekdays"); assert.equal(Cat.days([0, 6]), "at the weekend"); assert.equal(Cat.days([3, 1, 0]), "Mon, Wed, Sun"); assert.equal(Cat.days([]), "every day");
 });
+test("the guides: every file is served, and the shortcut the AI writes in one is right, in both languages", () => {
+  const files = /FILES = setOf\(([^)]*)\)/.exec(kt("Pop.kt"))[1]; for (const [, f] of asset("index.html").matchAll(/(?:src|href)="([^"]+)"/g)) assert.ok(files.includes(`"${f}"`), f);
+  const DE = require(M + "assets/de.js"), Lang = require(M + "assets/lang.js"), src = /GUIDE_TEXT = \(\) => (`[^`]*`)/.exec(asset("guides.js"))[1];
+  for (const T of [(s) => s, (s) => DE[s]]) { let n = 0; const r = Lang.read(new Function("T", "return " + src)(T), { newId: () => "id" + n++ }); assert.deepEqual(r.errors, []); assert.equal(r.flows[0].when[0].level, 20); assert.equal(r.flows[0].steps[0].k, "say"); }
+  assert.ok(asset("lang.js").includes("There is no step “%”"));
+  for (const m of asset("guide.js").matchAll(/\bt\("([^"]+)"/g)) assert.ok(m[1] in DE, m[1]);
+});
 test("everything can be read in German too", () => {
   const DE = require(M + "assets/de.js"), L = require(M + "assets/de-lines.js"), need = new Set(), add = (s) => { s = String(s || "").trim(); if (/[A-Za-z]{2}/.test(s)) need.add(s); }, plain = (s) => s.replace(/\{[^}]*\}/g, "").match(/[A-Za-z]{3}/);
   for (const e of [Cat.when, Cat.cond, Cat.steps, Cat.items].flatMap(Object.values)) { [e.n, e.g, e.h].forEach(add); for (const [, n] of e.blocks || []) add(n); for (const [, kind, l, m = {}] of e.f) { [l, m.ph, m.any].forEach(add); Object.values(m.o || {}).forEach(add); if (typeof m.d === "string" && !["code", "pick"].includes(kind) && /[A-Z]/.test(m.d)) add(m.d); } }
   for (const [, , l, m = {}] of Cat.LOOK) { add(l); Object.values(m.o || {}).forEach(add); }
   Cat.LOOKS.forEach(([n]) => add(n)); for (const e of Object.values(Cat.steps)) for (const f of e.f) if (f[3] && f[3].look) add(f[3].look);
-  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); Object.values(Cat.RISKS).forEach(add); for (const m of (asset("app.js") + asset("ai.js") + asset("text.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
+  Object.values(Cat.NEED).flat().forEach(add); Object.values(Cat.KIND).forEach(add); Object.values(Cat.OPS).forEach(add); Object.values(Cat.RISKS).forEach(add); for (const m of (asset("app.js") + asset("ai.js") + asset("text.js") + asset("guides.js")).matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
   for (const m of asset("lang.js").replace(/^const example[^]*$/m, "").matchAll(/\bsay\("((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`)); for (const m of asset("text.js").matchAll(/>([^<>`$={}]*[A-Za-z]{3}[^<>`$={}]*)</g)) add(m[1]); for (const m of asset("text.js").matchAll(/aria-label="([^"$]+)"/g)) add(m[1]);
   const deep = (o) => { for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") deep(v); else if (typeof v === "string" && !["k", "t", "c", "op", "icon", "color"].includes(k) && /^[^a-z]|\s/.test(v) && plain(v)) add(v); }; deep(READY); deep(READY.SCREENS);
   for (const f of fs.readdirSync(K)) for (const m of kt(f).matchAll(/(?:Problem|toast|Lang\.t)\("((?:[^"\\]|\\.)*)"\)/g)) add(m[1].replace(/\$\{[^}]*\}|\$\w+/g, "%").replace(/\\"/g, '"'));
