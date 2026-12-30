@@ -22,12 +22,16 @@ const PAPER = {
 };
 const TOP = 9500, KX = 111195 * .7, WRAP = 7200;      // 2D: the camera's height; metres of a degree of longitude for the trees' pattern (the same everywhere, so tiles fit); it repeats every WRAP metres
 // how a lift of each kind looks: pylon height, distance between pylons, sag of the cable (share of the span), half the track
-// width, metres between carriers, speed for the animation, carrier (shape), its size
+// width, metres between carriers, speed for the animation, carrier (shape), its size and how far it hangs down, the station's size.
+// All larger than real ones, or nobody would see them; LARGE says how everything on a lift grows further with the distance, without a jump
 const LOOK = {
-  gondola: { up: 14, span: 190, sag: .022, half: 3, gap: 95, v: 6, car: "cabin", size: 1 }, mixed_lift: { up: 12, span: 160, sag: .02, half: 3, gap: 70, v: 5, car: "chair", size: 1 },
-  cable_car: { up: 34, span: 900, sag: .04, half: 5, gap: 0, v: 10, car: "cabin", size: 2.1 }, chair_lift: { up: 10, span: 125, sag: .02, half: 2.7, gap: 42, v: 4.5, car: "chair", size: 1 },
-  drag_lift: { up: 7, span: 95, sag: .01, half: 1.3, gap: 26, v: 3, car: "bar", size: 1 }, magic_carpet: { up: 0, v: 1 }, funicular: { up: 0, v: 9, car: "cabin", size: 2.1 },
+  gondola: { up: 16, span: 190, sag: .022, half: 4.1, gap: 95, v: 6, car: "cabin", size: 1.55, hang: 4.8, hall: 1.3 }, mixed_lift: { up: 14, span: 160, sag: .02, half: 4.1, gap: 70, v: 5, car: "chair", size: 1.55, hang: 3.6, hall: 1.3 },
+  cable_car: { up: 38, span: 900, sag: .04, half: 6.8, gap: 0, v: 10, car: "cabin", size: 2.7, hang: 4.8, hall: 1.7 }, chair_lift: { up: 12, span: 125, sag: .02, half: 3.9, gap: 42, v: 4.5, car: "chair", size: 1.55, hang: 3.6, hall: 1.3 },
+  drag_lift: { up: 8.5, span: 95, sag: .01, half: 1.9, gap: 26, v: 3, car: "bar", size: 1.5, hang: 4.5, hall: 1.3 }, magic_carpet: { up: 0, v: 1 }, funicular: { up: 0, v: 9, car: "cabin", size: 2.7, hang: 4.8, hall: 1.7 },
 };
+const LARGE = (dist) => Math.max(1, Math.min(6.5, (dist / 480) ** .66));
+/** farther away only every 2nd, 4th… stays, so they don't crowd: [every how many are drawn, how large those are that are about to go (1 to 0)] */
+const THIN = (x) => { const n = 2 ** Math.max(0, Math.ceil(Math.log2(x) - .001)), go = n > 1 ? 1 - (x / (n / 2) - 1) / .3 : 0; return go > .02 ? [n / 2, go] : [n, 1]; };
 for (const k of ["t-bar", "j-bar", "platter", "rope_tow"]) LOOK[k] = LOOK.drag_lift;
 
 // ---------- shapes ----------
@@ -398,13 +402,13 @@ class Map3D {
       const o = { id: L.id, L, k, s, len, path: null, hex: C.lift }, cable = rgb(o.hex);
       if (!k.up) {                                                              // on the ground: carpets and funiculars
         const p = this.drape(c, L.line, 15, 3)[0]; rails.push({ p, col: () => cable });
-        if (L.type === "funicular") { o.path = { d: p.map((_, i) => len * i / (p.length - 1)), g: p, up: p.map(() => 4) }; o.cars = 2; }
+        if (L.type === "funicular") { o.path = { d: p.map((_, i) => len * i / (p.length - 1)), g: p, up: p.map(() => 4), low: p.map(() => 3) }; o.cars = 2; }
       } else {
         // pylons: the surveyed ones where the map knows them, else spread evenly; more wherever the cable would touch the ground
-        const top = k.up, sagOf = (l) => k.sag * l * (l / 1000 + .6);
+        const top = k.up, end = Math.min(top, 5 * k.hall), sagOf = (l) => k.sag * l * (l / 1000 + .6);
         let m = [0].concat(L.pylons.length >= 2 || (L.pylons.length && L.type === "cable_car") ? L.pylons : Array.from({ length: Math.max(0, Math.round(len / k.span) - 1) }, (_, i, n = Math.round(len / k.span)) => len * (i + 1) / n)).concat(len);
         m = m.filter((d, i) => !i || d - m[i - 1] > 12 || i === m.length - 1);
-        const g = new Map(), high = (d) => { if (!g.has(d)) g.set(d, c.h(...pt(d))); return g.get(d) + (d === 0 || d === len ? Math.min(top, 5) : top); };
+        const g = new Map(), high = (d) => { if (!g.has(d)) g.set(d, c.h(...pt(d))); return g.get(d) + (d === 0 || d === len ? end : top); };
         for (let round = 0; round < 7; round++) {
           const more = [];
           for (let i = 1; i < m.length; i++) {
@@ -414,21 +418,21 @@ class Map3D {
           }
           if (!more.length) break; m = m.concat(more).sort((a, b) => a - b);
         }
-        const d = [], gr = [], up = [];
+        const d = [], gr = [], up = [], low = [];
         for (let i = 1; i < m.length; i++) {
           const a = m[i - 1], b = m[i], l = b - a, sag = sagOf(l), n = Math.max(4, Math.min(16, Math.round(l / 22)));
-          for (let e = i === 1 ? 0 : 1; e <= n; e++) { const f = e / n, at = a + l * f, p = pt(at), y0 = g.get(a) + (g.get(b) - g.get(a)) * f; d.push(at); gr.push([p[0], y0 - 4 * sag * f * (1 - f), -p[1]]); up.push((a ? top : Math.min(top, 5)) * (1 - f) + (b < len ? top : Math.min(top, 5)) * f); }
+          for (let e = i === 1 ? 0 : 1; e <= n; e++) { const f = e / n, at = a + l * f, p = pt(at), y0 = g.get(a) + (g.get(b) - g.get(a)) * f; d.push(at); const y = y0 - 4 * sag * f * (1 - f); gr.push([p[0], y, -p[1]]); low.push(y - c.h(...p)); up.push((a ? top : end) * (1 - f) + (b < len ? top : end) * f); }
         }
-        o.path = { d, g: gr, up };
+        o.path = { d, g: gr, up, low };                                       // low: how high the line without its pylons' height is over the ground
         for (const w of [1, -1]) strips.push({ p: gr, off: gr.map((_, i) => { const r = dir(d[i]); return [r[1] * k.half * w, up[i], r[0] * k.half * w]; }), col: () => cable });
         m.slice(1, -1).forEach((at, i) => { const p = pt(at), r = dir(at); towers.push({ i, x: p[0], y: g.get(at), z: -p[1], rot: Math.atan2(r[1], r[0]), up: top, half: k.half, span: len / m.length }); });
         o.cars = k.gap ? 0 : 2;
       }
-      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), kind = k === LOOK.drag_lift ? "drag" : L.type === "chair_lift" ? "chair" : "cabin"; halls.push({ x: p[0], y: c.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]) + (e ? Math.PI : 0), kind, z0: L.type === "cable_car" || L.type === "funicular" ? 1.15 : 1 }); }
+      if (L.type !== "magic_carpet" && L.type !== "rope_tow") for (const e of [0, len]) { const p = pt(e), r = dir(e), kind = k === LOOK.drag_lift ? "drag" : L.type === "chair_lift" ? "chair" : "cabin"; halls.push({ x: p[0], y: c.h(...p), z: -p[1], rot: Math.atan2(r[1], r[0]) + (e ? Math.PI : 0), kind, z0: k.hall }); }
       o.mid = pt(len * .5); o.phase = (L.id % 997) / 997 * 300; o.c = c; c.lifts.push(o);
     }
     if (rails.length) this.line(c, rails, { px: 1.6, world: 3, alpha: .9, bias: .0004, order: 3, only: "3d" });
-    if (strips.length) this.line(c, strips, { px: 1.1, world: .14, alpha: .85, bias: .0002, order: 3, cable: true, only: "3d" });
+    if (strips.length) this.line(c, strips, { px: 1.1, world: .2, alpha: .85, bias: .0002, order: 3, cable: true, only: "3d" });
     const flat = this.flatLifts(c, list.filter((L) => L.type !== "magic_carpet")); if (flat.length) this.line(c, flat, { px: 1.6, world: 4, bias: .0005, order: 4, only: "flat" });
     for (const t of towers) t.c = c; for (const t of halls) t.c = c; c.towers = towers; c.halls = halls;
   }
@@ -455,9 +459,13 @@ class Map3D {
   placeLifts(s) {
     const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), all = [...this.mTower, ...this.mArm, ...Object.values(this.mHalls).flat()]; for (const a of all) a.count = 0;
     const put = (pair, t, y, sx, sy, sz) => { const x = t.c.ox + t.x * t.c.sx, Z = t.c.oz + t.z, near = pair[0], M = near.count < near.instanceMatrix.count && this.close(x, Z) ? near : pair[1]; if (M.count < M.instanceMatrix.count) M.setMatrixAt(M.count++, m.compose(p.set(x, y, Z), q.setFromEuler(e.set(0, t.rot, 0)), z.set(sx, sy, sz))); };
-    const within = (t) => ((t.c.scn || 0).boxes || []).some((b) => b[2] > 6 && Huts.inBox(b, t.x, -t.z, 1));                    /* the real building stands here */
-    for (const t of this.towers) { if (within(t) || t.i % Math.ceil(66 * s / t.span)) continue; put(this.mTower, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, t, t.y + t.up * s, s * .8, s * .8, t.half * s); }
-    for (const t of this.halls) { if (within(t)) continue; const k = t.z0 * s; put(this.mHalls[t.kind], t, t.y - .2 * k, k, k, k); }
+    // does the real building stand here? Each place is compared with a piece's buildings only once; stations also look across the border into the next piece
+    const near = [...new Set(this.halls.map((t) => t.c))], over = (t, c, room) => {
+      const B = (c.scn || 0).boxes; if (!B) return false; const seen = t.seen || (t.seen = new WeakMap());
+      if (!seen.has(B)) { const x = (t.c.ox + t.x * t.c.sx - c.ox) / c.sx, y = c.oz - t.c.oz - t.z; seen.set(B, B.some((b) => b[2] > 6 && Huts.inBox(b, x, y, b[2] > 14 ? room * 2 - 1 : room))); } return seen.get(B);
+    };
+    for (const t of this.towers) { const [n, go] = THIN(58 * s / t.span); if (over(t, t.c, 1) || t.i % n) continue; const w = s * 1.2 * (t.i % (n * 2) ? go : 1); put(this.mTower, t, t.y - 2, w, t.up * s + 2, w); put(this.mArm, t, t.y + t.up * s, w, w, t.half * s * (w / s / 1.2)); }
+    for (const t of this.halls) { if (near.some((c) => over(t, c, 5 * t.z0))) continue; const k = t.z0 * s; put(this.mHalls[t.kind], t, t.y - .2 * k, k, k, k); }
     for (const a of all) a.instanceMatrix.needsUpdate = true; this.placed = { x: this.at.x, y: this.at.y, d: this.at.dist };
   }
   placeCars(s) {
@@ -465,17 +473,18 @@ class Map3D {
     const cars = Object.values(this.mCars).flat(), had = cars.map((c) => c.count); for (const c of cars) c.count = 0;
     for (const o of this.lifts) {
       const C = o.c; if (!o.path || !o.k.car || Math.hypot(C.ox + o.mid[0] - this.at.x, C.oz - o.mid[1] + this.at.y) > reach) continue;
-      const { d, g, up } = o.path, kind = o.k.car, pair = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
-      const one = (at, w, back) => {
+      const { d, g, up, low } = o.path, kind = o.k.car, pair = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.6, Math.min((o.k.half - .95) / (1.27 * size), (o.L.seats || 4) / 4)) : 1, ground = o.L.type === "funicular";
+      const one = (at, w, back, part = 1) => {
         let i = 1, b = d.length - 1; while (i < b) { const c = (i + b) >> 1; if (d[c] < at) i = c + 1; else b = c; }
         const f = (at - d[i - 1]) / (d[i] - d[i - 1] || 1), A = g[i - 1], B = g[i], dx = B[0] - A[0], dz = B[2] - A[2], l = Math.hypot(dx, dz) || 1, h = (up[i - 1] + (up[i] - up[i - 1]) * f) * s, off = o.k.half ? o.k.half * w * s : 0;
-        const k = s * size; p.set(C.ox + (A[0] + dx * f - dz / l * off) * C.sx, A[1] + (B[1] - A[1]) * f + h, C.oz + A[2] + dz * f + dx / l * off);
+        const k = s * size * part, over = low[i - 1] + (low[i] - low[i - 1]) * f + h, rise = Math.max(0, o.k.hang * k + .4 - over);          // never into the ground
+        p.set(C.ox + (A[0] + dx * f - dz / l * off) * C.sx, A[1] + (B[1] - A[1]) * f + h + rise, C.oz + A[2] + dz * f + dx / l * off);
         const M = pair[0].count < pair[0].instanceMatrix.count && this.close(p.x, p.z) ? pair[0] : pair[1]; if (M.count >= M.instanceMatrix.count) return;
         M.setColorAt(M.count, c0); M.setMatrixAt(M.count++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
       };
       const go = this.clock * o.k.v;
       if (o.cars) { const c = (go / o.len + o.phase) % 2, u = c < 1 ? c : 2 - c, ease = u * u * (3 - 2 * u); one(ease * o.len, 1, false); one((1 - ease) * o.len, ground ? 1 : -1, true); }
-      else { const gap = Math.max(o.k.gap, 44 * s), c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
+      else { const n = Math.max(1, Math.floor(o.len / o.k.gap)), [every, small] = THIN(30 * s / o.k.gap), step = o.len / n * every, ph = go + o.phase, odd = Math.floor(ph / step) % 2, c = Math.max(1, Math.ceil(o.len / step - .001)), last = o.len; for (let i = 0; i < c; i++) { const at = i * step + ph % step, part = (i + odd) % 2 ? small : 1; if (at > last) continue; one(at, 1, false, part); one(last - at, -1, true, part); } }
     }
     cars.forEach((c, i) => { if (!c.count && !had[i]) return; c.instanceMatrix.needsUpdate = true; c.instanceColor.needsUpdate = true; });
   }
@@ -737,8 +746,8 @@ class Map3D {
     if (this.flat) { BEND.value.w = 0; c.up.set(0, 0, -1); c.position.set(a.x, TOP, -a.y); c.lookAt(a.x, 0, -a.y); c.near = 1; c.far = TOP + 1500; HAZE.r.value.set(1e9, 2e9); c.updateProjectionMatrix(); const hh = a.dist * Math.tan(c.fov / 2 * RAD), hw = hh * c.aspect; c.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, c.near, c.far); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     else { c.up.set(0, 1, 0); const u = Math.max(0, Math.min(1, (a.dist - 250000) / 900000)); BEND.value.set(a.x, -a.y, this.P.lat0 * RAD, u * u * (3 - 2 * u)); if (u > 0) y0 *= 1 + TALL * BEND.value.w; c.position.set(ex, Math.max(y0 + a.dist * Math.sin(ti), this.h(ex, ey) + 40), -ey); c.lookAt(a.x, y0, -a.y); c.near = Math.max(4, a.dist / 40); c.far = a.dist * 3 + 130000; HAZE.r.value.set(a.dist * 1.3 + 25000, a.dist * 2.5 + 100000); c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
-    const s = Math.max(1, Math.min(3.6, a.dist / 1700)); const L = this.placed, moved = L && Math.min(a.dist, L.d) < 1500 && (Math.hypot(a.x - L.x, a.y - L.y) > 120 || Math.abs(a.dist / L.d - 1) > .2); if (Math.abs(s / this.built - 1) > .015 || !this.built || moved) { this.built = s; this.s = s; this.placeLifts(s); }
-    this.placeCars(this.s);
+    const s = LARGE(a.dist); const L = this.placed, moved = L && Math.min(a.dist, L.d) < 1500 && (Math.hypot(a.x - L.x, a.y - L.y) > 120 || Math.abs(a.dist / L.d - 1) > .2); if (Math.abs(s / this.built - 1) > .015 || !this.built || moved) { this.built = s; this.s = s; this.placeLifts(s); }
+    if (!this.flat) this.placeCars(this.s);
     const pr = this.r.getPixelRatio(), thin = Math.max(.8, Math.min(1, 30000 / a.dist)); for (const m of this.lines) { const o = m.userData.line; m.visible = !o.only || (o.only === "flat") === !!this.flat; if (!m.parent.visible || !m.visible) continue; const u = m.material.uniforms; u.res.value.set(this.W * pr, this.H * pr); u.px.value = o.px * (o.far ? thin : 1) * (this.flat && o.run ? 1.5 : 1) * pr; u.most.value = Math.max(o.px, 6) * pr; if (o.cable) u.scale.value = this.s; }
     if (this.puck.visible) { const p = this.P.xy(...this.me), g = this.h(...p); this.puck.position.set(p[0], g + 4, -p[1]); this.puck.quaternion.copy(c.quaternion); const k = (this.flat ? a.dist : this.puck.position.distanceTo(c.position)) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }
     if (this.tour && this.tour.gen !== this.gen && !this.open && now - (this.tourAt || 0) > 900) { this.tourAt = now; this.setTour(this.tour.what); }
