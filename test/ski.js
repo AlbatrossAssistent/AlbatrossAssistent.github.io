@@ -305,9 +305,8 @@ test("buildings: an L becomes two rectangles, and looks as the map knows it or a
   const c = Math.cos(.5), s = Math.sin(.5), t = H.parts([[0, 0], [20, 0], [20, 10], [0, 10]].map(([x, y]) => [x * c - y * s, x * s + y * c])); assert.equal(t.length, 1); close(((t[0].a % Math.PI) + Math.PI) % Math.PI, .5, .02); assert.deepEqual(H.parts([[0, 0], [1, 1]]), []);
   const known = H.look(0, box[0], { l: "3", rs: "flat", bm: "stone" }, 1), own = H.look(0, box[0], {}, 1); assert.equal(known.rise, 0); assert.ok(known.eh > 9); assert.equal(known.base, 0); assert.ok(own.rise > 1 && own.snow === 1); assert.deepEqual(own, H.look(0, box[0], {}, 1), "always the same");
 });
-test("signs where slopes begin and meet, cannons where none is mapped", () => {
-  const H = require(A + "scenery.js"), runs = [{ id: 1, t: "1", d: "easy", line: [[0, 1000], [0, 0]] }, { id: 2, t: "2", d: "intermediate", line: [[10, 500], [600, 100]] }, { id: 3, t: "1", d: "easy", line: [[0, 0], [0, -800]] }], p = H.posts(runs);
-  assert.deepEqual(p.map((q) => q.at.map((a) => a.t).sort().join()).sort(), ["1", "1,2"], "no new sign where a slope only goes on"); const c = H.cannons(runs, []); assert.ok(c.length > 5); assert.deepEqual(c, H.cannons(runs, []), "always the same");
+test("snow cannons where none is mapped, always the same", () => {
+  const H = require(A + "scenery.js"), runs = [{ id: 1, d: "easy", line: [[0, 1000], [0, 0]] }, { id: 2, d: "intermediate", line: [[10, 500], [600, 100]] }, { id: 3, d: "easy", line: [[0, 0], [0, -800]] }], c = H.cannons(runs, []); assert.ok(c.length > 5); assert.deepEqual(c, H.cannons(runs, []), "always the same");
   assert.ok(H.cannons(runs, [[0, 500]]).every(([x, y]) => Math.hypot(x, y - 500) >= 400)); assert.equal(H.cannons([{ id: 9, d: "freeride", line: [[0, 900], [0, 0]] }], []).length, 0);
 });
 test("forests, water and houses of a tile: written by the tool, read by the page", () => {

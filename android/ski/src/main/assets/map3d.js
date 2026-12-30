@@ -2,7 +2,7 @@
 // The 3D map (three.js): one joined map of the mountains. The ground comes in tiles of three sizes (ground.js) that load around the camera
 // and give way to finer ones nearby; pistes are thin lines, and every lift is built by itself from its type, seats, length and the
 // ground below: stations, pylons, sagging cables and moving cabins. From further away lifts are lines, then only the ski areas' names.
-// Huts, houses, trees, signs and snow cannons are in scenery.js.
+// Huts, houses, trees, snow cannons and the lifts' shapes are in scenery.js.
 // new Map3D(canvas, labelsBox, {light, onTap, index(), tile(name), land(name), pieces(names), areas()}) · go({lat, lon, dist}) · setTrack(day) · setMe(lat, lon) · run(true|false)
 // Between the ski areas, and for all of Europe from far away, the ground comes from europe.png (a picture in the app); from far away the
 // map bends down towards the horizon and its mountains stand out more (BEND).
@@ -37,23 +37,6 @@ function merge(list) {
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new T.Float32BufferAttribute(col, 3)); return g;
 }
 const box = (w, h, d, x = 0, y = 0, z = 0) => new T.BoxGeometry(w, h, d).translate(x, y, z);
-/** a rounded box (a superellipsoid) */
-function pebble(w, h, d, e = .38) {
-  const g = new T.SphereGeometry(1, 20, 14), p = g.attributes.position, f = (v) => Math.sign(v) * Math.abs(v) ** e;
-  for (let i = 0; i < p.count; i++) { const l = Math.max(Math.abs(p.getX(i)), Math.abs(p.getY(i)), Math.abs(p.getZ(i))) || 1; p.setXYZ(i, f(p.getX(i) / l) * Math.hypot(p.getX(i), p.getY(i), p.getZ(i)) * w / 2, f(p.getY(i)) * h / 2, f(p.getZ(i) / l) * d / 2); }
-  g.computeVertexNormals(); return g;
-}
-function carriers(C) {                                                          // along x, hanging from y = 0
-  C = { cabin: 0xffffff, glass: C.glass };                                      // white: every carrier gets its lift's colour
-  const cab = pebble(2.5, 2.4, 2.2).translate(0, -3.5, 0), body = new T.Color(C.cabin), win = new T.Color(C.glass);
-  cab.userData = { col: (p, i) => { const k = p.getY(i) > -3.75 && p.getY(i) < -2.65 ? win : body; return [k.r, k.g, k.b]; } };
-  return {
-    cabin: merge([[cab, C.cabin], [box(.16, 2.3, .16, 0, -1.2, 0), C.cabin]]),
-    chair: merge([[box(.12, 2.5, .12, 0, -1.25, 0), C.cabin], [box(.5, .14, 2.6, .12, -2.95, 0), C.cabin], [box(.12, .85, 2.6, -.16, -2.5, 0), C.cabin]]),
-    bar: merge([[box(.07, 4.4, .07, 0, -2.2, 0), C.cabin], [box(.1, .1, 1.1, 0, -4.4, 0), C.cabin]]),
-  };
-}
-
 // ---------- lines with a width in pixels that also grow when near ----------
 const LINE_V = `
 attribute vec3 other, off, offo, color; attribute vec2 side; attribute float at;
@@ -271,7 +254,7 @@ class Map3D {
   setFlat(on) {
     on = !!on; if (on === !!this.flat) return; this.flat = on; const P = this.pal(); this.r.setClearColor(P.sky); HAZE.c.value.set(...rgb(P.sky));
     for (const z of [0, 1, 2]) for (const t of this.tiles[z].values()) if (t.mesh) { this.tint(t.mesh.material); t.hide = "-"; }
-    for (const m of [this.mTower, this.mArm, ...Object.values(this.mHalls), ...Object.values(this.mCars)]) m.visible = !on;
+    for (const m of this.carrying()) m.visible = !on;
     if (on) { this.back = this.to.tilt; this.to.az = this.at.az = 0; this.to.tilt = this.at.tilt = 90; } else this.to.tilt = this.at.tilt = Math.min(60, this.back || 50);
     this.lb.classList.toggle("flat", on); this.clamp(); this.worldPaper(); this.laid = 0; this.picked = 0; this.gy = null; this.dirty = 2;
   }
@@ -458,38 +441,43 @@ class Map3D {
     }
     return out;
   }
-  /** one mesh each for all pylons, stations and cabins nearby */
+  /** all pylons, stations and cabins nearby: of each a detailed mesh for what is close to the middle of the picture and a plain one for the rest */
   makeCarriers() {
-    const C = this.C, shapes = carriers(C), mat = new T.MeshLambertMaterial({ vertexColors: true }), inst = (g, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; };
-    this.towers = []; this.halls = []; this.mTower = inst(merge([[new T.CylinderGeometry(.42, .7, 1, 8).translate(0, .5, 0), C.lift]]), 5000); this.mArm = inst(merge([[box(.5, .5, 1), C.lift]]), 5000); const st = Huts.stations(merge, C); this.mHalls = {}; for (const k in st) this.mHalls[k] = inst(st[k], 900); this.merge = merge; this.key = KEY;
-    this.mCars = {}; for (const c of ["cabin", "chair", "bar"]) this.mCars[c] = inst(shapes[c], 2600); this.built = 0;
-    for (const m of Object.values(this.mCars)) m.setColorAt(0, new T.Color(1, 1, 1));
+    const C = this.C, mat = new T.MeshLambertMaterial({ vertexColors: true }), inst = (g, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; }, two = (g, n) => [inst(g[0], Math.min(n, 700)), inst(g[1], n)];
+    const py = Huts.pylons(merge, C), st = Huts.stations(merge, C), car = Huts.carriers(merge, C), each = (o, n) => Object.fromEntries(Object.entries(o).map(([k, g]) => [k, two(g, n)]));
+    this.towers = []; this.halls = []; this.merge = merge; this.key = KEY; this.built = 0; this.mTower = two(py.mast, 5000); this.mArm = two(py.head, 5000); this.mHalls = each(st, 900); this.mCars = each(car, 2600);
+    for (const m of Object.values(this.mCars).flat()) m.setColorAt(0, new T.Color(1, 1, 1));
   }
+  carrying() { return [this.mTower, this.mArm, ...Object.values(this.mHalls), ...Object.values(this.mCars)].flat(); }
+  /** is this place near enough for the detailed shapes? */
+  close(x, z) { return this.at.dist < 1500 && Math.hypot(x - this.at.x, z + this.at.y) < 350 + this.at.dist * .5; }
   /** lifts keep a readable size from far away: everything on the cable grows with the distance */
   placeLifts(s) {
-    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(); let n = 0;
-    const put = (mesh, i, t, y, sx, sy, sz) => { mesh.setMatrixAt(i, m.compose(p.set(t.c.ox + t.x * t.c.sx, y, t.c.oz + t.z), q.setFromEuler(e.set(0, t.rot, 0)), z.set(sx, sy, sz))); };
-    for (const t of this.towers) { if (n >= 5000) break; if (t.i % Math.ceil(66 * s / t.span)) continue; put(this.mTower, n, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, n, t, t.y + t.up * s, s * .8, s * .8, t.half * 2.3 * s); n++; }
-    this.mTower.count = this.mArm.count = n; n = 0;
-    const at = { cabin: 0, chair: 0, drag: 0 }; for (const t of this.halls) { if (at[t.kind] >= 900) continue; const k = t.z0 * s; put(this.mHalls[t.kind], at[t.kind]++, t, t.y - .2 * k, k, k, k); } for (const k in at) this.mHalls[k].count = at[k];
-    for (const a of [this.mTower, this.mArm, ...Object.values(this.mHalls)]) a.instanceMatrix.needsUpdate = true;
+    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), all = [...this.mTower, ...this.mArm, ...Object.values(this.mHalls).flat()]; for (const a of all) a.count = 0;
+    const put = (pair, t, y, sx, sy, sz) => { const x = t.c.ox + t.x * t.c.sx, Z = t.c.oz + t.z, near = pair[0], M = near.count < near.instanceMatrix.count && this.close(x, Z) ? near : pair[1]; if (M.count < M.instanceMatrix.count) M.setMatrixAt(M.count++, m.compose(p.set(x, y, Z), q.setFromEuler(e.set(0, t.rot, 0)), z.set(sx, sy, sz))); };
+    const within = (t) => ((t.c.scn || 0).boxes || []).some((b) => b[2] > 6 && Huts.inBox(b, t.x, -t.z, 1));                    /* the real building stands here */
+    for (const t of this.towers) { if (within(t) || t.i % Math.ceil(66 * s / t.span)) continue; put(this.mTower, t, t.y - 2, s * .8, t.up * s + 2, s * .8); put(this.mArm, t, t.y + t.up * s, s * .8, s * .8, t.half * s); }
+    for (const t of this.halls) { if (within(t)) continue; const k = t.z0 * s; put(this.mHalls[t.kind], t, t.y - .2 * k, k, k, k); }
+    for (const a of all) a.instanceMatrix.needsUpdate = true; this.placed = { x: this.at.x, y: this.at.y, d: this.at.dist };
   }
   placeCars(s) {
-    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(), n = { cabin: 0, chair: 0, bar: 0 }, reach = this.at.dist * 1.3 + 3000;
+    const m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion(), p = new T.Vector3(), z = new T.Vector3(), tint = new T.Color(), reach = this.at.dist * 1.3 + 3000;
+    const cars = Object.values(this.mCars).flat(), had = cars.map((c) => c.count); for (const c of cars) c.count = 0;
     for (const o of this.lifts) {
       const C = o.c; if (!o.path || !o.k.car || Math.hypot(C.ox + o.mid[0] - this.at.x, C.oz - o.mid[1] + this.at.y) > reach) continue;
-      const { d, g, up } = o.path, kind = o.k.car, mesh = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
+      const { d, g, up } = o.path, kind = o.k.car, pair = this.mCars[kind], size = o.k.size * (kind === "cabin" && o.L.seats >= 16 ? 1.3 : 1), c0 = tint.setHex(o.hex), wide = kind === "chair" ? Math.max(.5, (o.L.seats || 4) / 4) : 1, ground = o.L.type === "funicular";
       const one = (at, w, back) => {
-        if (n[kind] >= 2600) return; let i = 1, b = d.length - 1; while (i < b) { const c = (i + b) >> 1; if (d[c] < at) i = c + 1; else b = c; }
+        let i = 1, b = d.length - 1; while (i < b) { const c = (i + b) >> 1; if (d[c] < at) i = c + 1; else b = c; }
         const f = (at - d[i - 1]) / (d[i] - d[i - 1] || 1), A = g[i - 1], B = g[i], dx = B[0] - A[0], dz = B[2] - A[2], l = Math.hypot(dx, dz) || 1, h = (up[i - 1] + (up[i] - up[i - 1]) * f) * s, off = o.k.half ? o.k.half * w * s : 0;
         const k = s * size; p.set(C.ox + (A[0] + dx * f - dz / l * off) * C.sx, A[1] + (B[1] - A[1]) * f + h, C.oz + A[2] + dz * f + dx / l * off);
-        mesh.setColorAt(n[kind], c0); mesh.setMatrixAt(n[kind]++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
+        const M = pair[0].count < pair[0].instanceMatrix.count && this.close(p.x, p.z) ? pair[0] : pair[1]; if (M.count >= M.instanceMatrix.count) return;
+        M.setColorAt(M.count, c0); M.setMatrixAt(M.count++, m.compose(p, q.setFromEuler(e.set(0, Math.atan2(-dz, dx) + (back ? Math.PI : 0), 0)), z.set(k, k, k * wide)));
       };
       const go = this.clock * o.k.v;
       if (o.cars) { const c = (go / o.len + o.phase) % 2, u = c < 1 ? c : 2 - c, ease = u * u * (3 - 2 * u); one(ease * o.len, 1, false); one((1 - ease) * o.len, ground ? 1 : -1, true); }
       else { const gap = Math.max(o.k.gap, 44 * s), c = Math.max(1, Math.floor(o.len / gap)), step = o.len / c; for (let i = 0; i < c; i++) { const at = (i * step + (go + o.phase) % step); one(at, 1, false); one(o.len - at, -1, true); } }
     }
-    for (const k in n) { const c = this.mCars[k]; if (!n[k] && !c.count) continue; c.count = n[k]; c.instanceMatrix.needsUpdate = true; c.instanceColor.needsUpdate = true; }
+    cars.forEach((c, i) => { if (!c.count && !had[i]) return; c.instanceMatrix.needsUpdate = true; c.instanceColor.needsUpdate = true; });
   }
 
   // ---------- the day's track and the position ----------
@@ -749,7 +737,7 @@ class Map3D {
     if (this.flat) { BEND.value.w = 0; c.up.set(0, 0, -1); c.position.set(a.x, TOP, -a.y); c.lookAt(a.x, 0, -a.y); c.near = 1; c.far = TOP + 1500; HAZE.r.value.set(1e9, 2e9); c.updateProjectionMatrix(); const hh = a.dist * Math.tan(c.fov / 2 * RAD), hw = hh * c.aspect; c.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, c.near, c.far); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     else { c.up.set(0, 1, 0); const u = Math.max(0, Math.min(1, (a.dist - 250000) / 900000)); BEND.value.set(a.x, -a.y, this.P.lat0 * RAD, u * u * (3 - 2 * u)); if (u > 0) y0 *= 1 + TALL * BEND.value.w; c.position.set(ex, Math.max(y0 + a.dist * Math.sin(ti), this.h(ex, ey) + 40), -ey); c.lookAt(a.x, y0, -a.y); c.near = Math.max(4, a.dist / 40); c.far = a.dist * 3 + 130000; HAZE.r.value.set(a.dist * 1.3 + 25000, a.dist * 2.5 + 100000); c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
-    const s = Math.max(1, Math.min(3.6, a.dist / 1700)); if (Math.abs(s / this.built - 1) > .015 || !this.built) { this.built = s; this.s = s; this.placeLifts(s); }
+    const s = Math.max(1, Math.min(3.6, a.dist / 1700)); const L = this.placed, moved = L && Math.min(a.dist, L.d) < 1500 && (Math.hypot(a.x - L.x, a.y - L.y) > 120 || Math.abs(a.dist / L.d - 1) > .2); if (Math.abs(s / this.built - 1) > .015 || !this.built || moved) { this.built = s; this.s = s; this.placeLifts(s); }
     this.placeCars(this.s);
     const pr = this.r.getPixelRatio(), thin = Math.max(.8, Math.min(1, 30000 / a.dist)); for (const m of this.lines) { const o = m.userData.line; m.visible = !o.only || (o.only === "flat") === !!this.flat; if (!m.parent.visible || !m.visible) continue; const u = m.material.uniforms; u.res.value.set(this.W * pr, this.H * pr); u.px.value = o.px * (o.far ? thin : 1) * (this.flat && o.run ? 1.5 : 1) * pr; u.most.value = Math.max(o.px, 6) * pr; if (o.cable) u.scale.value = this.s; }
     if (this.puck.visible) { const p = this.P.xy(...this.me), g = this.h(...p); this.puck.position.set(p[0], g + 4, -p[1]); this.puck.quaternion.copy(c.quaternion); const k = (this.flat ? a.dist : this.puck.position.distanceTo(c.position)) * 2 * Math.tan(c.fov / 2 * RAD) / this.H; this.puck.scale.setScalar(k); this.puck.halo.scale.setScalar(1 + .25 * Math.sin(this.clock * 2.5)); }

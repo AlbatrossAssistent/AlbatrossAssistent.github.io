@@ -5,7 +5,7 @@
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else { root.Places = make(); if (root.document) root.Places.start(); } })(this, function () {
 const KIND = { restaurant: "Restaurant", cafe: "Café", fast_food: "Snacks", bar: "Bar", pub: "Pub", biergarten: "Beer garden", hut: "Mountain hut", peak: "Peak", glacier: "Glacier", pass: "Mountain pass", view: "Viewpoint", sight: "Sight", attraction: "Sight", museum: "Museum", city: "City", town: "Town", village: "Village", hamlet: "Hamlet", tour: "Ski tour on slopes and lifts", slope: "Slope" };
 const GROUP = { peak: "peak", glacier: "peak", pass: "peak", view: "view", sight: "sight", attraction: "sight", museum: "sight", city: "village", town: "village", village: "village", hamlet: "village", tour: "tour" };
-const SHOWN = [["food", "Huts and restaurants"], ["peak", "Peaks and passes"], ["view", "Viewpoints"], ["sight", "Sights"], ["village", "Villages"], ["tour", "Known tours"], ["lift", "Lift names"], ["number", "Slope numbers"], ["tree", "Trees"], ["house", "Houses, signs, snow cannons"]];
+const SHOWN = [["food", "Huts and restaurants"], ["peak", "Peaks and passes"], ["view", "Viewpoints"], ["sight", "Sights"], ["village", "Villages"], ["tour", "Known tours"], ["lift", "Lift names"], ["number", "Slope numbers"], ["tree", "Trees"], ["house", "Houses, snow cannons"]];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const kind = (p) => KIND[p.kind] || "Restaurant", group = (k) => GROUP[k] || "food";
 /** how much a sight matters, 0.3 to 4: what has an article of its own, is high or has many people comes first */
