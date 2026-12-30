@@ -84,7 +84,10 @@ The app's own pages follow C:/Burrow/Design/RULES.md (styles in calm.css; app.cs
 - The guide is one text of about 25 000 characters to copy, share or save: rules, everything the app can do, examples, and what it can't do. Nothing of the user is in it.
 - In: paste, open a file, scan, or share the text to the app. Sentences and code blocks around it don't matter.
 - Before anything is saved, a preview shows it in plain words, its screens, the permissions it needs, and each step that sends, calls, opens links, reads private things, changes settings or runs a script, with its full texts and addresses. Pictures from the internet and maps aren't loaded there. Only the button "Take it over" keeps it, and it arrives switched off.
-- Mistakes say the line, what is wrong and what would be right; one button copies them for the AI.
+- Mistakes say the line, what is wrong and what would be right.
+- The AI checks its text before it hands it over: `check.js` names the mistakes and plays the shortcut through with made-up values: each step in order, which way each "if" goes and why, what the variables hold, how pop-ups and screens look, and the permissions. Ways not taken are played on their own. Lines like `# try battery=12` play it with other values. Nothing is ever done for real, and scripts in it are not run.
+- The same checker in three places: the file `public/moonbase-check.js` for AIs that can run code (`node moonbase-check.js shortcut.txt --picture out.html`), the page `public/shortcuts.html` (all in the browser, nothing is sent), and in the app "The check for the AI" with a copy button.
+- After changing catalog.js, ready.js, lang.js, check.js, view.js, app.css or calm.css: `node android/shortcuts/make-check.js` (a test asks for it). Formulas and the order of steps exist twice, in Core.kt and check.js; test/shortcuts-check.json holds both to the same results.
 - What is read is only data: known kinds and fields, checked values, at most 6000 lines, 1500 steps and 12 blocks inside each other. `Cat.RISK` has to name for every new step what it touches; a test asks for it.
 - A shortcut's menu has "Copy as text for an AI", to have one changed. Names of other people in its triggers are left out.
 

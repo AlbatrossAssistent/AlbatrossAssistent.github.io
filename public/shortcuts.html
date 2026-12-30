@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Check a shortcut for Moonbase Shortcuts</title><meta name="description" content="Checks a shortcut written as text for the Android app Moonbase Shortcuts, and plays it through with made-up values.">
+</head><body><main class="check">
+<h1>Check a shortcut</h1>
+<p>Put a shortcut for Moonbase Shortcuts here. You see every mistake, or what it does step by step with made-up values. Everything happens on this page: your text is not sent anywhere.</p>
+<label for="text">The shortcut as text</label>
+<textarea id="text" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="moonbase-shortcuts 1"></textarea>
+<div class="bar"><button id="check" class="main">Check</button><button id="copy" hidden>Copy the result</button><button id="guide">Copy the guide for an AI</button></div>
+<pre id="result" aria-live="polite" hidden></pre>
+<div id="pictures"></div>
+<noscript><p>This page needs JavaScript. With Node, moonbase-check.js from the same address does the same.</p></noscript>
+</main><script src="moonbase-check.js"></script></body></html>

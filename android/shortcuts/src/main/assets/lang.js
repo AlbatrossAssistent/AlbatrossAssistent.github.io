@@ -9,9 +9,14 @@
 //     toast text="Plug it in"
 //   end
 (function (root) {
-const Cat = typeof module !== "undefined" ? require("./catalog.js") : root.Cat, READY = typeof module !== "undefined" ? require("./ready.js") : root.READY;
+const READY = typeof module !== "undefined" ? require("./ready.js") : root.READY;
+/** Cat: the catalog it is made from */
+function build(Cat) {
 const VERSION = 1, HEAD = "moonbase-shortcuts", MAX = { text: 300000, lines: 6000, deep: 12, steps: 1500, flows: 60, screens: 20, parts: 200, list: 60, value: 20000, bad: 25 };
 const NAME = /^[A-Za-z_]\w{0,40}$/, HEX = /^#[0-9a-f]{6}$/i, DAY = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], TEXTY = new Set(["text", "long", "code", "var", "time", "date", "emoji", "voice", "pic", "nfc", "pcflow", "hidden"]), REFS = new Set(["flow", "screen", "place"]);
+const SITE = "https://albatrossassistent.github.io/public/";
+// the phone's values that can be used as {name}; test/shortcuts-page.js compares them with what the app offers
+const NAMES = "time date weekday battery charging place lat lon wifi network app_name volume ringer brightness locked headphones music artist steps light event event_start notif_title notif_text storage_free holiday moving alarm_next alarm_in glucose glucose_arrow glucose_rate glucose_age glucose_unit glucose_last glucose_average glucose_lowest glucose_highest glucose_in_range glucose_curve glucose_high_for glucose_low_for glucose_alarm insulin_active insulin_rate insulin_today insulin_bolus insulin_left carbs_seen pump_battery pump_contact sensor_hours loop_mode boost_left easeoff_left insulin_change insulin_usual insulin_yesterday glucose_target bolus_last bolus_ago meal_carbs meal_ago sensor_days reservoir_days calibration_hours glucose_in_30 glucose_in_60 glucose_in_120 glucose_soon_low glucose_soon_high low_in high_in glucose_preview glucose_curve_12 glucose_marks glucose_marks_12 today_average today_lowest today_highest today_in_range today_low today_high yesterday_average yesterday_lowest yesterday_highest yesterday_in_range yesterday_low yesterday_high week_average week_lowest week_highest week_in_range week_low week_high ski_speed ski_top ski_runs ski_lifts ski_drop ski_far ski_height ski_mins ski_going ski_unit".split(" ").concat(Object.keys(Cat.STATES).flatMap((k) => [k, k + "_for"]));
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), say = (...a) => a;
 // what stands on the lines "shortcut" and "screen" (rules follow on lines of their own)
 const FLOW = [["icon", "emoji", "One emoji"], ["color", "color", "Colour"], ["again", "pick", "Started again while it runs", { o: { "": "", restart: "Begins anew" }, d: "" }], ["folder", "text", "Folder"], ["tile", "text", "Live text on its tile"], ["star", "bool", "Shown first"], ["hide", "bool", "Not in widgets"], ["rules", "rules", ""]];
@@ -104,7 +109,7 @@ function words(s, n, more, bad) {
 }
 /** env: { newId, apps: [{ id, name }], flow, screen, place: [{ id, name }] on this phone, values: names of the phone's values, formula(text): what is wrong with it or "" } */
 function read(text, env = {}) {
-  const errors = [], notes = [], flows = [], screens = [], seen = [], refs = [], known = new Set([...(env.values || []), "index", "item", "error", "ok", "answer"]); let count = 0, ids = 0; const newId = env.newId || (() => "new" + ++ids);
+  const errors = [], notes = [], flows = [], screens = [], seen = [], refs = [], known = new Set([...(env.values || []), "trigger", "index", "item", "error", "ok", "answer"]); let count = 0, ids = 0; const mark = (o, n) => { if (env.at) env.at.set(o, n); return o; }, newId = env.newId || (() => "new" + ++ids);
   const src = unwrap(text), done = () => ({ ok: !errors.length && flows.length + screens.length > 0, errors, notes, flows, screens }); let lines = src ? src.lines : [];
   const bad = (n, msg, fix) => { if (errors.length < MAX.bad && !errors.some((e) => e.line === n && e.msg[0] === msg[0])) errors.push({ line: n, src: String(lines[n - 1] || "").trim().slice(0, 160), msg, fix }); }, note = (n, msg) => { if (notes.length < 40) notes.push({ line: n, msg }); };
   if (String(text).length > MAX.text || String(text).split("\n").length > MAX.lines) { bad(1, say("The text is too long"), say("At most % lines", MAX.lines)); return done(); }
@@ -131,7 +136,7 @@ function read(text, env = {}) {
     if (kind === "emoji") return v.length <= 32 ? v : wrong(say("“%” takes one emoji", k), say("Write it like %", `${k}="🔔"`));
     if (kind === "pic") return /[\\/]|\.\./.test(v) ? wrong(say("A picture is chosen in the app"), say("Leave “%” out", k)) : v;
     if (kind === "plugif" || kind === "plugdo") { let j = null; try { j = JSON.parse(v); } catch {} const p = {}; if (j && typeof j === "object") for (const x of ["pkg", "cls", "label", "bundle", "blurb"]) if (typeof j[x] === "string") p[x] = j[x]; return p.pkg && p.cls && p.label !== undefined ? p : wrong(say("A plug-in is chosen in the app"), say("Leave “%” out", k)); }
-    if (kind === "app") { const x = v.trim().toLowerCase(), a = env.apps || []; if (!x) return ""; const y = a.find((z) => z.id.toLowerCase() === x) || a.find((z) => z.name.toLowerCase() === x) || a.find((z) => z.name.toLowerCase().startsWith(x)); if (y) return y.id; note(l.n, say("The app “%” isn't on this phone. Choose one afterwards.", v.slice(0, 60))); return /^[a-z]\w*(\.\w+)+$/i.test(v.trim()) ? v.trim() : ""; }
+    if (kind === "app") { const x = v.trim().toLowerCase(), a = env.apps || []; if (!x) return ""; const y = a.find((z) => z.id.toLowerCase() === x) || a.find((z) => z.name.toLowerCase() === x) || a.find((z) => z.name.toLowerCase().startsWith(x)); if (y) return y.id; if (env.blind) return v.trim(); note(l.n, say("The app “%” isn't on this phone. Choose one afterwards.", v.slice(0, 60))); return /^[a-z]\w*(\.\w+)+$/i.test(v.trim()) ? v.trim() : ""; }
     if (REFS.has(kind)) return v.trim().slice(0, 100); return v;
   }
   const pickOf = (v, o, k) => { const x = nearest(v, o.filter(Boolean)); return x ? say("Did you mean %? It can be: %", `${k}=${x}`, o.filter(Boolean).join(", ")) : say("It can be: %", o.filter(Boolean).join(", ")); };
@@ -150,7 +155,7 @@ function read(text, env = {}) {
   /** "KIND field=…", where some of the words belong to the step in front of it */
   function cond(l, list, step) {
     const w = list[0]; if (!w || w.v !== undefined || !w.k) { bad(l.n, say("Here belongs a condition"), say("Write it like %", 'val a="{battery}" op=lt b="20"')); return null; }
-    const k = oneOf(l, w.k, Cat.cond, "condition"); if (!k) return null; const o = base(Cat.cond, "c", k), f = Cat.cond[k].f, mine = [], theirs = []; for (const x of list.slice(1)) (step && !f.some((y) => y[0] === x.k) && step.f.some((y) => y[0] === x.k) ? theirs : mine).push(x);
+    const k = oneOf(l, w.k, Cat.cond, "condition"); if (!k) return null; const o = mark(base(Cat.cond, "c", k), l.n), f = Cat.cond[k].f, mine = [], theirs = []; for (const x of list.slice(1)) (step && !f.some((y) => y[0] === x.k) && step.f.some((y) => y[0] === x.k) ? theirs : mine).push(x);
     const extra = { any: (y) => { o["\u0000any"] = y.v === undefined || /^(true|yes)$/i.test(y.v); } }; fill(l, mine, o, f, k, step && !step.any ? {} : extra); const any = o["\u0000any"]; delete o["\u0000any"]; if (theirs.length) fill(l, theirs, step.o, step.f, step.k); return { o, any };
   }
   /** the lines "and" and "or" that follow. Returns whether one is enough */
@@ -170,7 +175,7 @@ function read(text, env = {}) {
       if (h === "and" || h === "or" || !h) { bad(l.n, say("This line doesn't belong here"), h ? say("“and” and “or” come directly after if, while, until or only") : say("A line begins with the name of a step")); continue; }
       const k = oneOf(l, h, Cat.steps, "step"); if (!k) { last = null; const e = nearest(h, Object.keys(Cat.steps)); if (e && Cat.steps[e].blocks) { const end = block([], deep + 1, l); if (end === "else") block([], deep + 1, l); if (end === "lost") return "lost"; } continue; }
       if (++count > MAX.steps) { bad(l.n, say("Too many steps"), say("At most %", MAX.steps)); at = lines.length; held = null; return "lost"; }
-      const e = Cat.steps[k], f = fieldsOf(Cat.steps, k), o = base(Cat.steps, "k", k), cf = f.find((x) => x[1] === "conds"); last = o; if (into.length < 500) into.push(o); for (const m of String(e.h || "").matchAll(/\{(\w+)\}/g)) known.add(m[1]);
+      const e = Cat.steps[k], f = fieldsOf(Cat.steps, k), o = base(Cat.steps, "k", k), cf = f.find((x) => x[1] === "conds"); last = mark(o, l.n); if (into.length < 500) into.push(o); for (const m of String(e.h || "").matchAll(/\{(\w+)\}/g)) known.add(m[1]);
       if (cf) { const rest = f.filter((x) => x[1] !== "conds" && x[0] !== "any"), lead = []; let list = l.rest; while (list.length && rest.some((x) => x[0] === list[0].k) && !own(Cat.cond, list[0].k)) lead.push(list.shift()); fill(l, lead, o, rest, k); const none = (list[0] || {}).k === "none"; if (none) fill(l, list.slice(1), o, rest, k); const c = none ? null : cond(l, list, { o, f: rest, k, any: true }); o[cf[0]] = c ? [c.o] : []; const any = further(o[cf[0]], c && c.any); delete o.any; if (any) o.any = true; }
       else fill(l, l.rest, o, f, k);
       if (e.blocks) { if (deep >= MAX.deep) { bad(l.n, say("Too many blocks inside each other"), say("At most %. Use a sub-shortcut.", MAX.deep)); at = lines.length; held = null; return "lost"; } let i = 0; for (const [b] of e.blocks) o[b] = []; for (;;) { const end = block(o[e.blocks[Math.min(i, e.blocks.length - 1)][0]], deep + 1, l); if (end === "end") break; if (end === "lost") return "lost"; if (++i >= e.blocks.length) bad(l.n, say("There is an “else” too many"), say("Only “if” has an “else”, and only one")); } }
@@ -185,15 +190,15 @@ function read(text, env = {}) {
     if (h === "shortcut" || h === "sub") {
       if (h === "sub" && !(main || screen)) bad(l.n, say("A sub-shortcut belongs to a shortcut or screen"), say("Write % before it", 'shortcut "Name"')); if (flows.length >= MAX.flows) { bad(l.n, say("Too many shortcuts"), say("At most %", MAX.flows)); break; }
       const f = { id: newId(), name: title(l, "Name"), icon: h === "sub" ? "▫️" : "⚡", color: h === "sub" ? (main ? main.color : "#495057") : COL[flows.length % COL.length], when: [], only: [], steps: [], vars: [], on: h === "sub" }; fill(l, rest(l), f, h === "sub" ? FLOW.slice(0, 2) : FLOW, h); for (const k of ["again", "folder", "tile"]) if (!f[k]) delete f[k];
-      if (h === "sub") { f.sub = true; f.of = (screen || main || f).id; } else { main = f; screen = null; } if (flows.some((x) => x.name.toLowerCase() === f.name.toLowerCase())) bad(l.n, say("The name “%” is there twice", f.name), say("Give each one a name of its own")); flows.push(f); flow = f; item = null; f["\u0000n"] = l.n; continue;
+      if (h === "sub") { f.sub = true; f.of = (screen || main || f).id; } else { main = f; screen = null; } if (flows.some((x) => x.name.toLowerCase() === f.name.toLowerCase())) bad(l.n, say("The name “%” is there twice", f.name), say("Give each one a name of its own")); flows.push(mark(f, l.n)); flow = f; item = null; f["\u0000n"] = l.n; continue;
     }
-    if (h === "screen") { if (screens.length >= MAX.screens) { bad(l.n, say("Too many screens"), say("At most %", MAX.screens)); break; } const s = { ...usual(SCREEN), ...Cat.CALMSCREEN, id: newId(), name: title(l, "Name"), items: [] }; fill(l, rest(l), s, SCREEN, "screen"); if (screens.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) bad(l.n, say("The name “%” is there twice", s.name), say("Give each one a name of its own")); screens.push(s); screen = s; flow = main = null; item = null; whole = true; continue; }
+    if (h === "screen") { if (screens.length >= MAX.screens) { bad(l.n, say("Too many screens"), say("At most %", MAX.screens)); break; } const s = { ...usual(SCREEN), ...Cat.CALMSCREEN, id: newId(), name: title(l, "Name"), items: [] }; fill(l, rest(l), s, SCREEN, "screen"); if (screens.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) bad(l.n, say("The name “%” is there twice", s.name), say("Give each one a name of its own")); screens.push(mark(s, l.n)); screen = s; flow = main = null; item = null; whole = true; continue; }
     if (h === "part") { if (!screen) { bad(l.n, say("A part belongs to a screen"), say("Write % before it", 'screen "Name"')); continue; } const k = oneOf(l, (l.rest[0] || { k: "" }).k || "", Cat.items, "part"); if (!k) continue; if (screen.items.length >= MAX.parts) { bad(l.n, say("Too many parts"), say("At most %", MAX.parts)); continue; }
-      const o = base(Cat.items, "k", k); fill(l, l.rest.slice(1), o, fieldsOf(Cat.items, k), k, { page: (w) => { const p = Number(w.v); if (Number.isInteger(p) && p >= 1 && p <= 9) { if (p > 1) o.p = p - 1; if (p > screen.pages) screen.pages = p; } else bad(l.n, say("“%” is out of range", "page"), say("From % to %", 1, 9)); } }); if (o.var) known.add(o.var); screen.items.push(o); item = o; flow = null; continue; }
+      const o = mark(base(Cat.items, "k", k), l.n); fill(l, l.rest.slice(1), o, fieldsOf(Cat.items, k), k, { page: (w) => { const p = Number(w.v); if (Number.isInteger(p) && p >= 1 && p <= 9) { if (p > 1) o.p = p - 1; if (p > screen.pages) screen.pages = p; } else bad(l.n, say("“%” is out of range", "page"), say("From % to %", 1, 9)); } }); if (o.var) known.add(o.var); screen.items.push(o); item = o; flow = null; continue; }
     if (h === "rule") { if (item) { if (Cat.items[item.k].f.some((x) => x[1] === "rules")) rule(l, item); else bad(l.n, say("A rule belongs below something with colours"), say("Leave it out")); } else if (open()) rule(l, open()); else bad(l.n, say("This line doesn't belong here"), say("It begins with %", 'shortcut "Name"')); continue; }
     if (!flow && ["var", "when", "only", "do", "and", "or", "button"].includes(h)) { bad(l.n, say("This line doesn't belong here"), screen ? say("Parts of a screen begin with “part”. Steps belong to a shortcut or a sub.") : say("It begins with %", 'shortcut "Name"')); if (h === "do") { if (block([], 1, l) === "lost") continue; } continue; }
     if (h === "var") { const w = l.rest[0], n = w && (w.k || w.v), o = { name: n || "", value: "", keep: "false" }; if (!NAME.test(n || "")) { bad(l.n, say("“%” can't be a variable's name", String(n || "").slice(0, 40)), say("Write it like %", 'var count value="0" keep')); continue; } let given = l.rest.slice(1), x = { value: w.k && w.v != null ? w.v : "", keep: false }; fill(l, given, x, [["value", "long", ""], ["keep", "bool", ""]], "var"); o.value = x.value || ""; o.keep = String(!!x.keep); seen.push([l.n, o.value]); known.add(n); if (flow.vars.some((y) => y.name === n)) bad(l.n, say("The name “%” is there twice", n), say("Write it once")); else if (flow.vars.length < MAX.list) flow.vars.push(o); continue; }
-    if (h === "when") { if (flow.sub) { bad(l.n, say("A sub-shortcut has no triggers"), say("Leave it out")); continue; } const w = l.rest[0] || { k: "" }, k = oneOf(l, w.k, Cat.when, "trigger"); if (!k) continue; if (flow.when.length >= MAX.list) { bad(l.n, say("Too many triggers"), say("At most %", MAX.list)); continue; } for (const m of String(Cat.when[k].h || "").matchAll(/\{(\w+)\}/g)) known.add(m[1]); flow.when.push(fill(l, l.rest.slice(1), base(Cat.when, "t", k), fieldsOf(Cat.when, k), k)); continue; }
+    if (h === "when") { if (flow.sub) { bad(l.n, say("A sub-shortcut has no triggers"), say("Leave it out")); continue; } const w = l.rest[0] || { k: "" }, k = oneOf(l, w.k, Cat.when, "trigger"); if (!k) continue; if (flow.when.length >= MAX.list) { bad(l.n, say("Too many triggers"), say("At most %", MAX.list)); continue; } for (const m of String(Cat.when[k].h || "").matchAll(/\{(\w+)\}/g)) known.add(m[1]); for (const x of Cat.given(k)) known.add(x); flow.when.push(fill(l, l.rest.slice(1), base(Cat.when, "t", k), fieldsOf(Cat.when, k), k)); mark(flow.when[flow.when.length - 1], l.n); continue; }
     if (h === "only") { if (flow.sub) { bad(l.n, say("A sub-shortcut has no triggers"), say("Use the step %", "if")); continue; } const c = cond(l, l.rest, null) || {}; if (c.o) flow.only.push(c.o); const n = flow.only.length, any = further(flow.only, c.any); if (any) flow.any = true; if (n > 1 && flow.any) bad(l.n, say("“and” and “or” can't be mixed here"), say("Use only one of them, or a formula: %", 'expr e="a > 1 and (b < 2 or c = 3)"')); continue; }
     if (h === "do") { if (doneDo.has(flow)) bad(l.n, say("There are two “do” blocks"), say("Put all steps into one")); doneDo.add(flow); block(flow.steps, 1, l); whole = true; continue; }
     // after the last block an AI often says something more. Only a line that looks like the language is a mistake
@@ -202,15 +207,13 @@ function read(text, env = {}) {
     const step = own(Cat.steps, h); bad(l.n, step ? say("Steps stand between “do” and “end”") : say("“%” isn't known here", (h || l.s).slice(0, 40)), step ? say("Is there an “end” too early?") : near ? say("Did you mean %?", near) : say("Use one of: %", "shortcut, var, when, only, do, sub, screen, part")); if (step && Cat.steps[h].blocks) block([], 1, l);
   }
   for (const f of flows) { if (!doneDo.has(f) && !errors.length) bad(f["\u0000n"], say("“%” has no steps", f.name), say("Write “do”, the steps, and “end”")); delete f["\u0000n"]; }
-  for (const { n, o, k, kind, v } of refs) { const low = v.toLowerCase(), mine = kind === "flow" ? flows : kind === "screen" ? screens : [], has = mine.find((x) => x.name.toLowerCase() === low) || (env[kind] || []).find((x) => (x.name || "").toLowerCase() === low); if (has) o[k === "run" ? "flow" : k] = has.id; else note(n, kind === "flow" ? say("The shortcut “%” isn't there. Choose one afterwards.", v) : kind === "screen" ? say("The screen “%” isn't there. Choose one afterwards.", v) : say("The place “%” isn't there. Choose one afterwards.", v)); if (k === "run") delete o.run; }
-  const lone = new Set(); for (const [n, t] of seen) { for (const m of t.matchAll(/\{([A-Za-z_]\w*)\}/g)) if (env.values && !known.has(m[1]) && !m[1].startsWith("trigger_") && !lone.has(m[1])) { lone.add(m[1]); note(n, say("Nothing sets the value %. Is its name right?", `{${m[1]}}`)); } if (env.formula && t.includes("{=")) { const w = env.formula(t); if (w) bad(n, say("The formula isn't right"), say("%", String(w).slice(0, 200))); } }
+  for (const { n, o, k, kind, v } of refs) { const low = v.toLowerCase(), mine = kind === "flow" ? flows : kind === "screen" ? screens : [], has = mine.find((x) => x.name.toLowerCase() === low) || (env[kind] || []).find((x) => (x.name || "").toLowerCase() === low); if (has) o[k === "run" ? "flow" : k] = has.id; else if (env.blind) { o[k === "run" ? "flow" : k] = "?" + v; note(n, say("The phone needs a % called “%”", kind === "flow" ? "shortcut" : kind, v)); } else note(n, kind === "flow" ? say("The shortcut “%” isn't there. Choose one afterwards.", v) : kind === "screen" ? say("The screen “%” isn't there. Choose one afterwards.", v) : say("The place “%” isn't there. Choose one afterwards.", v)); if (k === "run") delete o.run; }
+  const lone = new Set(); for (const [n, t] of seen) { for (const m of t.matchAll(/\{([A-Za-z_]\w*)\}/g)) if (env.values && !known.has(m[1]) && !lone.has(m[1])) { lone.add(m[1]); note(n, say("Nothing sets the value %. Is its name right?", `{${m[1]}}`)); } if (env.formula && t.includes("{=")) { const w = env.formula(t); if (w) bad(n, say("The formula isn't right"), say("%", String(w).slice(0, 200))); } }
   errors.sort((a, b) => a.line - b.line); return done();
 }
 const example = ([k, kind, , m = {}]) => (kind === "bool" ? k : `${k}=${kind === "pick" ? Object.keys(m.o).filter(Boolean)[0] : ["num", "dec", "range"].includes(kind) ? m.d ?? m.min ?? 1 : kind === "color" ? "#1971C2" : kind === "days" ? "mon,tue" : kind === "time" ? '"07:30"' : '"…"'}`);
 /** a sentence of read() with its values; t translates */
 const tell = (m, t) => { let i = 1; return (t ? t(m[0]) : m[0]).replace(/%/g, () => String(m[i++] ?? "")); };
-/** the mistakes as a text to give back to the AI: always in English, with the line itself */
-const forAi = (r) => `The app Moonbase Shortcuts couldn't read this. Please correct it and send the whole text again, beginning with "${HEAD} ${VERSION}", in one code block.\n\n` + r.errors.map((e) => `Line ${e.line}: ${e.src}\n  Wrong: ${tell(e.msg)}\n  Right: ${tell(e.fix)}`).join("\n") + "\n";
 
 // ---------- the guide for an AI ----------
 // Made when the app opens, before the lists are translated: keys and explanations are always English.
@@ -224,9 +227,9 @@ const PLAIN = (() => {
   const HIDE = new Set(["conds", "rules", "buttons", "plugif", "plugdo", "nfc", "pcflow", "hidden", "pic", "voice"]), show = (f) => !HIDE.has(f[1]);
   /** "what=soon: mins" when a field only counts for some choices */
   const when = (e, f) => { const m = f[3]; if (!m || !m.show || f[2] === "Colour" && m.more) return ""; for (const p of e.f) if (p[1] === "pick" && p !== f) { const o = Object.keys(p[3].o), yes = o.filter((v) => { try { return m.show({ ...usual(e.f), [p[0]]: v }); } catch { return true; } }); if (yes.length && yes.length < o.length) return yes.length <= 4 ? ` if ${p[0]}=${yes.join("|")}` : ` if ${p[0]} isn't ${o.filter((x) => !yes.includes(x)).join("|")}`; } return ""; };
-  const everywhere = Cat.items.text.f.filter((f) => ["w", "color", "fx"].includes(f[0]) && f[1] !== "rules"), common = new Set(everywhere.map((f) => f[0])), hint = (h) => String(h || "").split(/(?<=[.!?])\s+/).filter((x) => /\{\w+\}|costs? money|at most|in this app's settings/i.test(x)).join(" ");
-  const line = (L, k) => { const e = L[k], f = e.f.filter((x) => show(x) && !(x[3] && x[3].look) && !(L === Cat.items && common.has(x[0]))), b = e.f.find((x) => x[1] === "buttons"), cs = e.f.some((x) => x[1] === "conds"), pick = e.f.some((x) => ["plugif", "plugdo", "nfc", "pcflow"].includes(x[1])), h = hint(e.h);
-    return `${k}: ${e.n.replace(/[?.]$/, "")}. ${[cs ? "CONDITION" : "", ...f.filter((x) => !(cs && x[0] === "any")).map((x) => type(x) + when(e, x))].filter(Boolean).join(", ")}${b ? `; up to ${b[3].max} button lines` : ""}${e.f.some((x) => x[1] === "rules") && L === Cat.steps ? "; rule lines" : ""}${e.f.some((x) => x[3] && x[3].look) ? "; LOOK" : ""}${e.blocks ? `; then steps${e.blocks.length > 1 ? ", else, steps" : ""}, end` : ""}${pick ? "; the user chooses the rest in the app" : ""}${h ? " // " + h : ""}`.replace(/\. (?=;|$|\/\/)/, " ").replace(/\. $/, "").trim(); };
+  const everywhere = Cat.items.text.f.filter((f) => ["w", "color", "fx"].includes(f[0]) && f[1] !== "rules"), common = new Set(everywhere.map((f) => f[0])), gives = (L, k) => (L === Cat.when && Cat.given(k).join() !== "trigger_on" ? ` // {${Cat.given(k).join("} {")}}` : ""), hint = (h) => String(h || "").split(/(?<=[.!?])\s+/).filter((x) => /\{\w+\}|costs? money|at most|in this app's settings/i.test(x)).join(" ");
+  const line = (L, k) => { const e = L[k], f = e.f.filter((x) => show(x) && !(x[3] && x[3].look) && !(L === Cat.items && common.has(x[0]))), b = e.f.find((x) => x[1] === "buttons"), cs = e.f.some((x) => x[1] === "conds"), pick = e.f.some((x) => ["plugif", "plugdo", "nfc", "pcflow"].includes(x[1])), h = L === Cat.when ? "" : hint(e.h);
+    return `${k}: ${e.n.replace(/[?.]$/, "")}. ${[cs ? "CONDITION" : "", ...f.filter((x) => !(cs && x[0] === "any")).map((x) => type(x) + when(e, x))].filter(Boolean).join(", ")}${b ? `; up to ${b[3].max} button lines` : ""}${e.f.some((x) => x[1] === "rules") && L === Cat.steps ? "; rule lines" : ""}${e.f.some((x) => x[3] && x[3].look) ? "; LOOK" : ""}${e.blocks ? `; then steps${e.blocks.length > 1 ? ", else, steps" : ""}, end` : ""}${pick ? "; the user chooses the rest in the app" : ""}${h ? " // " + h : ""}${gives(L, k)}`.replace(/\. (?=;|$|\/\/)/, " ").replace(/\. $/, "").trim(); };
   const lines = (L) => Object.keys(L).map((k) => line(L, k)).join("\n"), look = Cat.steps.popup.f.filter((x) => x[3] && x[3].look && show(x));
   const sample = (r) => { const f = JSON.parse(JSON.stringify(r)), full = (l, L, key) => (l || []).map((o) => { const n = { ...Cat.make(L, o[key] || "val", key), ...o }; if (L === Cat.steps) { Cat.calm(n); for (const [b] of L[n.k].blocks || []) n[b] = full(n[b], Cat.steps, "k"); if (n.conds) n.conds = full(n.conds, Cat.cond, "c"); } return n; }); const subs = (f.subs || []).map((x) => ({ ...x, sub: true, of: "main", steps: full(x.steps, Cat.steps, "k") })); return f.items ? { flows: subs, screens: [{ ...f, id: "main", ...Cat.CALMSCREEN, items: full(f.items, Cat.items, "k") }] } : { flows: [{ ...f, id: "main", when: full(f.when, Cat.when, "t").map((w) => ({ ...w, off: undefined })), only: full(f.only, Cat.cond, "c"), steps: full(f.steps, Cat.steps, "k") }, ...subs], screens: [] }; };
   const EXAMPLES = [READY.find((r) => r.name === "Battery is low"), READY.find((r) => r.name === "Are you OK?")].filter(Boolean).map(sample);
@@ -235,10 +238,17 @@ const PLAIN = (() => {
   return { when: lines(Cat.when), cond: lines(Cat.cond), steps: lines(Cat.steps), items: lines(Cat.items), every: everywhere.map((f) => type(f)).join(", "), rule: Cat.RULE.map((f) => type(f)).join(", "), look: look.map((f) => type(f)).join(", "), screen: SCREEN.filter(show).map((f) => type(f)).join(", "), lists: Object.entries(LISTS).map(([n, o]) => `${n}: ${Object.keys(o).filter(Boolean).join(" ")}`).join("\n"), examples: EXAMPLES.map((p) => write(p).trim()) };
 })();
 /** values: names of what the phone knows. Nothing of the user's is ever in it: no names, places, numbers or contents */
-function guide(values = []) {
+function guide(values = NAMES) {
   return `# How to write a shortcut for the Android app Moonbase Shortcuts
 
 You write automations as text. The user copies your text and pastes it into the app, which shows a preview and says what is wrong. Answer with ONE code block that holds the whole text, and a short explanation outside it, in the user's language. Texts the user will see are in their language too. Ask if something important is unclear.
+
+## Check it first, then hand it over
+The checker reads your text, names every mistake with its line, and plays it through step by step with made-up values, without doing anything real. Its report begins with "MOONBASE CHECK".
+1. If you can run code: save ${SITE}moonbase-check.js (if you can't download it, ask the user to attach it), put your text into a file and run: node moonbase-check.js shortcut.txt
+2. If you can use a web page: open ${SITE}shortcuts.html, put your text into the field and press Check. Nothing leaves the page.
+3. If you can do neither: go through your own text line by line with example values. For each line say to yourself what happens, which way each "if" goes and what the variables hold, and compare every kind and name with the lists below. Then tell the user plainly that it is NOT checked yet: they paste it into the app, tap "Copy the check for the AI" and paste that here.
+Read the report as if you were the user: is this what they asked for, in every branch? Correct it and check again until there are no mistakes. Lines like "# try battery=12 mood='bad'" in your text play it through once more with those values. Never say you checked it unless you have seen the report for exactly this text.
 
 ## Form
 - The first line is always: ${HEAD} ${VERSION}
@@ -268,6 +278,7 @@ screen "Name"                   a page of the user's own, followed by "part" lin
 name="" is a text, name=5 a number (the default), name=a|b one of these (the first is the default), name=# a colour, a name alone is a switch, VAR the name of a variable without braces. Leave out what stays at its default. Never invent kinds or names: if something isn't listed, the app can't do it.
 
 ## Triggers (when)
+After // are the values a trigger hands to the steps.
 ${PLAIN.when}
 
 ## Conditions (only, if, while, until)
@@ -296,7 +307,7 @@ ${[...new Set(values)].join(" ")}
 - Give or change insulin, Boost or Ease-off. Glucose values are for display and handy extras and can come late. Never offer a shortcut as a replacement for the alarms of the app Gluco, and give no advice on doses.
 - Know the user's accounts, passwords or keys. Never ask for them; put a note where the user has to fill something in.
 - Say openly if a step sends something out of the phone, costs money or deletes something.
-You can't try it out yourself. Don't claim it was tested.
+The checker works things out; nobody has tried it on the phone yet. Don't claim that it was.
 
 ## Examples
 ${PLAIN.examples.map((x) => "```\n" + x + "\n```").join("\n")}
@@ -304,6 +315,10 @@ ${PLAIN.examples.map((x) => "```\n" + x + "\n```").join("\n")}
 }
 /** does a text that somebody shares with the app hold a shortcut in this language? */
 const looksLike = (t) => new RegExp(`^[\\s\`*>]*${HEAD}\\s+v?\\d`, "im").test(String(t).slice(0, MAX.text));
-const API = { VERSION, HEAD, MAX, FLOW, SCREEN, write, read, guide, tell, forAi, looksLike, base, usual };
+return { VERSION, HEAD, MAX, SITE, NAMES, FLOW, SCREEN, write, read, guide, tell, looksLike, base, usual, fieldsOf, unwrap, Cat };
+}
+const mine = typeof module !== "undefined" ? require("./catalog.js") : root.Cat, API = build(mine);
+/** the same in English, for texts an AI reads, while the app speaks another language */
+let en = null; API.english = () => en || (en = build(mine.fresh()));
 if (typeof module !== "undefined") module.exports = API; else root.Lang = API;
 })(typeof window !== "undefined" ? window : globalThis);

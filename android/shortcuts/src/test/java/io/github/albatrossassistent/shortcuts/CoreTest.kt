@@ -23,6 +23,16 @@ class CoreTest {
         assertEquals("""{"text": "Ada", "n": {}}""", f("""{"text": "{name}", "n": {}}"""))
         assertEquals("5 $1 \\ x", f("{money}"))
     }
+    /** the checker for texts (assets/check.js) works these out itself: test/shortcuts-lang.js asks it the same questions */
+    @Test fun likeTheChecker() {
+        val j = JSONObject(java.io.File("../../test/shortcuts-check.json").readText()); val v = j.getJSONObject("values"); fun each(k: String) = j.getJSONArray(k).let { a -> (0 until a.length()).map { a.get(it) } }
+        val bad = ArrayList<String>()
+        for (x in each("texts")) { x as JSONArray; val got = try { Text.fill(x.getString(0)) { v.optString(it, null) } } catch (_: Problem) { null }; val want = if (x.isNull(1)) null else x.getString(1); if (got != want) bad += "${x.getString(0)}: $got, not $want" }
+        for (x in each("compares")) { x as JSONArray; if (Check.compare(x.getString(0), x.getString(1), x.getString(2)) != x.getBoolean(3)) bad += "$x" }
+        for (x in each("runs")) { x as JSONObject; val h = Fake(mapOf("sub" to JSONObject().put("id", "sub").put("steps", x.optJSONArray("sub") ?: JSONArray()))); val r = Run(JSONObject().put("name", "t").put("steps", x.getJSONArray("steps")), emptyMap(), h); r.go()
+            val want = x.getJSONObject("vars").let { o -> o.keys().asSequence().associateWith { o.getString(it) } }; if (r.vars.toMap() != want) bad += "${r.vars}, not $want" }
+        assertEquals("", bad.joinToString("\n"))
+    }
     @Test fun formulas() {
         for ((q, a) in listOf("1 + 2 * 3" to "7", "(1+2)*3" to "9", "2^3^2" to "512", "-3 + 5" to "2", "7 % 3" to "1", "0.1 + 0.2" to "0.3", "10 / 4" to "2.5",
             "battery * 2" to "84", "battery > 40 and name = 'ada'" to "true", "battery < 40 || !(1 = 2)" to "true", "battery > 50 ? 'full' : 'low'" to "low",

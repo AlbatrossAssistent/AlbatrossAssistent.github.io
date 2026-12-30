@@ -3,6 +3,8 @@
 // (items). Each entry: n name, g group, h a hint, f its fields, need what Android has to allow, s its line in the list.
 // A field: [key, kind, label, more]. Kotlin does the work (Core.kt, Phone.kt); test/shortcuts-app.js checks that both know the same.
 (function (root) {
+/** a catalog of its own: English, whatever language the app speaks */
+function fresh() {
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 let L = null;                                                                         // another language: { t(text), days(list), when, cond, steps }
 const days = (d) => { if (L) return L.days(d); const a = (d && d.length ? d : [0, 1, 2, 3, 4, 5, 6]).slice().sort(), k = a.join(""); return k === "0123456" ? "every day" : k === "12345" ? "on weekdays" : k === "06" ? "at the weekend" : a.map((x) => (x + 6) % 7).sort().map((x) => DAYS[(x + 1) % 7]).join(", "); };
@@ -285,6 +287,11 @@ for (const [k, e] of Object.entries(items)) if (k !== "space") { if (!e.f.some((
 const CALM = { round: 20, color: "#0A6FE0", move: "fade", shade: 30 }, CALMSCREEN = { anim: "fade", open: "fade", turn: "slide" };
 LOOKS.unshift(["Calm", { ...CALM }]);
 function calm(s) { if (!["popup", "ask"].includes(s.k) || (s.style && s.style !== "plain") || s.bg || s.pic) return s; const usual = make(steps, s.k, "k"); for (const [k, v] of Object.entries(CALM)) if (s[k] === undefined || s[k] === "" || s[k] === usual[k]) s[k] = v; return s; }
-const API = { RISK, RISKS, CALM, CALMSCREEN, calm, LOOKS, when, cond, steps, items, LOOK, RULE, ruleLine, NEED, OPS, KIND, STATES, isPc, DAYS, days, cut, make, needs, needsOf, walk, speak, q, secs };
+/** the values each trigger hands to the steps */
+const NONE = ["time", "every", "sun", "date", "boot", "shake"], GIVES = { battery: ["trigger_from", "trigger_to"], light: ["trigger_from", "trigger_to"], steps: ["trigger_from", "trigger_to"], photo: ["trigger_name", "trigger_folder", "trigger_what"], first: ["trigger_was", "trigger_now"], nfc: ["trigger_tag"], skiarea: ["trigger_name", "trigger_on"], call: ["trigger_name", "trigger_number", "trigger_on"], msg: ["trigger_name", "trigger_text", "trigger_group", "trigger_in", "trigger_number"], notif: ["trigger_title", "trigger_text", "trigger_app"], share: ["trigger_text"], link: ["trigger_text"], place: ["trigger_name", "trigger_on"], bt: ["trigger_name"], wifi: ["trigger_name"], calendar: ["trigger_title", "trigger_start", "trigger_place"], ski: ["trigger_runs", "trigger_lifts", "trigger_top", "trigger_drop"], var: ["trigger_value"], app: ["trigger_app", "trigger_on"], glucose: ["trigger_value", "trigger_arrow", "trigger_rate", "trigger_age"], music: ["trigger_title", "trigger_artist", "trigger_on"], state: ["trigger_on", "trigger_what"], alarm: ["trigger_on", "trigger_kind", "trigger_at"], value: ["trigger_value"], vol: ["trigger_from", "trigger_to"], heat: ["trigger_from", "trigger_to"], zone: ["trigger_zone"], notifgone: ["trigger_title", "trigger_text", "trigger_app"], loop: ["trigger_value", "trigger_bolus", "trigger_carbs"], voice: ["trigger_text"], wifinear: ["trigger_name", "trigger_on"], btnear: ["trigger_name", "trigger_on"] }, given = (t) => (GIVES[t] || (NONE.includes(t) ? [] : null)) || ["trigger_on"];
+const API = { fresh, given, RISK, RISKS, CALM, CALMSCREEN, calm, LOOKS, when, cond, steps, items, LOOK, RULE, ruleLine, NEED, OPS, KIND, STATES, isPc, DAYS, days, cut, make, needs, needsOf, walk, speak, q, secs };
+return API;
+}
+const API = fresh();
 if (typeof module !== "undefined") module.exports = API; else root.Cat = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -38,7 +38,7 @@ import kotlin.math.abs
 /** The pages in assets/, served under an address that never leaves the phone. They can't open anything else. */
 object Pages {
     const val HOST = "appassets.androidplatform.net"
-    private val FILES = setOf("index.html", "view.html", "app.css", "calm.css", "app.js", "ai.js", "map.js", "view.js", "catalog.js", "ready.js", "lang.js", "text.js", "de.js", "de-lines.js")
+    private val FILES = setOf("index.html", "view.html", "app.css", "calm.css", "app.js", "ai.js", "map.js", "view.js", "catalog.js", "ready.js", "lang.js", "check.js", "text.js", "de.js", "de-lines.js")
     fun client(c: Context) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
             if (r.url.host == HOST) return false

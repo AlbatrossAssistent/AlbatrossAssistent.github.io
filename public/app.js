@@ -8518,7 +8518,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
 const APP_VERSION = "2026-12-30.9";
 const WHATS_NEW = [
-  ["2026-12-30.9", ["Moonbase Shortcuts 1.12: write a shortcut with any AI. Copy the guide into a chat, say what you want, and bring the answer back. The app shows what it would do, what it needs and what it sends before anything is saved, and names mistakes so the AI can correct them"]],
+  ["2026-12-30.9", ["Moonbase Shortcuts 1.12: write a shortcut with any AI. Copy the guide into a chat, say what you want, and bring the answer back. The AI can check its text and play it through step by step first, with a small file or on a web page. The app shows what it would do, what it needs and what it sends before anything is saved"]],
   ["2026-12-30.8", ["Moonbase Ski 1.23: the lifts on the 3D map are bigger. Cabins, chairs, pylons and stations are easy to see close up and from far away, and zooming the map is smoother"]],
   ["2026-12-30.6", ["One button updates every Moonbase app on your Android phone: Settings → This phone → Update all. Moonbase itself comes last, and Android may ask you to confirm each app. Needs Moonbase 1.0.39 on the phone."]],
   ["2026-12-30.5", ["Moonbase Ski 1.22: skiing stays skiing. A run is only taken for a car, bus or train when there is strong, lasting evidence for it: a stop, then a real road, for a good while. Wind, weak GPS, flat slopes, roads close by and gondolas no longer count as a drive, and the live page no longer jumps back and forth. Tested with made-up tracks so far"]],
