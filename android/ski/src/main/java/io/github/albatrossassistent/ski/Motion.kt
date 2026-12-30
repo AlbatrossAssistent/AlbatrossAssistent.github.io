@@ -129,15 +129,16 @@ class Raw private constructor(private val c: Context, private val f: File, priva
         fun json(c: Context): JSONObject { val l = files(c); val s = c.getSystemService(SensorManager::class.java)
             return JSONObject().put("on", on(c)).put("bytes", l.sumOf { it.length() }).put("days", l.map { NAME.matchEntire(it.name)!!.groupValues[1] }.distinct().size).put("full", full(c)).put("note", note).put("accel", s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null).put("gyro", s.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) }
         fun clear(c: Context) { val live = if (Recorder.running) Days.active(c) else ""; files(c).forEach { if (live.isEmpty() || !it.name.startsWith(live)) it.delete() }; note = "" }
-        /** one zip: the readings and the tracks of those days, with what was corrected by hand */
-        fun export(c: Context, u: Uri) {
+        /** one zip: the readings and the tracks of those days, with what was corrected by hand. day: only this one, also without readings */
+        fun export(c: Context, u: Uri, day: String = "") {
             note = "Saving"; val a = c.applicationContext
             Thread { note = runCatching {
-                val l = files(a); if (l.isEmpty()) return@runCatching "Nothing is recorded yet"
+                val l = files(a).filter { day.isEmpty() || it.name.startsWith(day + "_") }; if (l.isEmpty() && day.isEmpty()) return@runCatching "Nothing is recorded yet"
                 ZipOutputStream((a.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException("the file can't be written")).buffered(1 shl 16)).use { z -> z.setLevel(Deflater.BEST_SPEED)
                     for (f in l) { z.putNextEntry(ZipEntry("motion/" + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
-                    for (d in l.map { NAME.matchEntire(it.name)!!.groupValues[1] }.distinct()) { val t = Days.track(a, d); if (t.exists()) { z.putNextEntry(ZipEntry("days/$d.trk")); t.inputStream().use { it.copyTo(z) }; z.closeEntry() } } }
-                "Saved" }.getOrElse { "It couldn't be saved: " + (it.message ?: "try again") } }.start()
+                    for (d in if (day.isEmpty()) l.map { NAME.matchEntire(it.name)!!.groupValues[1] }.distinct() else listOf(day)) { val t = Days.track(a, d); if (t.exists()) { z.putNextEntry(ZipEntry("days/$d.trk")); t.inputStream().use { it.copyTo(z) }; z.closeEntry() } } }
+                "Saved" }.getOrElse { "It couldn't be saved: " + (it.message ?: "try again") }
+                if (day.isNotEmpty()) { val said = note; note = ""; Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(a, if (said == "Saved") "Day saved" else said, android.widget.Toast.LENGTH_LONG).show() } } }.start()
         }
     }
 }

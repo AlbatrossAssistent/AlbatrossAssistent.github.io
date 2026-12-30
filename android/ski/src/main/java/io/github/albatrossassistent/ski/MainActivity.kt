@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION") runCatching { startActivityForResult(i, 7) }
     }
     @Deprecated("the plain Activity has nothing newer") override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (code == 7 && result == RESULT_OK) data?.data?.let { Backup.restore(this, it) } else if (code == 8) { if (result == RESULT_OK) data?.data?.let { Raw.export(this, it) } } else @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code == 7 && result == RESULT_OK) data?.data?.let { Backup.restore(this, it) } else if (code == 8) { if (result == RESULT_OK) data?.data?.let { Raw.export(this, it) } } else if (code == 9) { val d = Days.prefs(this).getString("dayOut", "") ?: ""; if (result == RESULT_OK && d.isNotEmpty()) data?.data?.let { Raw.export(this, it, d) } } else @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
     }
 
     private fun ready(what: String): Boolean {
@@ -214,6 +214,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun motion(): String = Raw.json(c).toString()
         @JavascriptInterface fun motionClear() = Raw.clear(c)
         @JavascriptInterface fun motionExport() { ui.post { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, "Moonbase Ski motion " + LocalDate.now() + ".zip"), 8) } } }
+        /** one day into a file the user keeps or sends: its track, and the readings of that day if there are any */
+        @JavascriptInterface fun dayExport(id: String) { if (!name(id) || !Days.track(c, id).exists()) return; Days.prefs(c).edit().putString("dayOut", id).apply()
+            ui.post { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, "Moonbase Ski day $id.zip"), 9) } } }
         @JavascriptInterface fun frontAllow(what: String) { ui.post { Front.settings(this@MainActivity, what) } }
         @JavascriptInterface fun frontTest() { ui.post { startActivity(Intent(this@MainActivity, FrontActivity::class.java).putExtra("test", true)) } }
         @JavascriptInterface fun testCheck() { Auto.check(c) }

@@ -247,6 +247,13 @@ function doing() {
   // the slope, once it is clear which one (ways.js)
   const on = U.live && U.live.d.on; if ((n.type === "run" || n.type === "move" && on && !on.off) && s.v > 1) return on ? (on.off ? "" : slopeSign(on)) + b(Ways.title(on, U.live.named)) : b("Skiing"); if (n.type === "rest") return `Break, ${mins(n.dur)}`; return s.v > 1.5 ? "Moving" : "Standing still";
 }
+/** is the car and bus detection at work, and what does it take this for? [on, text] */
+function detect() {
+  const s = U.st; if (s.brk) return [false, "Paused during the break"]; if (!s.gps) return [false, "Waiting: location is off"]; if (!s.t || Date.now() / 1000 - s.t > 20) return [false, "Waiting for GPS"]; if (!U.live || U.live.id !== s.id) return [false, "Starting"];
+  const n = Analyze.now(U.live.d), what = n.type === "car" ? "Car, bus or train right now. This doesn't count" : n.type === "lift" ? "You're on a lift" : n.type === "food" || n.type === "rest" || !(s.v > 1.5) ? "No car or bus right now" : "This counts as skiing";
+  return [true, what + (U.live.named ? "" : ". Less sure here: no map of this place yet")];
+}
+const detRow = () => { const [on, t] = detect(); return line("Car and bus detection", `<span id="det">${esc(t)}</span>`, `<div class="n" id="detOn">${on ? "Active" : "Waiting"}</div>`); };
 /** the main screen's numbers, the same as on the screen that comes up when the phone is taken out (Front.kt): top speed large, the others below each other */
 function board(s, avg, label, wait) { const n = (v) => (wait ? "–" : v);   // wait: the day is still being read
   const r = (k, v) => `<div class="row"><div>${k}</div><div class="n">${v}</div></div>`;
@@ -271,7 +278,7 @@ function skiHtml() {
   const s = U.st, x = U.live && U.live.id === s.id ? U.live : null, up = s.update || {};
   const today = x && x.d.D.n > 1 ? x : null, past = s.rec || today ? [] : (ask("days") || []).filter((d) => d.sum && d.sum.runs).sort((a, b) => (a.id < b.id ? 1 : -1));
   let h = `<header><div><span class="cap">${esc(date(new Date().toLocaleDateString("sv")).replace(",", "") + (s.rec ? s.brk ? ", break" : ", recording" : ""))}</span><h1>${esc(today && place1(today.areaName) || "Today")}</h1></div><button class="ic" data-a="set" aria-label="Settings">${IC.gear}</button></header>`;
-  if (s.rec) h += `<div class="now"><i class="dot ${s.brk ? "brk" : ""}"></i><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.brk ? 0 : s.v || 0)}</span> ${su()}</b></div>`;
+  if (s.rec) h += `<div class="now"><i class="dot ${s.brk ? "brk" : ""}"></i><span class="doing" id="doing">${doing()}</span><b><span id="v">${kmh(s.brk ? 0 : s.v || 0)}</span> ${su()}</b></div>` + detRow();
   if (s.rec || today) h += board(today ? today.d.stats : {}, today ? more(today).avg : 0, "Top speed", s.rec && !x) + (today ? lastSlopes(today) : "");
   else if (past.length) h += board(past[0].sum, past[0].sum.avg, "Top speed on " + date(past[0].id).replace(",", "")) + lastDays(past);
   else h += '<div class="note" style="margin-top:20px;padding:0 4px;font-size:17px">Start once and put the phone away. Speed, lifts, runs and restaurants are noted by themselves, also with the screen off.</div>';
@@ -328,7 +335,7 @@ function dayHtml() {
     + (x.d.D.n > 1 ? `<button class="go" data-a="replay">See it in 3D</button>` : "") + (x.named ? "" : `<div class="note">${U.st.online ? "No lifts are known around here." : "Lifts and restaurants get their names as soon as the phone is online."}</div>`)
     + dayRecords(x) + "<h2>Speed</h2>" + chart(x, "ch") + `<h2>Where the time went</h2><div class="box">${split(s)}</div>`
     + (lift.size ? `<h2>Lifts</h2>` + [...lift].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `<div class="row"><div><b>${esc(k)}</b><small>${o.n === 1 ? "1 ride" : o.n + " rides"}${o.w >= 45 ? ", waited " + mins(o.w) : ""}</small></div><div class="n">${mins(o.t)}</div></div>`).join("") : "")
-    + `<h2>The day</h2>` + (segRows(x).join("") || `<div class="note">No runs or lifts were found in this recording.</div>`) + "<h2 hidden></h2>"
+    + `<h2>The day</h2>` + (segRows(x).join("") || `<div class="note">No runs or lifts were found in this recording.</div>`) + "<h2 hidden></h2>" + (api.dayExport ? act1("Export this day", 'data-a="dayout"', false, "One file with the track. It shows where you were and when") : "")
     + (U.sure ? act1("Keep it", 'data-a="no"') + act1("Delete for good", 'data-a="delday"', true) : act1("Delete this day", 'data-a="sure"', true));
 }
 // ---------- Map ----------
@@ -665,6 +672,7 @@ function improveSheet() {
   ${m.accel && !m.gyro ? '<div class="note">This phone has no gyroscope, so turns can\'t be counted.</div>' : ""}
   ${m.full ? '<div class="note bad">There is no more room for it: 300 MB are kept, or the phone is nearly full. Export and delete it first.</div>' : ""}
   ${m.bytes ? "<h2 hidden></h2>" + act1("Export", 'data-a="motionout"', false, `${m.days === 1 ? "1 day" : m.days + " days"}, ${size(m.bytes)}. You choose where the file goes${m.note ? ". " + esc(m.note) : ""}`) + act1(U.delA === "motion" ? "Delete it for good?" : "Delete", 'data-a="motiondrop"', true, "Only the motion signal. Your days stay") : ""}
+  <div class="foot">The car and bus detection always runs while a day is recorded, also with this off. Today shows what it thinks. This switch only keeps the sensors' readings, to make it better.</div>
   <div class="foot">Telling skis from a car, and counting turns, was only tried with made-up signals. The real ones of a ski day show what has to change. They stay on this phone, also out of the backup, until you export or delete them. The exported file also has the tracks of those days, so it shows where you were and when. Give it only to someone who may know that.</div>`);
 }
 /** the page over the lock screen (Front.kt): what it needs, what is missing, and trying it out */
@@ -789,6 +797,7 @@ async function act(a) {
   else if (a === "noroute") { if (U.nav && U.nav.on && api.navStop) { api.navStop(); U.nav = null; } noRoute(); }
   else if (a === "navgo") { if (U.route) navGo(U.route); } else if (a === "navstop") { if (api.navStop) api.navStop(); U.nav = null; if (U.route) paintRoute(); }
   else if (a === "play") { if (play) stopPlay(); else startPlay(); }
+  else if (a === "dayout") api.dayExport(U.day.id);
   else if (a === "delday") { api.deleteDay(U.day.id); if (U.live && U.live.id === U.day.id) U.live = null; U.day = null; Fx.say("Day deleted"); go("log"); }
   else if (a === "backup") { Fx.say("Saving a backup"); api.backup(); } else if (a === "restore") { api.restore(); }
   else if (a === "check") { api.checkUpdate(); setTimeout(() => { tick(); redo("set"); }, 2500); } else if (a === "update") { api.update(); setTimeout(tick, 500); }
@@ -843,7 +852,7 @@ function tick() {
   if (U.sheet === "starts" && !$("#sheet").hidden && api.auto) { const k = api.auto(); if (k !== U.autoK) { U.autoK = k; redo("starts"); } }
   if (U.sheet === "pass" && !$("#sheet").hidden && api.nfc) { const n = api.nfc(); if (n !== U.nfc) { U.nfc = n === "on" ? api.nfcStart() : n; redo("pass"); } } // NFC switched in the phone's settings
   if (JSON.stringify(A) !== JSON.stringify(B)) { if (U.sheet === "set" && !$("#sheet").hidden) redo("set"); else if (U.view === "ski" && (U.fresh || U.told)) paint(); }
-  if (U.view === "ski" && s.rec) { const v = $("#v"), d = $("#doing"), n = kmh(!s.brk && Date.now() / 1000 - s.t < 8 ? s.v || 0 : 0); if (v && v.textContent !== String(n)) v.textContent = n; if (d) Morph.calm("doing", () => d.isConnected && Morph.lay(d, doing())); }
+  if (U.view === "ski" && s.rec) { const v = $("#v"), d = $("#doing"), n = kmh(!s.brk && Date.now() / 1000 - s.t < 8 ? s.v || 0 : 0); if (v && v.textContent !== String(n)) v.textContent = n; if (d) Morph.calm("doing", () => d.isConnected && Morph.lay(d, doing())); const e = $("#det"), o = $("#detOn"); if (e && o) { const [on, t] = detect(), w = on ? "Active" : "Waiting"; if (e.textContent !== t) e.textContent = t; if (o.textContent !== w) o.textContent = w; } }
   if (wantHere && s.lat && s.t * 1000 > wantHere - 120000) { wantHere = 0; if (map && U.view === "map" && !U.day) { me(); toMe(6000); } } else if (wantHere && Date.now() - wantHere > 60000) wantHere = 0;
   if (s.rec) live(); if (U.view === "map") { if (!U.day) me(); paintCard(); }
 }

@@ -8,10 +8,10 @@ const ID = "2026-12-28", OLD = "2026-12-20", shift = Date.now() / 1000 - 2650 - 
 const began = Date.now(), grown = () => all.slice(0, 2650 + Math.floor((Date.now() - began) / 1000)).map((l) => line(l, shift)).join("\n") + "\n";
 const NATIVE = `(() => {
   const prefs = {}, on = {}, size = ${JSON.stringify(all.join("\n").length)}; let n = 0;
-  const state = () => ({ rec: true, id: "${ID}", gps: true, t: Date.now() / 1000, v: 5 + (++n % 9), online: true, version: "1", note: "Note " + n, world: { lifts: { here: true, at: "2026-12-29", v: 3, busy: true, progress: n % 100 }, alps: { here: true }, rest: {} }, backup: { can: true, at: Date.now() / 1000, file: "backup " + n, note: "Backup " + n } });
+  const state = () => ({ rec: true, id: "${ID}", gps: true, t: Date.now() / 1000, v: 5 + (++n % 9), online: true, version: "1", brk: window.brk || null, note: "Note " + n, world: { lifts: { here: true, at: "2026-12-29", v: 3, busy: true, progress: n % 100 }, alps: { here: true }, rest: {} }, backup: { can: true, at: Date.now() / 1000, file: "backup " + n, note: "Backup " + n } });
   const F = { state: () => JSON.stringify(state()), pref: (k) => prefs[k] || "", setPref: (k, v) => { prefs[k] = v; }, areas: () => "[]", days: () => JSON.stringify([{ id: "${ID}", size, sum: null }, { id: "${OLD}", size, sum: null }]),
     sugar: () => JSON.stringify({ text: "120", unit: "mg/dL", age: 1, range: "ok", arrow: "" }), auto: () => JSON.stringify({ on: true, background: true, note: "Looked " + n }), voices: () => JSON.stringify({ ready: true, list: [] }), nfc: () => "off",
-    front: () => JSON.stringify({ on: true, notes: false, channel: true, full: false, over: false, missing: "notes", secure: true, dnd: true, maker: "xiaomi", testing: n % 2 > 0, last: { at: Date.now(), what: "Android refused " + n, ok: false, test: true } }), correct: (...a) => { (window.corrected = window.corrected || []).push(a); }, shortcuts: () => false };
+    front: () => JSON.stringify({ on: true, notes: false, channel: true, full: false, over: false, missing: "notes", secure: true, dnd: true, maker: "xiaomi", testing: n % 2 > 0, last: { at: Date.now(), what: "Android refused " + n, ok: false, test: true } }), correct: (...a) => { (window.corrected = window.corrected || []).push(a); }, dayExport: (id) => { window.dayOut = id; }, shortcuts: () => false };
   window.Ski = new Proxy(F, { get: (o, k) => o[k] || (() => "") });
 })();`;
 const server = () => http.createServer((q, r) => {
@@ -58,6 +58,10 @@ test("scrolling while the day is recorded: nothing jumps, nothing changes under 
     // each page keeps its own place
     await b.run(`document.querySelector("#view").scrollTop = 300; 0`); await sleep(400); await b.run(`document.querySelector('nav [data-v="log"]').click()`); await b.until(`document.querySelector('[data-day="${OLD}"]')`); assert.ok(await b.run(`document.querySelector("#view").scrollTop`) < 5);
     await b.run(`document.querySelector('nav [data-v="ski"]').click()`); assert.ok(Math.abs(await b.run(`document.querySelector("#view").scrollTop`) - 300) < 40, "back where it was");
+    // the car and bus detection says whether it is at work and what it takes this for
+    await b.until(`document.querySelector("#detOn")?.textContent === "Active"`); assert.match(await b.run(`document.querySelector("#det").textContent`), /skiing|lift|car/i);
+    await b.run("window.brk = { since: Date.now() / 1000 - 60, until: 0 }; 0"); await b.until(`document.querySelector("#detOn")?.textContent === "Waiting" && document.querySelector("#det").textContent === "Paused during the break"`);
+    await b.run("window.brk = null; 0"); await b.until(`document.querySelector("#detOn")?.textContent === "Active"`);
     // the sheets that change by themselves
     for (const [a, name] of [["set", "settings"], ["front", "lock screen"]]) {
       if (a === "front" && !(await b.run(`!!document.querySelector('#sheet [data-a="front"]')`))) continue; await b.run(`document.querySelector('${a === "set" ? "#view" : "#sheet"} [data-a="${a}"]').click()`); await sleep(400);
@@ -70,6 +74,7 @@ test("scrolling while the day is recorded: nothing jumps, nothing changes under 
     await b.run(`document.querySelector('#view [data-a="set"]')?.click(); 0`); await sleep(400); assert.equal(await pull(40), false, "a little is not enough"); assert.equal(await b.run(`document.querySelector("#sheet > div").style.transform`), ""); assert.equal(await pull(260), true, "pulled away");
     // corrected with the buttons of the row
     await b.run(`document.querySelector('nav [data-v="log"]').click(); document.querySelector('[data-day="${OLD}"]').click(); 0`); await b.until(`document.querySelector('#view [data-fix="s"]')`); await b.run(`document.querySelector('#view .fix [data-fix="s"]').click(); 0`); assert.equal((await b.run("window.corrected[0]")).at(-1), "s");
+    await b.run(`document.querySelector('#view [data-a="dayout"]').click(); 0`); assert.equal(await b.run("window.dayOut"), OLD);
     assert.deepEqual(b.errors, []);
   } finally { await b.close(); s.close(); }
 });
