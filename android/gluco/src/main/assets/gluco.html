@@ -7,6 +7,7 @@
 <!-- Albatross Gluco's screen (MainActivity.kt loads it with ?theme=light|dark; window.Gluco is the app). Look: calm.css. German: de.js. -->
 <link rel="stylesheet" href="tap.css">
 <link rel="stylesheet" href="calm.css">
+<link rel="stylesheet" href="guide.css">
 <script src="glumath.js"></script>
 <script src="tap.js"></script>
 <script src="struck.js"></script>
@@ -18,6 +19,8 @@
 <script src="jsqr.js"></script>
 <script src="ringscan.js"></script>
 <script src="updatescreen.js"></script>
+<script src="guide.js"></script>
+<script src="guides.js"></script>
 </head>
 <body>
 <header hidden>
@@ -25,6 +28,7 @@
 </header>
 <div id="bar"><div id="strip"></div><div id="nav" class="nb" hidden><button type="button" id="navBack"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button><b id="navT"></b><span></span></div></div>
 <main id="app"></main>
+<div id="guide"></div>
 <nav id="tabs" class="tabs"><button type="button" data-tab="today" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/></svg><span>Today</span></button><button type="button" data-tab="alarms" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4"/></svg><span>Alarms</span></button><button type="button" data-tab="phones" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg><span>Phones</span></button></nav>
 <script>
 if (new URLSearchParams(location.search).get("theme") === "light") document.documentElement.classList.add("light");
@@ -1252,12 +1256,12 @@ function standing() {
 // ---------- three tabs, and the pages behind their rows ----------
 const VIEW = { tab: "today", page: "", up: "", y: {} };
 function showView() {
-  if (VIEW.page && !document.querySelector(`section[data-page="${VIEW.page}"]`)) VIEW.page = VIEW.up = "";
-  document.body.dataset.view = VIEW.page ? "page" : VIEW.tab;
+  if (VIEW.page && !document.querySelector(`section[data-page="${VIEW.page}"]`) && !GUIDES.some((x) => x.name === VIEW.page)) VIEW.page = VIEW.up = "";
+  document.body.dataset.view = GUIDES.some((x) => x.name === VIEW.page) ? "guide" : VIEW.page ? "page" : VIEW.tab;
   for (const [t, id] of [["today", "#hero"], ["alarms", "#alarmsTab"], ["phones", "#phonesTab"]]) { const e = $(id); if (e) e.hidden = !!VIEW.page || VIEW.tab !== t; }
   document.querySelectorAll("section[data-page]").forEach((s) => (s.hidden = s.dataset.page !== VIEW.page));
   document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === VIEW.tab)));
-  $("#nav").hidden = !VIEW.page; $("#navT").textContent = I18N.t(VIEW.page);
+  $("#nav").hidden = !VIEW.page; $("#navT").textContent = I18N.t(VIEW.page); guideView();
 }
 function shown() {
   const sc = $("#smallChart .sc-scroll"); if (sc && sc.clientWidth) { if (sc.drawing) sc.scrollLeft = SM.atEnd ? sc.scrollWidth : sc.scrollWidth - SM.fromRight; else bindSmall(); }
@@ -1266,6 +1270,7 @@ function shown() {
 const place = (y) => { scrollTo(0, y || 0); shown(); };
 function go(tab) { if (!VIEW.page) VIEW.y[VIEW.tab] = scrollY; const same = VIEW.tab === tab && !VIEW.page; VIEW.tab = tab; VIEW.page = VIEW.up = ""; showView(); place(same ? 0 : VIEW.y[tab]); }
 function openPage(name) {
+  if (S.alarming && GUIDES.some((x) => x.name === name)) return;      // never a guide while an alarm rings
   if (!VIEW.page) VIEW.y[VIEW.tab] = scrollY; VIEW.up = VIEW.page && VIEW.page !== name ? VIEW.page : ""; VIEW.page = name; showView(); place(0);
   again(document.querySelector(`section[data-page="${VIEW.page}"]`), "came");
 }
@@ -1277,7 +1282,8 @@ window.goBack = () => {
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab], [data-open], [data-go], #navBack"); if (!b) return; if (b.id === "navBack") goBack(); else if (b.dataset.open) openPage(b.dataset.open); else go(b.dataset.tab || b.dataset.go); });
 function draw(what) {
-  read(); const r = S.rules || {}, lv = L(), p = S.perms || {}, rs = S.readings || [], up = S.update || {}, n = standing(), v = n.v;
+  read(); if (S.alarming) guideOver();
+  const r = S.rules || {}, lv = L(), p = S.perms || {}, rs = S.readings || [], up = S.update || {}, n = standing(), v = n.v;
   const missing = missingPerms(), hdr = !S.on ? '<span class="dot"></span>Off' : !S.listening ? '<span class="dot bad"></span>No access' : `<span class="dot${n.old || v == null ? "" : " ok"}"></span>Watching`;
   const hero = `<div id="hero" class="hero tab ${n.cls}"><div class="now">
       <div class="cap"><span class="age${n.mins >= 10 ? " late" : ""}">${n.old ? "No" + n.age.slice(2) : n.age || "–"}</span><span>${hdr}</span></div><h1>Glucose</h1>
@@ -1446,7 +1452,7 @@ function phones(p, lv, up, missing) {
     ${gh("THIS PHONE")}${g(open1("CamAPS", c.enabled ? "Reading" : "Off", "", c.enabled ? "" : warn), open1("Permissions", missing.length ? missing.length + " missing" : "All allowed", "", missing.length ? warn : ""), has("Pump and sensor") ? open1("Pump and sensor") : "", has("Meals and graph") ? open1("Meals and graph") : "", open1("Carbs from a photo", S.carbs?.on !== false ? "On" : "Off"))}
     ${gh("OTHER DEVICES")}${g(has("Two phones") ? open1("Two phones", c.companion ? "This is the spare" : pe.paired ? (pe.error ? "No answer" : "Connected") : "Not connected", "", pe.paired && pe.error ? warn : "") : "", open1("Your PC", lv.hook ? (lv.pcErr ? "No answer" : "Connected") : "Not connected", "", lv.pcErr ? warn : ""))}
     ${gh("DISPLAY")}${g(open1("Always-on display", p.aod && lv.aod !== false ? "On" : "Off"), open1("Lock screen and units", unit()), open1("Small sounds", FX.on ? "On" : "Off"))}
-    ${gh("GLUCO")}${g(open1("App and updates", up.latest ? "Update ready" : esc(up.current || "")), has("Advanced") ? open1("Advanced") : "")}</div>${pages.join("")}`;
+    ${gh("GLUCO")}${g(open1("Guides", "", "Short and animated, step by step"), open1("App and updates", up.latest ? "Update ready" : esc(up.current || "")), has("Advanced") ? open1("Advanced") : "")}</div>${guidesPage()}${pages.join("")}`;
 }
 let loadT = 0;
 // what belongs to the values at the top, each time they were drawn

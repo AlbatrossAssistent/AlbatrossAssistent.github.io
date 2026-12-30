@@ -262,3 +262,68 @@ for (const [lang, want] of [["en", ["not confirmed", "1.1 U seen", "stopped or l
     for (const w of want) assert.ok(text.includes(w), `${w} in: ${text.slice(0, 900)}`);
     assert.ok(!/maybe cancelled|not seen as given/.test(text));
   }, { first: ENTRIES, lang });
+
+// ---------- the animated guides (guides.js, played by guide.js) ----------
+const ASSETS = path.join(__dirname, "../android/gluco/src/main/assets"), JAVA = path.join(__dirname, "../android/gluco/src/main/java/io/github/albatrossassistent/gluco");
+test("the guide player is the same file as in Shortcuts", () => { for (const f of ["guide.js", "guide.css"]) assert.equal(fs.readFileSync(path.join(ASSETS, f), "utf8").replace(/\r/g, ""), fs.readFileSync(path.join(__dirname, "../android/shortcuts/src/main/assets", f), "utf8").replace(/\r/g, ""), f); });
+test("the photo guide says what the window over CamAPS says, in both languages", () => {
+  const src = ["CarbCard.kt", "CamapsScreen.kt"].map((f) => fs.readFileSync(path.join(JAVA, f), "utf8")).join("\n"), de = fs.readFileSync(path.join(ASSETS, "de.js"), "utf8"), g = fs.readFileSync(path.join(ASSETS, "guides.js"), "utf8");
+  for (const w of ["Carbs from photo", "Take photo", "Recognising the meal", "Estimate from the photo"]) { assert.ok(src.includes(`"${w}"`) && g.includes(`"${w}"`), w); const d = de.match(new RegExp(`"${w}": "([^"]+)"`))[1]; assert.ok(src.includes(`"${d}"`), d); }
+  assert.ok(src.includes("entered. Check it, then go on in CamAPS.")); assert.ok(src.includes("g of it"));
+});
+test("the alarm guide's times are those of the code", () => {
+  const k = fs.readFileSync(path.join(__dirname, "../android/glucose/src/io/github/albatrossassistent/app/Glucose.kt"), "utf8"), n = (x) => +k.match(new RegExp(`const val ${x} = (\\d+)`))[1];
+  assert.deepEqual(["DEF_URGENT", "DEF_UNDER", "DEF_UNDER_MIN", "DEF_HIGH", "DEF_HOLD", "DEF_NODATA", "DROP", "DROP_MIN", "URGENT_QUIET_MIN", "DEF_QUIET", "STALE_MIN"].map(n), [55, 70, 60, 250, 120, 120, 27, 30, 15, 60, 20]);
+  assert.match(k, /"fallQuietUntil", now \+ 30 \* MIN/); assert.match(fs.readFileSync(path.join(JAVA, "SpareValues.kt"), "utf8"), /STALE = 30 \* 60_000L/);
+});
+const STILL = () => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/reduced-motion/.test(q) ? { matches: true, addEventListener() {} } : m(q)); };
+const guideOpen = async (run, name) => { await run(() => { M.log = []; document.querySelector("[data-tab=phones]").click(); document.querySelector('#phonesTab [data-open="Guides"]').click(); }); await wait(60); await run((n) => document.querySelector(`section[data-page="Guides"] [data-open="${n}"]`).click(), name); await wait(60); };
+const guideFit = () => { const b = document.querySelector(".gu-stage").getBoundingClientRect(), out = [];
+  for (const e of document.querySelectorAll(".gu-in > :not(.gu-dot), .gu-in span:not(.gu-dot)")) { const r = e.getBoundingClientRect(); if (r.width && (r.bottom > b.bottom + 1 || r.top < b.top - 1 || r.right > b.right + 1)) out.push(e.textContent); }
+  const [k, n] = [...document.querySelectorAll(".gu-b")].map((x) => x.getBoundingClientRect()); if (Math.abs(k.top - n.top) > 1 || Math.abs(k.height - n.height) > 1) out.push("the buttons are not side by side"); if (n.bottom > innerHeight) out.push("the buttons are below the screen");
+  const c = document.elementFromPoint(n.x + n.width / 2, n.bottom - 4); if (!c || !c.closest(".gu-b")) out.push("something covers the buttons"); if (document.documentElement.scrollWidth > innerWidth) out.push("wider than the page"); if (document.querySelector(".gu-in .off")) out.push("something stays hidden"); return out; };
+const SHOTS = process.env.GUIDE_SHOTS;
+for (const o of [{ theme: "light", width: 372, height: 800 }, { theme: "dark", width: 372, height: 800, lang: "de-DE" }, { theme: "light", width: 320, height: 640, lang: "de-DE" }, { theme: "dark", width: 320, height: 640 }])
+  page(`every guide, step by step, without animations: ${o.lang ? "German" : "English"}, ${o.theme}, ${o.width} wide`, async ({ run, send }) => {
+    const names = await run(() => GUIDES.map((x) => x.name)); assert.equal(names.length, 5);
+    for (const [gi, name] of names.entries()) {
+      await guideOpen(run, name); const n = await run(() => document.querySelectorAll(".gu-bars i").length); assert.ok(n >= 3 && n <= 6, name);
+      for (let i = 0; i < n; i++) {
+        await wait(40); const s = await run(() => ({ say: document.querySelector(".gu-say").textContent, all: document.querySelector(".gu-in").textContent })), at = `${name} ${i + 1}`;
+        assert.deepEqual(await run(guideFit), [], at); assert.ok(s.say.length > 10 && s.say.length < 115, at + ": " + s.say.length);
+        if (/\d/.test(s.all.replace(/Android 16/, "")) ) assert.match(s.all, /Example|Beispiel/, at + " is marked as an example");
+        if (i === n - 1) assert.match(s.say, o.lang ? /gilt immer CamAPS oder die Pumpe/ : /always go by CamAPS or the pump/, at);
+        if (gi === 1 && i === 1) assert.match(s.all, o.lang ? /um mindestens 27 mg\/dL in den letzten 30 Minuten/ : /by 27 mg\/dL or more in the last 30 minutes/, "the numbers in the right place");
+        if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${o.lang ? "de" : "en"}-${o.theme}-${o.width}-${gi + 1}${i + 1}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+        await run(() => document.querySelector(".gu-foot .main").click());
+      }
+      await wait(60); assert.equal(await run(() => VIEW.page), "Guides", "Done goes back to the list");
+    }
+    assert.deepEqual(await run(() => [...I18N.miss]), []); assert.deepEqual(await run(() => M.log), [], "nothing was set");
+  }, { ...o, first: STILL });
+page("the guides play to their end with animations, without a word to the phone", async ({ run, until }) => {
+  await run(() => { window.CALLED = []; const g = window.Gluco; for (const f of ["peerWake", "peerScan", "careOn", "test", "preview", "set", "ask", "stop"]) { const was = g[f]; Object.defineProperty(g, f, { value: (...a) => { CALLED.push(f); return was && was(...a); }, configurable: true }); } });
+  for (const name of ["The alarms", "The spare phone"]) {
+    await guideOpen(run, name); const n = await run(() => document.querySelectorAll(".gu-bars i").length);
+    for (let i = 0; i < n; i++) { assert.ok(await until(() => !document.querySelector(".gu-again").classList.contains("off"), 9000), name + " " + (i + 1)); assert.deepEqual(await run(guideFit), []); if (i < n - 1) await run(() => document.querySelector(".gu-foot .main").click()); }
+    await run(() => goBack());
+  }
+  assert.deepEqual(await run(() => [...M.log, ...CALLED]), []);
+});
+page("the alarm guide says the levels this phone rings at", async ({ run }) => {
+  await run(() => { M.rules = { urgent: 60, under: 80, underMin: 30, high: 220, hold: 90, nodata: 120 }; M.more = { quiet: 120 }; paint(); }); await wait(100); await guideOpen(run, "The alarms");
+  const s = []; for (let i = 0; i < 5; i++) { await wait(40); s.push(await run(() => document.querySelector(".gu-in").textContent)); await run(() => document.querySelector(".gu-foot .main").click()); }
+  assert.match(s[0], /under 60.*At once.*under 80.*After 30 min/); assert.match(s[1], /over 220.*After 1 h 30 min.*27 mg\/dL or more in the last 30/); assert.match(s[4], /15 min.*2 h/);
+}, { first: STILL });
+for (const finger of [false, true]) page(`an alarm closes an open guide at once and stays in front, ${finger ? "also with a finger on the screen" : "nothing touched"}`, async ({ run, until }) => {
+  await guideOpen(run, "The alarms"); await run(() => { M.tones = 0; }); await wait(900); assert.equal(await run(() => M.tones), 0, "the guide is silent");
+  await run((f) => { M.finger = f; M.read(50); M.alarming = true; }, finger);
+  assert.ok(await until(() => { const b = document.querySelector("#stop"), r = b && b.getBoundingClientRect(); return !document.querySelector(".gu") && !VIEW.page && r && r.height > 40 && r.top >= 0 && r.bottom <= innerHeight && /50/.test(document.querySelector("#hero .val").innerText) && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }, 1600), "gone, with the value and Stop alarm in sight");
+  await run(() => openPage("The alarms")); await wait(100); assert.ok(await run(() => !document.querySelector(".gu")), "no guide opens while it rings");
+  await run(() => { M.finger = false; M.alarming = false; M.read(120); }); await wait(1300); assert.ok(await run(() => !document.querySelector(".gu") && !VIEW.page), "and it doesn't come back by itself");
+});
+page("a new value goes on under a guide, back closes it", async ({ run, until }) => {
+  await guideOpen(run, "The alarms"); await run(() => { window.WAS = document.querySelector(".gu-stage"); M.read(151); }); await wait(1300);
+  assert.ok(await run(() => WAS.isConnected && S.last === 151), "the guide isn't drawn again"); await run(() => { M.read(64); }); assert.ok(await until(() => /64/.test(document.querySelector("#strip").innerText), 1500), "the real low value stands above it");
+  assert.equal(await run(() => goBack() && VIEW.page), "Guides"); assert.ok(await run(() => !document.querySelector(".gu"))); assert.equal(await run(() => goBack() && VIEW.page + VIEW.tab), "phones");
+});

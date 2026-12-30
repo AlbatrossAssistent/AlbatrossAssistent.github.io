@@ -128,3 +128,6 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 @keyframes page-in { from { opacity: 0; transform: translateX(18px); } } @keyframes up { from { transform: translateY(40%); } } @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { section.came { animation: page-in .25s ease-out; } .sh.came { animation: up .25s ease-out; } .sh-back { animation: fade .25s ease-out; } #note { animation: fade .25s ease-out; } }
 @media (prefers-reduced-motion: reduce) { .stop { animation: none; } .sw i, .sw i::after, .arr { transition: none; } .spin, .busy:not(#note)::before { animation-duration: 3s; } }
+
+/* a guide (guide.css): it has the whole page, its buttons are not this page's .main */
+body[data-view="guide"] .tabs { display: none; } body[data-view="guide"] { padding-bottom: 24px; } #guide .main { width: auto; margin-top: 0; }
