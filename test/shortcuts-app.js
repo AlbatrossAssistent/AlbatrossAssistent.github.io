@@ -36,6 +36,8 @@ test("the guides: every file is served, and the shortcut the AI writes in one is
   for (const T of [(s) => s, (s) => DE[s]]) { let n = 0; const r = Lang.read(new Function("T", "return " + src)(T), { newId: () => "id" + n++ }); assert.deepEqual(r.errors, []); assert.equal(r.flows[0].when[0].level, 20); assert.equal(r.flows[0].steps[0].k, "say"); }
   assert.ok(asset("lang.js").includes("There is no step “%”"));
   for (const m of asset("guide.js").matchAll(/\bt\("([^"]+)"/g)) assert.ok(m[1] in DE, m[1]);
+  // what a sentence quotes is called the same in the app, in German too
+  for (const [, say] of asset("guides.js").matchAll(/say: T\("([^"]+)"\)/g)) for (const [, word] of say.matchAll(/“([^”]+)”/g)) { assert.ok(word in DE, word); assert.ok(DE[say].includes(`„${DE[word]}“`), `${DE[say]} | ${DE[word]}`); }
 });
 test("everything can be read in German too", () => {
   const DE = require(M + "assets/de.js"), L = require(M + "assets/de-lines.js"), need = new Set(), add = (s) => { s = String(s || "").trim(); if (/[A-Za-z]{2}/.test(s)) need.add(s); }, plain = (s) => s.replace(/\{[^}]*\}/g, "").match(/[A-Za-z]{3}/);

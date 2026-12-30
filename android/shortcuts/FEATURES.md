@@ -115,4 +115,4 @@ A pump value the other phone read more than 30 minutes ago comes from Gluco (fro
 - Reading text messages and the call log: Google Play Protect blocks apps from outside the store that ask for it. A message's notification works as a trigger instead.
 
 ## Guides
-Settings > "Guides" and "Write it with any AI" > "See how it works" open short animated guides (guide.js plays them, guides.js holds them). One sentence and one small scene a step, made-up things only, nothing runs. With "remove animations" each step shows how it ends. guide.js and guide.css know nothing about this app and are meant for every Moonbase app.
+Settings > "Guides" and "Write it with any AI" > "See how it works" open short animated guides (guide.js plays them, guides.js holds them). There are six: your first shortcut, triggers, conditions and repeats, pop-ups and full screens, calls and messages, and letting an AI write one. One sentence and one small scene a step, made-up things only, nothing runs. With "remove animations" each step shows how it ends. guide.js and guide.css know nothing about this app and are meant for every Moonbase app.
