@@ -230,3 +230,25 @@ page("button sounds are the struck ones, and never during an alarm", async ({ ru
   assert.equal(await run("typeof TUNES"), "undefined"); await run(show, "alarms", ""); await tap("#on + i"); assert.ok(await until(() => M.tones > 0, 1500), "a press is heard");
   await run(() => { M.alarming = true; paint(); M.tones = 0; note("x", "bad"); document.querySelector("[data-tab=phones]").click(); }); await wait(300); assert.equal(await run(() => M.tones), 0);
 });
+// spare phone care (Caretaker.kt)
+const careOf = (o) => ({ on: true, log: [], needs: "", way: "", silent: false, ...o });
+page("the care for the spare phone: its battery, what it needs, what was done, one switch", async ({ run }) => {
+  const text = () => run(() => { openPage("Two phones"); return document.querySelector('[data-page="Two phones"]').innerText.replace(/\s+/g, " "); });
+  const say = (c) => run((c) => { const n = Date.now(); if (c.report) c.report.at = n - 12e4; for (const x of [...c.log, ...(c.report?.log || [])]) x.at = n - x.at; M.more = { care: c }; paint(); }, c);
+  await say(careOf({ report: null })); assert.match(await text(), /Not known yet\. The spare phone needs Gluco 1\.10\.0/);
+  await say(careOf({ log: [{ at: 1e5, p: "address", d: "search", ok: -1 }], report: { level: 14, charging: false, needs: "reader", log: [{ at: 5e5, p: "listener", d: "restart", ok: 1 }, { at: 9e5, p: "zz", d: "zz", ok: 0 }] } }));
+  let x = await text(); for (const w of [/Not charging · 2 min ago ?14 %/, /Its screen reader is off/, /Not found at its address.*Looked for it on the Wi-Fi.*Didn’t help/, /Started listening again.*Works again/, /Something else/, /never an alarm/]) assert.match(x, w);
+  assert.equal(await run(() => document.querySelectorAll('[data-page="Two phones"] div.row.bad').length), 2, "low and needing someone stand out");
+  await say(careOf({ way: "offline", report: { level: 80, charging: true, needs: "", log: [] } })); x = await text(); assert.match(x, /This phone has no internet/); assert.match(x, /Nothing was needed yet/);
+  await run(() => { const f = Gluco; window.Gluco = new Proxy({}, { get: (_, p) => p === "careOn" ? (v) => { M.care = v; } : f[p] }); });
+  await say(careOf({ on: false, report: null })); assert.doesNotMatch(await text(), /WHAT THE CARE DID|What the care did/i);
+  await run(() => { M.cam = { companion: true, peer: { qr: "x", code: "1234", heardAt: Date.now() - 6e4 } }; }); await say(careOf({ own: { level: 9, charging: false }, needs: "locked" })); x = await text(); assert.match(x, /tells the main phone when it can’t/); assert.match(x, /9 %/); assert.match(x, /Unlock it once/);
+});
+page("the care in German", async ({ run }) => {
+  const miss = await run(() => { for (const cam of [{}, { companion: true, peer: { qr: "x", code: "1234", heardAt: Date.now() - 6e4 } }]) for (const way of ["none", "offline", "asleep"]) { M.cam = cam;
+    const log = Object.keys(CARE_WRONG).flatMap((p) => Object.keys(CARE_DID).concat("itself").map((d, i) => ({ at: Date.now(), p, d, ok: i % 3 - 1 }))), needs = Object.keys(CARE_NEED).join();
+    for (let i = 0; i < log.length; i += 12) { M.more = { care: { on: true, way, needs, log: log.slice(i, i + 12), own: { level: 9, charging: !i }, report: { at: Date.now(), level: 9, charging: !i, needs, log: [] } } }; paint(); } M.more = { care: { on: true, way, needs: "", log: [], own: {}, report: null } }; paint(); }
+    M.cam = {}; M.more = { care: { on: true, way: "", needs: "", log: [], report: { at: Date.now() - 12e4, level: 50, charging: false, needs: "", log: [] } } }; paint(); openPage("Two phones");
+    return [[...I18N.miss], document.querySelector('[data-page="Two phones"]').innerText.replace(/\s+/g, " ")]; });
+  assert.deepEqual(miss[0], []); assert.match(miss[1], /Lädt nicht · vor 2 min/);
+}, { lang: "de-DE" });

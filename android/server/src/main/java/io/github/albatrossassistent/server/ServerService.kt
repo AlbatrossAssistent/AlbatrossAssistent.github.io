@@ -39,6 +39,8 @@ class ServerService : Service() {
             val i = Intent(c, ServerService::class.java)
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
         }
+        /** set up here: it has its certificate */
+        fun ready(c: Context) = File(c.filesDir, "cert.pem").exists() && File(c.filesDir, "cert.key").exists()
         /** The Wi-Fi itself, not a VPN on top of it (Tailscale's network says "Wi-Fi" too) */
         private fun wifi(cm: ConnectivityManager) = cm.allNetworks.firstOrNull { n ->
             cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
@@ -64,6 +66,7 @@ class ServerService : Service() {
 
     val hub = Hub(::log)
     private var http: HttpServer? = null
+    val listening get() = http?.running == true
     private val jobs = Executors.newScheduledThreadPool(3)
     private var wake: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null

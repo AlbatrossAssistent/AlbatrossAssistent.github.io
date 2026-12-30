@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
     override fun onPause() { shown = false; finger = false; super.onPause() }
-    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); GlucoUpdate.check(this) { refresh() }; if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
+    override fun onResume() { super.onResume(); shown = true; touchedAt = System.currentTimeMillis(); io.github.albatrossassistent.app.UpdateNotice.visible(this); Glucose.resume(this); Caretaker.start(this); GlucoUpdate.check(this) { refresh() }; if (::web.isInitialized) web.evaluateJavascript("window.paintSoft?paintSoft():window.paint&&paint()", null) }
 
     // the update check has finished: the page shows the "update available" screen right away
     private fun refresh() { runOnUiThread { if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }
@@ -192,6 +192,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun peerForget() { CamapsPeer.forget(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err, "bad"); web.evaluateJavascript("paint()", null) } }
+        @JavascriptInterface fun careOn(on: Boolean) { Caretaker.set(c, on) }
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         // carbs from a photo (Carbs): on or off, and the Claude key for when the PC can't answer (empty removes it)
         @JavascriptInterface fun carbsOn(on: Boolean) { Carbs.setOn(c, on) }

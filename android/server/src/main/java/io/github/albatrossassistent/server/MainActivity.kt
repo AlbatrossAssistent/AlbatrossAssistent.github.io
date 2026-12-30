@@ -116,6 +116,23 @@ class MainActivity : Activity() {
     private fun mb(b: Long) = if (b < 1_000_000) "${b / 1000} KB" else String.format("%.1f MB", b / 1e6)
 }
 
+/**
+ * Gluco's spare phone care asks: does the server run? With "start" it is started, unless it was switched off or never set up here.
+ * Answers 1 runs, 2 not wanted, 3 starting, 4 Android didn't allow it, 5 doesn't run.
+ */
+class CareReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val s = ServerService.instance
+        val r = when {
+            !ServerService.prefs(c).getBoolean("on", true) || !ServerService.ready(c) -> 2
+            s?.listening == true -> 1
+            !i.getBooleanExtra("start", false) -> 5
+            else -> try { if (s != null) Thread { s.listen() }.start() else ServerService.start(c); 3 } catch (_: RuntimeException) { 4 }
+        }
+        if (isOrderedBroadcast) resultCode = r
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { ServerService.start(c) }
 }

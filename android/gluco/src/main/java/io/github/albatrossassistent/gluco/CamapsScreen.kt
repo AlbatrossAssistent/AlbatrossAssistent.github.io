@@ -116,6 +116,7 @@ class CamapsScreen : AccessibilityService() {
     private var peerServer: CamapsPeer.Server? = null
     private fun peerListen() {
         val on = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)
+        if (on && peerServer == null) Caretaker.stopFallback()
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
@@ -141,7 +142,7 @@ class CamapsScreen : AccessibilityService() {
         if (!on) { peerServer?.stop(); peerServer = null }
     }
     private val peerCheck = object : Runnable {
-        override fun run() { try { peerListen(); adbKeep() } catch (_: RuntimeException) {} finally { handler.postDelayed(this, 10_000L) } }
+        override fun run() { try { peerListen(); adbKeep(); Caretaker.nudge(this@CamapsScreen) } catch (_: RuntimeException) {} finally { handler.postDelayed(this, 10_000L) } }
     }
     // wireless debugging switched on from the other phone comes back by itself after Wi-Fi reconnected (Android turns it off then)
     private var adbKeptAt = 0L
@@ -798,7 +799,7 @@ class CamapsScreen : AccessibilityService() {
         fun trips(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("trips", on).apply()
         fun blackout(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("blackout", on).apply()
         fun signal(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("signal", on).apply()
-        fun companion(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("companion", on).apply()
+        fun companion(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("companion", on).apply().also { Caretaker.start(c) }
         private const val NOTICES = "camaps_notification_fields"
         private const val DAY = 86_400_000L
         fun observeNotification(c: Context, pkg: String, postedAt: Long, rows: () -> List<String>): Map<String, Double> {
@@ -829,6 +830,15 @@ class CamapsScreen : AccessibilityService() {
         /** Quick setup: "started", "locked" (the screen is off or locked) or "off" (the screen reader isn't on) */
         fun setup(): String { val s = instance ?: return "off"; var r = "off"; val l = java.util.concurrent.CountDownLatch(1)
             s.handler.post { r = try { s.setupStart() } catch (_: RuntimeException) { "off" }; l.countDown() }; l.await(2, java.util.concurrent.TimeUnit.SECONDS); return r }
+        // ---- for Caretaker (the spare phone) ----
+        val running get() = instance != null
+        fun listening() = instance?.peerServer?.alive == true
+        fun listenAgain() { instance?.let { s -> s.handler.post { s.peerServer?.stop(); s.peerServer = null; s.peerListen() } } }
+        fun locked(c: Context) = c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+        /** someone uses the phone (or did within 3 minutes), or CamAPS is being read right now */
+        fun inUse(): Boolean = instance?.let { s -> s.tripping || s.charting || s.cycling || s.setupActive() || SystemClock.elapsedRealtime() - s.otherAt < 3 * 60_000L ||
+            System.currentTimeMillis() - MainActivity.touchedAt < 2 * 60_000L } ?: true
+        fun openAgain() { instance?.let { s -> s.log("CamAPS wasn't read for a while: opening it"); s.wake() } }
         fun setupRunning(): Boolean = instance?.setupActive() == true
         @Volatile private var armedUntil = 0L
         @Volatile private var generation = 0

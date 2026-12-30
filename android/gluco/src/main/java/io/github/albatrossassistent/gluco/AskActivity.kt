@@ -41,5 +41,8 @@ class AskActivity : Activity() {
 
 // after a restart: keep ringing, keep the lock-screen value, keep watching for missing readings
 class BootReceiver : android.content.BroadcastReceiver() {
-    override fun onReceive(c: android.content.Context, i: Intent) { io.github.albatrossassistent.app.Glucose.resume(c) }
+    override fun onReceive(c: android.content.Context, i: Intent) {
+        io.github.albatrossassistent.app.Glucose.resume(c)
+        Caretaker.start(c, restarted = true)
+    }
 }

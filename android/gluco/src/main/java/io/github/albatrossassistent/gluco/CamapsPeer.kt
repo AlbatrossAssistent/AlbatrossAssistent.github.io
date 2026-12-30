@@ -106,6 +106,8 @@ internal object CamapsPeer {
     class Server(private val c: Context, private val onSignal: (String) -> String?) {
         @Volatile private var running = false
         private var socket: ServerSocket? = null
+        /** false once the listening ended by itself (another app had the port, Android closed it): Caretaker starts it again */
+        val alive get() = running
         private val once = Once()
         fun start() {
             if (running) return
@@ -147,7 +149,7 @@ internal object CamapsPeer {
             // "wake" is answered with what the spare phone could do: "ok opened" or "ok locked"
             // "chart": the spare phone's readings of CamAPS's graph, sealed with the same key (they are health data)
             val reply = if (state == "addrs") "ok " + (addrs() + listOfNotNull(outside(c))).joinToString(",")
-                else if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).toString())
+                else if (state == "chart") "ok " + seal(code(c), used, CamapsWide.export(c).put("phone", Caretaker.report(c)).toString())
                 // "notes": the notifications and CamAPS's message box here (SpareNotes), sealed: they can say private things
                 else if (state == "notes") "ok " + seal(code(c), used, onSignal("notes") ?: "[]")
                 // "pic:<id>": a picture of one of them (JPEG, base64; empty: none), sealed as well
@@ -189,6 +191,7 @@ internal object CamapsPeer {
         val err = try { sendNow(c, "hello"); null } catch (e: Exception) { e.message ?: "No answer" }
         if (err != null) { if (old == null) p(c).edit().remove("spare").apply() else p(c).edit().putString("spare", old).apply(); return "The spare phone didn't accept it: $err" }
         p(c).edit().remove("pending").remove("error").apply()
+        Caretaker.start(c)
         learn(c)
         return null
     }
@@ -247,7 +250,8 @@ internal object CamapsPeer {
             others(c, ip).map { a -> Pair<() -> Socket, String>({ Socket() }, a) }).sortedBy { if (it.second == last) 0 else 1 }
         val sock = tries.firstNotNullOfOrNull { (make, a) ->
             val s = make()
-            try { s.connect(InetSocketAddress(a, port.toInt()), 2500); if (a != last) p(c).edit().putString("lastAddr", a).apply(); s }
+            try { s.connect(InetSocketAddress(a, port.toInt()), 2500); if (a != last) p(c).edit().putString("lastAddr", a).apply()
+                if (!atHome(c, ip) && a != p(c).getString("farAddr", "")) p(c).edit().putString("farAddr", a).apply(); s }
             catch (_: java.io.IOException) { try { s.close() } catch (_: Exception) {}; null }
         } ?: throw IllegalStateException("can't reach it at ${(listOf(ip) + others(c, ip)).joinToString(" or ")} (this phone: ${ip(c) ?: "not on Wi-Fi"}${tailscale()?.let { ", Tailscale $it" } ?: ""}). Both phones must be on the same Wi-Fi, or both on Tailscale")
         sock.use { s ->
@@ -264,6 +268,40 @@ internal object CamapsPeer {
     /** for the page: is the spare phone answering, and when did its values come */
     fun stamp(c: Context) = p(c).getString("error", "") + "/" + p(c).getLong("dataAt", 0)
     fun failed(c: Context, e: Exception) = p(c).edit().putString("error", e.message ?: e.javaClass.simpleName).apply()
+
+    // ---- for Caretaker ----
+    fun onWifi(c: Context) = wifi(c) != null
+    fun vpn(c: Context): Boolean { val cm = c.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION") return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } }
+    fun heardAt(c: Context) = p(c).getLong("heardAt", 0)
+    fun sentAt(c: Context) = p(c).getLong("sentAt", 0)
+    private fun atHome(c: Context, home: String) = wifi(c) != null && ip(c)?.substringBeforeLast('.') == home.substringBeforeLast('.')
+    /** the spare phone has a new address on this Wi-Fi: look for it with the same code */
+    fun find(c: Context): Boolean = spare(c)?.let { (_, _, id, code) -> search(c, code, id) == null } ?: false
+    /**
+     * Which way this phone has to the spare phone right now: "home" (same Wi-Fi), "tailscale" (on both), "outside" (an address
+     * that has answered away from home before). None of these, so its silence means nothing: "none" (away from home), "offline"
+     * (no internet here) or "asleep" (Android keeps this phone's apps off the network).
+     */
+    fun way(c: Context): String {
+        val pm = c.getSystemService(android.os.PowerManager::class.java)
+        if (pm.isDeviceIdleMode && !pm.isIgnoringBatteryOptimizations(c.packageName)) return "asleep"
+        val home = spare(c)?.get(0) ?: return "none"
+        if (atHome(c, home)) return "home"
+        val cm = c.getSystemService(ConnectivityManager::class.java); val net = cm.activeNetwork
+        if (net == null || cm.getNetworkCapabilities(net)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true) return "offline"
+        if (cm.isActiveNetworkMetered && cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED) return "asleep"
+        if (tailscale() != null && others(c, home).any(::tailnet)) return "tailscale"
+        val far = p(c).getString("farAddr", "")!!
+        val v6 = cm.getLinkProperties(net)?.linkAddresses?.any { it.address is java.net.Inet6Address && !it.address.isLinkLocalAddress } == true
+        val usable = when {
+            far.isEmpty() || tailnet(far) -> false
+            Regex("^(\\d{1,3}\\.){3}\\d{1,3}$").matches(far) -> vpn(c)       // a home address: only over a VPN into the home
+            far.contains(':') -> v6
+            else -> true
+        }
+        return if (usable) "outside" else "none"
+    }
 
     private fun seal(code: String, id: String, text: String): String {
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -283,6 +321,7 @@ internal object CamapsPeer {
         val j = JSONObject(open(code, id, sendNow(c, "chart")))
         // an older Gluco on the spare phone sends no "values": the page then says it needs the update
         p(c).edit().putLong("dataAt", System.currentTimeMillis()).putBoolean("dataValues", j.has("values")).apply()
+        runCatching { Caretaker.heard(c, j.optJSONObject("phone")) }
         val values = SpareValues.import(c, j.optJSONObject("values"))
         return CamapsWide.import(c, j) || values
     }
