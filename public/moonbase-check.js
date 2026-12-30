@@ -885,7 +885,7 @@ function player(r, at, note) {
         case "days": return [!(c.days || []).length || c.days.includes(w.now.getDay()), "it is " + DAYS[w.now.getDay()]];
         case "place": { const p = X.place(c.place), here = own(w.v, "place") || (w.t && w.t.t === "place") ? w.live("place").toLowerCase() === p.toLowerCase() : true; return [here === ((c.on || "at") === "at"), here ? "at " + p : "not at " + p]; }
         case "holiday": { const h = !!w.live("holiday"); return [h === yes, h ? "a holiday" : "no holiday"]; }
-        case "state": { const v = w.live(c.s) ?? "", m = val(c, "mins", 0), f = num(w.live(c.s + "_for") ?? "") ?? 0; return [v.trim() !== "" && truth(v) === ((c.on || "on") === "on") && (m <= 0 || f >= m), `${c.s} is ${v === "" ? "unknown" : v}` + (m > 0 ? ` for ${f} min` : "")]; }
+        case "state": { const v = w.live(c.s) ?? "", m = val(c, "mins", 0), f = m > 0 ? num(w.live(c.s + "_for") ?? "") ?? 0 : 0; return [v.trim() !== "" && truth(v) === ((c.on || "on") === "on") && (m <= 0 || f >= m), `${c.s} is ${v === "" ? "unknown" : v}` + (m > 0 ? ` for ${f} min` : "")]; }
         case "range": { const v = num(F(c.a)), lo = num(F(c.from)), hi = num(F(c.to)); return [v !== null && (v >= (lo ?? -Infinity) && v <= (hi ?? Infinity)) === ((c.on || "in") === "in"), got(c.a)]; }
         case "app": { const x = (c.is || "installed") === "installed" || w.live("app_name") === c.app; return [x === yes, `${X.app(c.app)}: ${x ? "yes" : "no"}`]; }
         case "flow": { const x = c.is === "on"; return [x === yes, `${X.flow(c.flow)} is ${x ? "on" : "not running"}`]; }
