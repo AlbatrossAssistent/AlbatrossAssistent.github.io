@@ -16,10 +16,10 @@ const lively = (r, g) => (g < 0 ? r > 3.5 : r > 1.6 && g > 30), calm = (r, g) =>
 /** motion: Map(second -> [second, rough, tilt or -1, the turns]), every two seconds */
 function moved(motion, a, b) { let r = 0, g = 0, n = 0; if (motion && motion.size) for (let k = Math.floor(a / 2) * 2; k <= b; k += 2) { const m = motion.get(k); if (m) { r += m[1]; g += m[2]; n++; } } return !n ? 0 : lively(r / n, g / n) ? -1 : calm(r / n, g / n) ? 1 : 0; }
 function make(near, motion) {
-  const T = [], X = [], Y = [], HB = [], HA = [], V = [], ACC = [], W = [], S = [], LA = [], LO = []; const M = [];          // one entry per sample
+  const T = [], X = [], Y = [], HB = [], HA = [], V = [], ACC = [], W = [], S = [], LA = [], LO = [], S0 = [], S1 = []; const M = [];          // one entry per sample
   let bin = null, last = null, kx = 0, la0 = 0, lo0 = 0, head = NaN, e = null;
   function close() {
-    const b = bin; bin = null; if (!b || !b.n) return; const k = T.length, x = b.x / b.n, y = b.y / b.n;
+    const b = bin; bin = null; if (!b || !b.n) return; const k = T.length, x = b.x / b.n, y = b.y / b.n; S0.push(b.s0); S1.push(b.s1);
     T.push(b.t / b.n); X.push(x); Y.push(y); HB.push(b.nb === b.n ? b.hb / b.nb : NaN); HA.push(b.na ? b.ha / b.na : NaN); V.push(b.nv ? b.v / b.nv : 0); ACC.push(b.acc / b.n); W.push(b.swing - Math.abs(b.turn));
     LA.push(b.la / b.n); LO.push(b.lo / b.n); S.push(k ? S[k - 1] + (T[k] - T[k - 1] > 15 ? 0 : Math.hypot(x - X[k - 1], y - Y[k - 1])) : 0); e = null;
   }
@@ -27,8 +27,8 @@ function make(near, motion) {
   function add(f) {
     if (!(f.acc <= 40)) return; if (!kx) { la0 = f.lat; lo0 = f.lon; kx = KY * Math.cos(la0 * Math.PI / 180); }
     const x = (f.lon - lo0) * kx, y = (f.lat - la0) * KY, dt = last ? f.t - last.t : 0, d = last ? Math.hypot(x - last.x, y - last.y) : 0;
-    if (bin && f.t - bin.from >= STEP) close(); if (!bin) bin = { from: f.t, n: 0, t: 0, x: 0, y: 0, la: 0, lo: 0, hb: 0, nb: 0, ha: 0, na: 0, v: 0, nv: 0, acc: 0, swing: 0, turn: 0 };
-    const v = f.v >= 0 && f.v < 60 ? f.v : dt > 0 && dt < 20 && d / dt < 60 ? d / dt : NaN, b = bin;
+    if (bin && f.t - bin.from >= STEP) close(); if (!bin) bin = { from: f.t, n: 0, t: 0, x: 0, y: 0, la: 0, lo: 0, hb: 0, nb: 0, ha: 0, na: 0, v: 0, nv: 0, acc: 0, swing: 0, turn: 0, s0: 0, s1: 0 };
+    const v = f.v >= 0 && f.v < 60 ? f.v : dt > 0 && dt < 20 && d / dt < 60 ? d / dt : NaN, b = bin; if (v < .5) { b.s0 = b.s0 || f.t; b.s1 = f.t; }
     b.n++; b.t += f.t; b.x += x; b.y += y; b.la += f.lat; b.lo += f.lon; b.acc += f.acc; if (isFinite(f.baro)) { b.hb += f.baro; b.nb++; } if (isFinite(f.alt)) { b.ha += f.alt; b.na++; } if (isFinite(v)) { b.v += v; b.nv++; }
     // the swing: turning left and right again; a hairpin only turns one way
     if (d > 3 && dt < 4) { const h = Math.atan2(x - last.x, y - last.y) * 180 / Math.PI; if (isFinite(head)) { const q = ((h - head + 540) % 360) - 180; b.swing += Math.abs(q); b.turn += q; } head = h; } else if (dt >= 4) head = NaN;
@@ -66,10 +66,10 @@ function make(near, motion) {
     return (e = o);
   }
   const mean = (a, b) => { let s = 0, m = 0, on = 0; const o = weigh(); for (let k = 0; k < T.length; k++) if (T[k] >= a && T[k] <= b && V[k] >= 1.5) { s += o[k]; m++; if (o[k] > 0) on += o[k]; } return { mean: m ? s / m : 0, sum: s, plus: on, n: m }; };
-  /** one gets in and out standing: a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
+  /** one gets in and out standing: the second at which a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
   function edge(o, k, by) {
-    for (let i = k, p = k + by; p >= 0 && p < T.length && Math.abs(T[p] - T[k]) <= 60 && Math.abs(T[p] - T[i]) <= 15; i = p, p += by) { if (V[p] < 1.5) return i; if (o[p] <= -.8) return k; }
-    return k;
+    for (let i = k, p = k + by; p >= 0 && p < T.length && Math.abs(T[p] - T[k]) <= 60 && Math.abs(T[p] - T[i]) <= 15; i = p, p += by) { const z = by < 0 ? S1[p] : S0[p]; if (z) return z; if (V[p] < 1.5) return T[i] + by * STEP / 2; if (o[p] <= -.8) break; }
+    return T[k] + by * STEP / 2;
   }
   /** the stretches in a vehicle: [{a, b, sure}], seconds; open: the last one still goes on */
   function spans() {
@@ -82,8 +82,7 @@ function make(near, motion) {
     for (let k = n - 1; k >= 0; k--) { const p = back[s][k]; if (p !== s || k === 0) { if (s === 1) { const from = p === 1 ? 0 : k; out.unshift({ i: from, j: to }); } to = k - 1; s = p; } }
     return out.map((q) => {
       while (q.i < q.j && V[q.i] < 1.5) q.i++; const open = q.j === n - 1; while (q.j > q.i && V[q.j] < 1.5) q.j--; const a = T[q.i] - STEP / 2, b = T[q.j] + STEP / 2, m = mean(a, b);
-      const [i, j] = [edge(o, q.i, -1), open ? q.j : edge(o, q.j, 1)];
-      return { a: T[i] - STEP / 2, b: T[j] + STEP / 2, sure: m.sum >= 2 * COST && m.mean >= .6, open, far: S[q.j] - S[q.i], long: b - a };
+      return { a: edge(o, q.i, -1), b: open ? b : edge(o, q.j, 1), sure: m.sum >= 2 * COST && m.mean >= .6, open, far: S[q.j] - S[q.i], long: b - a };
     }).filter((q) => q.long >= 40 && q.far >= 200).map(({ long, ...q }) => q);
   }
   /** is it clear that this stretch was skied? */

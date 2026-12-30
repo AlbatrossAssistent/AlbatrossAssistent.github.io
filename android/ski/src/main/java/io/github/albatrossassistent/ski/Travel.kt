@@ -16,8 +16,8 @@ import kotlin.math.min
  */
 class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Boolean = false, var roads: Boolean = false, val moves: HashMap<Long, DoubleArray> = HashMap()) {
     class Span(val a: Double, val b: Double, val sure: Boolean, val open: Boolean = false, val own: Boolean = false)
-    private class Bin(val from: Double) { var n = 0; var t = 0.0; var x = 0.0; var y = 0.0; var la = 0.0; var lo = 0.0; var hb = 0.0; var nb = 0; var ha = 0.0; var na = 0; var v = 0.0; var nv = 0; var acc = 0.0; var swing = 0.0; var turn = 0.0 }
-    private class Sample(val t: Double, val x: Double, val y: Double, val la: Double, val lo: Double, val hb: Double, val ha: Double, val v: Double, val acc: Double, val w: Double, val s: Double) { var m: DoubleArray? = null }
+    private class Bin(val from: Double) { var n = 0; var t = 0.0; var x = 0.0; var y = 0.0; var la = 0.0; var lo = 0.0; var hb = 0.0; var nb = 0; var ha = 0.0; var na = 0; var v = 0.0; var nv = 0; var acc = 0.0; var swing = 0.0; var turn = 0.0; var s0 = 0.0; var s1 = 0.0 }
+    private class Sample(val t: Double, val x: Double, val y: Double, val la: Double, val lo: Double, val hb: Double, val ha: Double, val v: Double, val acc: Double, val w: Double, val s: Double, val s0: Double, val s1: Double) { var m: DoubleArray? = null }
     private val q = ArrayList<Sample>(); private var bin: Bin? = null
     private var lt = Double.NaN; private var lx = 0.0; private var ly = 0.0; private var kx = 0.0; private var la0 = 0.0; private var lo0 = 0.0; private var head = Double.NaN
     val size get() = q.size
@@ -27,7 +27,7 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
     private fun close() {
         val b = bin ?: return; bin = null; if (b.n == 0) return; val x = b.x / b.n; val y = b.y / b.n; val t = b.t / b.n; val p = q.lastOrNull()
         q += Sample(t, x, y, b.la / b.n, b.lo / b.n, if (b.nb == b.n) b.hb / b.nb else Double.NaN, if (b.na > 0) b.ha / b.na else Double.NaN, if (b.nv > 0) b.v / b.nv else 0.0, b.acc / b.n, b.swing - abs(b.turn),
-            if (p == null) 0.0 else p.s + if (t - p.t > 15) 0.0 else hypot(x - p.x, y - p.y))
+            if (p == null) 0.0 else p.s + if (t - p.t > 15) 0.0 else hypot(x - p.x, y - p.y), b.s0, b.s1)
     }
     /** a line of the recorder */
     fun add(l: String) {
@@ -40,7 +40,7 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
         val x = (lo - lo0) * kx; val y = (la - la0) * KY; val dt = if (lt.isNaN()) 0.0 else t - lt; val d = if (lt.isNaN()) 0.0 else hypot(x - lx, y - ly)
         bin?.let { if (t - it.from >= STEP) close() }; val b = bin ?: Bin(t).also { bin = it }
         val v = if (v0 >= 0 && v0 < 60) v0 else if (dt > 0 && dt < 20 && d / dt < 60) d / dt else Double.NaN
-        b.n++; b.t += t; b.x += x; b.y += y; b.la += la; b.lo += lo; b.acc += acc; if (!baro.isNaN()) { b.hb += baro; b.nb++ }; if (!alt.isNaN()) { b.ha += alt; b.na++ }; if (!v.isNaN()) { b.v += v; b.nv++ }
+        b.n++; b.t += t; b.x += x; b.y += y; b.la += la; b.lo += lo; b.acc += acc; if (!baro.isNaN()) { b.hb += baro; b.nb++ }; if (!alt.isNaN()) { b.ha += alt; b.na++ }; if (!v.isNaN()) { b.v += v; b.nv++; if (v < .5) { if (b.s0 == 0.0) b.s0 = t; b.s1 = t } }
         if (d > 3 && dt < 4) { val h = atan2(x - lx, y - ly) * 180 / PI; if (!head.isNaN()) { val c = ((h - head + 540) % 360) - 180; b.swing += abs(c); b.turn += c }; head = h } else if (dt >= 4) head = Double.NaN
         lt = t; lx = x; ly = y
     }
@@ -95,13 +95,13 @@ class Travel(var near: ((Double, Double) -> DoubleArray)? = null, var slopes: Bo
         var i = from; var j = to; while (i < j && q[i].v < 1.5) i++; while (j > i && q[j].v < 1.5) j--
         val a = q[i].t - STEP / 2; val b = q[j].t + STEP / 2; if (b - a < 40 || q[j].s - q[i].s < 200) return null
         var s = 0.0; var m = 0; for (k in i..j) if (q[k].v >= 1.5) { s += o[k]; m++ }
-        val open = to == n - 1; return Span(q[edge(o, i, -1)].t - STEP / 2, q[if (open) j else edge(o, j, 1)].t + STEP / 2, s >= 2 * COST && s / max(1, m) >= .6, open)
+        val open = to == n - 1; return Span(edge(o, i, -1), if (open) b else edge(o, j, 1), s >= 2 * COST && s / max(1, m) >= .6, open)
     }
-    /** one gets in and out standing: a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
-    private fun edge(o: DoubleArray, k: Int, by: Int): Int {
+    /** one gets in and out standing: the second at which a stretch begins and ends at the nearest stop up to a minute away, if nothing on the way there looks like skis */
+    private fun edge(o: DoubleArray, k: Int, by: Int): Double {
         var i = k; var p = k + by
-        while (p in q.indices && abs(q[p].t - q[k].t) <= 60 && abs(q[p].t - q[i].t) <= 15) { if (q[p].v < 1.5) return i; if (o[p] <= -.8) return k; i = p; p += by }
-        return k
+        while (p in q.indices && abs(q[p].t - q[k].t) <= 60 && abs(q[p].t - q[i].t) <= 15) { val z = if (by < 0) q[p].s1 else q[p].s0; if (z > 0) return z; if (q[p].v < 1.5) return q[i].t + by * STEP / 2; if (o[p] <= -.8) break; i = p; p += by }
+        return q[k].t + by * STEP / 2
     }
     companion object {
         private const val STEP = 5.0; private const val COST = 8.0; private const val KY = 111195.0; private const val G2 = 19.62

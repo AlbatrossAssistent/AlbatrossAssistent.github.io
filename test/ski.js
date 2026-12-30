@@ -227,8 +227,9 @@ test("the main screen: top speed first, then average, runs and length, the last 
 // ---------- cars, buses and trains; several parts of a day; corrections ----------
 const tracks = require("./ski-tracks.js"), TR = tracks.read(), tArea = tracks.area(TR.map), of = (n) => TR.tracks.find((t) => t.name === n).text;
 test("a drive begins at the stop before it: its first seconds beside the slope give the run no top speed", () => {
-  const d = An.day(An.parse(of("run to a road, off by car")), tArea, null), [r, c] = d.segs; assert.equal(d.segs.map((s) => s.type).join(" "), "run car");
-  assert.ok(d.stats.max < 14.2 && r.max === d.stats.max, "on skis " + d.stats.max); assert.ok(c.max > 15.5 && c.t0 - r.t1 < 25, "the drive " + c.max);
+  for (let cut = 0; cut < 5; cut++) {                                           // wherever the steps of 5 seconds fall
+  const d = An.day(An.parse(of("run to a road, off by car").split("\n").slice(cut).join("\n")), tArea, null), [r, c] = d.segs; assert.equal(d.segs.map((s) => s.type).join(" "), "run car");
+  assert.ok(d.stats.max < 14.2 && r.max === d.stats.max, "on skis " + d.stats.max); assert.ok(c.max > 15.5 && c.t0 - r.t1 < 25, "the drive " + c.max); }
 });
 test("car, bus and train on roads beside slopes never count; a traverse, a flat run and a glacier do", () => {
   assert.equal(TR.tracks.length, 14);

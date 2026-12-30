@@ -27,6 +27,10 @@ class TravelTest {
             b.spans.forEachIndexed { i, s -> val w = want.getJSONArray(i); assertEquals("$n from", w.getDouble(0), s.a, 1.5); assertEquals("$n to", w.getDouble(1), s.b, 1.5); assertEquals(n, w.getInt(2) == 1, s.sure) }
         }
     }
+    @Test fun aDriveGivesNoTopSpeed() {
+        val l = text("run to a road, off by car").trim().split("\n")
+        for (cut in 0..4) { val d = live(l.drop(cut).joinToString("\n")).today; assertEquals(1, d.runs); assertTrue("$cut: ${d.top}", d.top < 14.2) }
+    }
     @Test fun theSameCount() {
         for (t in tracks()) { val n = t.getString("name"); val d = live(t.getString("text")).today; val w = t.getJSONObject("day")
             if (t.getString("want") == "c") { assertEquals(n, 0, d.runs); assertEquals(n, 0.0, d.top, 0.0) } else if (t.getString("want") != "s") { assertEquals(n, w.getInt("runs"), d.runs); assertEquals(n, w.getInt("lifts"), d.lifts); assertEquals(n, w.getDouble("top"), d.top, 1.0); assertEquals(n, w.getDouble("far"), d.skied, w.getDouble("far") * .06) } }

@@ -245,5 +245,5 @@ class FrontActivity : Activity() {
             sugarV.setTextColor(if (old) soft else when (g.optString("range")) { "low" -> c(0xFFD70015, 0xFFFF6961); "high" -> c(0xFFB25000, 0xFFFFB340); else -> fg })
         }
     }
-    private fun colour(d: String) = when (d) { "novice" -> 0xFF1F8A3B; "easy" -> 0xFF1769C2; "intermediate" -> 0xFFD12B2B; "advanced", "expert", "extreme" -> 0xFF222222; "freeride" -> 0xFFC96A00; else -> 0xFF7C7C82 }.toInt()
+    private fun colour(d: String) = when (d) { "novice" -> 0xFF1F8547; "easy" -> 0xFF1766C4; "intermediate" -> 0xFFCC2B2B; "advanced", "expert", "extreme" -> 0xFF1C1C1E; "freeride" -> 0xFFB8650F; else -> 0xFF7C7C82 }.toInt()
 }
