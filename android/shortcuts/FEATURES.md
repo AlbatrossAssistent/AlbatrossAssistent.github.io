@@ -95,6 +95,8 @@ The app's own pages follow C:/Burrow/Design/RULES.md (styles in calm.css; app.cs
 
 Data > "Values from Gluco" shows every value, how old it is, whether it came from the other phone, and why it is empty.
 
+A pump value the other phone read more than 30 minutes ago comes from Gluco (from 1.10) without a number: texts, screens, widgets and tiles show "N/A". For triggers, conditions, formulas and colours it is unknown, like an empty value, and no older number is used instead.
+
 ## Deliberately left out
 - Changing the alarm volume and "total silence", and dismissing notifications of Gluco or CamAPS FX: they could silence a diabetes alarm.
 - Reading text messages and the call log: Google Play Protect blocks apps from outside the store that ask for it. A message's notification works as a trigger instead.

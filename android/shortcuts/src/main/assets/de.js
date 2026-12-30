@@ -2154,7 +2154,8 @@ const DE = /*[*/{
   "Today, yesterday and the last seven days": "Heute, gestern und die letzten sieben Tage",
   "Only this shortcut can see it": "Nur dieser Kurzbefehl kann sie sehen",
   "Only this shortcut and its sub-shortcuts can see it": "Nur dieser Kurzbefehl und seine Unter-Kurzbefehle können sie sehen",
-  "Your home": "Dein Zuhause"
+  "Your home": "Dein Zuhause",
+  "Read on the other phone more than 30 minutes ago": "Vom anderen Handy vor über 30 Minuten gelesen"
 }/*]*/;
 if (typeof module !== "undefined") module.exports = DE; else if (root.M ? root.M.lang() === "de" : false) root.DE = DE;
 })(typeof window !== "undefined" ? window : globalThis);

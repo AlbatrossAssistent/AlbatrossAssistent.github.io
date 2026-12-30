@@ -25,8 +25,11 @@ class Sugar(private val state: JSONObject, private val now: Long) {
     val rate: Double? = if (fresh == null || readings.size < 2) null else { val l = readings.last(); readings.lastOrNull { l.first - it.first >= 5 * MIN }?.takeIf { l.first - it.first <= 25 * MIN }?.let { (l.second - it.second) / ((l.first - it.first) / MIN.toDouble()) } }
 
     /** a number CamAPS FX showed (insulin, pump, sensor), with how many minutes ago it was read */
-    private fun seen(key: String): Pair<Double, Double>? = listOf("readings", "notificationReadings", "latest").mapNotNull { g -> screen?.optJSONObject(g)?.optJSONObject(key)?.let { it.optDouble("value") to (now - it.optLong("seenAt")) / MIN.toDouble() } }
-        .filter { !it.first.isNaN() && it.second >= -2 }.minByOrNull { it.second }?.let { it.first to it.second.coerceAtLeast(0.0) }          // seen in two places: the newest counts
+    private fun seen(key: String): Pair<Double, Double>? = newest(key)?.let { it.optDouble("value") to (now - it.optLong("seenAt")) / MIN.toDouble() }?.takeIf { !it.first.isNaN() }?.let { it.first to it.second.coerceAtLeast(0.0) }
+    /** seen in two places: the newest counts. Gluco (from 1.10) takes the number away when the other phone read it too long ago ("na"): then nobody knows it, and an even older one of this phone doesn't count */
+    private fun newest(key: String): JSONObject? = listOf("readings", "notificationReadings", "latest").mapNotNull { screen?.optJSONObject(it)?.optJSONObject(key) }.filter { (!it.optDouble("value").isNaN() || it.optBoolean("na")) && now - it.optLong("seenAt") >= -2 * MIN }.maxByOrNull { it.optLong("seenAt") }
+    /** the value is empty because it is "N/A". Only for texts somebody reads; triggers, conditions and formulas get the empty value */
+    fun na(n: String) = (if (n == "loop_mode") mode() else SOURCE[n]?.let(::newest))?.optBoolean("na") == true && value(n).isEmpty()
     private fun seen(key: String, atMost: Int, f: (Double, Double) -> Double = { v, _ -> v }) = seen(key)?.takeIf { it.second <= atMost }?.let { Text.show((f(it.first, it.second) * 100).roundToInt() / 100.0) } ?: ""
     /** the mode CamAPS FX showed last, on this phone or (since Gluco 1.9.0) on the other one */
     private fun mode() = listOf("texts", "latestTexts").mapNotNull { screen?.optJSONObject(it)?.optJSONObject("loopMode") }.maxByOrNull { it.optLong("seenAt") }
@@ -78,6 +81,7 @@ class Sugar(private val state: JSONObject, private val now: Long) {
     /** why a value is there or not, for the page that explains it: n, v, age in minutes (when known), last (what was read, when it is too old to use), why (never, old, stale, none, few, notnow, forecast, graph) */
     fun about(): JSONArray = JSONArray(NAMES.map { n -> val v = value(n); val j = JSONObject().put("n", n).put("v", v); val s = SOURCE[n]?.let(::seen); s?.let { j.put("age", it.second.toInt()) }; if (afar(n)) j.put("spare", true)
         if (v.isEmpty()) j.put("why", when {
+            na(n) -> { j.put("age", ((now - (if (n == "loop_mode") mode() else newest(SOURCE[n]!!))!!.optLong("seenAt")) / MIN).toInt()); "na" }
             n in SOURCE -> if (s == null) "never" else { j.put("last", two(s.first)); "old" }
             n == "loop_mode" -> mode()?.let { j.put("last", it.optString("value")).put("age", ((now - it.optLong("seenAt")) / MIN).toInt()); "old" } ?: "never"
             n.startsWith("insulin_") -> if (read <= 0) "graph" else { j.put("age", ((now - read) / MIN).toInt()); if (now - read > 30 * MIN) "old" else "notnow" }

@@ -110,7 +110,7 @@ object Pop {
         @JavascriptInterface fun def(): String = (w?.def ?: JSONObject()).toString()
         @JavascriptInterface fun light(): Boolean = Pages.light(Engine.app)
         @JavascriptInterface fun words(): String = JSONObject().also { j -> for (s in listOf("Cancel", "Yes", "No", "Close", "Page", "Map", "Closer", "Further away")) j.put(s, Lang.t(s)) }.toString()
-        @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it), ::mine) }).toString() }
+        @JavascriptInterface fun fill(a: String): String { val l = JSONArray(a); return JSONArray((0 until l.length()).map { fillOne(l.getString(it), true, ::mine) }).toString() }
         /** nearest first: the shortcut that opened the screen, the screen's own variables */
         private fun mine(n: String): String? { val d = w?.def ?: return null; return d.optJSONObject("vars")?.takeIf { it.has(n) }?.optString(n) ?: Store.own(d.optString("id"), n) }
         @JavascriptInterface fun set(name: String, v: String) { if (!Run.NAME.matches(name)) return; val d = w?.def; val o = d?.optString("id") ?: ""
@@ -127,7 +127,8 @@ object Pop {
         @JavascriptInterface fun done(j: String) { w?.let { it.left = true; answer(it, JSONObject(j)) } }
         @JavascriptInterface fun size(dp: Int) { ui.post { size.invoke(dp) } }
     }
-    fun fillOne(s: String, first: (String) -> String? = { null }): String = try { Text.fill(s) { first(it) ?: Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
+    /** shown: somebody reads it, so a value that is not available says "N/A" */
+    fun fillOne(s: String, shown: Boolean = false, first: (String) -> String? = { null }): String = try { Text.fill(s, if (shown) Phone::none else { _ -> null }) { first(it) ?: Store.get(it) ?: Phone.live(it) } } catch (e: Problem) { "⚠ " + e.message }
 
     private fun dp(c: Context, v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
     @SuppressLint("ClickableViewAccessibility")

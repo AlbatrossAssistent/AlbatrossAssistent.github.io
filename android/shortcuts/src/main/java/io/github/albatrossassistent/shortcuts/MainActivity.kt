@@ -82,8 +82,8 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun live(): String { val j = JSONObject(); for (n in Phone.LIVE) j.put(n, Phone.live(n) ?: ""); return j.toString() }
         /** f: the shortcut or screen the text is in, so its own variables are known */
         private fun near(f: String): (String) -> String? { val r = runCatching { JSONObject(f) }.getOrDefault(JSONObject()); val l = Run.list(r.optJSONArray("vars")).associate { it.optString("name") to it.optString("value") }; val o = r.optString("of").ifEmpty { r.optString("id") }; return { n -> Store.own(o, n) ?: l[n]?.let { Pop.fillOne(it) } } }
-        @JavascriptInterface fun fill(s: String): String = Pop.fillOne(s)
-        @JavascriptInterface fun fillIn(s: String, f: String): String = Pop.fillOne(s, near(f))
+        @JavascriptInterface fun fill(s: String): String = Pop.fillOne(s, true)
+        @JavascriptInterface fun fillIn(s: String, f: String): String = Pop.fillOne(s, true, near(f))
         /** is this condition true right now: 1, 0, or what is wrong with it */
         @JavascriptInterface fun check(cond: String, f: String): String = try { val j = runCatching { JSONObject(f) }.getOrDefault(JSONObject()); j.remove("steps"); val r = Run(j, emptyMap(), Phone); if (r.check(JSONObject(cond))) "1" else "0" } catch (e: Exception) { e.message ?: "?" }
         @JavascriptInterface fun test(f: String, dry: Boolean) { runCatching { Engine.test(JSONObject(f), dry) } }

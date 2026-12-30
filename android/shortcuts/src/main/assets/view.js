@@ -14,7 +14,7 @@ const blend = (a, b, f) => "#" + [1, 3, 5].map((i) => { const x = parseInt(a.sli
 /** the first rule that fits: { color, fx }. l: the rules, v: their texts filled in, [a, b, to] each. A value that isn't known fits nothing (Core.kt, Rules, does the same) */
 function rule(l, v) {
   for (let i = 0; i < l.length; i++) {
-    const r = l[i], [a, b, to] = v[i].map((x) => String(x == null ? "" : x).trim()), x = nr(a), y = nr(b), z = nr(to); if (!a || a.startsWith("⚠")) continue;
+    const r = l[i], [a, b, to] = v[i].map((x) => String(x == null ? "" : x).trim()).map((x) => (x === "N/A" ? "" : x)), x = nr(a), y = nr(b), z = nr(to); if (!a || a.startsWith("⚠")) continue;
     if (r.op === "mix") { if (x === null || y === null || z === null || y === z || !okColor(r.color) || !okColor(r.color2)) continue; return { color: blend(r.color, r.color2, Math.max(0, Math.min(1, (x - y) / (z - y)))), fx: r.fx || "" }; }
     const n = x !== null && y !== null, low = a.toLowerCase(), t = b.toLowerCase();
     if (r.op === "lt" ? n && x < y : r.op === "between" ? n && z !== null && x >= Math.min(y, z) && x <= Math.max(y, z) : r.op === "is" ? (n ? x === y : low === t) : r.op === "not" ? (n ? x !== y : low !== t) : r.op === "has" ? !!t && low.includes(t) : n && x > y) return { color: okColor(r.color), fx: r.fx || "" };

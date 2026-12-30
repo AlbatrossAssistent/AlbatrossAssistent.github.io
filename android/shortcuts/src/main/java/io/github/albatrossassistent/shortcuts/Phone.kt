@@ -89,6 +89,7 @@ object Phone : Host {
     val LIVE = listOf("time", "date", "weekday", "hour", "minute", "battery", "charging", "battery_temp", "network", "wifi", "ip", "airplane", "bluetooth", "headphones", "screen", "locked", "app", "app_name", "volume", "volume_ring", "ringer", "dnd", "brightness", "dark",
         "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next", "alarm_in") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
 
+    override fun none(name: String): String? = if (name in Sugar.NAMES && Gluco.now(c)?.na(name) == true) "N/A" else null
     override fun live(name: String): String? = try { value(name) } catch (_: Exception) { "" }
     private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.getDefault()).format(ZonedDateTime.now())
     private fun yes(b: Boolean) = if (b) "true" else "false"
@@ -166,11 +167,11 @@ object Phone : Host {
             // show
             "notify" -> { need("notifications", "Notifications"); Live.notify(c, run.name, s, run) }
             "notifyoff" -> Live.off(c, run.str(s, "id").ifBlank { run.name })
-            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
-            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.str(s, "title")).put("text", run.str(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("ask", kind).put("preset", run.str(s, "preset"))
+            "popup" -> { val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.shown(s, "title")).put("text", run.shown(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("buttons", filled(s, "buttons", run)), run.num(s, "secs", 0.0), run); keep(r?.optString("v") ?: ""); r?.optString("flow")?.takeIf { it.isNotEmpty() }?.let { Engine.start(it, "pop-up of ${run.name}", hand(it, run)) } }
+            "ask" -> { val kind = s.optString("what", "text"); val r = Pop.ask(c, JSONObject().put("kind", "popup").put("title", run.shown(s, "title")).put("text", run.shown(s, "text")).put("icon", s.optString("icon")).put("color", s.optString("color")).put("pos", s.optString("pos", "center")).also { dress(it, s, run) }.put("ask", kind).put("preset", run.str(s, "preset"))
                     .put("options", org.json.JSONArray(run.str(s, "options").split("\n").map { it.trim() }.filter { it.isNotEmpty() })), run.num(s, "secs", 0.0), run)
                 run.vars["ok"] = yes(r != null && !r.optBoolean("cancel")); if (r != null && !r.optBoolean("cancel")) run.put(save.ifEmpty { "answer" }, r.optString("v")) else if (s.optBoolean("must")) throw Stopped() else run.put(save.ifEmpty { "answer" }, "") }
-            "toast" -> show(run.str(s, "text"))
+            "toast" -> show(run.shown(s, "text"))
             "chip" -> { need("notifications", "Notifications"); Live.chip(c, run.name, s, run) }
             "chipoff" -> Live.chipOff(c, run.str(s, "id").ifBlank { run.name })
             "screen" -> Pop.screen(c, s.optString("screen"), s.optString("as", "full"), s.optBoolean("lock"), run.all(), s.optString("move").takeIf { it != "own" } ?: "", s.optBoolean("swap"), s.optString("snd"))

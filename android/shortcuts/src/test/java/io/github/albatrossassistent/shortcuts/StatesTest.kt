@@ -62,6 +62,18 @@ class StatesTest {
         assertEquals("30", far.value("pump_battery")); assertEquals("88", far.value("insulin_left")); assertEquals("Auto mode", far.value("loop_mode")); assertTrue(far.row("insulin_left").getBoolean("spare")); assertTrue(far.row("loop_mode").getBoolean("spare")); assertFalse(s(2, 5).row("pump_battery").has("spare"))
         val none = Sugar(JSONObject("""{"last":null,"readings":[]}"""), t0); assertEquals("never", none.row("pump_battery").getString("why")); assertEquals("none", none.row("glucose").getString("why")); for (r in Run.list(none.about())) assertTrue(r.toString(), r.getString("v").isNotEmpty() || r.getString("why").isNotEmpty())
     }
+    /** Gluco 1.10 takes away what the other phone read too long ago: shown as N/A, unknown for everything that decides, and no older number instead */
+    @Test fun notAvailable() {
+        fun s(own: Int, far: String, key: String = "reservoirUnits") = Sugar(cam("{" + seen(key, 50, own) + "}").also { it.getJSONObject("camapsScreen").put("latest", JSONObject("{\"$key\":$far}")).put("latestTexts", JSONObject("""{"loopMode":{"na":true,"seenAt":${t0 - 45 * min},"spare":true}}""")) }, t0)
+        val na = """{"na":true,"seenAt":${t0 - 45 * min},"spare":true}"""; val a = s(90, na)
+        assertEquals("not the older own one", "", a.value("insulin_left")); assertTrue(a.na("insulin_left")); assertEquals("", a.value("loop_mode")); assertTrue(a.na("loop_mode"))
+        for (n in listOf("insulin_left", "loop_mode")) { val r = Run.list(a.about()).first { it.getString("n") == n }; assertEquals("na", r.getString("why")); assertEquals(45, r.getInt("age")); assertTrue(r.getBoolean("spare")) }
+        val own = s(10, na); assertEquals("read here later: that counts", "50", own.value("insulin_left")); assertFalse(own.na("insulin_left")); assertFalse(a.na("glucose")); assertFalse(a.na("pump_battery"))
+        val low = JSONObject("""{"t":"loop","what":"reservoir","level":60}"""); val mem = JSONObject(); s(10, """{"value":90,"seenAt":${t0 - min},"spare":true}""").hits(listOf(low), mem); assertTrue(a.hits(listOf(low), mem).isEmpty()); assertEquals("still waits", "wait", mem.getString(Sugar.key(low)))
+        assertNull("Boost: unknown, not off", s(90, """{"na":true,"seenAt":${t0 - 45 * min},"spare":true}""", "boostSecondsSeen").mode("boost"))
+        val none = { n: String -> if (n == "insulin_left") "N/A" else null }; val get = { _: String -> "" }
+        assertEquals("Left: N/A, ", Text.fill("Left: {insulin_left}, {pump_battery}", none, get)); assertEquals("Left: ", Text.fill("Left: {insulin_left}", get = get)); assertEquals("in a formula it stays empty", "empty", Text.fill("{= insulin_left == '' ? 'empty' : 'set'}", none, get))
+    }
     /** an alarm clock: rings, is put off, is stopped; a timer; an alarm that is only set */
     @Test fun bell() {
         val s = 1000L; val b = Bell(t0); assertEquals("ring", b.see(true, t0 + s)); assertEquals("clock", b.kind); assertFalse(b.next(t0 + 600 * s, t0 + 20 * s)); assertNull(b.see(true, t0 + 20 * s)); assertEquals("snooze", b.see(false, t0 + 23 * s))

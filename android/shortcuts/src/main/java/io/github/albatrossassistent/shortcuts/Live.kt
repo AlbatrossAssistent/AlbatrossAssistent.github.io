@@ -36,8 +36,8 @@ object Live {
         val tap = s.optString("tap"); setContentIntent(if (tap.isNotEmpty()) runs(c, tap, "tapped notification", tag, Phone.hand(tap, run)) else home(c))
     }
     fun notify(c: Context, name: String, s: JSONObject, run: Run) {
-        val tag = "n:" + run.str(s, "id").ifBlank { name }; val text = run.str(s, "text")
-        val b = Notification.Builder(c, channel(c, s.optString("how", "normal"))).setSmallIcon(R.drawable.ic_stat).setContentTitle(run.str(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+        val tag = "n:" + run.str(s, "id").ifBlank { name }; val text = run.shown(s, "text")
+        val b = Notification.Builder(c, channel(c, s.optString("how", "normal"))).setSmallIcon(R.drawable.ic_stat).setContentTitle(run.shown(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setShowWhen(true).setOngoing(s.optBoolean("stay")).setAutoCancel(!s.optBoolean("stay")).buttons(c, s, run, tag)
         colour(Rules.pick(s.optJSONArray("rules"), run::fill)?.first?.ifEmpty { null } ?: s.optString("color"))?.let { b.setColor(it) }
         nm(c).notify(tag, 5, b.build())
@@ -47,8 +47,8 @@ object Live {
 
     fun chips(c: Context) = Build.VERSION.SDK_INT >= 36 && try { nm(c).javaClass.getMethod("canPostPromotedNotifications").invoke(nm(c)) as Boolean } catch (_: Exception) { false }
     fun chip(c: Context, name: String, s: JSONObject, run: Run) {
-        val id = run.str(s, "id").ifBlank { name }; val tag = "c:$id"; val text = run.str(s, "text"); val short = run.str(s, "short").take(12); val live = chips(c); val secs = run.num(s, "secs", 0.0)
-        val b = Notification.Builder(c, channel(c, "chip")).setContentTitle(run.str(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC).buttons(c, s, run, tag)
+        val id = run.str(s, "id").ifBlank { name }; val tag = "c:$id"; val text = run.shown(s, "text"); val short = run.shown(s, "short").take(12); val live = chips(c); val secs = run.num(s, "secs", 0.0)
+        val b = Notification.Builder(c, channel(c, "chip")).setContentTitle(run.shown(s, "title").ifBlank { name }).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC).buttons(c, s, run, tag)
         // without Live Updates the short text itself becomes the little picture in the status bar
         b.setSmallIcon(if (!live && short.isNotBlank() && short.length <= 4) icon(short) else Icon.createWithResource(c, R.drawable.ic_stat))
         val rule = Rules.pick(s.optJSONArray("rules"), run::fill); val color = rule?.first?.ifEmpty { null } ?: s.optString("color"); colour(color)?.let { b.setColor(it) }; val face = s.optString("icon"); if (face.isNotEmpty()) b.setLargeIcon(icon(face))
@@ -61,7 +61,7 @@ object Live {
         }
         val fresh = nm(c).activeNotifications.none { it.tag == tag }; nm(c).notify(tag, 6, b.build())
         val f = s.optString("float", "auto"); if (f == "always" || (f == "auto" && !live && Allow.has(c, "overlay"))) {
-            val big = run.str(s, "title"); val main = short.ifBlank { big }.ifBlank { text }; val btn = Run.list(s.optJSONArray("buttons")).map { run.str(it, "text") to it.optString("flow") }.filter { it.first.isNotBlank() }
+            val big = run.shown(s, "title"); val main = short.ifBlank { big }.ifBlank { text }; val btn = Run.list(s.optJSONArray("buttons")).map { run.str(it, "text") to it.optString("flow") }.filter { it.first.isNotBlank() }
             Pop.pill(c, id, Chip(main, listOf(big, text).filter { it.isNotBlank() && it != main }.joinToString("\n"), face, color, s.optString("skin", "solid"), p, s.optString("clock", "none"), secs, btn, s.optString("tap"), Phone.hand(s.optString("tap"), run) + btn.fold(emptyMap()) { m, b -> m + Phone.hand(b.second, run) }, rule?.second?.ifEmpty { null } ?: s.optString("fx"))) }
         if (fresh) Tones.ui(c, s.optString("snd"))
     }

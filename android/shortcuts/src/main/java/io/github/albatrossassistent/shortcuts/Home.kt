@@ -40,7 +40,7 @@ object Home {
         val j = conf(id)
         val v = when (k) {
             OneWidget::class.java -> RemoteViews(c.packageName, R.layout.w_one).apply { val f = Store.flow(j.optString("flow")); setTextViewText(R.id.icon, f?.optString("icon")?.ifEmpty { "⚡" } ?: "?"); setTextViewText(R.id.name, f?.optString("name") ?: "Choose again"); setOnClickPendingIntent(R.id.root, go(c, f?.optString("id") ?: "")) }
-            InfoWidget::class.java -> RemoteViews(c.packageName, R.layout.w_info).apply { setTextViewText(R.id.name, Pop.fillOne(j.optString("title"))); setViewVisibility(R.id.name, if (j.optString("title").isEmpty()) View.GONE else View.VISIBLE); setTextViewText(R.id.text, Pop.fillOne(j.optString("text", "{time}"))); setOnClickPendingIntent(R.id.root, go(c, j.optString("flow"))) }
+            InfoWidget::class.java -> RemoteViews(c.packageName, R.layout.w_info).apply { setTextViewText(R.id.name, Pop.fillOne(j.optString("title"), true)); setViewVisibility(R.id.name, if (j.optString("title").isEmpty()) View.GONE else View.VISIBLE); setTextViewText(R.id.text, Pop.fillOne(j.optString("text", "{time}"), true)); setOnClickPendingIntent(R.id.root, go(c, j.optString("flow"))) }
             SugarWidget::class.java -> sugar(c, j)
             ScreenWidget::class.java -> Draw.screen(c, j.optString("screen"), id)
             else -> RemoteViews(c.packageName, R.layout.w_panel).apply { val l = Store.flows().filter { !it.optBoolean("hide") && !it.optBoolean("sub") }.sortedByDescending { it.optBoolean("star") }
@@ -80,7 +80,7 @@ object Home {
 
 abstract class RunTile(private val n: Int) : TileService() {
     override fun onStartListening() { val t = qsTile ?: return; val f = Home.tile(n); t.label = f?.optString("name") ?: "Shortcut ${n + 1}"; t.icon = Icon.createWithResource(this, R.drawable.ic_stat); t.state = if (f != null && Engine.isRunning(f.optString("id"))) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE; if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (f == null) "Not set" else null; t.updateTile()
-        val text = f?.optString("tile") ?: ""; if (text.isNotEmpty() && Build.VERSION.SDK_INT >= 29) Engine.soon { val x = Pop.fillOne(text); android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { qsTile?.let { it.subtitle = x; it.updateTile() } } } } }
+        val text = f?.optString("tile") ?: ""; if (text.isNotEmpty() && Build.VERSION.SDK_INT >= 29) Engine.soon { val x = Pop.fillOne(text, true); android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { qsTile?.let { it.subtitle = x; it.updateTile() } } } } }
     override fun onClick() { val f = Home.tile(n); if (f != null) Engine.start(f.optString("id"), "quick tile") else open() }
     @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") private fun open() { val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 4, i, PendingIntent.FLAG_IMMUTABLE)) else startActivityAndCollapse(i) }
 }

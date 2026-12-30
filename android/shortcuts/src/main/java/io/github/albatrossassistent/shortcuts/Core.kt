@@ -21,8 +21,9 @@ class Stopped : Exception("stopped")
 /** "{battery} %" puts a value in, "{= battery * 2}" works something out. Other braces (JSON) stay as they are. */
 object Text {
     private val HOLE = Regex("""\{=([^{}]*)\}|\{([A-Za-z_][\w.]*)\}""")
-    fun fill(s: String, get: (String) -> String?): String =
-        if (!s.contains('{')) s else HOLE.replace(s) { m -> if (m.value.startsWith("{=")) Formula(m.groupValues[1], get).text() else get(m.groupValues[2]) ?: "" }
+    /** none: what a reader sees in place of an empty value ("N/A"). Never used in a formula */
+    fun fill(s: String, none: (String) -> String? = { null }, get: (String) -> String?): String =
+        if (!s.contains('{')) s else HOLE.replace(s) { m -> if (m.value.startsWith("{=")) Formula(m.groupValues[1], get).text() else (get(m.groupValues[2]) ?: "").ifEmpty { none(m.groupValues[2]) ?: "" } }
     fun show(v: Any?): String = when (v) {
         null -> ""
         is Double -> if (v.isNaN() || v.isInfinite()) throw Problem("That can't be worked out") else if (v == Math.rint(v) && abs(v) < 1e15) v.toLong().toString() else java.math.BigDecimal(v).round(java.math.MathContext(10)).stripTrailingZeros().toPlainString()
@@ -214,6 +215,7 @@ object Clock {
 /** what a run needs from the phone (Phone.kt); the tests have their own */
 interface Host {
     fun live(name: String): String?                                                  // {battery}, {time} ...
+    fun none(name: String): String? = null                                           // what stands in a shown text for this empty value
     fun global(name: String): String?
     fun setGlobal(name: String, value: String?)
     fun own(owner: String, name: String): String? = null                             // a variable that stays, but belongs to one shortcut
@@ -259,7 +261,9 @@ class Run(val flow: JSONObject, val given: Map<String, String>, val host: Host, 
     /** what a button of this shortcut hands on to the sub-shortcut it starts later */
     fun all(): Map<String, String> = vars + mine
     fun get(n: String): String? = mine[n] ?: vars[n] ?: host.own(owner, n) ?: host.global(n) ?: host.live(n)
-    fun fill(s: String) = Text.fill(s, ::get)
+    fun fill(s: String) = Text.fill(s, get = ::get)
+    /** a text that is shown to somebody: a value that is not available says so */
+    fun shown(s: JSONObject, k: String) = Text.fill(s.optString(k), host::none, ::get)
     fun str(s: JSONObject, k: String, d: String = "") = fill(s.optString(k, d))
     fun num(s: JSONObject, k: String, d: Double): Double { val t = str(s, k); return if (t.isBlank()) d else Text.num(t) ?: throw Problem("“${t.take(40)}” isn't a number") }
     /** a value for the next steps: kept only during this run, unless the variable is one that stays */

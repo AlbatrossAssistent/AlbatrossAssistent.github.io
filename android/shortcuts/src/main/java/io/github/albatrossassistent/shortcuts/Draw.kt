@@ -47,7 +47,7 @@ object Draw {
     }
     private fun fill(c: Context, r: RemoteViews, left: Int) { if (left > 0) r.addView(R.id.row, RemoteViews(c.packageName, CELLS[left]!!)) }
     private fun item(c: Context, o: JSONObject, ink: Int, n: Int): RemoteViews {
-        fun t(k: String) = Pop.fillOne(o.optString(k))
+        fun t(k: String) = Pop.fillOne(o.optString(k), true)
         fun num(s: String) = Text.num(s)?.toFloat() ?: 0f
         val col = runCatching { Color.parseColor(o.optString("color")) }.getOrNull(); val text = t("text"); val part = { v: String -> num(v) / (num(t("max").ifEmpty { "100" }).takeIf { it > 0 } ?: 100f) }
         fun text(s: String, size: Float, color: Int = ink) = RemoteViews(c.packageName, when (o.optString("align")) { "center" -> R.layout.w_text_c; "right" -> R.layout.w_text_r; else -> R.layout.w_text }).apply { setTextViewText(R.id.text, s); setTextViewTextSize(R.id.text, android.util.TypedValue.COMPLEX_UNIT_SP, size); setTextColor(R.id.text, color) }
