@@ -512,8 +512,8 @@ function write(pack, known = {}) {
 }
 
 // ---------- text -> shortcut ----------
-/** how many letters differ */
-function apart(a, b) { let r = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(r[j] + 1, n[j - 1] + 1, r[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); r = n; } return r[b.length]; }
+/** how many letters differ; two that are swapped count once */
+function apart(a, b) { let o = null, r = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) { n[j] = Math.min(r[j] + 1, n[j - 1] + 1, r[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (o && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) n[j] = Math.min(n[j], o[j - 2] + 1); } o = r; r = n; } return r[b.length]; }
 const nearest = (w, l) => { w = String(w).toLowerCase().slice(0, 40); let best = "", n = Math.max(1, Math.floor(w.length / 3)) + .5; for (const x of l) { const d = x && x.toLowerCase() === w ? 0 : x && (x.toLowerCase().startsWith(w) || w.startsWith(x.toLowerCase())) && Math.min(x.length, w.length) > 2 ? 1 : apart(w, x.toLowerCase()); if (d < n) { n = d; best = x; } } return best; };
 const TOP = ["shortcut", "sub", "screen", "var", "when", "only", "and", "or", "do", "end", "part", "rule", "button"], CLOSE = { '"': '"', "“": "”\"", "”": "”\"", "„": "“”\"", "«": "»", "»": "«" };
 /** only the shortcut itself: without what an AI writes around it. The numbers of the lines stay those of the text that was pasted */
