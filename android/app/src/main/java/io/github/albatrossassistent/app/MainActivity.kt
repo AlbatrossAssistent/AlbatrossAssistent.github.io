@@ -169,7 +169,7 @@ class MainActivity : Activity() {
         Engine.start(this)
     }
 
-    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); PcNotes.start(this); PcNotes.soon(this); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); Thread { GlucoLink.sync(this) }.start(); askStop() }
+    override fun onResume() { super.onResume(); io.github.albatrossassistent.app.UpdateNotice.visible(this); PcNotes.start(this); PcNotes.soon(this); Updater.visible = true; Engine.start(this); Updater.check(this, false); Updater.resume(this); AllApps.resume(this); GlucoseListener.rebind(this); GlucoseLive.refresh(this); Thread { GlucoLink.sync(this) }.start(); askStop() }
     override fun onPause() { Updater.visible = false; super.onPause() }
 
     // the diabetes alarm rings: opening the app asks to stop it
@@ -206,6 +206,10 @@ class MainActivity : Activity() {
             Store.saveRules(this@MainActivity, json)
             runOnUiThread { Engine.start(this@MainActivity); PcNotes.start(this@MainActivity) }
         }
+        // every Moonbase app on this phone (AllApps.kt): versions as JSON, look for newer ones, update them all
+        @JavascriptInterface fun apps(): String = AllApps.json(this@MainActivity)
+        @JavascriptInterface fun appsCheck() { if (ours()) AllApps.check(this@MainActivity) }
+        @JavascriptInterface fun appsUpdate() { if (ours()) runOnUiThread { AllApps.updateAll(this@MainActivity) } }
         // look for messages from the PC now (PcNotes.kt)
         @JavascriptInterface fun pcNotes() { if (ours()) PcNotes.soon(this@MainActivity) }
 

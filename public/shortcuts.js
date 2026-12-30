@@ -150,11 +150,12 @@ function phonePane() {
     <div class="sc-adds"><button class="btn small" data-a="phone-test" type="button">Show a test notification</button>${A.pcNotes ? '<button class="btn small" data-a="phone-pcnote" type="button">Test a message from your PC</button>' : ""}</div>
     ${A.pcNotes ? '<p class="sc-tip">Your PC can send messages here, for example when a long job is done. They also arrive with Moonbase closed, usually within 15 minutes, and later if the phone has been lying still for a long time.</p>' : ""}
     <h4 class="sc-glu-h" style="margin-top:14px">Updates</h4>
-    ${A.update ? `<div class="sc-perm" id="scUpd"></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label><p class="sc-tip">If updating here doesn’t work: <a href="${APK}">download the newest app in the browser</a> and open the file (Android asks to allow the browser once).</p>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
+    ${A.apps ? `<div class="sc-perms" id="scApps"></div>` : ""}
+    ${A.update ? `<div class="sc-perm" id="scUpd"${A.apps ? " hidden" : ""}></div><label class="sc-tip" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="scUpdAuto"> Look for updates when the app opens</label><p class="sc-tip">If updating here doesn’t work: <a href="${APK}">download the newest app in the browser</a> and open the file (Android asks to allow the browser once).</p>` : `<p class="sc-tip">This version of the app can't update itself yet: <a href="${APK}">download the newest app</a> once and open it; from then on it updates itself.</p>`}`;
 }
 window.phoneSettings = function () {
   const A = window.AlbatrossAndroid, box = document.getElementById("phonePane"); if (!A || !box) return;
-  box.innerHTML = phonePane(); paintPhone();
+  box.innerHTML = phonePane(); paintPhone(); if (A.apps) { try { A.appsCheck(); } catch {} paintApps(); }
 };
 // the phone's buttons, wherever they are (Settings → This phone): no PC needed
 document.addEventListener("click", (e) => {
@@ -203,6 +204,8 @@ document.addEventListener("click", (e) => {
       toast(lv.reset ? "Back to the default levels" : "Levels saved"); setTimeout(paintGlucose, 400); return;
     }
     if (a === "glu-stop") { A.glucoseStop(); setTimeout(paintGlucose, 300); return; }
+    if (a === "phone-apps") { A.appsUpdate(); setTimeout(paintApps, 300); return; }
+    if (a === "phone-appscheck") { A.appsCheck(); setTimeout(paintApps, 300); return; }
     if (a === "phone-check" || a === "phone-install") { A[a === "phone-check" ? "checkUpdate" : "installUpdate"](); setTimeout(paintUpdate, 400); return; }
   } catch (err) { toast(err.message); }
 }, true);
@@ -449,6 +452,19 @@ function paintUpdate() {
     (u.state === "available" || (u.state === "error" && u.latest && u.latest !== u.current) ? '<button class="btn small primary" data-a="phone-install" type="button">Update</button>' : u.state === "checking" || u.state === "downloading" || u.state === "installing" ? "" : '<button class="btn small" data-a="phone-check" type="button">Look for updates</button>');
   const auto = $("#scUpdAuto"); if (auto) { auto.checked = u.auto !== false; auto.onchange = () => { try { A.autoUpdate(auto.checked); } catch {} }; }
   if (/checking|downloading|installing/.test(u.state)) setTimeout(paintUpdate, 1200);
+}
+// every Moonbase app on this phone, and one button for all of them (AllApps.kt)
+let appsT = 0;
+function paintApps() {
+  const A = window.AlbatrossAndroid, box = $("#scApps"); clearTimeout(appsT); if (!A || !A.apps || !box) return;
+  let j; try { j = JSON.parse(A.apps()); } catch { return; }
+  const n = j.apps.filter((x) => x.update).length;
+  const says = (x) => x.state === "downloading" ? (x.progress >= 0 ? "Downloading · " + x.progress + " %" : "Downloading…") : x.state === "installing" ? (x.note || "Installing…") : x.state === "waiting" ? "Waiting" : x.state === "error" ? x.note : x.update ? "New version · " + x.latest : x.latest ? "Up to date" : "";
+  box.innerHTML = j.apps.map((x) => `<div class="sc-perm"><span>${esc(x.name)} ${esc(x.current)}</span><small>${esc(says(x))}</small></div>`).join("") +
+    (j.error ? `<p class="sc-tip" role="status">${esc(j.error)}</p>` : "") +
+    `<div class="sc-adds">${n ? `<button class="btn small primary" data-a="phone-apps" type="button"${j.busy ? " disabled" : ""}>Update all</button>` : `<button class="btn small" data-a="phone-appscheck" type="button"${j.busy ? " disabled" : ""}>Look for updates</button>`}</div>` +
+    (n ? '<p class="sc-tip">Android may ask you to confirm each app, and Google may want to scan it first. Moonbase comes last and closes for a moment.</p>' : "");
+  if (j.busy) appsT = setTimeout(paintApps, 800);
 }
 function androidSync() {
   const A = window.AlbatrossAndroid; if (!A || !SC.data) return;

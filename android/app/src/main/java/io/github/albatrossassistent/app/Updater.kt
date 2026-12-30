@@ -42,7 +42,7 @@ object Updater {
     private fun prefs(c: Context) = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun setAuto(c: Context, on: Boolean) = prefs(c).edit().putBoolean("auto", on).apply()
 
-    private fun get(url: String): HttpURLConnection {
+    fun get(url: String): HttpURLConnection {
         var u = URL(url)
         repeat(5) {   // GitHub sends release downloads on to its file host
             val h = u.openConnection() as HttpURLConnection

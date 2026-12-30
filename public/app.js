@@ -8516,8 +8516,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppea
 
 // ---------- updates: what's new after an update, and a newer version published while the app is open ----------
 // APP_VERSION goes up with every published change, and WHATS_NEW says what changed (newest first, a few lines each).
-const APP_VERSION = "2026-12-30.5";
+const APP_VERSION = "2026-12-30.6";
 const WHATS_NEW = [
+  ["2026-12-30.6", ["One button updates every Moonbase app on your Android phone: Settings → This phone → Update all. Moonbase itself comes last, and Android may ask you to confirm each app. Needs Moonbase 1.0.39 on the phone."]],
   ["2026-12-30.5", ["Moonbase Ski 1.22: skiing stays skiing. A run is only taken for a car, bus or train when there is strong, lasting evidence for it: a stop, then a real road, for a good while. Wind, weak GPS, flat slopes, roads close by and gondolas no longer count as a drive, and the live page no longer jumps back and forth. Tested with made-up tracks so far"]],
   ["2026-12-30.3", ["Moonbase Ski 1.21: the signposts along the slopes are gone from the 3D map, and everything else that stands on it looks more real: huts with balconies and snowy roofs, several kinds of trees with soft shadows, pylons, cabins, chairs, lift stations and snow cannons. Slope numbers and names stay"]],
   ["2026-12-30.2", ["Your PC can now send messages to the Moonbase app on your Android phone, also while the app is closed, for example when a long job is done. They are encrypted, and usually arrive within 15 minutes. Try it under Settings → This phone (needs the newest Moonbase app on the phone and on the PC)."]],

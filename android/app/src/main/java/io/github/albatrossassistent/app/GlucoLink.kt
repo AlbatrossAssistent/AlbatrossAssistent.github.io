@@ -27,7 +27,8 @@ object GlucoLink {
     fun engine(c: Context) = code(c) >= 2
 
     fun call(c: Context, method: String, arg: String? = null): String? =
-        try { c.contentResolver.call(uri(c), method, arg, null)?.getString("json") } catch (_: Exception) { null }
+        // "unstable": otherwise Android closes Moonbase too whenever Gluco stops, for example while Gluco is being updated
+        try { c.contentResolver.acquireUnstableContentProviderClient(uri(c))?.use { it.call(method, arg, null) }?.getString("json") } catch (_: Exception) { null }
     fun state(c: Context): JSONObject? = call(c, "state")?.let { try { JSONObject(it) } catch (_: Exception) { null } }
 
     // has Gluco taken over: installed, alarm on, and it reads CamAPS (asked at most once a minute)
