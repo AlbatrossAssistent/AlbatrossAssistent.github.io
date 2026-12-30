@@ -1,6 +1,10 @@
 package io.github.albatrossassistent.gluco
 
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import io.github.albatrossassistent.app.Glucose
 import io.github.albatrossassistent.app.GlucoseLive
 import org.json.JSONArray
@@ -149,7 +153,11 @@ internal class EntryLog {
             // the countdown is open, only its number could not be read
             if ("entry:in" in values) current?.let { if (it.delivering == null) { it.delivering = 0.0; changed = true }
                 it.startsAt = now + (values["entry:in"]!! * 1000).toLong(); it.last = now; it.end = now; return changed }
-            if (home && current != null && now - current!!.last >= 1_000L) { close(now); changed = true }
+            if (home && current != null && now - current!!.last >= 1_000L) {
+                // the main screen while the countdown still had time left: cancelled. Should CamAPS give it all the same, its proof counts
+                current!!.let { if (it.delivering == 0.0 && now < it.startsAt - 300L) { it.delivering = null; it.sent = false; it.review = false } }
+                close(now); changed = true
+            }
             return changed
         }
         val typing = values.keys.any { it != "deliveryUnits" && !it.startsWith("entry:") }
@@ -289,6 +297,9 @@ internal class EntryLog {
     }
 }
 
+/** the buttons in the live chip's notification (take a photo, use the grams, cancel) */
+class CarbReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { CamapsScreen.carbAction(i.action ?: return) } }
+
 internal object CamapsEntries {
     private const val PREFS = "camaps_entries"
     val log = EntryLog()
@@ -382,15 +393,36 @@ internal object CamapsEntries {
     // ---- the live bar while an entry is being made ----
     @Volatile private var screenAt = 0L       // when a meal/bolus screen was last seen (even with no number read)
     @Volatile private var shownLive: Pair<String, String>? = null
-    init { GlucoseLive.extra = { liveNow(System.currentTimeMillis()) } }
+    @Volatile private var shownReady = false
+    /** the photo's step for the chip (CarbCard); while there is one it goes before what is typed */
+    @Volatile var photo: (() -> Pair<String, String>?)? = null
+    init { GlucoseLive.extra = { liveNow(System.currentTimeMillis()) }; GlucoseLive.actions = ::liveActions }
+    private fun liveActions(c: Context): List<Notification.Action> {
+        if (Glucose.alarming(c)) return emptyList()
+        val de = Locale.getDefault().language == "de"
+        fun a(what: String, text: String) = Notification.Action.Builder(null, text, PendingIntent.getBroadcast(c, 7720 + what.hashCode() % 100,
+            Intent(c, CarbReceiver::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)).build()
+        val cancel = a("cancel", if (de) "Abbrechen" else "Cancel")
+        return when (CamapsScreen.carbPhase()) {
+            CarbFlow.Phase.OFF -> if (CamapsScreen.carbReady()) listOf(a("photo", if (de) "Foto machen" else "Take a photo")) else emptyList()
+            CarbFlow.Phase.RESULT -> listOf(a("use", if (de) "Übernehmen" else "Use it"), cancel)
+            else -> listOf(cancel)
+        }
+    }
+    /** the photo went a step on */
+    fun liveChanged(c: Context) = liveCheck(c, System.currentTimeMillis())
     private fun liveNow(now: Long): Pair<String, String>? {
+        photo?.invoke()?.let { return it }
         val s = log.current
         if (s == null && now - screenAt >= EntryLog.IDLE) return null
         return EntryLog.live(s, if (Locale.getDefault().language == "de") "IE" else "U")
     }
     private fun liveCheck(c: Context, now: Long) {
-        val l = liveNow(now)
-        if (l == shownLive) return
+        // an alarm takes the chip back at once, whatever is open
+        val l = if (Glucose.alarming(c)) null else liveNow(now)
+        val ready = CamapsScreen.carbReady()
+        if (l == shownLive && ready == shownReady) return
+        shownReady = ready
         shownLive = l
         GlucoseLive.redraw(c)
     }

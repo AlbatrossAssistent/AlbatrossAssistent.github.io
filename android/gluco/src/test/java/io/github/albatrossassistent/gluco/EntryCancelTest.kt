@@ -37,6 +37,13 @@ class EntryCancelTest {
         assertTrue(log.done.isEmpty()); assertNull(log.current)
     }
 
+    @Test fun cancelledInTheCountdownWithoutAReportedPress() {
+        val log = EntryLog(); log.confirmUnits(-60_000, 1.5); log.meal(0, 30.0, 3.0)
+        log.feed(2_000, giving(0.0, 5)); log.feed(3_000, giving(0.0, 4)); log.feed(4_500, emptyMap(), home = true)
+        assertTrue(log.shown().isEmpty())
+        assertTrue(log.confirmMarker(9_000, 3.0, 30.0)); assertEquals(1, log.shown().size)      // CamAPS gave it all the same
+    }
+
     @Test fun cancelledInTheCountdownBackToTheReviewThenLeft() {
         val log = EntryLog(); log.meal(0, 30.0, 3.0)
         log.feed(2_000, giving(0.0, 5)); log.feed(4_000, review(3.0))   // no press was reported, but CamAPS went back too early

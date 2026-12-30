@@ -7,7 +7,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.ExifInterface
@@ -16,7 +15,6 @@ import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -26,11 +24,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.FileProvider
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * Carbs from a photo, opened by the button CamapsScreen shows on CamAPS's meal screen: the camera, then what the AI saw
+ * Carbs from a photo with the camera app: only the way out when the small window over CamAPS (CarbCard) gets no camera, as it leaves
+ * CamAPS, which then may close its entry; the camera, then what the AI saw
  * (Carbs.analyse): each food with its estimated weight and carbs, which the patient can correct, and the total. Only
  * "Enter … g in CamAPS" types the total into CamAPS's carb field (CamapsScreen.fill); CamAPS's own buttons stay the patient's.
  */
@@ -51,12 +49,18 @@ class CarbsActivity : Activity() {
         window.statusBarColor = bg; window.navigationBarColor = bg
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(bg); fitsSystemWindows = true; addView(body) })
-        if (saved == null) takePhoto() else show("Take a photo of your meal", null)
+        if (intent.getBooleanExtra("allow", false)) { if (saved == null) requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 3) }
+        else if (saved == null) takePhoto() else show("Take a photo of your meal", null)
     }
 
     // Gluco declares the camera permission (for its own scanner), so Android opens the camera app only once it is allowed
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (code == 3) {      // only the permission, asked for by the small window over CamAPS (CarbCard)
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) backToCamaps()
+            else show("Allow the camera for Gluco to take a photo of your meal (Android settings → Apps → Gluco → Permissions)", null)
+            return
+        }
         if (code != 2) return
         if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto()
         else show("Allow the camera for Gluco to take a photo of your meal (Android settings → Apps → Gluco → Permissions)", null)
@@ -84,37 +88,10 @@ class CarbsActivity : Activity() {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(photo.path, o)
         var sample = 1; while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2
-        var bmp = BitmapFactory.decodeFile(photo.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw Exception("empty")
+        val bmp = BitmapFactory.decodeFile(photo.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: throw Exception("empty")
         val turn = when (ExifInterface(photo.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f }
-        var side = 896
-        while (true) {
-            val k = side.toFloat() / maxOf(bmp.width, bmp.height)
-            val m = Matrix().apply { if (k < 1f) postScale(k, k); postRotate(turn) }
-            val small = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            for (q in intArrayOf(75, 60, 45)) {
-                val out = ByteArrayOutputStream(); small.compress(Bitmap.CompressFormat.JPEG, q, out)
-                val s = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                if (s.length <= 60_000) { b64 = s; big = sharp(bmp, turn); photo.delete(); return small }
-            }
-            side = side * 3 / 4
-        }
-    }
-
-    // the sharp copy: 1600 px on the long side (food is recognised by its texture), at most about 450 KB of base64
-    private fun sharp(bmp: Bitmap, turn: Float): String {
-        var side = 1600
-        while (true) {
-            val k = side.toFloat() / maxOf(bmp.width, bmp.height)
-            val m = Matrix().apply { if (k < 1f) postScale(k, k); postRotate(turn) }
-            val pic = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            for (q in intArrayOf(85, 75)) {
-                val out = ByteArrayOutputStream(); pic.compress(Bitmap.CompressFormat.JPEG, q, out)
-                val s = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                if (s.length <= 450_000 || side <= 896) return s
-            }
-            side = side * 3 / 4
-        }
+        return CarbImage.of(bmp, turn).also { b64 = it.small; big = it.big; photo.delete() }.picture
     }
 
     // back to CamAPS (its screen as it was, with the meal form): Gluco's own screen must not come up instead, or nothing can be typed

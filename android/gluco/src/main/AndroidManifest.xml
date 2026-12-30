@@ -58,6 +58,7 @@
              into Gluco's cache through the file provider below -->
         <activity android:name="io.github.albatrossassistent.gluco.CarbsActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
+        <receiver android:name="io.github.albatrossassistent.gluco.CarbReceiver" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/carb_photos" />

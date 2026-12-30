@@ -67,11 +67,11 @@ class CamapsScreen : AccessibilityService() {
                 if (visible) outSince = 0L
                 blackout()
                 if (!visible) carbScreen = false
-                try { if (visible) fillPending(); carbButton() } catch (_: RuntimeException) {}
+                try { if (visible) fillPending(); card.check(visible && carbScreen, Glucose.alarming(this@CamapsScreen)); carbButton() } catch (_: RuntimeException) {}
                 // none of this may ever stop the loop
                 try { CamapsEntries.tick(this@CamapsScreen, System.currentTimeMillis()); signalTick(visible) } catch (_: RuntimeException) {}
                 // while numbers are being typed the screen is read twice a second
-                handler.postDelayed(this, if (entering()) 500L else if (visible || black != null) 2000L else 10000L)
+                handler.postDelayed(this, if (entering() || card.flow.on) 500L else if (visible || black != null) 2000L else 10000L)
             }
         }
     }
@@ -416,10 +416,13 @@ class CamapsScreen : AccessibilityService() {
     // CamAPS is pressed: the patient goes on in CamAPS (the calculator, the bolus) as always.
     @Volatile private var carbScreen = false
     private var carbView: View? = null
+    private var carbQuietUntil = 0L        // the button would cover the message that says what was entered
+    // the small window with the camera and the estimate; what it does shows in the live chip too
+    private val card: CarbCard by lazy { CarbCard(this) { CamapsEntries.photo = { card.flow.chip(Glucose.alarming(this)) }; CamapsEntries.liveChanged(this) } }
     private var carbWhy: String? = "-"
     private fun carbButton() {
         val why = when { !carbScreen -> ""; !camapsShown -> "CamAPS isn't in front"; black != null -> "the black screen is on"
-            !screenReadable() -> "screen off or locked"; Glucose.alarming(this) -> "an alarm is on"; !Carbs.on(this) -> "switched off on Gluco's page"; else -> null }
+            !screenReadable() -> "screen off or locked"; Glucose.alarming(this) -> "an alarm is on"; !Carbs.on(this) -> "switched off on Gluco's page"; card.flow.on -> "its window is open"; SystemClock.elapsedRealtime() < carbQuietUntil -> "the grams were just entered"; else -> null }
         val want = why == null
         if (carbScreen && why != carbWhy) { carbWhy = why; log(if (why == null) "Carbs button shown" else "Carbs button hidden: $why") }
         if (!carbScreen) carbWhy = "-"
@@ -428,12 +431,11 @@ class CamapsScreen : AccessibilityService() {
         if (carbView != null) return
         val d = resources.displayMetrics.density
         val v = android.widget.TextView(this).apply {
-            text = "📷  Carbs from photo"; textSize = 15f; setTextColor(Color.WHITE)
+            text = if (java.util.Locale.getDefault().language == "de") "Kohlenhydrate vom Foto" else "Carbs from photo"; textSize = 15f; setTextColor(Color.WHITE)
             setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 24 * d; setColor(0xE62E7D4F.toInt()) }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 24 * d; setColor(0xFF0066D6.toInt()) }
             elevation = 6 * d
-            contentDescription = "Carbs from photo"
-            setOnClickListener { startActivity(android.content.Intent(this@CamapsScreen, CarbsActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            setOnClickListener { card.start(); carbButton() }
         }
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -471,6 +473,7 @@ class CamapsScreen : AccessibilityService() {
             val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, grams.toString()) }
             val ok = target.first.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) &&
                 target.first.refresh() && target.first.text?.toString()?.trim() == grams.toString()
+            carbQuietUntil = SystemClock.elapsedRealtime() + 6_000L
             log(if (ok) "Typed ${grams} g into CamAPS's carb field" else "Couldn't type ${grams} g into CamAPS's carb field")
             tell(if (ok) "${grams} g entered. Check it, then go on in CamAPS." else "CamAPS didn't take it: type ${grams} g yourself")
         } finally { root.recycle() }
@@ -667,6 +670,8 @@ class CamapsScreen : AccessibilityService() {
         val root = eventRoot(event) ?: return
         if (root.packageName?.toString() != pkg) { root.recycle(); return }
         inspect(root)
+        // CamAPS just came back with its meal screen open: the loop may still be resting for 10 s, the photo button shouldn't wait for it
+        if (carbScreen && !camapsShown) { handler.removeCallbacks(rescan); handler.post(rescan) }
     }
 
     private fun inspect(root: AccessibilityNodeInfo) {
@@ -773,6 +778,7 @@ class CamapsScreen : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        card.cancel(); CamapsEntries.photo = null
         handler.removeCallbacks(rescan); handler.removeCallbacks(peerCheck); peerServer?.stop(); clearChart()
         if (unlockWatch) { try { unregisterReceiver(unlocked) } catch (_: RuntimeException) {}; unlockWatch = false }
         black?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: RuntimeException) {} }; black = null
@@ -825,6 +831,14 @@ class CamapsScreen : AccessibilityService() {
         private const val CARB_LABEL = "Gramm Kohlenhydrate"
         @Volatile private var pendingFill: Pair<Int, Long>? = null
         /** CarbsActivity: the patient confirmed [grams]; typed into CamAPS's carb field once its meal screen is in front again */
+        /** the live chip's buttons: "photo", "use", "cancel" (CarbReceiver); they do what the window's own buttons do */
+        fun carbAction(what: String) { instance?.let { s -> s.handler.post {
+            if (Build.VERSION.SDK_INT >= 31) s.performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            when (what) { "photo" -> if (s.carbScreen && Carbs.on(s) && !Glucose.alarming(s)) s.card.start(); "use" -> s.card.use(); "cancel" -> s.card.cancel() }
+            s.carbButton() } } }
+        /** whether the chip may offer the photo: CamAPS's meal screen is in front */
+        fun carbReady() = instance?.let { it.carbScreen && it.camapsShown && it.black == null && Carbs.on(it) } == true
+        internal fun carbPhase() = instance?.card?.flow?.phase ?: CarbFlow.Phase.OFF
         fun fillCarbs(c: Context, grams: Int) {
             if (instance == null) { android.widget.Toast.makeText(c, "Gluco's screen reader is off: type ${grams} g in CamAPS yourself", android.widget.Toast.LENGTH_LONG).show(); return }
             pendingFill = grams to SystemClock.elapsedRealtime() + 30_000L

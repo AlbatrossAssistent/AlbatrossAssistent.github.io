@@ -26,6 +26,9 @@ object GlucoseLive {
     /** Set by Gluco: while CamAPS's meal/bolus screens are open, (chip, line) saying what was recognised there. */
     @Volatile var extra: (() -> Pair<String, String>?)? = null
 
+    /** Set by Gluco: buttons under that line (take a photo, use the estimate, cancel). */
+    @Volatile var actions: ((Context) -> List<Notification.Action>)? = null
+
     // The chip only has room for a few characters: a longer text (the carbs and the units) and Android shows just the logo.
     // So a long chip text scrolls: FIT characters at a time, one step every STEP ms, re-posted only while it is that long.
     private const val FIT = 6
@@ -84,7 +87,8 @@ object GlucoseLive {
         val mins = ((System.currentTimeMillis() - at) / 60_000L).coerceAtLeast(0)
         val state = when { v < Glucose.URGENT -> "urgent low"; v < Glucose.UNDER -> "low"; v > Glucose.HIGH -> "high"; else -> "" }
         val title = "${Glucose.fmt(c, v)} ${Glucose.unitName(c)} $arrow".trim() + if (state.isNotEmpty()) " · $state" else ""
-        val entry = try { extra?.invoke() } catch (_: RuntimeException) { null }
+        // an alarm always comes first: then the bar has the glucose and nothing else
+        val entry = if (Glucose.alarming(c)) null else try { extra?.invoke() } catch (_: RuntimeException) { null }
         val text = entry?.second ?: ((if (old) "Old: no reading for $mins min" else if (mins == 0L) "Just now" else "$mins min ago") + " · CamAPS FX · Albatross")
         val open = PendingIntent.getActivity(c, 11, GlucoseHost.openIntent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         // Android 16 shows a "Live Update" chip: the small icon plus the short text. With the number as the icon the value
@@ -93,6 +97,7 @@ object GlucoseLive {
         val b = Notification.Builder(c, CH).apply { if (chip) setSmallIcon(R.drawable.ic_stat) else setSmallIcon(icon(if (old) "--" else v.toString())) }.setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open).setLocalOnly(true)
+        try { actions?.invoke(c)?.forEach { b.addAction(it) } } catch (_: RuntimeException) {}
         if (chip) {
             // Android 16 Live Updates: a chip with the value (methods called by name: this app is built against Android 15)
             try { b.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(b, chipText(c, entry?.first ?: if (old) "--" else "$v$arrow")) } catch (_: Exception) {}
