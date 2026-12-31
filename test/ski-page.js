@@ -78,3 +78,13 @@ test("scrolling while the day is recorded: nothing jumps, nothing changes under 
     assert.deepEqual(b.errors, []);
   } finally { await b.close(); s.close(); }
 });
+
+test("a tapped slope: its page opens, says where it leads, and closes again", { skip: (!CHROME && "no Chrome") || (typeof WebSocket === "undefined" && "needs Node 22"), timeout: 60000 }, async () => {
+  const s = server(); await new Promise((r) => s.listen(0, "127.0.0.1", r)); const b = await browser(s.address().port);
+  try {
+    await b.until("!!window.skiUI"); await b.run(`skiUI.go("map")`); await b.until("!!skiUI.map()"); await b.run("skiUI.map().index = [null, null, null]; 0"); const r = JSON.parse(await b.run(`(async () => { const o = Area.within([await (await fetch("/net/piece/93_22")).json()], [40, 0, 50, 20]), r = o.runs.find((q) => !q.area); skiUI.map().onTap({ slope: r, at: r.g[0] }); return JSON.stringify({ name: r.name, ref: r.ref }); })()`));
+    await b.until(`/Route to its start/.test(document.querySelector("#mapCard").innerText) && !/Working out/.test(document.querySelector("#mapCard").innerText)`); const t = await b.run(`document.querySelector("#mapCard").innerText`);
+    if (r.name) assert.ok(t.includes(r.name.split(/[,;]/)[0].trim()), t); assert.match(t, /Side view|no side view/); assert.doesNotMatch(t, /undefined|NaN|couldn't be loaded/); assert.deepEqual(b.errors, []);
+    await b.run(`document.querySelector('#mapCard [data-a="unsel"]').click()`); await b.until(`!skiUI.U.sel`);
+  } finally { await b.close(); s.close(); }
+});

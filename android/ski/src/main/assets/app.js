@@ -346,7 +346,7 @@ function need3d() {
   if (map) return map;
   try { map = new Map3D($("#gl"), $("#labels"), {
     light, index: groundIndex, tile: groundOf, land: landOf, areas: skiAreas, pieces: async (n) => { const g = await pieces(n); if (!g) throw new Error("Failed"); return g; },
-    onTap: (t) => { if (U.day) return; if (t && t.area) return goArea(t.area); if (t && t.tour) return Places.open(t.tour); if (U.route && U.route.pick && t && t.at) return pickSpot(spot(t)); U.sel = t; paintCard(); }, onMove: () => paintCard(),
+    onTap: (t) => { if (U.day) return; if (t && t.area) return goArea(t.area); if (t && t.tour) return Places.open(t.tour); if (U.route && U.route.pick && t && t.at) return pickSpot(spot(t)); if (t && t.slope) return openSlope(t.slope, t.at); U.sel = t; paintCard(); }, onMove: () => paintCard(),
   }); flat(pf("flat") === "1"); Places.ready(map); } catch { $("#mapCard").innerHTML = "<div><h3>No 3D here</h3><p>This phone's Android System WebView can't draw 3D. Update it in the Play Store.</p></div>"; }
   return map;
 }
@@ -396,10 +396,76 @@ function paintCard() {
   }
   if (U.card) { U.card = ""; c.innerHTML = ""; }
   if (U.day && U.day.d) return paintReplay();
-  if (!U.sel && U.route) return paintRoute(); U.cardRoute = "";
+  if (U.lit && U.lit !== U.sel) { U.lit = null; map.mark(null); if (!U.route) map.setRoute(null); }
+  if (!U.sel && U.route) return paintRoute(); U.cardRoute = ""; if (U.sel && U.sel.slope) return slopeCard(U.sel); if (U.sel && U.sel.park) return parkCard(U.sel);
   const t = U.sel || (map.lost() ? { lost: true, note: U.st.online ? "This mountain couldn't be loaded. Trying again." : "This mountain isn't on the phone and there is no internet. Download \"All other mountains of Europe\" in the settings to have it everywhere." } : null); if (!t) { Morph.drop("card"); if (c.firstChild) c.innerHTML = ""; return; } if (t.note) return card(`<div class="hd"><div><p>${esc(t.note)}</p></div>${t.lost ? "" : `<button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button>`}</div>`, "note");
   const x = U.live && U.live.d, n = x ? x.segs.filter((s) => s.id === (t.lift || t.place).id) : [], sumT = n.reduce((q, s) => q + s.dur, 0), w = (l) => l.filter(Boolean).join(", ");
   card(`<div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), t.lift.rise > 5 && txt(high(t.lift.rise)) + " up"]) : Places.kind(t.place)}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>${t.place ? Places.facts(t.place, map.ground(...t.at), (m) => txt(high(m))) : ""}<button class="go" data-a="rto">${t.place && t.place.kind === "tour" ? "Route to its start" : "Route here"}</button><button class="link" data-a="rfrom">Start a route here</button>`, "spot" + (t.lift || t.place).id);
+}
+// ---------- a tapped slope: its side view, how steep it is, where it begins and leads to (slope.js) ----------
+const LEVEL = { novice: "Beginner", easy: "Easy", intermediate: "Medium", advanced: "Difficult", expert: "Very difficult", extreme: "Very difficult", freeride: "Ski route" };
+const slopeName = (r) => { const q = Ways.slope(r.name, r.ref, r.diff); return q.name || (q.no ? "Slope " + q.no : (LEVEL[r.diff] || "") + (r.diff === "freeride" ? "" : r.diff ? " slope" : "Slope")); };
+/** the ground's heights under some points, as fine as there are any: (x, y) -> metres, undefined where nothing is known */
+async function heights(P, pts) {
+  const L = Ground.LV[2], got = new Map(), need = new Map(); for (const p of pts) { const q = P.ll(p[0], p[1]), i = Math.floor(q[0] / L.a), j = Math.floor(q[1] / L.b); if (need.size < 24) need.set(i + "_" + j, [i, j]); }
+  await Promise.all([...need].map(async ([k, [i, j]]) => { try { got.set(k, await fine(i, j).p); } catch {} }));
+  return (x, y) => { const q = P.ll(x, y), u = q[1] / L.b, v = q[0] / L.a, i = Math.floor(v), j = Math.floor(u), t = got.get(i + "_" + j); return t ? Ground.sample(t, u - j, i + 1 - v) : map ? map.ground(q[0], q[1]) : undefined; };
+}
+async function openSlope(r, spotted) {
+  const t = U.sel = { slope: r, at: spotted || r.g[0], busy: true }; paintCard();
+  try {
+    const m = .025, box = [r.b[0] - m, r.b[1] - m * 1.5, r.b[2] + m, r.b[3] + m * 1.5], list = await pieces(Area.pieceNames(...box)); if (!list) throw 0;
+    const o = Area.within(list, box), P = Area.proj((r.b[0] + r.b[2]) / 2, (r.b[1] + r.b[3]) / 2);
+    // only an outline was tapped: the slope drawn as a line inside it knows more
+    if (r.area) { const l = Slope.inside(r, o.runs, P); if (!l) { t.busy = false; if (U.sel === t) paintCard(); return; } if (U.sel === t) return void openSlope(l, spotted); return; }
+    const ends = o.runs.filter((q) => !q.area).flatMap((q) => [q.g[0], q.g[q.g.length - 1]]).concat(r.g).map((g) => P.xy(g[0], g[1]));
+    let h = await heights(P, ends), w = Slope.whole(r, o.runs, P, h); h = await heights(P, w.line); w = Slope.whole(r, o.runs, P, h);
+    t.w = w; t.P = P; t.p = Slope.profile(w.line, w.s, h); t.links = Slope.links(w, o, P, h); t.top = P.ll(...w.line[0]); t.race = w.runs.some(Area.race);
+  } catch { t.failed = true; }
+  t.busy = false; if (U.sel !== t) return; if (t.w && map && !U.route) { const l = t.w.line.map((p) => [...t.P.ll(p[0], p[1]), "run"]); U.lit = t; map.setRoute(l); paintCard(); return map.frameRoute(l, $("#mapCard").offsetHeight / map.H); } paintCard();
+}
+const VW = 330, VH = 104, VD = 46;
+/** the side view, and under it the steepness along the way */
+function slopeView(t) {
+  const p = t.p, span = Math.max(60, p.top - p.low), X = (i) => (i / p.n * VW).toFixed(1), Y = (h) => (6 + (p.top - h) / span * (VH - 12)).toFixed(1), most = Math.max(20, Math.ceil(Math.max(...p.deg) / 10) * 10), Z = (d) => (VD - Math.max(0, d) / most * VD).toFixed(1), path = (l, f) => l.map((v, i) => (i ? "L" : "M") + X(i) + "," + f(v)).join("");
+  const hill = path(p.h, Y), deg = path(p.deg, Z), a = Math.max(0, p.steep.at - 50) / p.len * VW, b = Math.min(p.len, p.steep.at + 50) / p.len * VW, col = Map3D.runColour(t.slope.diff, light), dark = /^(advanced|expert|extreme)$/.test(t.slope.diff);
+  return `<div class="side" id="sl"><div class="lab"><span>Side view</span><span>${txt(high(p.h[0]))} to ${txt(high(p.h[p.n]))}</span></div><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" style="height:${VH}px" role="img" aria-label="Side view from ${txt(high(p.h[0]))} down to ${txt(high(p.h[p.n]))}"><path class="hill" d="${hill}L${VW},${VH}L0,${VH}Z"/><path class="edge" d="${hill}" style="stroke:${dark || !col ? "var(--fg)" : col}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="lab"><span>Steepness</span><span>up to ${most}°</span></div><svg viewBox="0 0 ${VW} ${VD}" preserveAspectRatio="none" style="height:${VD}px" role="img" aria-label="Steepness along the way, at most ${Math.round(p.steep.deg)} degrees over 100 metres"><rect class="most" x="${a.toFixed(1)}" width="${Math.max(2, b - a).toFixed(1)}" y="0" height="${VD}"/><path class="hill" d="${deg}L${VW},${VD}L0,${VD}Z"/><path class="deg" d="${deg}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="ax"><span>Top</span><span>${txt(far(p.len))}</span></div></div>`;
+}
+const KM = (m) => (m < 950 && !U.mph ? Math.round(m / 10) * 10 + " m" : txt(far(m)));
+function linkRow(q, k, i) {
+  let s = q.kind === "slope" ? LEVEL[q.diff] || "Slope" : q.kind === "lift" ? KINDS[q.type] || "Lift" : q.kind === "village" ? "Village, " + KM(q.m) + " away" : FOOD[q.food] || "Restaurant";
+  const name = q.kind === "slope" ? slopeName(q) : q.kind === "lift" ? q.name || KINDS[q.type] || "Lift" : q.name, no = q.kind === "slope" ? Ways.slope(q.name, q.ref, q.diff).no : "";
+  if (name === s || name === s + " slope") s = "";        // without a name it is called what it is, once
+  const more = k !== "way" ? "" : ", after " + KM(q.m) + (q.here === "top" ? ", ends here" : q.here === "foot" ? ", starts here" : q.here === "off" ? ", turns off" : q.here === "joins" ? ", joins" : ""), in_ = `${q.kind === "slope" ? sign({ names: [no], diff: q.diff }) : `<span class="k">${q.kind === "lift" ? IC.lift : IC.pin}</span>`}<div>${esc(name)}${s + more ? `<small>${esc(s ? s + more : more.replace(/^, a/, "A"))}</small>` : ""}</div>`;
+  return q.kind === "slope" ? `<button class="row" data-sl="${k}${i}">${in_}${ON}</button>` : `<div class="row">${in_}</div>`;
+}
+function slopeCard(t) {
+  const r = t.slope, q = Ways.slope(r.name, r.ref, r.diff), all = U.live && U.live.d && U.live.d.slopes || [], n = all.filter((s) => !s.off && (s.no || s.name) && (s.no && q.no ? s.no === q.no : s.name && s.name === q.name)).length;
+  const key = [t.busy, !!t.w, t.failed, n, U.mph, t.more].join(); if (t.key !== key) {
+    t.key = key; const p = t.p, list = (k, h) => { const l = t.links[k], some = k === "way" && !t.more ? l.slice(0, 5) : l.slice(0, 14); return l.length ? `<h4>${h}</h4>${some.map((x) => linkRow(x, k, l.indexOf(x))).join("")}${some.length < l.length && !t.more ? `<button class="link left" data-sl="more">Show ${l.length - some.length} more</button>` : ""}` : ""; }, row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
+    t.html = `<div class="hd">${sign({ names: [q.no], diff: r.diff })}<div><h3>${esc(slopeName(r))}</h3><p>${[LEVEL[r.diff] || "Slope", t.race || Area.race(r) ? "race track" : "", t.w ? txt(far(t.w.len)) : "", p ? txt(high(Math.max(0, p.drop))) + " down" : ""].filter(Boolean).join(", ")}${n ? "<br>Today: " + (n === 1 ? "once" : n + " times") : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>`
+      + (t.busy ? "<p>Working out its side view</p>" : t.failed ? "<p>The map around this slope couldn't be loaded.</p>" : r.area ? "<p>The map only has this slope's outline, so there is no side view of it.</p>" : "")
+      + (t.w ? (p ? slopeView(t) + `<div class="facts"><dl>${row("Steepest 100 m", Math.round(p.steep.deg) + "° (" + Math.round(Math.tan(p.steep.deg / 57.2958) * 100) + " %)")}${row("On average", Math.round(p.mean) + "° (" + Math.round(Math.tan(p.mean / 57.2958) * 100) + " %)")}${row("Leads towards the", Slope.faces(t.w.line))}${p.up > 25 ? row("Uphill on the way", "about " + txt(high(Math.round(p.up / 5) * 5))) : ""}</dl></div>` : "<p>The mountain's heights aren't here yet, so there is no side view.</p>") + list("from", "Where it begins") + list("way", "On the way") + list("to", "Where it leads") : "")
+      + `<button class="go" data-a="rto">Route to its start</button><button class="link" data-a="rfrom">Start a route here</button>${t.w ? `<div class="src">Worked out from the map and its heights, a point about every 25 m, so short steps can be steeper.${t.race ? " Known as a race track by its name." : ""} Whether it is open isn't known. © OpenStreetMap contributors</div>` : ""}`;
+  }
+  card(t.html, "slope" + r.key); const el = $("#sl"); if (el) touchSide(el, t);
+}
+/** a finger on the side view: height and steepness there, and a dot on the map */
+function touchSide(el, t) {
+  el._t = t; if (el._on) return; el._on = true; let tip = null, ln = null;
+  const show = (e) => {
+    const t = el._t, r = el.querySelector("svg").getBoundingClientRect(), b = el.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), q = Slope.at(t.p, f), o = r.left - b.left, g = t.P.ll(...Area.along(t.w.line, t.w.s, f * t.w.len));
+    if (!tip) { tip = document.createElement("div"); tip.className = "tip"; ln = document.createElement("div"); ln.className = "ln"; tip._own = ln._own = true; el.append(ln, tip); }
+    tip.textContent = `${KM(q.m)} · ${txt(high(q.h))} · ${Math.round(q.deg)}°`; const w = tip.offsetWidth / 2; tip.style.left = o + Math.max(w, Math.min(r.width - w, f * r.width)) + "px"; ln.style.left = o + f * r.width + "px"; if (map) map.mark(g[0], g[1]);
+  };
+  const hide = () => { if (tip) { tip.remove(); ln.remove(); tip = ln = null; } if (map) map.mark(null); };
+  el.onpointerdown = show; el.onpointermove = (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); }; el.onpointerup = (e) => { if (e.pointerType !== "mouse") hide(); }; el.onpointerleave = el.onpointercancel = hide;
+}
+function parkCard(t) {
+  const k = t.park, P = Area.proj(k.g[0][0], k.g[0][1]), l = k.g.map((g) => P.xy(g[0], g[1])), s = Area.cum(l); let size = s[s.length - 1]; if (k.area) { size = 0; for (const a of l) for (const b of l) size = Math.max(size, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+  const h = map.ground(...t.at); card(`<div class="hd"><div><h3>${esc(k.name || "Snow park")}</h3><p>${k.name ? "Snow park, about" : "About"} ${KM(size)} long${h ? ", at " + txt(high(Math.round(h / 10) * 10)) : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div><button class="go" data-a="rto">Route here</button><button class="link" data-a="rfrom">Start a route here</button><div class="src">What is built in it and whether it is open isn't known. © OpenStreetMap contributors</div>`, "park" + k.id);
 }
 // the replay: the whole day in about a minute, pauses shortened
 function paintReplay() {
@@ -433,7 +499,7 @@ const LEVELS = [["novice", "Green"], ["easy", "Blue"], ["intermediate", "Red"], 
 /** where the phone is, when it knows it from the last quarter of an hour */
 const myPlace = () => { const s = U.st; return s.lat && Date.now() / 1000 - (s.t || 0) < 900 ? { lat: s.lat, lon: s.lon, name: "Where I am", me: true } : null; };
 /** a tapped lift (its valley station) or restaurant */
-const spot = (t) => (t.lift ? { lat: t.at[0], lon: t.at[1], name: t.lift.name || KINDS[t.lift.type] || "Lift", lift: t.lift.id } : { lat: t.at[0], lon: t.at[1], name: t.place.name || FOOD[t.place.kind] || "Restaurant" });
+const spot = (t) => (t.slope || t.park ? { lat: (t.top || t.at)[0], lon: (t.top || t.at)[1], name: t.slope ? slopeName(t.slope) : t.park.name || "Snow park" } : t.lift ? { lat: t.at[0], lon: t.at[1], name: t.lift.name || KINDS[t.lift.type] || "Lift", lift: t.lift.id } : { lat: t.at[0], lon: t.at[1], name: t.place.name || FOOD[t.place.kind] || "Restaurant" });
 const level = () => { const v = +pf("level"); return pf("level") !== "" && v >= 0 && v <= 3 ? v : 3; };
 function routeEnd(k, p) {
   const r = U.route = Object.assign(U.route || { level: level() }, { [k]: p, car: null, bus: null, res: null, g: null, show: "ski" }); U.sel = null;
@@ -582,8 +648,8 @@ function card(h, of) { const c = $("#mapCard"), d = c.firstElementChild; Morph.c
 function areasSheet() {
   U.sheet = "areas";
   sheet(`${top("Search")}<form class="find"><input id="q" placeholder="Slopes, huts, lifts, ski areas" autocomplete="off" enterkeyhint="search"><button>Search</button></form><div id="hits">${hitsHtml()}</div>
-  <h2 hidden></h2>${act1("Go to where I am", 'data-a="here"')}<div class="gh">Colours on the map</div><div class="key"><span><i class="d" style="background:${Map3D.colour("", light)}"></i>Lifts</span>${[["novice", "Beginner"], ["easy", "Easy"], ["intermediate", "Medium"], ["advanced", "Difficult"], ["freeride", "Ski routes"]].map(([k, n]) => `<span><i class="d" style="background:${Map3D.runColour(k, light)}${k === "advanced" && !light ? ";box-shadow:0 0 0 1.5px #eee" : ""}"></i>${n}</span>`).join("")}</div><div class="gh">Maps on this phone</div>${packsHtml()}
-  <div class="foot">Lifts, slopes and restaurants © OpenStreetMap contributors (ODbL), lifts and slopes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Forests, lakes and glaciers © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0). Short facts: Wikidata (CC0). Houses of the Alps: OpenStreetMap through Geofabrik. Single trees, terraces, windows and most snow cannons are drawn in to look right, not surveyed. Searching something that isn't on this map asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
+  <h2 hidden></h2>${act1("Go to where I am", 'data-a="here"')}<div class="gh">Colours on the map</div><div class="key"><span><i class="d" style="background:${Map3D.colour("", light)}"></i>Lifts</span>${[["novice", "Beginner"], ["easy", "Easy"], ["intermediate", "Medium"], ["advanced", "Difficult"], ["freeride", "Ski routes"], ["park", "Snow parks"]].map(([k, n]) => `<span><i class="d" style="background:${Map3D.runColour(k, light)}${k === "advanced" && !light ? ";box-shadow:0 0 0 1.5px #eee" : ""}"></i>${n}</span>`).join("")}</div><div class="gh">Maps on this phone</div>${packsHtml()}
+  <div class="foot">Lifts, slopes and restaurants © OpenStreetMap contributors (ODbL), lifts and slopes through OpenSkiMap. Terrain: Terrain Tiles on AWS, from open survey data. Forests, lakes and glaciers © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0). Short facts: Wikidata (CC0). Houses of the Alps: OpenStreetMap through Geofabrik. Single trees, terraces and windows are drawn in to look right, not surveyed. Searching something that isn't on this map asks OpenStreetMap's search for it; recordings stay on this phone.</div>`);
   $("#sheet form").onsubmit = async (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (!q) return; $("#q").blur(); find(q); };
 }
 /** slopes, huts, lifts and sights by name or number, around the middle of the map (about 15 km), the nearest first */
@@ -593,6 +659,7 @@ async function findNear(q) {
   const add = (name, ref, at, o) => { const a = plainName(name), r = plainName(ref); if (!at || !(name || ref)) return; const hit = r === n || a === n ? 0 : num(n) ? 9 : a.startsWith(n) || (" " + a).includes(" " + n) ? 1 : n.length > 3 && a.includes(n) ? 2 : 9; if (hit < 9) out.push(Object.assign({ hit, name: name || ref, at, m: Math.hypot(...P.xy(at[0], at[1])) }, o)); };
   for (const l of o.lifts) add(l.name, "", l.g[0], { lift: l, sub: KINDS[l.type] || "Lift" });
   for (const r of o.runs) add(r.name, r.ref, r.g[r.g.length >> 1], { slope: r, diff: r.diff, no: num(r.ref) ? r.ref : num(r.name) ? r.name : "", sub: "Slope" });
+  for (const k of o.parks) add(k.name || "Snow park", "", k.g[0], { park: k, sub: "Snow park" });
   for (const p of o.places) add(p.name, "", p.g[0], { place: p, sub: Places.kind(p) }); for (const s of o.sights) add(s.name, "", [s.lat, s.lon], { place: Object.assign({ sight: true }, s), sub: Places.kind(s) });
   return out.sort((a, b) => a.hit - b.hit || a.m - b.m).filter((h) => { const k = h.name + "/" + h.sub + "/" + (h.no || ""); return !had.has(k) && had.add(k); }).slice(0, 12);
 }
@@ -600,7 +667,7 @@ const plainName = (s) => String(s || "").toLowerCase().normalize("NFD").replace(
 /** flies to something found and opens its page */
 function openNear(h) {
   if (h.lift) { const P = Area.proj(h.at[0], h.at[1]), l = Area.lift(h.lift, h.lift.g.map((p) => P.xy(p[0], p[1])), [], null); U.sel = { lift: l || Object.assign({ len: 0 }, h.lift), at: h.at }; }
-  else U.sel = { place: h.place || { id: "r" + h.slope.id, name: piste(h.slope.name || h.slope.ref), kind: "slope" }, at: h.at }; map.go({ lat: h.at[0], lon: h.at[1], dist: 2600, tilt: 48 }); paintCard();
+  else if (h.slope) { map.go({ lat: h.at[0], lon: h.at[1], dist: 2600, tilt: 48 }); return void openSlope(h.slope, h.at); } else U.sel = h.park ? { park: h.park, at: h.at } : { place: h.place, at: h.at }; map.go({ lat: h.at[0], lon: h.at[1], dist: 2600, tilt: 48 }); paintCard();
 }
 /** ski areas from our own list first; places (villages) after them, for a ski area without a name */
 async function find(q) {
@@ -825,6 +892,7 @@ document.addEventListener("click", (e) => {
   if (d.seg) { const x = U.view === "ski" ? U.live : U.day; if (!x || x.d.D.n < 2) return; U.day = x; U.seek = x.d.segs[d.seg].b === x.d.D.n - 1 ? x.d.segs[d.seg].a : x.d.segs[d.seg].b; $("#mapCard").innerHTML = ""; drawn = null; return go("map"); }
   if (d.ski) { const a = U.found.ski[d.ski]; sheet(""); U.sheet = ""; go("map"); return void (map && goArea(a)); }
   if (d.near) { const h = U.found.near[d.near]; sheet(""); U.sheet = ""; go("map"); return void (map && openNear(h)); }
+  if (d.sl && U.sel && U.sel.slope) { const t = U.sel; if (d.sl === "more") { t.more = true; return paintCard(); } const m = /^([a-z]+)(\d+)$/.exec(d.sl), q = m && t.links && t.links[m[1]][m[2]]; if (q) (async () => { const b = t.slope.b, e = .03, l = await pieces(Area.pieceNames(b[0] - e, b[1] - e * 1.5, b[2] + e, b[3] + e * 1.5)), r = l && Area.within(l, [b[0] - e, b[1] - e * 1.5, b[2] + e, b[3] + e * 1.5]).runs.find((x) => x.key === q.key); if (r) { const g = r.g[r.g.length >> 1]; map.go({ lat: g[0], lon: g[1] }); openSlope(r, g); } })(); return; }
   if (d.hit) { const h = U.found.places[d.hit]; sheet(""); U.sheet = ""; go("map"); U.sel = null; return void (map && map.go({ lat: +h.lat, lon: +h.lon, dist: 12000, az: 0, tilt: 48 })); }
   if (d.get) { api.getMap(d.get); return void setTimeout(tick, 300); }
   if (d.drop) {

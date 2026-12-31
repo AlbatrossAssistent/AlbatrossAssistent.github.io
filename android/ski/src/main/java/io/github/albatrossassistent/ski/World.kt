@@ -120,6 +120,8 @@ class Pack(private val name: String, private val url: String, private val most: 
 object World {
     private const val MAPS = "https://github.com/AlbatrossAssistent/AlbatrossAssistent.github.io/releases/download/ski-map/"
     private const val OLD = 14 * 86400_000L
+    /** the first day whose lifts and slopes come with the snow parks */
+    private const val PARKS = "2026-12-31"
     val lifts = Pack("europe", MainActivity.PIECES + "europe.bin", 60_000_000L)
     /** a new version of the ground gets a new name */
     val alps = Pack("alps-1", MAPS + "alps-1.bin", 300_000_000L); val land = Pack("land-1", MAPS + "land-1.bin", 200_000_000L); val europe = Pack("europe-1", MAPS + "europe-1.bin", 500_000_000L)
@@ -137,7 +139,7 @@ object World {
         if (prefs(c).getBoolean("rest", false)) prefs(c).edit().remove("rest").putBoolean("europe", true).apply()
         if (lifts.here(c) && world.here(c)) work.execute { world.delete(c) }; if (rest.here(c) && (europe.here(c) || !prefs(c).getBoolean("europe", false))) work.execute { rest.delete(c) }
         if (!wifi(c)) return
-        if (!lifts.here(c) || System.currentTimeMillis() - lifts.file(c).lastModified() > OLD) start(c, lifts, false)
+        if (!lifts.here(c) || System.currentTimeMillis() - lifts.file(c).lastModified() > OLD || lifts.at(c) < PARKS) start(c, lifts, false)
         if (!alps.here(c)) start(c, alps, false); if (!land.here(c)) start(c, land, false); if (!europe.here(c) && prefs(c).getBoolean("europe", false)) start(c, europe, false)
     }
     fun get(c: Context, what: String) { val p = when (what) { "lifts" -> lifts; "alps" -> alps; "land" -> land; "europe" -> europe; else -> return }; if (p === europe) prefs(c).edit().putBoolean("europe", true).apply(); start(c, p, true) }

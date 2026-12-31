@@ -53,7 +53,8 @@ object Sugar {
         val t = System.currentTimeMillis(); got?.let { if (t - it.first in 0..20_000) return it.second }
         val p = pkg(c)
         val s = if (p == null || c.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) null
-            else runCatching { c.contentResolver.call(Uri.parse("content://$p.link"), "state", null, null)?.getString("json")?.let { of(JSONObject(it), t) } }.getOrNull()
+            // "unstable": when Gluco stops at that moment (an update), Android doesn't close Ski and its recording with it
+            else runCatching { c.contentResolver.acquireUnstableContentProviderClient(Uri.parse("content://$p.link"))?.use { q -> q.call("state", null, null) }?.getString("json")?.let { of(JSONObject(it), t) } }.getOrNull()
         got = t to s; return s
     }
     /** pure, for the tests. A value counts as old after 15 minutes (a new one comes every five) and isn't shown any more after an hour */

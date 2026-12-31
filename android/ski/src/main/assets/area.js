@@ -41,6 +41,14 @@ function bounds(line, m) {
   return [a - (m || 0), b - (m || 0), c + (m || 0), d + (m || 0)];
 }
 
+// Race tracks: OpenStreetMap has no mark for them, so they are known by what they are called ("FIS-Abfahrt", "Rennstrecke", "Stade de slalom"),
+// not the ways to them ("Raccordo", "Skiweg zur Weltcupabfahrt"), nor "slalombacke" (just a ski hill in Swedish); and some famous ones by name and place.
+const RACE = /(^|[^a-z])fis([^a-z]|$)|renn(strecke|piste|hang)|(^|[^a-z])(race|racing)([^a-z]|$)|we?lt ?cup|world ?cup|coupe du monde|coppa (del mondo|europa)|slalom(?!ba[ck]k)|(^|[^a-z])(stade|stadio)([^a-z]|$)|(^|[^a-z])kandahar|zeit(mess|nehm)|speed ?-?(check|strecke|ski|test)|(^|[^a-z])(crono|chrono)|skimovie/i;
+const NORACE = /raccord|verbindung|skiweg|umfahrung|zubringer|zur |acc[eè]s|liaison|retour|traverse|travers|d[ée]butant|ehem|(^|[^a-z])alt(e|er|es) |banked|chemin|collegamento/i;
+const FAMOUS = [[/^(die )?streif/i, 47.43, 12.37], [/lauberhorn/i, 46.6, 7.94], [/^(pista )?stelvio/i, 46.46, 10.36], [/^saslong( a)?$/i, 46.55, 11.72], [/gran risa/i, 46.55, 11.88], [/miramonti/i, 46.22, 10.82], [/olimp?ia.*tofan|tofan.*olimp?ia/i, 46.54, 12.1], [/face de bellevarde|^la face$/i, 45.45, 6.96], [/chuenisb/i, 46.48, 7.55], [/^planai/i, 47.38, 13.71], [/^kandahar/i, 47.47, 11.06]];
+/** is a slope a race track? The name it is known by as one, or "" (the map often gives several names, with commas) */
+const race = (r) => (r.name || "").split(/\s*[,;]\s*/).find((n) => n && !NORACE.test(n) && (RACE.test(n) || FAMOUS.some(([k, a, b]) => k.test(n) && Math.hypot(r.g[0][0] - a, (r.g[0][1] - b) * .7) < .12))) || "";
+
 const CELL = .5;
 /** the map's Europe: from Iceland and Andalusia to the Caucasus, without North Africa, the Levant and Iran */
 const EUROPE = [34.4, -25, 72, 45.5], europe = (lat, lon) => lat >= EUROPE[0] && lat <= EUROPE[2] && lon >= EUROPE[1] && lon <= EUROPE[3] && !(lat < 37 && lon < 11.6) && !(lat < 36.6 && lon > 34.2) && !(lat < 39.5 && lon > 44);
@@ -55,15 +63,15 @@ function open(p) {
     lifts: (p.l || []).map(([id, type, name, seats, area, l, also]) => put({ id, type, name: name || "", seats: seats || 0, areas: [area].concat(also || []).filter(Boolean), g: line(l), y: y[id] ? line(y[id]) : [] })).filter((l) => l.g.length > 1),
     runs: (p.r || []).map(([id, name, ref, diff, shut, l]) => put({ key: id + "/" + shut + "/" + l[0] + "/" + l[1], id, name: name || "", ref: ref || "", diff: diff || "", area: !!shut, g: line(l) })).filter((r) => r.g.length > 1),
     places: (p.p || []).map(([id, name, kind, l, info]) => put({ id, name, kind, info: info || {}, g: line(l) })).filter((f) => f.g.length),
-    cannons: line(p.c || []), sights: (p.s || []).map(([id, name, kind, lat, lon, h, info]) => ({ id, name, kind, lat, lon, h, info: info || {}, b: [lat, lon, lat, lon] })),
+    parks: (p.k || []).map(([id, name, shut, l]) => put({ id, name: name || "", area: !!shut, g: line(l) })).filter((k) => k.g.length > 1), sights: (p.s || []).map(([id, name, kind, lat, lon, h, info]) => ({ id, name, kind, lat, lon, h, info: info || {}, b: [lat, lon, lat, lon] })),
   };
   opened.set(p, o); return o;
 }
-/** everything of some pieces that fits(bounds), each once: {lifts, runs, places, cannons, sights} */
+/** everything of some pieces that fits(bounds), each once: {lifts, runs, places, parks, sights} */
 function gather(list, fits) {
-  const out = { lifts: [], runs: [], places: [], cannons: [], sights: [] }, had = new Set(), huts = new Map(), once = (k) => !had.has(k) && !!had.add(k);
+  const out = { lifts: [], runs: [], places: [], parks: [], sights: [] }, had = new Set(), huts = new Map(), once = (k) => !had.has(k) && !!had.add(k);
   for (const p of list) {
-    const o = open(p); for (const q of o.cannons) if (fits([q[0], q[1], q[0], q[1]])) out.cannons.push(q); for (const q of o.sights) if (fits(q.b) && once("s" + q.id)) out.sights.push(q); for (const l of o.lifts) if (fits(l.b) && once("l" + l.id + "/" + l.g[0])) out.lifts.push(l); for (const r of o.runs) if (fits(r.b) && once("r" + r.key)) out.runs.push(r);
+    const o = open(p); for (const k of o.parks) if (fits(k.b) && once("k" + k.id + "/" + k.g[0])) out.parks.push(k); for (const q of o.sights) if (fits(q.b) && once("s" + q.id)) out.sights.push(q); for (const l of o.lifts) if (fits(l.b) && once("l" + l.id + "/" + l.g[0])) out.lifts.push(l); for (const r of o.runs) if (fits(r.b) && once("r" + r.key)) out.runs.push(r);
     for (const f of o.places) if (fits(f.b) && once("p" + f.id + f.kind)) {
       // the hut's building and its restaurant: once, with the building's outline
       const same = huts.get(f.name) || [], i = same.findIndex((k) => Math.hypot(out.places[k].g[0][0] - f.g[0][0], (out.places[k].g[0][1] - f.g[0][1]) * .7) < .0006);
@@ -113,5 +121,5 @@ function search(list, text, max = 12) {
   };
   const r = run(false); return r.length > 3 ? r : r.concat(run(true).filter((a) => !r.includes(a))).slice(0, max);
 }
-return { EUROPE, europe, proj, cum, near, along, inside, bounds, pieceNames, within, lift, squares, lite, areaName, search };
+return { race, EUROPE, europe, proj, cum, near, along, inside, bounds, pieceNames, within, lift, squares, lite, areaName, search };
 });

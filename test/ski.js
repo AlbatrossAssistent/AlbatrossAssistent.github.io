@@ -87,7 +87,7 @@ test("a box out of our pieces: lifts, pistes, restaurants and pylons, each once"
   const list = names.map((n) => all.get(n)).filter(Boolean), got = Area.within(list.concat(list), [a, b, c, d]), pts = (q) => q.map((p) => P.xy(p[0], p[1]));
   assert.equal(got.lifts.length, 1); assert.equal(got.runs.length, 1); assert.equal(got.runs[0].ref, "7"); assert.deepEqual(got.places.map((p) => [p.name, p.kind, p.g.length]), [["Hütte", "restaurant", 5]]);
   const L = Area.lift(got.lifts[0], pts(got.lifts[0].g), pts(got.lifts[0].y), height); assert.ok(height(...L.line[0]) < height(...L.line[1]), "from the bottom up"); close(L.len, 2000, 3); close(L.pylons[0], 1010, 3); assert.equal(L.pylons.length, 1); assert.equal(L.seats, 10); assert.equal(Area.areaName([L]), "Testberg");
-  assert.deepEqual(Area.within(list, [a + 1, b, c + 1, d]), { lifts: [], runs: [], places: [], cannons: [], sights: [] });
+  assert.deepEqual(Area.within(list, [a + 1, b, c + 1, d]), { lifts: [], runs: [], places: [], parks: [], sights: [] });
 });
 test("a day is worked out with the lifts around its track, whichever way they were drawn, with and without the ground", () => {
   const { pack, bundle } = require("../tools/ski-data.js"), c = (l) => pack(deg(l)), far = lift(99, "Weit weg", "gondola", [[9000, 9000], [9000, 11000]]);
@@ -320,13 +320,13 @@ test("slopes by their number and name, and what they are called", () => {
   const s = Ways.slope; assert.ok(Ways.same(s("Adler", "1", "easy"), s("", "1", "easy"))); assert.ok(Ways.same(s("Adler, Gams", "", ""), s("Gams", "4", ""))); assert.ok(!Ways.same(s("Talabfahrt", "5", ""), s("Talabfahrt", "7", ""))); assert.ok(!Ways.same(s("", "", "easy"), s("", "", "novice"))); assert.ok(!Ways.same(s("", "", "easy"), s("Adler", "", "easy")));
   assert.equal(Ways.title(s("30", "30", "easy")), "Slope 30"); assert.equal(s("Mittager 2 - Catino 2, Mittager 2", "", "").name, "Mittager 2 - Catino 2"); assert.equal(Ways.title(s("", "", "easy")), "Slope without a name"); assert.equal(Ways.title({ off: true }), "Off the slopes"); assert.equal(Ways.title({ off: true }, false), "Slope not known");
 });
-test("Europe: what belongs to it, and its pieces with huts, cannons, sights and roads", () => {
+test("Europe: what belongs to it, and its pieces with huts, snow parks, sights and roads", () => {
   for (const [a, b] of [[47, 10.3], [64, -20], [37.1, -3.4], [69, 20], [42.5, 44.5], [38.5, 27]]) assert.ok(Area.europe(a, b), `${a} ${b} is in`);
   for (const [a, b] of [[35.5, 137], [40, -106], [33.5, -5], [36, 51.4], [34, 36], [-45, 168], [55, 60]]) assert.ok(!Area.europe(a, b), `${a} ${b} is out`);
-  const { europe, pack } = require("../tools/ski-data.js"), all = new Map([["94_20", { l: [[1, "gondola", "B", 8, "", pack([[10.2, 47.1], [10.21, 47.11]])]], r: [] }], ["71_275", { l: [], r: [] }]]);
+  const { europe, pack } = require("../tools/ski-data.js"), all = new Map([["94_20", { l: [[1, "gondola", "B", 8, "", pack([[10.2, 47.1], [10.21, 47.11]])]], r: [], k: [[9, "Park", 1, pack([[10.2, 47.1], [10.201, 47.1], [10.201, 47.101], [10.2, 47.1]])]] }], ["71_275", { l: [], r: [] }]]);
   const o = europe(all, { p: [[5, "Hut", "hut", pack([[10.2, 47.1]]), { l: "2" }]], y: {}, c: [pack([[10.205, 47.105]]), pack([[10.201, 47.101]])], s: [["n7", "Top", "peak", 47.12, 10.2, 2500, { q: "Q1" }]], t: [[1, pack([[10.1, 47.1], [10.3, 47.12]])]] });
   assert.deepEqual([...o.keys()], ["94_20"]); assert.equal(all.get("94_20").p, undefined, "the old pieces stay as they were"); const g = Area.within([o.get("94_20")], [47, 10, 47.5, 10.5]);
-  assert.equal(g.places[0].info.l, "2"); assert.deepEqual(g.cannons, [[47.101, 10.201], [47.105, 10.205]]); assert.equal(g.sights[0].h, 2500); assert.equal(o.get("94_20").t[0][0], 1); assert.equal(Area.within([o.get("94_20")], [47.2, 10, 47.5, 10.5]).sights.length, 0);
+  assert.equal(g.places[0].info.l, "2"); assert.deepEqual(g.parks.map((k) => [k.name, k.area, k.g.length]), [["Park", true, 4]]); assert.equal(g.sights[0].h, 2500); assert.equal(o.get("94_20").t[0][0], 1); assert.equal(Area.within([o.get("94_20")], [47.2, 10, 47.5, 10.5]).sights.length, 0);
 });
 test("buildings: an L becomes two rectangles, and looks as the map knows it or as in the Alps", () => {
   const H = require(A + "scenery.js"), box = H.parts([[0, 0], [20, 0], [20, 10], [0, 10], [0, 0]]); assert.equal(box.length, 1); close(box[0].l, 10, .1); close(box[0].w, 5, .1);
@@ -334,9 +334,23 @@ test("buildings: an L becomes two rectangles, and looks as the map knows it or a
   const c = Math.cos(.5), s = Math.sin(.5), t = H.parts([[0, 0], [20, 0], [20, 10], [0, 10]].map(([x, y]) => [x * c - y * s, x * s + y * c])); assert.equal(t.length, 1); close(((t[0].a % Math.PI) + Math.PI) % Math.PI, .5, .02); assert.deepEqual(H.parts([[0, 0], [1, 1]]), []);
   const known = H.look(0, box[0], { l: "3", rs: "flat", bm: "stone" }, 1), own = H.look(0, box[0], {}, 1); assert.equal(known.rise, 0); assert.ok(known.eh > 9); assert.equal(known.base, 0); assert.ok(own.rise > 1 && own.snow === 1); assert.deepEqual(own, H.look(0, box[0], {}, 1), "always the same");
 });
-test("snow cannons where none is mapped, always the same", () => {
-  const H = require(A + "scenery.js"), runs = [{ id: 1, d: "easy", line: [[0, 1000], [0, 0]] }, { id: 2, d: "intermediate", line: [[10, 500], [600, 100]] }, { id: 3, d: "easy", line: [[0, 0], [0, -800]] }], c = H.cannons(runs, []); assert.ok(c.length > 5); assert.deepEqual(c, H.cannons(runs, []), "always the same");
-  assert.ok(H.cannons(runs, [[0, 500]]).every(([x, y]) => Math.hypot(x, y - 500) >= 400)); assert.equal(H.cannons([{ id: 9, d: "freeride", line: [[0, 900], [0, 0]] }], []).length, 0);
+test("a slope's page: its pieces in one, the side view, the steepness, and where it comes from and leads to", () => {
+  const Slope = require(A + "slope.js"), P = Area.proj(47, 11), g = (l) => l.map(([x, y]) => P.ll(x, y)), height = (x, y) => 2000 + (y > 0 ? y * .5 : y * .2);
+  const run = (key, name, l, more) => { const q = g(l); return Object.assign({ key, id: key, name, ref: "", diff: "easy", g: q, b: Area.bounds(q) }, more); };
+  const a = run(1, "Nord", [[0, 600], [0, 0]]), b = run(2, "Nord", [[0, -500], [0, 0]]), side = run(3, "Quer", [[0, 200], [400, 100]]), next = run(4, "Tal", [[0, -500], [300, -900]], { diff: "intermediate" }), far = run(5, "Nord", [[900, 0], [900, -500]]), out = run(6, "Nord", [[-60, 620], [60, 620], [60, -20], [-60, -20]], { area: true });
+  const w = Slope.whole(a, [a, b, side, next, far, out], P, height); assert.deepEqual(w.runs.map((r) => r.key), [1, 2]); close(w.len, 1100, 3); close(w.line[0][1], 600, 1); close(w.line[w.line.length - 1][1], -500, 1);
+  const p = Slope.profile(w.line, w.s, height); close(p.drop, 400, 6); close(p.steep.deg, 26.6, .6); assert.ok(p.steep.at < 600); close(Slope.at(p, .25).deg, 26.6, .6); close(Slope.at(p, .85).deg, 11.3, .6); assert.ok(p.up < 1); assert.equal(Slope.profile(w.line, w.s, () => undefined), null, "no heights, no side view");
+  const lift = { id: 7, name: "Lift", type: "chair_lift", g: g([[60, -480], [60, 590]]), b: [0, 0, 0, 0], y: [], seats: 4, area: "" }, o = { runs: [a, b, side, next, far, out], lifts: [lift], places: [{ id: 8, name: "Hütte", kind: "restaurant", g: g([[30, 100]]) }], sights: [{ id: "n1", name: "Dorf", kind: "village", lat: P.ll(0, -900)[0], lon: P.ll(0, -900)[1] }] };
+  const l = Slope.links(w, o, P, height); assert.deepEqual(l.from.map((q) => q.name), ["Lift"]); assert.deepEqual(l.way.map((q) => [q.name, q.here || ""]), [["Quer", "off"], ["Hütte", ""]]); assert.deepEqual(l.to.map((q) => q.name), ["Lift", "Tal", "Dorf"]);
+  assert.equal(Slope.faces(w.line), "south"); assert.equal(Slope.inside(out, o.runs, P).key, 1); assert.equal(Slope.inside(run(9, "Weit", [[5000, 0], [5100, 0], [5100, 100]], { area: true }), o.runs, P), null);
+});
+test("race tracks are known by their name, the ways to them are not; rock has the colour of its region", () => {
+  const at = (name, lat = 47, lon = 11) => Area.race({ name, g: [[lat, lon]] });
+  for (const n of ["FIS-Abfahrt", "Rennstrecke", "Stade de slalom", "Weltcupabfahrt", "Puflatsch Race", "Kandahar"]) assert.equal(at(n), n);
+  for (const n of ["", "Slalombacken", "Raccordo Coppa del Mondo", "Skiweg zur Weltcupabfahrt", "Stade débutants", "Racines", "Fiss Süd", "Streif", "Terrace"]) assert.equal(at(n), "", n);
+  assert.equal(at("Streif", 47.43, 12.37), "Streif"); assert.equal(at("Sochers, Saslong", 46.55, 11.74), "Saslong");
+  const G = require(A + "ground.js"), dolo = G.rock(46.52, 11.8), gneiss = G.rock(47.08, 12.7), none = G.rock(52, 5); assert.ok(dolo[0] > 1 && dolo[0] > dolo[2] && dolo[0] - dolo[2] < .09 && dolo[3] > .9, "pale and only a little warm"); assert.ok(gneiss[1] < .9); assert.deepEqual(none, [1, 1, 1, .3]);
+  assert.equal((G.ROCK_GLSL.match(/smoothstep/g) || []).length, G.ROCKS.length); for (const f of ["scenery.js", "map3d.js", "app.js", "places.js"]) assert.ok(!/snow cannon/i.test(require("fs").readFileSync(A + f, "utf8")), f + " has no snow cannons");
 });
 test("forests, water and houses of a tile: written by the tool, read by the page", () => {
   const G = require(A + "ground.js"), { rect, kindOf } = require("../tools/ski-land.js"), raw = new Uint8Array(16384 + 9); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) raw[(y * 256 + x) >> 2] |= (x < 100 ? 1 : y > 200 ? 2 : 0) << ((x & 3) * 2); raw[16384] = 7;

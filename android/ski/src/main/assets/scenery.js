@@ -1,10 +1,10 @@
 "use strict";
-// What stands on the map's ground near the camera: huts and houses, trees and their shadows, snow cannons, and the shapes of the lifts (stations, pylons, cabins, chairs).
+// What stands on the map's ground near the camera: huts and houses, trees and their shadows, and the shapes of the lifts (stations, pylons, cabins, chairs).
 // new Scenery(map3d) · frame(now): builds a little of what is missing in each picture · forget(c): a chunk (a tile's lifts and slopes) goes.
 // Real: where huts and houses stand, their outline, size, height, roof and colours as far as OpenStreetMap has them; the forest's edge
-// (ESA WorldCover, 10 m); surveyed snow cannons. Made up, always the same way (a number from the place itself):
+// (ESA WorldCover, 10 m). Made up, always the same way (a number from the place itself):
 // each single tree, windows, balconies and terraces, the looks of buildings nobody described (as is usual in the Alps: stone below, wood above, a
-// wide roof with snow), and snow cannons along slopes where none is mapped within 400 m.
+// wide roof with snow).
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(root.Area || require("./area.js"), null); else { const o = make(root.Area, root.THREE); root.Scenery = o.Scenery; root.Huts = o; } })(this, function (Area, T) {
 const RAD = Math.PI / 180;
 /** 0..1 from two whole numbers, the same on every phone */
@@ -53,16 +53,7 @@ const SMALL = [9, 6.5];
 const row = (x, y, z, a, l, w, k) => [x, y, z, a, l, w, k.eh, k.rise, Math.min(k.hip || 0, l), k.base || 0, k.win || 0, k.seed || 0, ...k.wall, ...k.roof, k.snow];
 const ROW = 19;
 
-/** snow cannons along the slopes nobody surveyed any at: [[x, y, angle]…], always the same; mapped: [[x, y]…] */
-function cannons(runs, mapped) {
-  const out = []; for (const r of runs) {
-    if (r.area || !/^(novice|easy|intermediate)$/.test(r.d)) continue; const s = Area.cum(r.line), L = s[s.length - 1], id = r.id % 1e9; if (L < 250) continue; const step = 150 + 60 * dice(id, 1);
-    for (let k = 0, at = step * (.4 + .5 * dice(id, 2)); at < L - 40; at += step, k++) { const p = Area.along(r.line, s, at), q = Area.along(r.line, s, at + 8), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, side = dice(id, 7) < .5 ? 1 : -1, x = p[0] - (q[1] - p[1]) / l * 17 * side, y = p[1] + (q[0] - p[0]) / l * 17 * side;
-      if (mapped.some((m) => Math.hypot(m[0] - x, m[1] - y) < 400) || out.some((m) => Math.hypot(m[0] - x, m[1] - y) < 110)) continue; out.push([x, y, Math.atan2(q[1] - p[1], q[0] - p[0]) - side * .9]); }
-  }
-  return out;
-}
-const pure = { dice, parts, look, cannons, ROW }; if (!T) return pure;
+const pure = { dice, parts, look, ROW }; if (!T) return pure;
 
 // ---------- shapes ----------
 /** a house of one unit: every corner says which one it is, the shader puts it in its place. (side along, level, side across), face */
@@ -201,17 +192,9 @@ function stations(merge, C) {
     drag: [merge([[rod(.32, 5.2, 10).translate(-.6, 2.5, 0), steel], [box(4.2, .4, .5, .6, 5.2, 0), steel], [box(1.5, .8, .9, -1, 5.75, 0), white], [new T.CylinderGeometry(1.4, 1.4, .2, 20).translate(1, 4.85, 0), dark], [new T.CylinderGeometry(.3, .3, .16, 8).translate(1, 4.75, 0), white], ...hut(-1.5, 3.6)]), merge([[box(.6, 5.4, .6, 0, 2.6, 0), steel], [box(3.6, .5, .6, .8, 5.2, 0), steel], [box(2.6, 2.4, 2.2, -1.5, 1.1, 3.4), wood], [box(3.1, .4, 2.7, -1.5, 2.5, 3.4), white]])],
   };
 }
-/** a snow cannon: a barrel with a wide rim, a ring of nozzles and a dark fan inside, in a fork on a post, with its control box; looks along +x */
-const cannonShape = (merge) => {
-  const turn = (g) => g.rotateZ(-Math.PI / 2).rotateZ(.42).translate(.05, 2.95, 0), pipe = (a, b, l, x, n = 18, open = true) => turn(new T.CylinderGeometry(a, b, l, n, 1, open).translate(0, x, 0));
-  return merge([[pipe(.60, .56, 1.15, .1), 0xe4e6e8], [pipe(.68, .60, .22, .74), 0xc9ccd0], [turn(new T.TorusGeometry(.63, .05, 6, 18).rotateX(Math.PI / 2).translate(0, .87, 0)), 0x6b737c], [turn(new T.CircleGeometry(.57, 18).rotateX(-Math.PI / 2).translate(0, .3, 0)), 0x33393f], [turn(new T.SphereGeometry(.2, 10, 6).translate(0, .42, 0)), 0x8b9299], [pipe(.56, .34, .3, -.62, 18, false), 0x59616b],
-    ...[.68, -.68].map((z) => [box(.14, .95, .07, .02, 2.62, z), 0x59616b]), [box(.2, .12, 1.44, .02, 2.16, 0), 0x59616b], [rod(.11, 1.9, 10).translate(0, 1.2, 0), 0x6b737c], [box(.42, .62, .34, -.32, 1.35, 0), 0xd3d6d9], ...[0, 2.094, 4.189].map((a) => [box(1.1, .1, .12, .5, .22, 0).rotateY(a), 0x59616b])]);
-};
-/** a snow lance: a thin tall pole leaning over the slope, with its head and the hydrant's box */
-const lanceShape = (merge) => merge([[rod(.09, 2.4, 8).translate(0, 1.2, 0), 0x6b737c], [rod(.05, 7.4, 6).translate(0, 3.7, 0).rotateZ(-.24).translate(0, 1.6, 0), 0xb4b9be], [box(.34, .16, .16, 1.78, 8.75, 0), 0x59616b], [box(.5, .9, .5, -.5, .45, 0), 0xd3d6d9]]);
 const shadeShape = (merge) => merge([[new T.CylinderGeometry(.04, .04, 2.5, 5).translate(0, 1.25, 0), 0xcfcfcf], [new T.ConeGeometry(1.7, .62, 8).translate(0, 2.55, 0), 0xffffff], [new T.CylinderGeometry(.55, .55, .08, 8).translate(.0, .78, 0), 0xa9794d]]);
 
-const PATCH = 8, STEP = 9, GROW = [1, 1.5, 2.2], CAP = 26000, GUNS = 1800, TREES = 6500, SHADE = 2200, FINE = [220, 340, 640], PLAIN = 1700;
+const PATCH = 8, STEP = 9, GROW = [1, 1.5, 2.2], CAP = 26000, DECKS = 1800, TREES = 6500, SHADE = 2200, FINE = [220, 340, 640], PLAIN = 1700;
 class Scenery {
   constructor(m) {
     this.m = m; const s = houseShape(), s1 = houseShape(true), u = this.u = { lit: { value: new T.Vector3() }, dark: { value: new T.Vector3() }, w0: { value: new T.Vector3() }, w1: { value: new T.Vector3() }, paper: { value: 0 }, night: { value: m.light ? 0 : 1 } };
@@ -221,7 +204,7 @@ class Scenery {
     this.paint = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, color: m.light ? 0xffffff : 0x7c828a }); this.frustum = new T.Frustum(); this.mx = new T.Matrix4(); this.count = 0; this.cap = CAP; this.slow = 0; this.eye = new T.Vector3(); this.tint();
   }
   tint() { const C = this.m.pal(), u = this.u; u.lit.value.set(...C.lit); u.dark.value.set(...C.dark); u.w0.value.set(...C.wood[0]); u.w1.value.set(...C.wood[1]); u.paper.value = this.m.flat ? 1 : 0; this.flat = this.m.flat; }
-  /** builds what belongs to a chunk: its houses, huts and cannons */
+  /** builds what belongs to a chunk: its houses and huts */
   build(c) {
     const m = this.m, t = m.tiles[2].get(m.key(c.i, c.j)), S = c.scn = { group: new T.Group(), dispose: [], homes: [], extra: [], patches: new Map(), mask: null }, rows = [], decks = [], taken = []; c.group.add(S.group);
     const at = (x, y) => c.h(x, y), stand = (x, y, l, w, a) => { const q = Math.cos(a), s = Math.sin(a); let sum = 0, top = -1e9; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const g = at(x + i * l * q - j * w * s, y + i * l * s + j * w * q); sum += g / 4; top = Math.max(top, g); } return (sum + top) / 2; };
@@ -252,7 +235,7 @@ class Scenery {
     S.boxes = rows.map((r) => [r[0], -r[2], r[4], r[5], r[3]]); m.built = 0;
     if (rows.length > huts) { const M = this.houses(rows.slice(huts), S); S.extra.push(M); S.group.add(M); }
     if (decks.length) { const M = new T.InstancedMesh(this.shade || (this.shade = shadeShape(m.merge)), this.paint, decks.length), x = new T.Matrix4(), col = new T.Color(); decks.forEach(([a, b, d, s], n) => { M.setMatrixAt(n, x.makeTranslation(a, b, -d)); M.setColorAt(n, col.setRGB(...[[.93, .91, .86], [.86, .83, .76], [.96, .95, .92], [.72, .72, .70]][s * 4 | 0])); }); S.shades = M; S.dispose.push(M); S.group.add(M); M.frustumCulled = false; }
-    this.shadows(c, rows, S); this.guns(c, S);
+    this.shadows(c, rows, S);
     m.dirty = 2;
   }
   /** the houses' shadows, lying on the ground (three by three points each) */
@@ -268,12 +251,6 @@ class Scenery {
     const g = new T.InstancedBufferGeometry(), d = new Float32Array(rows.length * ROW); rows.forEach((r, i) => d.set(r, i * ROW)); const b = new T.InstancedInterleavedBuffer(d, ROW); g.instanceCount = rows.length;
     g.setAttribute("position", this.plain ? this.hp1 : this.hp); g.setAttribute("f", this.plain ? this.hf1 : this.hf); S.homes.push(g); [["a0", 4, 0], ["a1", 4, 4], ["a2", 4, 8], ["a3", 3, 12], ["a4", 4, 15]].forEach(([k, n, o]) => g.setAttribute(k, new T.InterleavedBufferAttribute(b, n, o)));
     const M = new T.Mesh(g, this.house); M.frustumCulled = false; S.dispose.push(g); return M;
-  }
-  guns(c, S) {
-    S.runs = (c.runs || []).filter((r) => !r.area).map((r) => { let line = r.g.map((p) => c.P.xy(p[0], p[1])); if (c.h(...line[0]) < c.h(...line[line.length - 1]) - 10) line = line.slice().reverse(); return { id: r.id, d: r.diff, line }; });
-    const real = (c.cannons || []).map((p) => c.P.xy(p[0], p[1])), mine = cannons(S.runs, real), all = real.map((p) => { let a = 0, d = 1e9; for (const r of S.runs) { const s = Area.cum(r.line), n = Area.near(r.line, s, p[0], p[1]); if (n[0] < d) { d = n[0]; const q = Area.along(r.line, s, n[1]); a = Math.atan2(q[1] - p[1], q[0] - p[0]); } } return [p[0], p[1], a]; }).concat(mine).filter((p) => { const g = c.P.ll(p[0], p[1]); return g[0] >= c.box[0] && g[0] < c.box[2] && g[1] >= c.box[1] && g[1] < c.box[3]; }).slice(0, 900); if (!all.length) return;
-    S.real = real.length; const x = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), z = new T.Vector3(1.15, 1.15, 1.15), put = (list, g) => { if (!list.length) return null; const M = new T.InstancedMesh(g, this.paint, list.length); list.forEach(([X, Y, a], n) => M.setMatrixAt(n, x.compose(p.set(X, c.h(X, Y), -Y), q.setFromEuler(e.set(0, a, 0)), z))); M.frustumCulled = false; S.dispose.push(M); S.group.add(M); return M; };
-    const thin = (g) => dice(Math.round(g[0] / 900) + c.i * 7, Math.round(g[1] / 900) + c.j * 7) < .35; S.guns = put(all.filter((g) => !thin(g)), this.gun || (this.gun = cannonShape(this.m.merge))); S.lances = put(all.filter(thin), this.lance || (this.lance = lanceShape(this.m.merge)));
   }
   /** no trees on slopes, under lifts and in houses: a picture of the chunk with 1 where nothing may grow */
   maskOf(c) {
@@ -313,10 +290,10 @@ class Scenery {
     this.count = count; for (const c of m.near.values()) if (c.scn) for (const l of c.scn.patches.values()) for (let i = 0; i < 3; i++) { const P = l[i]; if (!P) continue; const s = shown.has(P); if (P.mesh && P.mesh.visible !== s) { P.mesh.visible = s; m.dirty = 2; } if (P.leaf) P.leaf.visible = s && !!P.soft; if (!s && now - P.used > 12000) { this.drop(P); l[i] = null; } }
     this.waiting = wait || made > 0;
   }
-  /** a phone that can't keep up gets fewer trees, then fewer pixels; ms: time since the picture before, while the map moves */
+  /** a phone that can't keep up gets fewer trees, then fewer pixels while it moves (Map3D.sharp); ms: time since the picture before, while the map moves */
   pace(ms) {
     if (ms > 250) return; this.slow += ((ms > 48 ? 1 : 0) - this.slow) * .03; if (this.slow < .7) return; this.slow = 0;
-    if (this.cap > 7000) { this.cap /= 2; this.at = 0; } else if (this.m.r.getPixelRatio() > 1.3) { this.m.r.setPixelRatio(Math.max(1.25, this.m.r.getPixelRatio() * .8)); this.m.size(); }
+    if (this.cap > 7000) { this.cap /= 2; this.at = 0; } else this.m.quick = Math.max(1.25, this.m.quick * .8);
   }
   /** in every picture: builds one chunk's things, shows what is near enough */
   frame(now, s) {
@@ -326,7 +303,7 @@ class Scenery {
     if (now - (this.at || 0) > 120 || this.waiting) { this.at = now; this.forest(now, eye, d); }
     const plain = m.flat || d > PLAIN; if (plain !== this.plain) { this.plain = plain; for (const c of m.near.values()) if (c.scn) for (const g of c.scn.homes) { g.setAttribute("position", plain ? this.hp1 : this.hp); g.setAttribute("f", plain ? this.hf1 : this.hf); } }
     for (const c of m.near.values()) { const S = c.scn; if (!S || !c.group.visible) continue; const all = !(m.hide && m.hide.has("house")); if (S.group.userData.all !== all) { S.group.userData.all = all; for (const o of S.extra || []) o.visible = all; }
-      if (S.guns) S.guns.visible = all && !m.flat && d < GUNS; if (S.lances) S.lances.visible = all && !m.flat && d < GUNS; if (S.shade) S.shade.visible = !m.flat && d < SHADE; if (S.shades) S.shades.visible = !m.flat && d < GUNS; }
+      if (S.shade) S.shade.visible = !m.flat && d < SHADE; if (S.shades) S.shades.visible = !m.flat && d < DECKS; }
   }
 }
 /** is a point inside a turned rectangle [x, y, half length, half width, angle] (or up to `more` metres around it)? */

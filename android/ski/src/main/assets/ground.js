@@ -65,6 +65,22 @@ function shade(t, lat, lon = 0, woods = null) {
   } }
   return d;
 }
+// ---------- the stone of the mountains ----------
+// Rough regions by the rock that most of their walls are made of: [name, middle (lat, lon), half size (lat, lon), how the grey of rock is
+// changed (red, green, blue), how clearly it lies in level layers]. Later ones lie on top of earlier ones. Everything else stays plain grey.
+const ROCKS = [
+  ["Central Alps, gneiss and slate", 46.45, 9.2, .62, 2.9, .86, .85, .84, .15], ["Tauern, gneiss and slate", 47.08, 12.7, .3, 1.7, .84, .85, .84, .15], ["French central Alps, gneiss", 45.1, 6.55, .75, .55, .88, .85, .82, .15],
+  ["Northern Limestone Alps", 47.5, 12.2, .3, 3.1, 1.06, 1.05, 1.03, .6], ["Swiss and Vorarlberg limestone", 47.0, 8.7, .27, 1.15, 1.0, 1.0, .99, .65], ["French Prealps, limestone", 45.2, 5.85, 1.05, .5, 1.08, 1.06, 1.01, .7],
+  ["Mont Blanc, granite", 45.92, 6.98, .17, .2, 1.0, .92, .84, 0], ["Ecrins, granite", 44.93, 6.33, .17, .22, .95, .89, .83, 0], ["Brenta, dolomite", 46.18, 10.9, .17, .13, 1.06, 1.03, .985, .95], ["Dolomites", 46.5, 11.95, .33, .52, 1.045, 1.025, .995, 1],
+  ["Carnic and Julian Alps, limestone", 46.45, 13.45, .22, .75, 1.09, 1.07, 1.03, .7], ["Tatras, granite", 49.18, 20.05, .12, .35, .92, .92, .94, 0], ["Pyrenees", 42.65, .7, .35, 1.9, .97, .94, .89, .35], ["Scandinavia, gneiss", 64, 14, 6.5, 9, .84, .85, .87, .1],
+];
+const EDGE = [.75, 1.2];
+/** the stone at a place: [red, green, blue, layers]; the map's shader does the same (ROCK_GLSL) */
+function rock(lat, lon) {
+  let c = [1, 1, 1, .3]; for (const [, a, b, da, db, ...q] of ROCKS) { const d = Math.hypot((lat - a) / da, (lon - b) / db), t = Math.max(0, Math.min(1, (EDGE[1] - d) / (EDGE[1] - EDGE[0]))), k = t * t * (3 - 2 * t); c = c.map((v, i) => v + (q[i] - v) * k); } return c;
+}
+const fl = (v) => (Number.isInteger(v) ? v + "." : String(v));
+const ROCK_GLSL = "vec4 rockAt(float la, float lo) { vec4 c = vec4(1., 1., 1., .3); " + ROCKS.map(([, a, b, da, db, ...q]) => `c = mix(c, vec4(${q.map(fl).join(", ")}), 1. - smoothstep(${EDGE.map(fl).join(", ")}, length(vec2((la - ${fl(a)}) / ${fl(da)}, (lo - ${fl(b)}) / ${fl(db)}))));`).join(" ") + " return c; }";
 // ---------- what covers the ground (tools/ski-land.js) ----------
 /** a tile's cover -> {wood: how much forest at each of its points (0..255), w: water and ice there (2 bytes a point) or null, houses} */
 function cover(raw) {
@@ -114,5 +130,5 @@ function paint(v, W, H, C, E = EU) {
 if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) self.onmessage = (e) => {
   const q = e.data; if (q.world) { const d = paint(new Uint8Array(q.world), q.W, q.H, q.C); self.postMessage({ id: q.id, d }, [d.buffer]); return; } try { const t = decode(q.z, new Uint8Array(q.raw)), c = q.land && q.land.byteLength >= 16384 ? cover(new Uint8Array(q.land)) : null, d = shade(t, q.lat, q.lon, c && c.wood); self.postMessage({ id: q.id, h: t.h, soft: t.soft, d, w: c && c.w, houses: c && c.houses }, [t.h.buffer, t.soft.buffer, d.buffer].concat(c ? [c.w.buffer, c.houses.buffer] : [])); } catch (x) { self.postMessage({ id: q.id, err: x.message }); }
 };
-return { N, M, NODES, LV, EU, at, name, encode, decode, sample, shade, cover, land, paint, treeLine };
+return { rock, ROCKS, ROCK_GLSL, N, M, NODES, LV, EU, at, name, encode, decode, sample, shade, cover, land, paint, treeLine };
 });

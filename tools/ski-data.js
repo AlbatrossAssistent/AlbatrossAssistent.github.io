@@ -2,7 +2,7 @@
 // degree for Moonbase Ski, so a phone loads one ski area in seconds and doesn't wait for OpenStreetMap's busy query servers.
 //   node tools/ski-data.js <folder with lifts.geojson and runs.geojson> <output folder> [places.json.gz] [europe-places.json.gz of tools/ski-places.js]
 // Run every week by .github/workflows/ski-data.yml, which puts the result on the branch "ski-data". Read by open() in
-// android/ski/src/main/assets/area.js. A piece (gzip): {l: [[id, type, name, seats, area, line, [other areas]]], r: [[id, name, ref, difficulty, closed, line]]},
+// android/ski/src/main/assets/area.js. A piece (gzip): {l: [[id, type, name, seats, area, line, [other areas]]], r: [[id, name, ref, difficulty, closed, line]]}, in Europe also k: [[id, name, closed, line]] (snow parks),
 // a line = whole numbers of 1/100000 degree: lat, lon, then the steps from point to point. With the places also p: [[id, name, kind,
 // outline or point]] (restaurants and huts) and y: {lift id: its surveyed pylons}.
 // areas.json.gz lists every named ski area, for the search: [[name, country, region, villages, lifts, [[lat, lon, village]]]], the points in
@@ -37,6 +37,7 @@ function rows(f) {
   const src = (p.sources || []).find((s) => s.type === "openstreetmap"), id = src ? +src.id.split("/")[1] : 0; if (!id) return [];
   const parts = g.type === "LineString" ? [[g.coordinates, 0]] : g.type === "MultiLineString" ? g.coordinates.map((c) => [c, 0]) : g.type === "Polygon" ? [[g.coordinates[0], 1]] : g.type === "MultiPolygon" ? g.coordinates.map((c) => [c[0], 1]) : [];
   if (p.type === "lift") { if (!KINDS.has(p.liftType)) return []; const names = areasOf(p).map((s) => s.name), a = names[0] || "", more = names.length > 1 ? [names.slice(1)] : []; return parts.filter((c) => !c[1]).map(([c]) => ["l", c, (l) => [id, p.liftType, p.name || p.ref || "", p.occupancy || 0, a, l, ...more]]); }
+  if (p.type === "run" && !(p.uses || []).includes("downhill") && (p.uses || []).includes("snow_park")) return parts.map(([c, shut]) => ["k", c, (l) => [id, p.name || "", shut, l]]);
   if (p.type === "run" && (p.uses || []).includes("downhill")) return parts.map(([c, shut]) => ["r", c, (l) => [id, p.name || "", p.ref || "", p.difficulty || "", shut, l]]);
   return [];
 }
@@ -49,7 +50,7 @@ function add(all, places) {
 /** the pieces of Europe with all of europe-places.json: a new Map(name -> piece) */
 function europe(all, places) {
   const out = new Map(), at = (lat, lon) => out.get(Math.floor(lat / CELL) + "_" + Math.floor(lon / CELL)), un = (q) => { const g = []; let a = 0, b = 0; for (let i = 0; i < q.length; i += 2) { a += q[i]; b += q[i + 1]; g.push([b / 1e5, a / 1e5]); } return g; };
-  for (const [k, v] of all) { const [i, j] = k.split("_").map((n) => (+n + .5) * CELL); if (Area.europe(i, j)) out.set(k, { l: v.l, r: v.r }); }
+  for (const [k, v] of all) { const [i, j] = k.split("_").map((n) => (+n + .5) * CELL); if (Area.europe(i, j)) out.set(k, Object.assign({ l: v.l, r: v.r }, v.k ? { k: v.k } : {})); }
   add(out, { p: places.p || [], y: places.y || {} }); const put = (o, k, v) => o && (o[k] = o[k] || []).push(v);
   for (const c of places.c || []) put(at(c[0] / 1e5, c[1] / 1e5), "c", c); for (const s of places.s || []) put(at(s[3], s[4]), "s", s);
   if (places.t) for (const o of out.values()) o.t = [];                       // [] = no road near, nothing = not known
@@ -69,12 +70,12 @@ if (require.main === module) (async () => {
   for (const f of ["lifts", "runs"]) for await (const line of rl.createInterface({ input: fs.createReadStream(path.join(from, f + ".geojson")) })) {
     if (!line.startsWith('{"geometry"') && !line.startsWith('{"type":"Feature"') && !line.startsWith('{"type": "Feature"')) continue;
     const one = JSON.parse(line.trim().replace(/,$/, "")); if (f === "lifts") listed(areas, one);
-    for (const [k, c, make] of rows(one)) { const r = make(pack(c)); n++; for (const cell of cells(c)) { if (!all.has(cell)) all.set(cell, { l: [], r: [] }); all.get(cell)[k].push(r); } }
+    for (const [k, c, make] of rows(one)) { const r = make(pack(c)); n++; for (const cell of cells(c)) { if (!all.has(cell)) all.set(cell, { l: [], r: [] }); const o = all.get(cell); (o[k] = o[k] || []).push(r); } }
   }
   // pieces with pistes but no lift (ski touring) are no use: an area starts at a lift
   for (const [k, v] of all) if (!v.l.length) { const [i, j] = k.split("_").map(Number); let by = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = all.get(i + a + "_" + (j + b)); if (q && q.l.length) by = true; } if (!by) all.delete(k); }
   if (n < 50000 || all.size < 500 || areas.size < 2000) throw new Error(`Only ${n} lifts and pistes in ${all.size} pieces: the source looks broken, nothing is published`);
-  const eu = more ? europe(all, JSON.parse(zlib.gunzipSync(fs.readFileSync(more)))) : null;
+  const eu = more ? europe(all, JSON.parse(zlib.gunzipSync(fs.readFileSync(more)))) : null; for (const v of all.values()) delete v.k;       // the versions for the whole world don't know snow parks
   if (places) add(all, JSON.parse(zlib.gunzipSync(fs.readFileSync(places))));
   fs.mkdirSync(to, { recursive: true }); let size = 0; const files = [], at = new Date().toISOString().slice(0, 10);
   for (const [k, v] of all) { const b = zlib.gzipSync(JSON.stringify(v), { level: 9 }); size += b.length; files.push([k, b]); fs.writeFileSync(path.join(to, k + ".json.gz"), b); }
