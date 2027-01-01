@@ -137,6 +137,8 @@ open class MainActivity : Activity() {
         @JavascriptInterface fun import() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) }; Unit }
         /** the voices for reading aloud */
         @JavascriptInterface fun voices() = Engine.soon { try { got("voices", JSONObject().put("items", Phone.voices())) } catch (e: Exception) { got("voices", JSONObject().put("error", e.message ?: "This phone has no voice set up")) } }
+        @JavascriptInterface fun tones() = Engine.soon { got("tones", JSONObject().put("items", Rings.phone(c))) }
+        @JavascriptInterface fun hear(kind: String, tone: String) = Engine.soon { Phone.hear(kind, tone) }
         @JavascriptInterface fun pickPic() = runOnUiThread { @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), 4) }; Unit }
         @JavascriptInterface fun plugs(cond: Boolean): String = Plug.list(c, cond).toString()
         @JavascriptInterface fun plugEdit(cond: Boolean, pkg: String, cls: String, bundle: String, blurb: String) = runOnUiThread { @Suppress("DEPRECATION") try { startActivityForResult(Intent(if (cond) Plug.EDIT_IF else Plug.EDIT).setClassName(pkg, cls).putExtra(Plug.CRUMB, "Moonbase Shortcuts").also { if (bundle.isNotEmpty()) it.putExtra(Plug.BUNDLE, Plug.bundle(bundle)).putExtra(Plug.BLURB, blurb) }, 3) } catch (_: Exception) { Phone.toast("The app of this plug-in is gone") } }

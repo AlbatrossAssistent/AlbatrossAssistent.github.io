@@ -78,6 +78,13 @@ The app's own pages follow C:/Burrow/Design/RULES.md (styles in calm.css; app.cs
 - New pop-ups and screens start with the "Calm" look. What was made before is not touched; the colourful templates are still there.
 - test/shortcuts-page.js tries the pages in Chrome with a made-up phone, also in German and on a very small phone.
 
+### Ready-made screens, tones, news, later (1.15.0)
+- Four more ready-made screens: Statistics (battery, screen time, unlocks, storage, most used apps), News, Alarm, Reminders. Two more ready-made shortcuts: "Wake up gently" and "Headlines in the morning".
+- Play a sound: seven tones made in the app that go on without a gap until they are stopped (Rings.kt: marimba, kalimba, music box, bells, bowl, waves, old telephone), or any alarm tone, ringtone or notification tone of the phone, with a preview. "Begin quietly" grows louder over half a minute. Nothing plays into Gluco's alarm, and what plays stops when it begins.
+- Get the news: the headlines of an RSS or Atom address (Feed.kt); only http and https links are kept.
+- Run a shortcut later: in some minutes, at a time, or at a day and time, with values. It is kept over a restart and waits while everything is paused.
+- Values: screen_time, unlocks, apps_today, screen_week (they need "usage access").
+
 ## Shortcuts as text, for any AI
 "New shortcut" > "Write it with any AI". `lang.js` writes and reads the text, `text.js` has the pages.
 - The language is made from catalog.js: a new trigger, condition, step or screen part can be written, is read and stands in the guide at once. First line `moonbase-shortcuts 1` (the version), one line for each thing, `end` closes a block. Shortcut, text, shortcut gives the same one (test/shortcuts-lang.js tries it for the whole catalog and every ready-made one).

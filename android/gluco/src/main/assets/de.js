@@ -3,6 +3,21 @@
 // phones say, the alarm screen itself) are never touched. I18N.miss collects what has no translation: test/gluco-page.js says so.
 const I18N = (() => {
 const DE = {
+  "GLUCO ON THE SPARE": "GLUCO AUF DEM ZWEITEN",
+  "Update the spare phone": "Zweittelefon aktualisieren",
+  "It has Gluco %.": "Es hat Gluco %.",
+  "It loads the newest Gluco and installs it.": "Es lädt das neueste Gluco und installiert es.",
+  "Its readings pause for a few seconds meanwhile. It doesn't start while a glucose alarm rings there or something is typed in CamAPS. The first time it may ask for one tap on the spare phone.": "Währenddessen pausieren seine Werte ein paar Sekunden. Es beginnt nicht, solange dort ein Glukosealarm klingelt oder etwas in CamAPS getippt wird. Beim ersten Mal kann auf dem Zweittelefon ein Tipp nötig sein.",
+  "Asking the spare phone": "Das Zweittelefon wird gefragt",
+  "The spare phone looks for the update": "Das Zweittelefon sucht das Update",
+  "The spare phone loads Gluco %": "Das Zweittelefon lädt Gluco %",
+  "The spare phone loads Gluco %: % %": "Das Zweittelefon lädt Gluco %: % %",
+  "Tap Install once on the spare phone": "Tippe auf dem Zweittelefon einmal auf Installieren",
+  "Gluco on the spare phone is now %": "Gluco auf dem Zweittelefon ist jetzt %",
+  "The spare phone already has the newest Gluco: %": "Das Zweittelefon hat schon das neueste Gluco: %",
+  "The update on the spare phone didn't work. Try again": "Das Update auf dem Zweittelefon hat nicht geklappt. Versuch es noch mal",
+  "The spare phone needs Gluco 1.13.0 first: install it there once by hand": "Das Zweittelefon braucht zuerst Gluco 1.13.0: Installiere es dort einmal von Hand",
+  "The spare phone didn't say that the update is done. Look at it there": "Das Zweittelefon hat nicht gemeldet, dass das Update fertig ist. Sieh dort nach",
   "Back": "Zurück",
   "Today": "Heute",
   "Alarms": "Alarme",

@@ -23,7 +23,7 @@ object Gluco {
     /** the newest state; asked again after 20 seconds at the earliest, a page asks for many values at once */
     @Synchronized fun now(c: Context, again: Boolean = false): Sugar? {
         val t = System.currentTimeMillis(); got?.let { if (!again && t - it.first in 0..20_000) return it.second }
-        val s = if (!ok(c)) null else runCatching { c.contentResolver.call(Uri.parse("content://${pkg(c)}.link"), "state", "more", null)?.getString("json")?.let { Sugar(JSONObject(it).put("boosts", States.boosts()), t).also(States::learn) } }.getOrNull()
+        val s = if (!ok(c)) null else runCatching { Uri.parse("content://${pkg(c)}.link").let { u -> c.contentResolver.acquireUnstableContentProviderClient(u)?.use { it.call("state", "more", null) } }?.getString("json")?.let { Sugar(JSONObject(it).put("boosts", States.boosts()), t).also(States::learn) } }.getOrNull()
         got = s?.let { t to it }; return s
     }
     /** what a page needs to say where a value is: which Gluco there is, whether it answers, and every value with its age */

@@ -176,6 +176,8 @@ class MainActivity : Activity() {
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
             say(msg, if (badNews.containsMatchIn(msg)) "bad" else "ok")
         }.start() }
+        // Gluco on the spare phone, updated from this phone
+        @JavascriptInterface fun peerUpdate() = FarUpdate.start(c, { runOnUiThread { web.evaluateJavascript("window.paintSoft&&paintSoft()", null) } }) { say(it, if (badNews.containsMatchIn(it)) "bad" else "ok") }
         // the full-screen graph: readings between two times (up to 14 days back)
         @JavascriptInterface fun history(from: Double, to: Double): String =
             org.json.JSONArray(GlucoHistory.read(c, from.toLong(), to.toLong()).map { org.json.JSONArray().put(it.first).put(it.second) }).toString()

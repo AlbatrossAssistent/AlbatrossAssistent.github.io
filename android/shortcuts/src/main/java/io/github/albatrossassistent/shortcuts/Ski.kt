@@ -67,7 +67,7 @@ object Ski {
     const val PKG = "io.github.albatrossassistent.ski"; private const val PERM = "io.github.albatrossassistent.permission.SKI"
     private fun here(c: Context) = runCatching { c.packageManager.getPackageInfo(PKG, 0) }.isSuccess
     fun ok(c: Context) = here(c) && c.checkSelfPermission(PERM) == PackageManager.PERMISSION_GRANTED
-    fun say(c: Context, what: String, arg: String? = null) = if (!ok(c)) null else runCatching { c.contentResolver.call(Uri.parse("content://$PKG.link"), what, arg, null) }.getOrNull()
+    fun say(c: Context, what: String, arg: String? = null) = if (!ok(c)) null else runCatching { c.contentResolver.acquireUnstableContentProviderClient(Uri.parse("content://$PKG.link"))?.use { it.call(what, arg, null) } }.getOrNull()
 
     @Volatile private var got: Pair<Long, SkiDay>? = null
     fun now(c: Context): SkiDay? { val t = System.currentTimeMillis(); got?.let { if (t - it.first in 0..2_000) return it.second }

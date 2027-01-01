@@ -43,6 +43,17 @@ object Extra {
         val w = Weather.read(get("https://api.open-meteo.com/v1/forecast?latitude=$la&longitude=$lo&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&minutely_15=precipitation&forecast_minutely_15=16&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&timezone=auto&timeformat=unixtime"), System.currentTimeMillis() / 1000)
         for ((k, v) in w) run.vars[k] = v; run.put(save.ifEmpty { "weather" }, Lang.t(w["weather"]!!))
     }
+    // ---------- news: only the site whose address is in the step is asked ----------
+    fun feed(run: Run, s: JSONObject, save: String) {
+        val u = run.str(s, "url").trim().let { if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it" }
+        val h = try { URL(u).openConnection() as HttpURLConnection } catch (_: Exception) { throw Problem("That isn't a web address") }
+        val t = try { h.connectTimeout = 15_000; h.readTimeout = 20_000; h.setRequestProperty("User-Agent", "MoonbaseShortcuts")
+            val st = try { h.responseCode } catch (_: java.io.IOException) { throw Problem("“${URL(u).host}” didn't answer") }; if (st >= 400) throw Problem("“${URL(u).host}” answered $st")
+            val b = h.inputStream.use { i -> val o = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384); while (o.size() < 3_000_000) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }; o.toByteArray() }; Feed.letters(h.contentType, b)
+        } finally { h.disconnect() }
+        val n = Feed.read(t, run.num(s, "n", 15.0).toInt().coerceIn(1, 50)); val k = save.ifEmpty { "news" }
+        run.vars["news_name"] = n.name; run.vars["news_links"] = n.items.joinToString("\n") { it.second.ifEmpty { "-" } }; run.put(k, n.items.joinToString("\n") { it.first })
+    }
     private fun round1(s: String?) = String.format(Locale.ROOT, "%.1f", s?.toDoubleOrNull() ?: throw Problem("No position: is location switched on?"))
 
     // ---------- travel time by car: OSRM's public server gets both positions ----------

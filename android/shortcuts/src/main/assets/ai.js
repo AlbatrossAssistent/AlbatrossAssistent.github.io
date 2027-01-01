@@ -4,7 +4,7 @@
 // names of places, shortcuts, screens and variables, and pictures of drafts with made-up values. What a draft does wrong goes out too. Values,
 // positions, phone numbers, headers and the settings of plug-ins stay here ("(kept)") and are put back afterwards. What comes back is only
 // data: it passes sane(), so nothing gets in that catalog.js doesn't know, and nothing changes before the user taps "Use this".
-const KEPT = "(kept)", OWN = new Set(["plugif", "plugdo", "nfc", "pcflow", "hidden", "pic", "voice"]), QUIET = new Set(["number", "headers", "body", "extras", "person", "group"]);
+const KEPT = "(kept)", OWN = new Set(["plugif", "plugdo", "nfc", "pcflow", "hidden", "pic", "voice", "tone"]), QUIET = new Set(["number", "headers", "body", "extras", "person", "group"]);
 const mask = (v) => (typeof v === "string" ? v.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]*@/gi, "$1" + KEPT + "@").replace(/\b([a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#][^\s"']*/gi, "$1?" + KEPT) : v);
 const REF = { flow: () => db.flows, screen: () => db.screens, place: () => db.places };
 const hidden = (f, kind, v) => (OWN.has(kind) || (QUIET.has(f) && typeof v === "string") ? (v ? KEPT : v) : mask(v));

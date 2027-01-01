@@ -120,6 +120,9 @@ class CamapsScreen : AccessibilityService() {
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
             if (state == "wake") return@Server wake()
             if (state == "status") return@Server statusLine()
+            // the main phone asks which Gluco is here, and updates it: never into an alarm, nor while somebody types in CamAPS
+            if (state == "version") return@Server GlucoUpdate.line(this)
+            if (state == "update") return@Server GlucoUpdate.far(this, peerState == "entering").also { log("Update of Gluco, asked by the main phone: $it") }
             // the main phone lists and closes this phone's notifications and CamAPS's message box (SpareNotes)
             if (state == "notes") return@Server SpareNotes.list(this, camapsBoxes()).toString()
             if (state.startsWith("pic:")) return@Server notePicture(state.removePrefix("pic:"))

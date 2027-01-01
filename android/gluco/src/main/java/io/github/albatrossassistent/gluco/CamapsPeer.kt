@@ -85,7 +85,7 @@ internal object CamapsPeer {
     fun spaced(code: String) = code.chunked(4).joinToString(" ")
 
     /** the messages a spare phone answers; anything else is dropped */
-    internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall") ||
+    internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall", "version", "update") ||
         Regex("^(close|pic):[dnx][0-9a-f]{12}$").matches(state)
 
     /**
@@ -265,6 +265,7 @@ internal object CamapsPeer {
     }
     /** what the spare phone said it is doing (asked every 10 s while Gluco is open on this phone) */
     fun doing(c: Context, text: String) { if (text.isNotEmpty()) p(c).edit().putString("doing", text.take(300)).putLong("doingAt", System.currentTimeMillis()).apply() }
+    fun version(c: Context, v: String) = p(c).edit().putString("spareVersion", v.take(20)).apply()
     /** for the page: is the spare phone answering, and when did its values come */
     fun stamp(c: Context) = p(c).getString("error", "") + "/" + p(c).getLong("dataAt", 0)
     fun failed(c: Context, e: Exception) = p(c).edit().putString("error", e.message ?: e.javaClass.simpleName).apply()
@@ -340,7 +341,7 @@ internal object CamapsPeer {
     fun state(c: Context, companion: Boolean): JSONObject {
         val j = JSONObject().put("paired", paired(c)).put("pending", pending(c)).put("sentAt", p(c).getLong("sentAt", 0))
             .put("error", p(c).getString("error", "")).put("heardAt", p(c).getLong("heardAt", 0))
-            .put("dataAt", p(c).getLong("dataAt", 0)).put("dataValues", p(c).getBoolean("dataValues", true)).put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0))
+            .put("dataAt", p(c).getLong("dataAt", 0)).put("dataValues", p(c).getBoolean("dataValues", true)).put("doing", p(c).getString("doing", "")).put("doingAt", p(c).getLong("doingAt", 0)).put("update", FarUpdate.text).put("version", p(c).getString("spareVersion", ""))
             .put("addrs", p(c).getString("addrs", "")).put("tailscale", tailscale() ?: "")
             .put("outside", p(c).getString("outside", "")).put("myIpv6", outside(c) ?: "").put("lastAddr", p(c).getString("lastAddr", ""))
         if (companion) j.put("qr", qr(c) ?: JSONObject.NULL).put("code", spaced(code(c)))

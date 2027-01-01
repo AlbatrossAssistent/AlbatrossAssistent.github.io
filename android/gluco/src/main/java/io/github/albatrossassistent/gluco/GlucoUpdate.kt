@@ -47,8 +47,9 @@ object GlucoUpdate {
                 if (!Move.isNew(c)) moveReady = runCatching { JSONObject(get(BASE + "glucoapp.json").inputStream.bufferedReader().use { it.readText() }).optLong("code") > 0 }.getOrDefault(moveReady)
                 val j = JSONObject(get(BASE + name(c) + ".json").inputStream.bufferedReader().use { it.readText() })
                 latest = if (j.optLong("code") > code(c)) j.optString("name") else ""
-                checkedAt = System.currentTimeMillis(); if (state == "error") { state = ""; note = "" }
+                checkedAt = System.currentTimeMillis(); if (state == "error" || (state == "newest" && latest.isNotEmpty())) { state = ""; note = "" }
             } catch (e: Exception) { if (force) { state = "error"; note = "Couldn't look for updates: " + (e.message ?: "no connection") } }
+            if (force && state == "looking" && latest.isNotEmpty()) set("")
             busy = false
             done()
         }.start()
@@ -80,9 +81,22 @@ object GlucoUpdate {
             try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) } catch (_: Exception) {}
             return
         }
+        load(a.applicationContext, move)
+    }
+    /** the spare phone: asked by the main phone (CamapsScreen). "started", or "error …" with why not */
+    fun far(c: Context, typing: Boolean): String {
+        if (io.github.albatrossassistent.app.Glucose.alarming(c)) return "error a glucose alarm rings there"
+        if (typing) return "error something is being typed in CamAPS"
+        if (!c.packageManager.canRequestPackageInstalls()) return "error Gluco may not install updates there yet. Allow it once on the spare phone: Gluco, then Update"
+        if (busy || state == "downloading") return "started"
+        set("looking", ""); check(c, force = true) { if (state == "error") return@check; if (latest.isEmpty()) set("newest", "") else load(c.applicationContext, false) }
+        return "started"
+    }
+    /** which Gluco this is and how far an update is, for the main phone: version|state|percent|newer version */
+    fun line(c: Context): String = json(c).let { j -> listOf(j.optString("current"), state, "$progress", latest).joinToString("|") { it.replace('|', ' ').replace('\n', ' ') } }
+    private fun load(app: Context, move: Boolean) {
         if (busy) return
         busy = true; set("downloading", ""); progress = 0; moving = move
-        val app = a.applicationContext
         Thread {
             try {
                 // an earlier, unfinished install must not block this one

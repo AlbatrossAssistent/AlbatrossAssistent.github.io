@@ -532,7 +532,7 @@ window.note = (text, kind = "ok") => {
   noteT = setTimeout(() => { e.classList.add("out"); setTimeout(() => e.remove(), 300); }, kind === "busy" ? 40000 : Math.max(2600, text.length * 65));
 };
 // a switch, a choice or a button was touched: heard, and the row lights up. Not where the button itself rings or shows an alarm
-const OWN_SOUND = "#stop, #test, #testlow, #testFall, #lkTry, #lkPop, #preview, [data-snd]", WAITS = "#peerWake, [data-wake], #spareNotesNow, #spareCloseAll, [data-spare-close], #check, #peerGo, #peerAdbOn, #peerAdbOff";
+const OWN_SOUND = "#stop, #test, #testlow, #testFall, #lkTry, #lkPop, #preview, [data-snd]", WAITS = "#peerWake, [data-wake], #spareNotesNow, #spareCloseAll, [data-spare-close], #check, #peerGo, #peerAdbOn, #peerAdbOff, #peerUpdate";
 document.addEventListener("change", (e) => {
   const t = e.target; if (t.type === "checkbox") fx(t.checked ? "on" : "off"); else if (t.matches("select, input[type=range]")) fx("tap"); else return;
 }, true);
@@ -1368,6 +1368,7 @@ function phones(p, lv, up, missing) {
         + spareNotesRow()
         + gh("AWAY FROM HOME") + g(row("Tailscale", pe.tailscale ? "Tailscale is on here (" + esc(pe.tailscale) + ")." + ((pe.addrs || "").split(",").find(a => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a)) ? " The spare phone's Tailscale address is known: they reach each other from anywhere." : " The spare phone's Tailscale address isn't known yet: turn Tailscale on there, with both phones on the Wi-Fi for a few minutes.") : away),
           `<div class="row col"><div>From outside<small>${pe.outside ? `Also tried at <b>${esc(pe.outside)}</b>. ` : ""}The spare phone's MyFRITZ name (or IPv6 address), with port sharing in the FRITZ!Box: then they reach each other from anywhere without a VPN.${pe.lastAddr ? ` Last reached at ${esc(pe.lastAddr)}.` : ""}</small></div><div class="in-row"><input id="peerOutside" class="lvn lk-t" placeholder="spare.xxxx.myfritz.net" value="${esc(pe.outside || "")}"><button class="btn solid" id="peerOutsideSave">Save</button></div></div>`)
+        + gh("GLUCO ON THE SPARE") + g(row("Update the spare phone", pe.update ? plain(pe.update) : pe.version ? "It has Gluco " + esc(pe.version) + "." : "It loads the newest Gluco and installs it.", `<button class="btn solid" id="peerUpdate"${pe.update ? " disabled" : ""}>Update</button>`)) + gf("Its readings pause for a few seconds meanwhile. It doesn't start while a glucose alarm rings there or something is typed in CamAPS. The first time it may ask for one tap on the spare phone.")
         + gh("WIRELESS DEBUGGING ON THE SPARE") + g(act("peerAdbOn", "Switch it on"), act("peerAdbOff", "Switch it off")) + gf("So a PC can reach the spare phone over Wi-Fi. Once on, the spare switches it on again by itself whenever its Wi-Fi reconnects, until you switch it off. The spare needs Developer options on and, once, the permission given from a PC.")
         + g(act("peerForget", "Disconnect the spare phone").replace("link", "bad"))
       : pe.pending ? g(row("Type the 16 digits", "Shown on the spare phone under its rings.", digits))
@@ -1580,7 +1581,7 @@ function wire() {
   on("fcWhy", showForecastWhy);
   on("basalMore", showBasalList);
   on("peerWake", () => G.peerWake());
-  on("peerAdbOn", () => G.peerAdb(true)); on("peerAdbOff", () => G.peerAdb(false));
+  on("peerUpdate", () => G.peerUpdate()); on("peerAdbOn", () => G.peerAdb(true)); on("peerAdbOff", () => G.peerAdb(false));
   const small = $("#smallChart"); if (small) { bindPins(small); bindSmall(); }
   if (small) bindTrace(small, $("#traceSmall"));
   if (FS && $("#full")) {

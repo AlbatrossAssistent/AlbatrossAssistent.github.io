@@ -196,6 +196,7 @@ object Engine {
         }
         if (paused) next = java.time.Instant.ofEpochMilli(pausedUntil).atZone(now.zone).plusSeconds(1)
         val cal = if (paused) null else calendar(was, now, due); if (cal != null && (next == null || cal.isBefore(next))) next = cal
+        val later = if (paused) emptyList() else Later.due(now.toInstant().toEpochMilli()); if (!paused) Later.next()?.let { java.time.Instant.ofEpochMilli(it).atZone(now.zone) }?.let { val n = next; if (n == null || it.isBefore(n)) next = it }
         val am = app.getSystemService(AlarmManager::class.java)
         if (!paused) am.nextAlarmClock?.triggerTime?.let { ring -> for ((f, t) in triggers()) if (t.optString("t") == "alarm" && t.optString("on") == "soon") {
             val at = java.time.Instant.ofEpochMilli(ring).atZone(now.zone).minusMinutes(t.optLong("mins", 30).coerceIn(1, 1440))
@@ -203,6 +204,7 @@ object Engine {
         val pi = PendingIntent.getBroadcast(app, 1, Intent(app, ClockReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val then = next; if (then == null) am.cancel(pi) else { val at = then.toInstant().toEpochMilli(); if (Allow.exact(app)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
         for (f in due.values) start(f, now.toLocalTime().toString().take(5), mapOf("trigger" to "time"), true)
+        for ((id, vars) in later) start(id, "planned", vars)
     }
     /** calendar events: looks two days ahead; the next look is the next event, or in 6 hours */
     private fun calendar(was: ZonedDateTime, now: ZonedDateTime, due: MutableMap<String, JSONObject>): ZonedDateTime? {

@@ -87,7 +87,7 @@ object Phone : Host {
     // ---------- values ----------
     /** the names the page lists under Data, with what they are now */
     val LIVE = listOf("time", "date", "weekday", "hour", "minute", "battery", "charging", "battery_temp", "network", "wifi", "ip", "airplane", "bluetooth", "headphones", "screen", "locked", "app", "app_name", "volume", "volume_ring", "ringer", "dnd", "brightness", "dark",
-        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next", "alarm_in") + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
+        "place", "lat", "lon", "accuracy", "altitude", "speed", "steps", "light", "music", "artist", "playing", "notif_app", "notif_title", "notif_text", "event", "event_start", "event_place", "storage_free", "memory_free", "uptime", "phone", "android", "holiday", "moving", "alarm_next", "alarm_in") + Used.NAMES + States.PHONE.filter { it !in setOf("bluetooth", "airplane", "dnd", "charging", "dark", "locked", "playing", "headphones") } + Sugar.NAMES + SkiDay.NAMES + SkiDay.STATES
 
     override fun none(name: String): String? = if (name in Sugar.NAMES && Gluco.now(c)?.na(name) == true) "N/A" else null
     override fun live(name: String): String? = try { value(name) } catch (_: Exception) { "" }
@@ -127,6 +127,7 @@ object Phone : Host {
         "storage_free" -> gb(StatFs(Environment.getDataDirectory().path).availableBytes)
         "memory_free" -> gb(android.app.ActivityManager.MemoryInfo().also { sys<android.app.ActivityManager>().getMemoryInfo(it) }.availMem)
         "uptime" -> "${SystemClock.elapsedRealtime() / 3600_000} h"; "phone" -> Build.MODEL; "android" -> Build.VERSION.RELEASE
+        "screen_time", "unlocks", "apps_today", "screen_week" -> Used.value(c, n)
         "holiday" -> DayOff.on(LocalDate.now()); "moving" -> Moving.now()
         else -> if (n in Sugar.NAMES) Gluco.value(c, n) else if (n in SkiDay.NAMES || n in SkiDay.STATES) Ski.value(c, n) else if (n.endsWith("_for") && n.dropLast(4) in States.ALL) mins(n.dropLast(4))?.let { "${it.toInt()}" } ?: "" else States.value(n)
     }
@@ -188,7 +189,7 @@ object Phone : Host {
             "rotate" -> { need("settings", "Change phone settings"); Settings.System.putInt(c.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (s.optString("on", "on") == "on") 1 else 0) }
             "torch" -> torch(s.optString("on", "toggle"))
             "vibrate" -> { val p = run.str(s, "pattern", "300").split(",", " ").mapNotNull { it.trim().toLongOrNull()?.coerceIn(0, 10_000) }.take(40); if (p.isNotEmpty()) @Suppress("DEPRECATION") c.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0) + p, -1), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
-            "sound" -> if (Tones.has(s.optString("sound"))) Tones.step(s.optString("sound")) else sound(s.optString("sound", "notification"), s.optBoolean("loud"), run.num(s, "secs", 5.0))
+            "sound" -> if (Tones.has(s.optString("sound"))) Tones.step(s.optString("sound")) else sound(s.optString("sound", "notification"), s.optBoolean("loud"), run.num(s, "secs", 5.0), s.optBoolean("soft"), s.optString("tone"))
             "soundoff" -> hush()
             "media" -> media(s.optString("key", "playpause"))
             "app" -> { val p = s.optString("app"); open(c.packageManager.getLaunchIntentForPackage(p) ?: throw Problem("That app isn't on this phone")) }
@@ -230,6 +231,8 @@ object Phone : Host {
             "ai" -> run.put(save.ifEmpty { "answer" }, Extra.aiStep(run, s))
             "home" -> { val t = Extra.home(run, s); if (s.optString("do") == "state") run.put(save.ifEmpty { "state" }, t) }
             "http" -> http(s, run, save)
+            "feed" -> Extra.feed(run, s, save)
+            "later" -> { Later.add(s.optString("flow"), Later.moment(run.str(s, "at").ifBlank { "10" }, ZonedDateTime.now()), Run.pairs(run.str(s, "with"))); Engine.soon { Engine.tick() } }
             "file" -> file(s, run, ::keep)
             "enable" -> { Store.switchFlow(s.optString("flow"), s.optString("on", "on") == "on"); Engine.refresh() }
             // the PC
@@ -256,16 +259,36 @@ object Phone : Host {
     private val torchSeen by lazy { sys<CameraManager>().registerTorchCallback(object : CameraManager.TorchCallback() { override fun onTorchModeChanged(id: String, on: Boolean) { torchOn = on } }, ui) }
     private fun torch(how: String) { val m = sys<CameraManager>(); torchSeen; if (how == "toggle") Thread.sleep(80); val id = m.cameraIdList.firstOrNull { m.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: throw Problem("This phone has no torch"); try { m.setTorchMode(id, if (how == "toggle") !torchOn else how == "on") } catch (_: Exception) { throw Problem("The camera is in use, so the torch can't be switched") } }
 
-    private var playing: Ringtone? = null
+    private class Playing(val stop: () -> Unit, val volume: (Float) -> Unit)
+    @Volatile private var playing: Playing? = null
     /** a shortcut itself plays something as an alarm: that is no alarm clock */
     @Volatile var loud = false; private set
-    private fun hush() = onMain { playing?.stop(); playing = null; loud = false }
-    private fun sound(what: String, loud: Boolean, secs: Double) = onMain {
-        playing?.stop(); val type = when (what) { "alarm" -> RingtoneManager.TYPE_ALARM; "ringtone" -> RingtoneManager.TYPE_RINGTONE; else -> RingtoneManager.TYPE_NOTIFICATION }
-        val r = RingtoneManager.getRingtone(c, RingtoneManager.getActualDefaultRingtoneUri(c, type) ?: RingtoneManager.getDefaultUri(type)) ?: throw Problem("The phone has no such sound")
-        r.audioAttributes = AudioAttributes.Builder().setUsage(if (loud) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA).build(); if (Build.VERSION.SDK_INT >= 28 && what != "notification") r.isLooping = true
-        this.loud = loud; r.play(); playing = r; ui.postDelayed({ if (playing === r) { r.stop(); playing = null; this.loud = false } }, (secs.coerceIn(1.0, 600.0) * 1000).toLong()); Unit
+    private fun hush() = onMain { playing?.let { runCatching(it.stop) }; playing = null; loud = false }
+    /** what: one of the phone's usual three, one of the app's own (Rings.kt), or "own" with the address of a tone on this phone. soft: it grows louder over half a minute */
+    private fun sound(what: String, loud: Boolean, secs: Double, soft: Boolean = false, tone: String = "") {
+        fun sugar() = live("glucose_alarm") == "true"
+        if (sugar()) return                     // never into Gluco's alarm, and quiet as soon as it begins
+        val usage = if (loud) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA; val own = if (Rings.has(what)) Rings.track(what, usage) else null
+        val p = onMain {
+            playing?.let { runCatching(it.stop) }; playing = null
+            val n = if (own != null) Playing({ try { own.stop() } finally { own.release() } }, { own.setVolume(it) }) else {
+                val type = when (what) { "alarm", "own" -> RingtoneManager.TYPE_ALARM; "ringtone" -> RingtoneManager.TYPE_RINGTONE; else -> RingtoneManager.TYPE_NOTIFICATION }
+                val mine = if (what == "own" && Regex("content://(media|settings)/.*").matches(tone)) runCatching { RingtoneManager.getRingtone(c, Uri.parse(tone))?.takeIf { it.getTitle(c) != null && there(tone) } }.getOrNull() else null      // a tone that is gone: the usual alarm
+                val r = mine ?: RingtoneManager.getRingtone(c, RingtoneManager.getActualDefaultRingtoneUri(c, type) ?: RingtoneManager.getDefaultUri(type)) ?: throw Problem("The phone has no such sound")
+                r.audioAttributes = AudioAttributes.Builder().setUsage(usage).build(); if (Build.VERSION.SDK_INT >= 28 && what != "notification") r.isLooping = true
+                Playing({ r.stop() }, { if (Build.VERSION.SDK_INT >= 28) r.volume = it }).also { if (soft) it.volume(.06f); r.play() }
+            }
+            if (own != null) { if (soft) n.volume(.06f); own.play() }
+            this.loud = loud; playing = n; n
+        }
+        val end = SystemClock.elapsedRealtime() + (secs.coerceIn(1.0, 600.0) * 1000).toLong(); val from = SystemClock.elapsedRealtime()
+        fun over() = onMain { if (playing === p) { runCatching(p.stop); playing = null; this.loud = false } }
+        Thread({ var look = 0; while (playing === p) { val now = SystemClock.elapsedRealtime(); if (now >= end || (++look % 8 == 0 && sugar())) { over(); break }
+            if (soft && now - from < 31_000) onMain { if (playing === p) p.volume((.06f + .94f * (now - from) / 30_000f).coerceAtMost(1f)) }; Thread.sleep(minOf(250L, maxOf(1L, end - now))) } }, "sound").start()
     }
+    private fun there(u: String) = runCatching { c.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")?.use { true } }.getOrNull() == true
+    /** in the editor: a few seconds of it, to choose by ear */
+    fun hear(what: String, tone: String) { if (Tones.has(what)) Tones.step(what) else sound(what, false, 6.0, false, tone) }
     private fun media(k: String) { val code = when (k) { "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; "play" -> KeyEvent.KEYCODE_MEDIA_PLAY; "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "stop" -> KeyEvent.KEYCODE_MEDIA_STOP; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }; val a = sys<AudioManager>(); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
 
     private var tts: TextToSpeech? = null
