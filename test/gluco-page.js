@@ -244,10 +244,18 @@ page("the care for the spare phone: its battery, what it needs, what was done, o
   await say(careOf({ on: false, report: null })); assert.doesNotMatch(await text(), /WHAT THE CARE DID|What the care did/i);
   await run(() => { M.cam = { companion: true, peer: { qr: "x", code: "1234", heardAt: Date.now() - 6e4 } }; }); await say(careOf({ own: { level: 9, charging: false }, needs: "locked" })); x = await text(); assert.match(x, /tells the main phone when it can’t/); assert.match(x, /9 %/); assert.match(x, /Unlock it once/);
 });
+page("battery protection: one switch on the spare phone, and the main phone says that it rests and can end it", async ({ run }) => {
+  const text = () => run(() => document.querySelector("#app").textContent), say = (c) => run((c) => { if (c.report) c.report.at = Date.now(); M.more = { care: c }; paint(); }, c);
+  await run(() => { window.DID = []; for (const p of ["peerGuardOff", "guardOn"]) window.Gluco[p] = (v) => { DID.push([p, v === undefined ? 1 : v]); }; });
+  await say(careOf({ report: { level: 9, charging: false, guard: true, needs: "", log: [] } })); assert.match(await text(), /It rests until 80 %, so that it doesn’t switch off\. No pump values/); await run(() => document.querySelector("#peerGuardOff").click());
+  await say(careOf({ report: { level: 50, charging: false, needs: "", log: [] } })); assert.equal(await run(() => !!document.querySelector("#peerGuardOff, #guardOn")), false);
+  await run(() => { M.cam = { companion: true, peer: { qr: "x", code: "1234" } }; }); await say(careOf({ guard: true, own: { level: 9, charging: false, guard: true } })); assert.match(await text(), /Glucose alarms still ring/); assert.equal(await run(() => document.querySelector("#guardOn").checked), true);
+  await run(() => document.querySelector("#guardOn").click()); assert.deepEqual(await run(() => DID), [["peerGuardOff", 1], ["guardOn", false]]);
+});
 page("the care in German", async ({ run }) => {
   const miss = await run(() => { for (const cam of [{}, { companion: true, peer: { qr: "x", code: "1234", heardAt: Date.now() - 6e4 } }]) for (const way of ["none", "offline", "asleep"]) { M.cam = cam;
     const log = Object.keys(CARE_WRONG).flatMap((p) => Object.keys(CARE_DID).concat("itself").map((d, i) => ({ at: Date.now(), p, d, ok: i % 3 - 1 }))), needs = Object.keys(CARE_NEED).join();
-    for (let i = 0; i < log.length; i += 12) { M.more = { care: { on: true, way, needs, log: log.slice(i, i + 12), own: { level: 9, charging: !i }, report: { at: Date.now(), level: 9, charging: !i, needs, log: [] } } }; paint(); } M.more = { care: { on: true, way, needs: "", log: [], own: {}, report: null } }; paint(); }
+    for (let i = 0; i < log.length; i += 12) { M.more = { care: { on: true, way, needs, log: log.slice(i, i + 12), own: { level: 9, charging: !i, guard: !i }, report: { at: Date.now(), level: 9, charging: !i, guard: !i, needs, log: [] } } }; paint(); } M.more = { care: { on: true, way, needs: "", log: [], own: {}, report: null } }; paint(); }
     M.cam = {}; M.more = { care: { on: true, way: "", needs: "", log: [], report: { at: Date.now() - 12e4, level: 50, charging: false, needs: "", log: [] } } }; paint(); openPage("Two phones");
     return [[...I18N.miss], document.querySelector('[data-page="Two phones"]').innerText.replace(/\s+/g, " ")]; });
   assert.deepEqual(miss[0], []); assert.match(miss[1], /Lädt nicht · vor 2 min/);

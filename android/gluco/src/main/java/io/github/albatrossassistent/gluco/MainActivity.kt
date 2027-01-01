@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         // Quick setup: go through CamAPS now (Information panel, side menu, graph) and come back
         @JavascriptInterface fun quickSetup(): String = CamapsScreen.setup()
         @JavascriptInterface fun peerWake() { Thread {
-            val msg = try { when (CamapsPeer.sendNow(c, "wake")) { "opened" -> "The spare phone opened CamAPS"; "locked" -> "The spare phone is locked: unlock it once, then it starts by itself"; else -> "The spare phone got it" } }
+            val msg = try { when (CamapsPeer.sendNow(c, "wake")) { "resting" -> "The spare phone protects its battery and rests until 80 %"; "opened" -> "The spare phone opened CamAPS"; "locked" -> "The spare phone is locked: unlock it once, then it starts by itself"; else -> "The spare phone got it" } }
                 catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
             say(msg, if (badNews.containsMatchIn(msg)) "bad" else "ok")
         }.start() }
@@ -194,6 +194,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun peerForget() { CamapsPeer.forget(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun peerRenew() { CamapsPeer.renew(c); runOnUiThread { web.evaluateJavascript("paint()", null) } }
         @JavascriptInterface fun adbWifi(on: Boolean) { val err = AdbWifi.set(c, on); runOnUiThread { if (err != null) say(err, "bad"); web.evaluateJavascript("paint()", null) } }
+        @JavascriptInterface fun guardOn(on: Boolean) { Thread { Guard.want(c, on) }.start() }
+        @JavascriptInterface fun peerGuardOff() { Thread { val msg = try { CamapsPeer.sendNow(c, "guardoff"); "The spare phone works normally again" } catch (e: Exception) { CamapsPeer.failed(c, e); "Couldn't reach the spare phone: " + (e.message ?: "") }
+            runCatching { CamapsPeer.fetchChart(c) }; say(msg, if (badNews.containsMatchIn(msg)) "bad" else "ok") }.start() }
         @JavascriptInterface fun careOn(on: Boolean) { Caretaker.set(c, on) }
         @JavascriptInterface fun camapsSignal(on: Boolean) { CamapsScreen.signal(c, on) }
         // carbs from a photo (Carbs): on or off, and the Claude key for when the PC can't answer (empty removes it)

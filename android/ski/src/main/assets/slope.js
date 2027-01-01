@@ -4,9 +4,11 @@
 //   whole(run, runs, P, height?) -> the slope from top to bottom: {line, s, len, runs}, its pieces on the map put together
 //   profile(line, s, height) -> {n, step, h, deg, top, low, drop, mean, steep: {deg, at}, up}, or null while heights are missing
 //   links(whole, {lifts, runs, places, sights}, P, height) -> {from, way, to}: [{kind, ...what, m}]
-// deg: how much the slope goes down, in degrees, over 60 metres (the ground is known every 20 to 30 metres, so a short step is softened).
+//   profile(..., FINE): with fine heights (a point every few metres) a point every 10 m and the steepness over 30 m
+//   parts(profile) -> [metres up to 25 %, 25 to 40 %, over 40 %]: where blue, red and black slopes begin by the usual rule
+// deg: how much the slope goes down, in degrees, over p.over metres (coarse heights: 60, and the steepest over 100).
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(require("./area.js"), require("./ways.js")); else root.Slope = make(root.Area, root.Ways); })(this, function (Area, Ways) {
-const JOIN = 40, STATION = 130, SIDE = 45, STEP = 20, OVER = 60, STEEP = 100, DEG = 180 / Math.PI;
+const JOIN = 40, STATION = 130, SIDE = 45, COARSE = { step: 20, over: 60, steep: 100 }, FINE = { step: 10, over: 30, steep: 30 }, DEG = 180 / Math.PI;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), last = (l) => l[l.length - 1];
 /** a run's line in metres, from the top down */
 function down(r, P, height) {
@@ -31,14 +33,16 @@ function inside(area, runs, P) {
   for (const r of runs) { if (r.area) continue; const l = r.g.map((g) => P.xy(g[0], g[1])), s = Area.cum(l), L = last(s), n = Math.max(2, Math.ceil(L / 25)); let k = 0; for (let i = 0; i <= n; i++) { const q = Area.along(l, s, L * i / n); if (Area.inside(o, q[0], q[1])) k++; } const m = k / (n + 1) * L; if (m < 40) continue; const v = m + (like(area, r) ? 1e6 : 0); if (!best || v > best.v) best = { v, r }; }
   return best && best.r;
 }
-function profile(line, s, height) {
-  const L = last(s), n = Math.max(2, Math.min(600, Math.round(L / STEP))), step = L / n, raw = []; if (!(L > 30)) return null;
+function profile(line, s, height, o = COARSE) {
+  const L = last(s), n = Math.max(2, Math.min(1200, Math.round(L / o.step))), step = L / n, raw = []; if (!(L > 30)) return null;
   for (let i = 0; i <= n; i++) { const h = height(...Area.along(line, s, step * i)); if (h == null || !isFinite(h)) return null; raw.push(h); }
   const h = raw.map((v, i) => (i && i < n ? (raw[i - 1] + 2 * v + raw[i + 1]) / 4 : v));                    // a little softer: the ground's own steps are no bumps
   const over = (i, m) => { const k = Math.max(1, Math.round(m / step / 2)), a = Math.max(0, i - k), b = Math.min(n, i + k); return Math.atan((h[a] - h[b]) / ((b - a) * step)) * DEG; };
-  const deg = h.map((_, i) => over(i, OVER)); let steep = { deg: -90, at: 0 }, up = 0; h.forEach((_, i) => { const d = over(i, STEEP); if (d > steep.deg) steep = { deg: d, at: i * step }; if (i) up += Math.max(0, h[i] - h[i - 1]); });
-  return { n, step, len: L, h, deg, top: Math.max(...h), low: Math.min(...h), drop: h[0] - h[n], mean: Math.atan((h[0] - h[n]) / L) * DEG, steep, up };
+  const deg = h.map((_, i) => over(i, o.over)); let steep = { deg: -90, at: 0 }, up = 0; h.forEach((_, i) => { const d = over(i, o.steep); if (d > steep.deg) steep = { deg: d, at: i * step }; if (i) up += Math.max(0, h[i] - h[i - 1]); });
+  return { n, step, len: L, over: o.steep, h, deg, top: Math.max(...h), low: Math.min(...h), drop: h[0] - h[n], mean: Math.atan((h[0] - h[n]) / L) * DEG, steep, up };
 }
+const pct = (deg) => Math.tan(deg / DEG) * 100, band = (deg) => { const p = pct(deg); return p > 40 ? 2 : p > 25 ? 1 : 0; };
+function parts(p) { const m = [0, 0, 0]; for (let i = 0; i < p.n; i++) m[band((p.deg[i] + p.deg[i + 1]) / 2)] += p.step; return m; }
 /** the profile at a share of the way (0..1) */
 function at(p, f) { const x = Math.max(0, Math.min(1, f)) * p.n, i = Math.min(p.n - 1, x | 0), t = x - i; return { m: f * p.len, h: p.h[i] + (p.h[i + 1] - p.h[i]) * t, deg: p.deg[i] + (p.deg[i + 1] - p.deg[i]) * t }; }
 function links(w, o, P, height) {
@@ -61,5 +65,5 @@ function links(w, o, P, height) {
 }
 /** the compass direction a slope looks to, from its top to its bottom */
 function faces(line) { const a = line[0], b = last(line); return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(((Math.atan2(b[0] - a[0], b[1] - a[1]) * DEG + 360) % 360) / 45) % 8]; }
-return { whole, inside, profile, links, at, faces, down };
+return { whole, inside, profile, links, at, faces, down, parts, pct, band, FINE };
 });

@@ -18,6 +18,9 @@ const server = () => http.createServer((q, r) => {
   const u = new URL(q.url, "http://x"), f = path.join(DIR, u.pathname === "/" ? "index.html" : u.pathname);
   if (u.pathname.startsWith("/day/")) { const b = Buffer.from(u.pathname.includes(ID) ? grown() : all.map((l) => line(l, 0)).join("\n") + "\n"); return r.end(b.subarray(+u.searchParams.get("from") || 0)); }
   if (u.pathname.startsWith("/net/piece/")) { r.setHeader("Content-Type", "application/json"); return u.pathname.endsWith("93_22") ? r.end(JSON.stringify(T.map)) : ((r.statusCode = 404), r.end()); }
+  // an even slope of 50 % to the south in the fine heights (a small picture, drawn by the page itself below), and a week of cold weather
+  if (u.pathname.startsWith("/net/fine/") && server.fine) { r.setHeader("Content-Type", "image/png"); return r.end(server.fine); }
+  if (u.pathname === "/net/snow") { server.asked = u.search; const d = new Date(Date.now() - 7 * 864e5), z = (n) => String(n).padStart(2, "0"), time = []; d.setHours(0); for (let i = 0; i < 192; i++) { time.push(d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":00"); d.setHours(d.getHours() + 1); } const a = (v) => time.map(() => v); r.setHeader("Content-Type", "application/json"); return r.end(JSON.stringify({ hourly: { time, temperature_2m: a(-7), snowfall: a(0), snow_depth: a(.5), rain: a(0), wind_speed_10m: a(5), shortwave_radiation: a(0) } })); }
   if (!fs.existsSync(f) || !fs.statSync(f).isFile()) { r.statusCode = 404; return r.end(); }
   r.setHeader("Content-Type", { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" }[path.extname(f)] || "application/octet-stream"); r.end(fs.readFileSync(f));
 });
@@ -79,6 +82,17 @@ test("scrolling while the day is recorded: nothing jumps, nothing changes under 
   } finally { await b.close(); s.close(); }
 });
 
+test("a tapped slope with fine heights and weather: percent first, its parts, and the snow; a tapped lift: hours and waiting", { skip: (!CHROME && "no Chrome") || (typeof WebSocket === "undefined" && "needs Node 22"), timeout: 60000 }, async () => {
+  const s = server(); await new Promise((r) => s.listen(0, "127.0.0.1", r)); const b = await browser(s.address().port);
+  try {
+    await b.until("!!window.skiUI"); await b.run(`skiUI.go("map")`); await b.until("!!skiUI.map()"); await b.run("skiUI.map().index = [new Set(), new Set(), new Set()]; 0");
+    server.fine = Buffer.from(await b.run(`(() => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d"), d = g.createImageData(512, 512); for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const h = 32768 + 2000 - y * 1.63, i = (y * 512 + x) * 4; d.data[i] = h >> 8; d.data[i + 1] = h & 255; d.data[i + 2] = (h % 1) * 256; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c.toDataURL("image/png").split(",")[1]; })()`), "base64");
+    await b.run(`(async () => { const o = Area.within([await (await fetch("/net/piece/93_22")).json()], [40, 0, 50, 20]), r = o.runs.find((q) => !q.area && q.g.length > 4); window.L = o.lifts[0]; skiUI.map().onTap({ slope: r, at: r.g[0] }); return 0; })()`);
+    await b.until(`/Snow now, estimated/.test(document.querySelector("#mapCard").innerText)`); const t = await b.run(`document.querySelector("#mapCard").innerText`);
+    assert.match(t, /Firm with good grip/); assert.match(t, /Steepest 30 m\s+\d+ % \(\d+°\)/); assert.match(t, /(Up to 25|25 to 40|Over 40) %/); assert.match(t, /about 50 cm of natural snow/); assert.match(t, /Mapterhorn/); assert.match(t, /Open-Meteo/); assert.doesNotMatch(t, /undefined|NaN/); assert.match(server.asked, /^\?at=-?\d+\.\d\d,-?\d+\.\d\d&high=\d+$/);
+    await b.run(`document.querySelector('#mapCard [data-a="unsel"]').click()`); await b.run(`skiUI.map().onTap({ lift: Object.assign({ len: 1500, rise: 400 }, L), at: L.g[0] }); 0`); await b.until(`/Open today/.test(document.querySelector("#mapCard").innerText)`); const q = await b.run(`document.querySelector("#mapCard").innerText`); assert.match(q, /Open today\s+(usually|\d)/); assert.doesNotMatch(q, /undefined|NaN/); assert.deepEqual(b.errors, []);
+  } finally { server.fine = null; await b.close(); s.close(); }
+});
 test("a tapped slope: its page opens, says where it leads, and closes again", { skip: (!CHROME && "no Chrome") || (typeof WebSocket === "undefined" && "needs Node 22"), timeout: 60000 }, async () => {
   const s = server(); await new Promise((r) => s.listen(0, "127.0.0.1", r)); const b = await browser(s.address().port);
   try {

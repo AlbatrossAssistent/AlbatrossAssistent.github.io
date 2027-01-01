@@ -532,7 +532,7 @@ window.note = (text, kind = "ok") => {
   noteT = setTimeout(() => { e.classList.add("out"); setTimeout(() => e.remove(), 300); }, kind === "busy" ? 40000 : Math.max(2600, text.length * 65));
 };
 // a switch, a choice or a button was touched: heard, and the row lights up. Not where the button itself rings or shows an alarm
-const OWN_SOUND = "#stop, #test, #testlow, #testFall, #lkTry, #lkPop, #preview, [data-snd]", WAITS = "#peerWake, [data-wake], #spareNotesNow, #spareCloseAll, [data-spare-close], #check, #peerGo, #peerAdbOn, #peerAdbOff, #peerUpdate";
+const OWN_SOUND = "#stop, #test, #testlow, #testFall, #lkTry, #lkPop, #preview, [data-snd]", WAITS = "#peerWake, [data-wake], #spareNotesNow, #spareCloseAll, [data-spare-close], #check, #peerGo, #peerAdbOn, #peerAdbOff, #peerUpdate, #peerGuardOff";
 document.addEventListener("change", (e) => {
   const t = e.target; if (t.type === "checkbox") fx(t.checked ? "on" : "off"); else if (t.matches("select, input[type=range]")) fx("tap"); else return;
 }, true);
@@ -1581,6 +1581,7 @@ function wire() {
   on("fcWhy", showForecastWhy);
   on("basalMore", showBasalList);
   on("peerWake", () => G.peerWake());
+  on("peerGuardOff", () => G.peerGuardOff()); if ($("#guardOn")) $("#guardOn").onchange = e => G.guardOn(e.target.checked);
   on("peerUpdate", () => G.peerUpdate()); on("peerAdbOn", () => G.peerAdb(true)); on("peerAdbOff", () => G.peerAdb(false));
   const small = $("#smallChart"); if (small) { bindPins(small); bindSmall(); }
   if (small) bindTrace(small, $("#traceSmall"));
@@ -1619,8 +1620,8 @@ function spareNotesRow() {
     + gf(list.length ? "Its notifications and CamAPS messages. Closing one here closes it there; a CamAPS message is closed with its × or, for a box, only when its one button just says OK." : "New notifications and CamAPS messages on the spare phone show up here and as a notification on this phone.");
 }
 // SPARE PHONE CARE (Caretaker.kt): one switch, the spare phone's battery, what a person has to do there, and what the care did
-const CARE_WRONG = { listener: "Didn’t listen for the main phone", notes: "Notifications weren’t read", reader: "Screen reader off", wifi: "No Wi-Fi", tailscale: "Not heard by the main phone", server: "Moonbase Server didn’t run", camaps: "CamAPS wasn’t read", locked: "Phone locked", address: "Not found at its address" };
-const CARE_DID = { restart: "Started listening again", rebind: "Asked Android to connect them again", tailscale: "Started Tailscale", start: "Started Moonbase Server", open: "Opened CamAPS", search: "Looked for it on the Wi-Fi", person: "Needs you" };
+const CARE_WRONG = { listener: "Didn’t listen for the main phone", notes: "Notifications weren’t read", reader: "Screen reader off", wifi: "No Wi-Fi", tailscale: "Not heard by the main phone", server: "Moonbase Server didn’t run", camaps: "CamAPS wasn’t read", locked: "Phone locked", address: "Not found at its address", battery: "Battery nearly empty" };
+const CARE_DID = { restart: "Started listening again", rebind: "Asked Android to connect them again", tailscale: "Started Tailscale", start: "Started Moonbase Server", open: "Opened CamAPS", search: "Looked for it on the Wi-Fi", person: "Needs you", rest: "Rested until it was charged" };
 const CARE_NEED = { reader: "Its screen reader is off. Switch it on in Gluco on the spare phone, under Phones.", locked: "It is locked and can’t read CamAPS. Unlock it once.", camaps: "It couldn’t read CamAPS again. Open CamAPS there and look at what it shows.", server: "Moonbase Server couldn’t be started. Open it on the spare phone and press “Keep running in the background”.", wifi: "It has no Wi-Fi. Switch it on there: no app may do that." };
 const CARE_WAY = { none: "This phone has no way to it from here, so its silence says nothing.", offline: "This phone has no internet, so it can’t tell how the spare phone is.", asleep: "Android keeps this phone’s network asleep right now, so it can’t tell how the spare phone is." };
 function careRows(spare) {
@@ -1633,6 +1634,7 @@ function careRows(spare) {
     : spare ? "" : row("Battery of the spare phone", "Not known yet. The spare phone needs Gluco 1.10.0 or newer.");
   const line = (who, x) => row(CARE_WRONG[x.p] || "Something else", [who, `<span translate="no">${new Date(x.at).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>`, x.d === "itself" ? "" : CARE_DID[x.d]].filter(Boolean).map((t) => `<span>${t}</span>`).join(" · "), x.ok > 0 ? "Works again" : x.ok < 0 ? "Didn’t help" : x.d === "person" ? "" : "Not known yet");
   return gh("SPARE PHONE CARE") + g(sw("careOn", k.on, "Spare phone care", spare ? "Repairs small things on this phone by itself and tells the main phone when it can’t." : "Tells you when the spare phone’s battery is low, charging again or charged, when it stops answering and when it needs you."), battery,
+      !k.on ? "" : spare ? sw("guardOn", k.guard, "Battery protection", "At 10 % this phone rests until 80 %, so that it doesn’t switch off: screen off, CamAPS isn’t read, Moonbase Server pauses, battery saver on. Glucose alarms still ring.") + (r.guard ? row("Battery protection", "It rests until 80 %.", "On", "bad") : "") : r?.guard ? row("Battery protection", "It rests until 80 %, so that it doesn’t switch off. No pump values come until then.", '<button class="btn" id="peerGuardOff">End it now</button>', "bad") : "",
       !k.on ? "" : needs.map((n) => row("Needs you", CARE_NEED[n], "", "bad")), !spare && k.on && CARE_WAY[k.way] ? row("Can’t tell right now", CARE_WAY[k.way]) : "")
     + (k.on ? gf("Normal, quiet messages, never an alarm. It never presses anything in CamAPS and never switches on a permission.") + gh("WHAT THE CARE DID") + g(all.length ? all.map(([w, x]) => line(w, x)) : row("Nothing was needed yet", "")) : "");
 }

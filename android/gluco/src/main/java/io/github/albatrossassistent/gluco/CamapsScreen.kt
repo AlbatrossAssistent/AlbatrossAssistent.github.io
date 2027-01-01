@@ -118,7 +118,8 @@ class CamapsScreen : AccessibilityService() {
         val on = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("companion", false)
         if (on && peerServer == null) Caretaker.stopFallback()
         if (on && peerServer == null) peerServer = CamapsPeer.Server(this) { state ->
-            if (state == "wake") return@Server wake()
+            if (state == "wake") return@Server if (resting) "resting" else wake()
+            if (state == "guardoff") { Guard.end(this, true); return@Server "done" }
             if (state == "status") return@Server statusLine()
             // the main phone asks which Gluco is here, and updates it: never into an alarm, nor while somebody types in CamAPS
             if (state == "version") return@Server GlucoUpdate.line(this)
@@ -386,7 +387,7 @@ class CamapsScreen : AccessibilityService() {
     private var camapsShown = false
     private var peekUntil = 0L
     private fun blackout() {
-        val want = camapsShown && (!charting || Build.VERSION.SDK_INT >= 34) && screenReadable() && !Glucose.alarming(this) &&
+        val want = !resting && camapsShown && (!charting || Build.VERSION.SDK_INT >= 34) && screenReadable() && !Glucose.alarming(this) &&
             SystemClock.elapsedRealtime() >= peekUntil && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("blackout", false)
         val wm = getSystemService(WindowManager::class.java)
         if (!want) {
@@ -560,7 +561,7 @@ class CamapsScreen : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (tripping) { if (now > tripUntil) tripBack(); return }
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (!p.getBoolean("companion", false) || !p.getBoolean("trips", true) || p.getBoolean("keepCamaps", false) || charting || cycling || Glucose.alarming(this) || locked()) return
+        if (!p.getBoolean("companion", false) || !p.getBoolean("trips", true) || p.getBoolean("keepCamaps", false) || charting || cycling || resting || Glucose.alarming(this) || locked()) return
         if (root?.packageName?.toString() != packageName || !MainActivity.shown) return
         val wall = System.currentTimeMillis()
         if (wall - CamapsWide.readAt(this) < 15 * 60_000L || wall - MainActivity.touchedAt < 2 * 60_000L || now < tripUntil + 10 * 60_000L) return
@@ -589,7 +590,7 @@ class CamapsScreen : AccessibilityService() {
         if (pkg == "com.android.systemui") { otherAt = now; return }
         if (pkg != packageName && pkg != homePackage && pkg !in packages) otherAt = now
         if (pkg != outPkg || outSince == 0L) { outPkg = pkg; outSince = now }
-        if (!p.getBoolean("companion", false) || !p.getBoolean("keepCamaps", false) || tripping || charting || Glucose.alarming(this) || locked()) return
+        if (!p.getBoolean("companion", false) || !p.getBoolean("keepCamaps", false) || tripping || charting || resting || Glucose.alarming(this) || locked()) return
         if (now - otherAt < 3 * 60_000L) return       // someone is using the phone: leave it alone for 3 minutes after that
         val home = pkg == homePackage
         val glucoIdle = pkg == packageName && System.currentTimeMillis() - MainActivity.touchedAt >= 60_000L
@@ -601,6 +602,7 @@ class CamapsScreen : AccessibilityService() {
     private val homePackage by lazy { runCatching { packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName }.getOrNull() }
     /** what this phone is doing right now, in a few words (no glucose values: it is also sent to the other phone) */
     private fun doingNow(): String = when {
+        resting -> "Protecting its battery: resting until 80 %"
         !getSystemService(PowerManager::class.java).isInteractive -> "Screen off: not reading"
         locked() -> "Locked: not reading"
         Glucose.alarming(this) -> "An alarm is ringing"
@@ -860,6 +862,13 @@ class CamapsScreen : AccessibilityService() {
         /** someone uses the phone (or did within 3 minutes), or CamAPS is being read right now */
         fun inUse(): Boolean = instance?.let { s -> s.tripping || s.charting || s.cycling || s.setupActive() || SystemClock.elapsedRealtime() - s.otherAt < 3 * 60_000L ||
             System.currentTimeMillis() - MainActivity.touchedAt < 2 * 60_000L } ?: true
+        /** battery protection (Guard): CamAPS isn't read and the screen stays off */
+        @Volatile var resting = false
+        fun screenOff() { instance?.let { s -> s.handler.post { runCatching {
+            s.blackout(); val now = SystemClock.elapsedRealtime()
+            val used = inUse() || now - s.usedAt < 3 * 60_000L || now < s.peekUntil
+            if (resting && !used && !Glucose.alarming(s) && Build.VERSION.SDK_INT >= 28 && s.getSystemService(PowerManager::class.java).isInteractive) { s.log("Battery protection: screen off"); s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
+        } } } }
         fun openAgain() { instance?.let { s -> s.log("CamAPS wasn't read for a while: opening it"); s.wake() } }
         fun setupRunning(): Boolean = instance?.setupActive() == true
         @Volatile private var armedUntil = 0L

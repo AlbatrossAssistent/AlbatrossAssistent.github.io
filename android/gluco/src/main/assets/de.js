@@ -3,6 +3,16 @@
 // phones say, the alarm screen itself) are never touched. I18N.miss collects what has no translation: test/gluco-page.js says so.
 const I18N = (() => {
 const DE = {
+  "Battery nearly empty": "Akku fast leer",
+  "Rested until it was charged": "Hat geruht, bis er geladen war",
+  "Battery protection": "Akkuschutz",
+  "At 10 % this phone rests until 80 %, so that it doesn’t switch off: screen off, CamAPS isn’t read, Moonbase Server pauses, battery saver on. Glucose alarms still ring.": "Bei 10 % ruht dieses Telefon bis 80 %, damit es nicht ausgeht: Bildschirm aus, CamAPS wird nicht gelesen, Moonbase Server pausiert, Energiesparmodus an. Glukosealarme klingeln weiter.",
+  "It rests until 80 %.": "Es ruht bis 80 %.",
+  "It rests until 80 %, so that it doesn’t switch off. No pump values come until then.": "Es ruht bis 80 %, damit es nicht ausgeht. Bis dahin kommen keine Pumpenwerte.",
+  "End it now": "Jetzt beenden",
+  "The spare phone protects its battery and rests until 80 %": "Das Zweittelefon schont seinen Akku und ruht bis 80 %",
+  "The spare phone works normally again": "Das Zweittelefon arbeitet wieder normal",
+  "Protecting its battery: resting until 80 %": "Schont den Akku: ruht bis 80 %",
   "GLUCO ON THE SPARE": "GLUCO AUF DEM ZWEITEN",
   "Update the spare phone": "Zweittelefon aktualisieren",
   "It has Gluco %.": "Es hat Gluco %.",

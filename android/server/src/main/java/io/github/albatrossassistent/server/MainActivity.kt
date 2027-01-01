@@ -125,6 +125,8 @@ class CareReceiver : BroadcastReceiver() {
         val s = ServerService.instance
         val r = when {
             !ServerService.prefs(c).getBoolean("on", true) || !ServerService.ready(c) -> 2
+            // Gluco protects this phone's battery: paused until it asks for a start again (or the phone restarts)
+            i.getBooleanExtra("rest", false) -> { if (s != null) c.stopService(Intent(c, ServerService::class.java)); 6 }
             s?.listening == true -> 1
             !i.getBooleanExtra("start", false) -> 5
             else -> try { if (s != null) Thread { s.listen() }.start() else ServerService.start(c); 3 } catch (_: RuntimeException) { 4 }

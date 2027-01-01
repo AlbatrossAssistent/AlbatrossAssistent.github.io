@@ -198,7 +198,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun nav(): String = Nav.json()
         // Settings > Test
         @JavascriptInterface fun testEvent(json: String): Boolean = Link.test(c, json)
-        @JavascriptInterface fun testVoice() { Voice.say(c, "Take the Gratbahn chairlift. In about 150 metres, take slope 12, the red one.") }
+        @JavascriptInterface fun testVoice() { Voice.say(c, "Okay, off to the Gratalm. Take the Gratbahn chairlift, it's about six minutes up. At the top, go left and take slope 12, the red one.") }
         @JavascriptInterface fun voices(): String = Voice.list(c).toString()
         @JavascriptInterface fun voiceSettings() { ui.post { runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } } }
         @JavascriptInterface fun sugar(): String = Sugar.now(c)?.toString() ?: ""
@@ -279,14 +279,26 @@ class MainActivity : Activity() {
             }
             if (p.isNotEmpty() && p[0] == "net") return net(u, p)
             val f = p.singleOrNull()?.takeIf { it in FILES } ?: return fail(404)
-            return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; "png" -> "image/png"; else -> "text/css" }, c.assets.open(f))
+            return ok(when (f.substringAfterLast(".")) { "html" -> "text/html"; "js" -> "text/javascript"; "json" -> "application/json"; "png" -> "image/png"; else -> "text/css" }, c.assets.open(f))
         }
         private fun net(u: Uri, p: List<String>): WebResourceResponse {
             // lifts and slopes: from the phone's own copy of Europe
             if (p.size == 3 && p[1] == "piece") World.piece(c, p[2])?.let { return ok("application/json", ByteArrayInputStream(it)) } ?: run { if (World.lifts.here(c)) return fail(404) }
             if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || p[2] == "all" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (!GROUND.matches(p[2])) "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             if (p.size == 3 && p[1] == "land" && GROUND.matches(p[2])) return World.land(c, p[2])?.let { ok("application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
+            if (p.size == 3 && p[1] == "fine" && FINE.matches(p[2])) return fine(p[2])?.let { ok("image/webp", ByteArrayInputStream(it)) } ?: fail(404)
             return web(u, p)
+        }
+        /** fine heights around an opened slope (Mapterhorn): kept on the phone, the oldest go when there are more than 400 */
+        private fun fine(name: String): ByteArray? {
+            val dir = java.io.File(c.cacheDir, "fine").apply { mkdirs() }; val f = java.io.File(dir, "$name.webp"); if (f.length() > 0) { f.setLastModified(System.currentTimeMillis()); return f.readBytes() }
+            val h = URL("https://tiles.mapterhorn.com/" + name.replace('_', '/') + ".webp").openConnection() as HttpURLConnection
+            h.connectTimeout = 10_000; h.readTimeout = 15_000; h.setRequestProperty("User-Agent", "MoonbaseSki/${Update.version(c)} (Android; github.com/albatrossassistent)")
+            if (h.responseCode != 200) { h.disconnect(); return null }
+            val b = h.inputStream.use { it.readBytes() }; if (b.size > 3_000_000) return null
+            val t = java.io.File(dir, "$name.${Thread.currentThread().id}"); t.writeBytes(b); t.renameTo(f)
+            dir.listFiles()?.takeIf { it.size > 400 }?.sortedBy { it.lastModified() }?.take(100)?.forEach { it.delete() }
+            return b
         }
         private fun web(u: Uri, p: List<String>): WebResourceResponse {
             fun q(k: String) = URLEncoder.encode(u.getQueryParameter(k) ?: "", "UTF-8")
@@ -308,6 +320,11 @@ class MainActivity : Activity() {
                 }
                 p.size == 2 && p[1] == "transit" && PLACE.matches(u.getQueryParameter("from") ?: "") && PLACE.matches(u.getQueryParameter("to") ?: "") ->
                     Triple("https://api.transitous.org/api/v5/plan?fromPlace=" + q("from") + "&toPlace=" + q("to") + (u.getQueryParameter("time")?.takeIf { TIME.matches(it) }?.let { "&time=$it" } ?: ""), "application/json", 30_000)
+                // the weather of the last week at a slope, for the estimate of its snow (Open-Meteo): only a rounded place and a height are sent
+                p.size == 2 && p[1] == "snow" && ROUGH.matches(u.getQueryParameter("at") ?: "") && Regex("\\d{1,4}").matches(u.getQueryParameter("high") ?: "") -> {
+                    val (a, b) = u.getQueryParameter("at")!!.split(",")
+                    Triple("https://api.open-meteo.com/v1/forecast?latitude=$a&longitude=$b&elevation=${u.getQueryParameter("high")}&hourly=temperature_2m,snowfall,snow_depth,rain,wind_speed_10m,shortwave_radiation&past_days=7&forecast_days=1&timezone=auto", "application/json", 15_000)
+                }
                 p.size == 2 && p[1] == "search" -> Triple("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=" + q("q"), "application/json", 20_000)
                 else -> return fail(404)
             }
@@ -321,13 +338,15 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "ways.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "slope.js", "pass.js", "fx.js", "struck.js", "guide.js", "guide.css", "guides.js", "guides.css", "guides-de.js", "europe.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "ways.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "slope.js", "conditions.js", "lifts.json", "pass.js", "fx.js", "struck.js", "guide.js", "guide.css", "guides.js", "guides.css", "guides-de.js", "europe.png")
         /** lifts and slopes in pieces (eu/: Europe, with huts and sights), made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
         private val TIME = Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""")
         private val PLACE = Regex("""-?\d{1,2}(\.\d{1,6})?,-?\d{1,3}(\.\d{1,6})?""")
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")
+        private val FINE = Regex("""14_\d{1,5}_\d{1,5}""")
+        private val ROUGH = Regex("""-?\d{1,2}\.\d{2},-?\d{1,3}\.\d{2}""")
         private val GROUND = Regex("""[012]_-?\d{1,5}_-?\d{1,5}""")
     }
 }

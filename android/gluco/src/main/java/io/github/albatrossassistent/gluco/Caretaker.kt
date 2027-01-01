@@ -50,7 +50,7 @@ internal object Caretaker {
     fun on(c: Context) = p(c).getBoolean("on", true)
     fun set(c: Context, on: Boolean) {
         p(c).edit().putBoolean("on", on).apply()
-        if (!on) { p(c).edit().remove("queue").apply(); val nm = c.getSystemService(NotificationManager::class.java); for (id in IDS.values) nm.cancel("care", id); stopFallback() }
+        if (!on) { Guard.end(c, false); p(c).edit().remove("queue").apply(); val nm = c.getSystemService(NotificationManager::class.java); for (id in IDS.values) nm.cancel("care", id); stopFallback() }
         start(c)
     }
 
@@ -120,8 +120,14 @@ internal object Caretaker {
         return now
     }
 
+    /** battery protection began (0) or ended (1) */
+    fun rested(c: Context, ok: Int) { if (ok == 0) note(c, "battery", "rest", 0) else outcome(c, "battery", 1) }
+    /** Moonbase Server pauses while the battery is protected, and goes on afterwards */
+    fun server(c: Context, rest: Boolean) { if (installed(c, SERVER)) runCatching { ask(c, !rest, rest) } }
     private fun repair(c: Context) {
         val needs = mutableListOf<String>()
+        report(c).let { Guard.tick(c, it.optInt("level", -1), it.optBoolean("charging")) }
+        val rests = Guard.on(c)
         // the screen reader: Android switched it off or it crashed. Only a person may switch it on; meanwhile the spare phone still answers
         if (!CamapsScreen.running && CamapsScreen.enabled(c)) SystemClock.sleep(5_000L)       // the app has only just started
         val reader = CamapsScreen.running
@@ -148,12 +154,14 @@ internal object Caretaker {
         }
 
         // Moonbase Server, if it is on this phone and wasn't switched off there
-        if (installed(c, SERVER)) {
+        if (!rests && installed(c, SERVER)) {
             val now = SystemClock.elapsedRealtime()
             if (now - serverAskedAt > 5 * MIN || serverDown) { serverAskedAt = now; serverDown = ask(c, false) == 5 }
             if (fix(c, "server", "start", serverDown) { ask(c, true) }) needs.add("server")
         }
 
+        // it rests: nothing is read, and that is meant
+        if (rests) { lasting(c, "camaps", false, 0); person(c, "locked", false, 0); p(c).edit().putString("needs", needs.joinToString(",")).apply(); return }
         // CamAPS wasn't read for 45 minutes. It is only brought to the front, as Gluco does anyway, and only where that is switched on
         val s = screen(c); val read = maxOf(s.getLong("inspected", 0), CamapsWide.readAt(c))
         val old = reader && System.currentTimeMillis() - read > 45 * MIN && (s.getBoolean("trips", true) || s.getBoolean("keepCamaps", false))
@@ -170,9 +178,9 @@ internal object Caretaker {
     @Volatile private var serverDown = false
     private fun installed(c: Context, pkg: String) = runCatching { c.packageManager.getApplicationInfo(pkg, 0).enabled }.getOrDefault(false)
     /** Moonbase Server: 1 runs, 2 switched off there or not set up, 3 starting, 4 Android didn't allow it, 5 doesn't run; 0: an older one, no answer */
-    private fun ask(c: Context, start: Boolean): Int {
+    private fun ask(c: Context, start: Boolean, rest: Boolean = false): Int {
         val done = CountDownLatch(1); var r = 0
-        c.sendOrderedBroadcast(Intent("$SERVER.CARE").setClassName(SERVER, "$SERVER.CareReceiver").putExtra("start", start), null, object : BroadcastReceiver() {
+        c.sendOrderedBroadcast(Intent("$SERVER.CARE").setClassName(SERVER, "$SERVER.CareReceiver").putExtra("start", start).putExtra("rest", rest), null, object : BroadcastReceiver() {
             override fun onReceive(x: Context, i: Intent) { r = resultCode; done.countDown() }
         }, Handler(Looper.getMainLooper()), 0, null, null)
         done.await(8, TimeUnit.SECONDS); return r
@@ -186,7 +194,7 @@ internal object Caretaker {
         val plugged = (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         return JSONObject().put("at", System.currentTimeMillis()).put("level", level)
             .put("charging", plugged && (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL))
-            .put("care", on(c)).put("needs", if (on(c)) p(c).getString("needs", "") else "").put("log", JSONArray(items(list(c)).take(12)))
+            .put("care", on(c)).put("guard", Guard.on(c)).put("needs", if (on(c)) p(c).getString("needs", "") else "").put("log", JSONArray(items(list(c)).take(12)))
     }
 
     // ---- the main phone ----
@@ -197,7 +205,7 @@ internal object Caretaker {
         // kept short and plain: it came over the network
         val log = JSONArray(items(r.optJSONArray("log") ?: JSONArray()).take(12).map { JSONObject().put("at", it.optLong("at")).put("p", it.optString("p").take(20)).put("d", it.optString("d").take(20)).put("ok", it.optInt("ok")) })
         val needs = r.optString("needs").split(",").filter { it in NEEDS }
-        p(c).edit().putString("report", JSONObject().put("at", System.currentTimeMillis()).put("level", level).put("charging", charging).put("care", r.optBoolean("care")).put("needs", needs.joinToString(",")).put("log", log).toString()).apply()
+        p(c).edit().putString("report", JSONObject().put("at", System.currentTimeMillis()).put("level", level).put("charging", charging).put("care", r.optBoolean("care")).put("guard", r.optBoolean("guard")).put("needs", needs.joinToString(",")).put("log", log).toString()).apply()
         if (!on(c)) return
         lasting(c, "code", false, 0)
         answered(c, level, charging)
@@ -209,6 +217,12 @@ internal object Caretaker {
             "charging" -> say(c, "battery", tr("The spare phone is charging again", "Das Zweittelefon lädt wieder"), tr("Battery $level %.", "Akku $level %."))
             "charged" -> say(c, "battery", tr("The spare phone is charged", "Das Zweittelefon ist geladen"), tr("Battery $level %.", "Akku $level %."))
         }
+        // battery protection: said when it begins (in place of "battery low") and when it ends
+        val rests = r.optBoolean("guard")
+        if (rests != p(c).getBoolean("guardHeard", false)) { p(c).edit().putBoolean("guardHeard", rests).apply()
+            val how = tr("Battery $level %" + (if (charging) ", charging. " else ", not charging: put it on the charger. "), "Akku $level %" + (if (charging) ", lädt. " else ", lädt nicht: Bitte ans Ladegerät. "))
+            if (rests) say(c, "battery", tr("The spare phone protects its battery", "Das Zweittelefon schont seinen Akku"), how + tr("It rests until 80 %, so that it doesn't switch off. No pump values come until then. Go by CamAPS or the pump.", "Es ruht bis 80 %, damit es nicht ausgeht. Bis dahin kommen keine Pumpenwerte. Richte dich nach CamAPS oder der Pumpe."))
+            else say(c, "battery", tr("The spare phone works normally again", "Das Zweittelefon arbeitet wieder normal"), tr("Battery $level %.", "Akku $level %.")) }
         tell(c, needs)
         deliver(c)
     }
@@ -260,7 +274,7 @@ internal object Caretaker {
         if (what != "silent") return
         val at = CamapsPeer.sentAt(c); val level = r?.optInt("level", -1) ?: -1; val charging = r?.optBoolean("charging") ?: false
         val heard = if (at <= 0) "" else android.text.format.DateUtils.formatDateTime(c, at, android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_ALL).let { tr("Last heard: $it. ", "Zuletzt gehört: $it. ") }
-        val why = when (CareRules.guess(level, charging)) {
+        val why = if (r?.optBoolean("guard") == true && !charging) tr("It was protecting its battery at $level % and not charging: it sleeps deeply or is empty. Put it on the charger.", "Es schonte seinen Akku bei $level % und lud nicht: Es schläft tief oder ist leer. Bitte ans Ladegerät.") else when (CareRules.guess(level, charging)) {
             "empty" -> tr("Its battery was at $level % and not charging: it is probably empty. Put it on the charger.", "Der Akku war bei $level % und lud nicht: Es ist wahrscheinlich leer. Bitte ans Ladegerät.")
             "wifi" -> tr("Its battery was at $level %" + (if (charging) " and charging" else "") + ": it probably lost the Wi-Fi or is switched off.", "Der Akku war bei $level %" + (if (charging) " und lud" else "") + ": Es hat wahrscheinlich das WLAN verloren oder ist aus.")
             else -> tr("Its battery isn't known. Check that it is on and on the Wi-Fi.", "Der Akkustand ist nicht bekannt. Sieh nach, ob es an und im WLAN ist.")
@@ -301,7 +315,7 @@ internal object Caretaker {
 
     /** for the page */
     fun state(c: Context): JSONObject = JSONObject().put("on", on(c)).put("log", list(c)).put("needs", p(c).getString("needs", "")).put("way", p(c).getString("way", ""))
-        .put("silent", silence(c).told).put("report", report(p(c).getString("report", null)) ?: JSONObject.NULL).also { if (spare(c)) it.put("own", report(c)) }
+        .put("guard", Guard.wanted(c)).put("silent", silence(c).told).put("report", report(p(c).getString("report", null)) ?: JSONObject.NULL).also { if (spare(c)) it.put("own", report(c)) }
 }
 
 class CareJob : JobService() {

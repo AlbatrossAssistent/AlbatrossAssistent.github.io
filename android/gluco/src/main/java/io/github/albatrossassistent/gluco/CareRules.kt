@@ -21,6 +21,15 @@ internal object CareRules {
         }
     }
 
+    const val REST = 10; const val RESTED = 80
+    /** battery protection: it starts at 10 % and ends at 80 %. [skip]: ended by hand, so not again before the battery was over 15 %. An unknown level changes nothing. */
+    fun guard(on: Boolean, skip: Boolean, level: Int): Pair<Boolean, Boolean> = when {
+        level !in 0..100 -> on to skip
+        on -> (level < RESTED) to false
+        skip && level <= 15 -> false to true
+        else -> (level <= REST) to false
+    }
+
     // ---- the spare phone doesn't answer ----
     data class Silence(val since: Long = 0, val misses: Int = 0, val told: Boolean = false)
     const val SILENT = 30 * MIN

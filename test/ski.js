@@ -1,6 +1,6 @@
 "use strict";
 // Moonbase Ski (android/ski): the day's analysis, the lifts cut out of our data and the packed ground, on a made-up mountain and made-up days.
-const test = require("node:test"), assert = require("node:assert"), path = require("path");
+const fs = require("fs"), test = require("node:test"), assert = require("node:assert"), path = require("path");
 const A = path.join(__dirname, "../android/ski/src/main/assets/"), Area = require(A + "area.js"), An = require(A + "analyze.js"), sim = require("./ski-sim.js");
 
 const height = (x, y) => 1500 + (y + 1500) * .3;                                  // a slope rising to the north
@@ -333,6 +333,28 @@ test("buildings: an L becomes two rectangles, and looks as the map knows it or a
   const l = H.parts([[0, 0], [30, 0], [30, 10], [10, 10], [10, 25], [0, 25], [0, 0]]), size = l.reduce((a, q) => a + q.l * q.w * 4, 0); assert.ok(l.length >= 2); close(size, 450, 5);
   const c = Math.cos(.5), s = Math.sin(.5), t = H.parts([[0, 0], [20, 0], [20, 10], [0, 10]].map(([x, y]) => [x * c - y * s, x * s + y * c])); assert.equal(t.length, 1); close(((t[0].a % Math.PI) + Math.PI) % Math.PI, .5, .02); assert.deepEqual(H.parts([[0, 0], [1, 1]]), []);
   const known = H.look(0, box[0], { l: "3", rs: "flat", bm: "stone" }, 1), own = H.look(0, box[0], {}, 1); assert.equal(known.rise, 0); assert.ok(known.eh > 9); assert.equal(known.base, 0); assert.ok(own.rise > 1 && own.snow === 1); assert.deepEqual(own, H.look(0, box[0], {}, 1), "always the same");
+});
+test("steepness in percent: a short steep piece isn't averaged away with fine heights, and the lengths of each part", () => {
+  const Slope = require(A + "slope.js"), line = [[0, 1000], [0, 0]], s = [0, 1000], height = (x, y) => (y > 540 ? 2000 + (y - 540) * .2 : y > 500 ? 1972 + (y - 500) * .7 : 1972 - (500 - y) * .3);
+  const a = Slope.profile(line, s, height), b = Slope.profile(line, s, height, Slope.FINE), pc = (p) => Math.round(Slope.pct(p.steep.deg)); assert.ok(pc(a) < 50, "over 100 m: " + pc(a)); assert.ok(pc(b) >= 64 && pc(b) <= 70, "over 30 m: " + pc(b)); close(b.steep.at, 480, 15);
+  const m = Slope.parts(b); close(m[0], 440, 30); close(m[1], 500, 40); close(m[2], 60, 30); close(m[0] + m[1] + m[2], 1000, 1);
+});
+test("opening hours as the map writes them, usual hours, waiting times and a ride's time", () => {
+  const C = require(A + "conditions.js"), d = (s) => new Date(s), h = (t, s) => { const r = C.hours(t, d(s)); return r && r.open.map((x) => x.join("-")).join(); }, fri = "2027-01-01T11:00", sat = "2027-07-17T11:00";
+  assert.equal(h("08:30-16:00", fri), "510-960"); assert.equal(h("Mo-Su 09:00-16:00,17:00-21:00", fri), "540-960,1020-1260"); assert.equal(h("PH,Mo-Su 09:00 – 15:45", fri), "540-945"); assert.equal(h("Mo-Th 09:00-16:00; Fr-Su 09:00-18:00", fri), "540-1080");
+  const y = "May-Jun 09:00-17:00; Jul 1-Sep 14 09:00-18:00; Dec 25-Apr 30 09:00-16:30"; assert.equal(h(y, fri), "540-990"); assert.equal(h(y, sat), "540-1080"); assert.equal(h(y, "2027-11-02T10:00"), ""); assert.equal(h("Apr-Jun,Sep-Oct: 08:45-17:15; Jul-Aug: 08:15-17:45", sat), "495-1065");
+  assert.equal(h("Mo-Su 08:00-16:00; Jan 1 off", fri), ""); assert.equal(h("sunrise-sunset", fri), null); assert.equal(h("Jun 20-Aug 09", fri), null); assert.equal(h("", fri), null);
+  assert.deepEqual(C.usual("gondola", d(fri)), [510, 960]); assert.equal(C.usual("gondola", d(sat)), null); assert.ok(C.busy(d("2026-12-28"))); assert.ok(C.busy(d("2027-03-28"))); assert.ok(!C.busy(d("2027-01-20")));
+  const six = { type: "chair_lift", seats: 6, len: 1500 }, two = { type: "chair_lift", seats: 2, len: 1500 }, w = (l, s, f) => C.wait(l, f, d(s)); assert.ok(w(six, "2027-02-14T11:00").to > w(six, "2027-01-20T11:00").to); assert.ok(w(two, "2027-02-14T11:00").to > w(six, "2027-02-14T11:00").to); assert.equal(w(six, "2027-01-20T20:00"), null); assert.ok(w({ type: "magic_carpet" }, "2027-01-20T11:00").to <= 1);
+  assert.equal(C.ride(six, [0, 360]), 360); assert.equal(C.ride(six, [0, 36]), 0); assert.equal(C.ride(six, null), 0);
+  const L = require("../tools/ski-lifts.js"); assert.deepEqual(["7", "7:10", "00:06", "0:12:30", "x"].map(L.seconds), [420, 430, 360, 750, 0]); assert.equal(L.fact(["", "", "", "no", "no"]), null);
+  const all = JSON.parse(fs.readFileSync(path.join(A, "lifts.json"))), v = Object.values(all); assert.ok(v.length > 5000); assert.ok(v.filter((x) => x[2] && C.hours(x[2], d(fri))).length > v.filter((x) => x[2]).length * .6);
+});
+test("the snow estimate: powder, ice after a thaw, soft in the sun, and what changes later", () => {
+  const C = require(A + "conditions.js"), make = (f) => { const h = { time: [], temperature_2m: [], snowfall: [], snow_depth: [], rain: [], wind_speed_10m: [], shortwave_radiation: [] }; for (let i = 0; i < 192; i++) { const o = Object.assign({ t: -6, s: 0, r: 0, w: 10, sun: 0 }, f(i, i % 24)); h.time.push("2027-01-" + String(1 + (i / 24 | 0)).padStart(2, "0") + "T" + String(i % 24).padStart(2, "0") + ":00"); h.temperature_2m.push(o.t); h.snowfall.push(o.s); h.snow_depth.push(.4); h.rain.push(o.r); h.wind_speed_10m.push(o.w); h.shortwave_radiation.push(o.sun); } return h; }, now = 178, q = (f, faces = "north") => C.snow(make(f), now, { faces });
+  const cold = q(() => ({})); assert.equal(cold.name, "Firm with good grip"); assert.equal(cold.depth, 40); assert.equal(cold.temp, -6); assert.equal(cold.later, null); assert.equal(q((i) => ({ s: i > 168 ? 2 : 0 })).name, "Fresh powder"); assert.equal(q((i) => ({ s: i > 168 ? 2 : 0, w: 60 })).name, "Deep and wind-blown"); assert.equal(q((i) => ({ s: i > 175 ? 2 : 0 })).name, "Fresh snow on top");
+  assert.equal(q((i) => ({ t: i > 150 && i < 160 ? 5 : -7 })).name, "Hard, icy in places"); assert.equal(q((i) => ({ t: 2, r: i > 170 ? 1 : 0 })).name, "Wet and heavy"); const spring = (i, hr) => ({ t: hr > 11 && hr < 18 ? 4 : -1, sun: hr > 8 && hr < 17 ? 700 : 0 });
+  const s = q(spring, "south"), n = q(spring, "north"); assert.equal(n.name, "Hard"); assert.equal(n.later.at, "12:00"); assert.match(s.name, /Soft/); assert.equal(C.snow(null, 30, {}), null); assert.equal(C.snow(make(() => ({})), -1, {}), null);
 });
 test("a slope's page: its pieces in one, the side view, the steepness, and where it comes from and leads to", () => {
   const Slope = require(A + "slope.js"), P = Area.proj(47, 11), g = (l) => l.map(([x, y]) => P.ll(x, y)), height = (x, y) => 2000 + (y > 0 ? y * .5 : y * .2);

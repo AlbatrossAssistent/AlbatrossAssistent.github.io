@@ -16,10 +16,10 @@ import kotlin.math.min
 /**
  * Guiding by voice along a way on skis (the page works it out with route.js and hands over the plan): the points of the way and, for each
  * lift or slope, where it begins on it and what to say. Pure, for the tests: take() gets a position and answers with what to say, or null.
- * A step is said when it begins, and 150 m before; off the way it says so (once in two minutes); near the end it says that you are there.
+ * A step is announced 150 m before, and said short when it begins (in full when there was no time to announce it); off the way it says so (once in two minutes); near the end it says that you are there.
  */
 class Guide(plan: JSONObject) {
-    class Step(val at: Int, val say: String)
+    class Step(val at: Int, val say: String, val now: String = "")
     val to: String = plan.optString("to"); private val secs = plan.optDouble("secs", 0.0)
     private val la = ArrayList<Double>(); private val lo = ArrayList<Double>()
     val steps = ArrayList<Step>()
@@ -28,10 +28,10 @@ class Guide(plan: JSONObject) {
     var done = 0.0; private set
     var over = false; private set
     var off = false; private set
-    private val soon = HashSet<Int>(); private var offSince = 0L; private var offSaid = 0L
+    private val soon = HashSet<Int>(); private var offSince = 0L; private var offSaid = 0L; private var strays = 0
     init {
         val p = plan.getJSONArray("pts"); for (i in 0 until p.length()) { val q = p.getJSONArray(i); la += q.getDouble(0); lo += q.getDouble(1) }
-        val s = plan.getJSONArray("steps"); for (i in 0 until s.length()) { val q = s.getJSONObject(i); steps += Step(q.optInt("at").coerceIn(0, max(0, la.size - 1)), q.optString("say")) }
+        val s = plan.getJSONArray("steps"); for (i in 0 until s.length()) { val q = s.getJSONObject(i); steps += Step(q.optInt("at").coerceIn(0, max(0, la.size - 1)), q.optString("say"), q.optString("now")) }
         val k = 111195.0 * cos(Math.toRadians(la.firstOrNull() ?: 0.0)); x = DoubleArray(la.size) { (lo[it] - lo[0]) * k }; y = DoubleArray(la.size) { (la[it] - la[0]) * 111195.0 }
         cum = DoubleArray(la.size); for (i in 1 until la.size) cum[i] = cum[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1])
     }
@@ -54,36 +54,38 @@ class Guide(plan: JSONObject) {
     fun take(lat: Double, lon: Double, acc: Double, time: Long): String? {
         if (over || x.size < 2 || acc > 60) return null
         val k = 111195.0 * cos(Math.toRadians(la[0])); val (at, d) = where((lon - lo[0]) * k, (lat - la[0]) * 111195.0)
-        if (step < 0) { step = 0; done = at; val m = max(1, (secs / 60).toInt()); return "It's about ${if (m == 1) "a minute" else "$m minutes"}. " + (steps.firstOrNull()?.say ?: "") }
+        if (step < 0) { step = 0; done = at; val m = max(1, (secs / 60).toInt()); return (if (m <= 2) "It's just a couple of minutes. " else if (m >= 60) "It'll take you about ${m / 60} ${if (m / 60 == 1) "hour" else "hours"}${if (m % 60 >= 10) " and ${m % 60 / 5 * 5} minutes" else ""}. " else "It'll take you about $m minutes. ") + (steps.firstOrNull()?.say ?: "") }
         val limit = 60 + min(acc, 40.0)
-        if (d > limit) { if (offSince == 0L) offSince = time; if (!off && time - offSince > 20_000 && (offSaid == 0L || time - offSaid > 120_000)) { off = true; offSaid = time; return "You've left the route. It's about ${round(d)} metres away." }; return null }
+        if (d > limit) { if (offSince == 0L) offSince = time; if (!off && time - offSince > 20_000 && (offSaid == 0L || time - offSaid > 120_000)) { off = true; offSaid = time; strays++; return if (strays % 2 == 1) "You're off the route, it's about ${round(d)} metres away." else "That's not the way I had in mind. The route is about ${round(d)} metres away." }; return null }
         offSince = 0; val back = off; off = false
         done = max(done, at)
-        if (total - done < 30) { over = true; return "And you're there. $to." }
+        if (total - done < 30) { over = true; return "That's it, you're at $to. Enjoy!" }
         val n = step + 1
-        if (n < steps.size && done >= cum[steps[n].at] - 15) { step = n; return steps[n].say }
-        if (n < steps.size && n !in soon && cum[steps[n].at] - done in 15.0..150.0) { soon += n; return "In about ${round(cum[steps[n].at] - done)} metres, " + steps[n].say.replaceFirstChar { it.lowercase() } }
-        return if (back) "Good, you're back on the route." else null
+        if (n < steps.size && done >= cum[steps[n].at] - 15) { step = n; return if (n in soon && steps[n].now.isNotBlank()) steps[n].now else steps[n].say }
+        if (n < steps.size && n !in soon && cum[steps[n].at] - done in 15.0..150.0) { soon += n; return "In ${round(cum[steps[n].at] - done)} metres, " + steps[n].say.replaceFirstChar { it.lowercase() } }
+        return if (back) (if (strays % 2 == 1) "Nice, you're back on the route." else "There we go, back on track.") else null
     }
     private fun round(m: Double) = max(10L, Math.round(m / 10) * 10)
 }
 
 /**
  * The voice: Android's text to speech, like a navigation voice (over the music, in the headphones). Android's first choice is often a
- * flat old one, so the best English voice on the phone is taken, or the one chosen in the settings. A voice that needs the internet
- * and doesn't get it is replaced for that sentence by one on the phone.
+ * flat old one, so the best English voice is taken, or the one chosen in the settings. With internet that is one of the maker's online
+ * voices, which sound much more like a person (the sentence goes to the maker, Google for example); without internet, or when an online
+ * voice doesn't answer, the best one on the phone speaks.
  */
 object Voice {
     private var tts: TextToSpeech? = null; private var ready = false; private val waiting = ArrayList<String>(); private var n = 0; private val said = HashMap<String, String>()
     class Pick(val id: String, val country: String, val quality: Int, val net: Boolean)
-    /** the best first: on the phone before internet, then the quality, then British before the others. Pure, for the tests */
-    fun order(l: List<Pick>) = l.sortedWith(compareBy({ it.net }, { -it.quality }, { if (it.country == "GB") 0 else if (it.country == "US") 1 else 2 }, { it.id }))
-    private fun picks(t: TextToSpeech) = order(runCatching { t.voices?.filter { it.locale.language == "en" && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) && !it.name.endsWith("-language") }?.map { Pick(it.name, it.locale.country, it.quality, it.isNetworkConnectionRequired) } }.getOrNull() ?: emptyList())
+    /** the best first: with internet the online ones before those on the phone, then the quality, then British before the others. Pure, for the tests */
+    fun order(l: List<Pick>, online: Boolean) = l.filter { online || !it.net }.ifEmpty { l }.sortedWith(compareBy({ it.net != online }, { -it.quality }, { if (it.country == "GB") 0 else if (it.country == "US") 1 else 2 }, { it.id }))
+    private fun online(c: Context) = runCatching { val m = c.getSystemService(android.net.ConnectivityManager::class.java); m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true }.getOrDefault(false)
+    private fun picks(t: TextToSpeech, online: Boolean) = order(runCatching { t.voices?.filter { it.locale.language == "en" && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) && !it.name.endsWith("-language") }?.map { Pick(it.name, it.locale.country, it.quality, it.isNetworkConnectionRequired) } }.getOrNull() ?: emptyList(), online)
     private fun use(c: Context, t: TextToSpeech, offline: Boolean = false) {
-        val l = picks(t); val want = Days.prefs(c).getString("voice", "") ?: ""; val p = l.firstOrNull { it.id == want && !(offline && it.net) } ?: l.firstOrNull { !it.net } ?: l.firstOrNull()
+        val l = picks(t, !offline && online(c)); val want = Days.prefs(c).getString("voice", "") ?: ""; val p = l.firstOrNull { it.id == want && !(offline && it.net) } ?: l.firstOrNull { !(offline && it.net) } ?: l.firstOrNull()
         val v = p?.let { q -> t.voices?.firstOrNull { it.name == q.id } }
         if (v != null) t.voice = v else if (t.isLanguageAvailable(Locale.UK) >= TextToSpeech.LANG_AVAILABLE) t.language = Locale.UK else t.language = Locale.ENGLISH
-        t.setSpeechRate(.96f); t.setPitch(1f)                                    // a little slower: easier to understand in the wind
+        t.setSpeechRate(if (p?.net == true) 1f else .96f); t.setPitch(1f)                                    // a little slower: easier to understand in the wind
     }
     private fun speak(c: Context, t: TextToSpeech, text: String) { use(c, t); val id = "ski" + ++n; said[id] = text; t.speak(text, TextToSpeech.QUEUE_ADD, null, id) }
     @Synchronized private fun begin(c: Context) {
@@ -106,7 +108,7 @@ object Voice {
     /** the voices to choose from: {ready, now, list: [{id, country, net}]} */
     @Synchronized fun list(c: Context): JSONObject {
         begin(c); val t = tts; val o = JSONObject().put("ready", ready).put("now", Days.prefs(c).getString("voice", "") ?: ""); if (!ready || t == null) return o.put("list", JSONArray())
-        return o.put("list", JSONArray().also { a -> picks(t).forEach { a.put(JSONObject().put("id", it.id).put("country", it.country).put("net", it.net)) } })
+        return o.put("list", JSONArray().also { a -> picks(t, online(c)).forEach { a.put(JSONObject().put("id", it.id).put("country", it.country).put("net", it.net)) } })
     }
 }
 
@@ -114,7 +116,7 @@ object Voice {
 object Nav {
     @Volatile private var guide: Guide? = null
     @Volatile var last = ""; private set
-    fun start(c: Context, plan: String) { val g = Guide(JSONObject(plan)); guide = g; last = ""; Voice.say(c, "Okay, let's go to ${g.to}.") }
+    fun start(c: Context, plan: String) { val g = Guide(JSONObject(plan)); guide = g; last = ""; Voice.say(c, listOf("Okay, off to ${g.to}.", "Alright, let's head to ${g.to}.", "Let's go to ${g.to}.").random()) }
     fun stop() { guide = null; last = "" }
     val on get() = guide?.let { !it.over } ?: false
     fun take(c: Context, l: Location) {

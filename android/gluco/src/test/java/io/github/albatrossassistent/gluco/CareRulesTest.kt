@@ -60,4 +60,10 @@ class CareRulesTest {
         assertEquals("came and went", emptyList<String>(), CareRules.needs(c, listOf("reader"), 220 * MIN).second)
         assertEquals("much later", listOf("reader"), CareRules.needs(c, listOf("reader"), 900 * MIN).second)
     }
+    @Test fun batteryProtection() {
+        fun run(vararg levels: Int, on: Boolean = false, skip: Boolean = false): List<Boolean> { var s = on to skip; return levels.map { s = CareRules.guard(s.first, s.second, it); s.first } }
+        org.junit.Assert.assertEquals(listOf(false, false, true, true, true, true, false, false), run(50, 11, 10, 3, 40, 79, 80, 60))
+        org.junit.Assert.assertEquals("unknown changes nothing", listOf(true, true), run(9, -1))
+        org.junit.Assert.assertEquals("ended by hand: not again before it was over 15 %", listOf(false, false, false, false, true), run(9, 5, 15, 16, 10, skip = true))
+    }
 }

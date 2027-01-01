@@ -85,7 +85,7 @@ internal object CamapsPeer {
     fun spaced(code: String) = code.chunked(4).joinToString(" ")
 
     /** the messages a spare phone answers; anything else is dropped */
-    internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall", "version", "update") ||
+    internal fun known(state: String) = state in setOf("open", "entering", "closed", "hello", "wake", "status", "adbon", "adboff", "chart", "addrs", "notes", "closeall", "version", "update", "guardoff") ||
         Regex("^(close|pic):[dnx][0-9a-f]{12}$").matches(state)
 
     /**

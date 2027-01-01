@@ -387,6 +387,16 @@ function openMap() {
   }
   track(); opened = true; api.locate(); paintCard();
 }
+// what the map knows of Europe's lifts (lifts.json, tools/ski-lifts.js): loaded when the first lift is tapped
+let liftFacts = null;
+const hourOf = (m) => (m / 60 | 0) + ":" + String(Math.round(m % 60)).padStart(2, "0");
+function liftCard(l, n) {
+  if (!liftFacts) { liftFacts = {}; fetch("lifts.json").then((r) => r.json()).then((o) => { liftFacts = o; if (U.sel && U.sel.lift) paintCard(); }).catch(() => {}); }
+  const f = liftFacts[l.id], d = new Date(), now = d.getHours() * 60 + d.getMinutes(), known = f && f[2] && Conditions.hours(f[2], d), u = Conditions.usual(l.type, d), row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`, s = Conditions.ride(l, f); let open = "", guess = false;
+  if (known) open = known.open.length ? known.open.map((x) => hourOf(x[0]) + " to " + hourOf(x[1])).join(", ") + (known.open.some((x) => now >= x[0] && now < x[1]) ? "" : ", closed now") : "Closed today"; else if (f && f[2]) open = esc(f[2]); else if (u) { guess = true; open = "usually about " + hourOf(u[0]) + " to " + hourOf(u[1]) + (now < u[0] - 15 || now > u[1] + 15 ? ", probably closed now" : ""); } else { guess = true; open = "usually closed at this time of year"; }
+  const q = known && !known.open.length ? null : Conditions.wait(l, f, d, known && known.open), mine = n.filter((x) => x.queue > 0 || x.queue === 0), own = mine.length ? mine.reduce((a, x) => a + x.queue, 0) / mine.length : null;
+  return `<div class="facts"><dl>${row("Open today", open)}${q ? row("Waiting now", q.to < 2 ? "probably none" : "probably " + (q.from ? q.from + " to " + q.to : "up to " + q.to) + " min") : ""}${own != null ? row("You waited today", own < 45 ? "hardly at all" : "about " + mins(Math.round(own / 60) * 60)) : ""}${s ? row("Ride", "about " + mins(Math.round(s / 30) * 30)) : ""}${f && f[0] ? row("Carries", f[0].toLocaleString("en") + " people an hour") : ""}${f && f[3] ? row("Seats", ["", "with a weather cover", "heated", "heated, with a weather cover"][f[3]]) : ""}</dl></div><div class="src">${guess ? "The hours are those usual for such lifts this month; the map has none for this one. " : "The hours are from the map, not from the operator. "}${q ? "The waiting time is estimated from the day, the hour and how many people the lift carries, not measured. " : ""}© OpenStreetMap contributors</div>`;
+}
 function paintCard() {
   if (U.view !== "map" || !map) return; const c = $("#mapCard"), here = !U.day && middle(), al = pack("alps"); { const b = $("#areaBtn"), a = b.children[1], n = b.children[2], t = U.day ? "Back to the day" : "Slopes, huts, lifts", w = here ? place1(here[0]) : ""; b.classList.toggle("day", !!U.day); if (a.textContent !== t) a.textContent = t; if (n.textContent !== w) n.textContent = w; }
   $("#mapSide").hidden = !map.index;
@@ -400,7 +410,7 @@ function paintCard() {
   if (!U.sel && U.route) return paintRoute(); U.cardRoute = ""; if (U.sel && U.sel.slope) return slopeCard(U.sel); if (U.sel && U.sel.park) return parkCard(U.sel);
   const t = U.sel || (map.lost() ? { lost: true, note: U.st.online ? "This mountain couldn't be loaded. Trying again." : "This mountain isn't on the phone and there is no internet. Download \"All other mountains of Europe\" in the settings to have it everywhere." } : null); if (!t) { Morph.drop("card"); if (c.firstChild) c.innerHTML = ""; return; } if (t.note) return card(`<div class="hd"><div><p>${esc(t.note)}</p></div>${t.lost ? "" : `<button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button>`}</div>`, "note");
   const x = U.live && U.live.d, n = x ? x.segs.filter((s) => s.id === (t.lift || t.place).id) : [], sumT = n.reduce((q, s) => q + s.dur, 0), w = (l) => l.filter(Boolean).join(", ");
-  card(`<div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), t.lift.rise > 5 && txt(high(t.lift.rise)) + " up"]) : Places.kind(t.place)}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>${t.place ? Places.facts(t.place, map.ground(...t.at), (m) => txt(high(m))) : ""}<button class="go" data-a="rto">${t.place && t.place.kind === "tour" ? "Route to its start" : "Route here"}</button><button class="link" data-a="rfrom">Start a route here</button>`, "spot" + (t.lift || t.place).id);
+  card(`<div class="hd"><div><h3>${esc((t.lift || t.place).name || KINDS[(t.lift || {}).type] || "Lift")}</h3><p>${t.lift ? w([KINDS[t.lift.type], t.lift.seats && t.lift.seats + " seats", txt(far(t.lift.len)), t.lift.rise > 5 && txt(high(t.lift.rise)) + " up"]) : Places.kind(t.place)}${n.length ? `<br>Today: ${t.lift ? (n.length === 1 ? "1 ride" : n.length + " rides") + ", " : ""}${mins(sumT)}` : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>${t.place ? Places.facts(t.place, map.ground(...t.at), (m) => txt(high(m))) : liftCard(t.lift, n)}<button class="go" data-a="rto">${t.place && t.place.kind === "tour" ? "Route to its start" : "Route here"}</button><button class="link" data-a="rfrom">Start a route here</button>`, "spot" + (t.lift || t.place).id);
 }
 // ---------- a tapped slope: its side view, how steep it is, where it begins and leads to (slope.js) ----------
 const LEVEL = { novice: "Beginner", easy: "Easy", intermediate: "Medium", advanced: "Difficult", expert: "Very difficult", extreme: "Very difficult", freeride: "Ski route" };
@@ -411,6 +421,25 @@ async function heights(P, pts) {
   await Promise.all([...need].map(async ([k, [i, j]]) => { try { got.set(k, await fine(i, j).p); } catch {} }));
   return (x, y) => { const q = P.ll(x, y), u = q[1] / L.b, v = q[0] / L.a, i = Math.floor(v), j = Math.floor(u), t = got.get(i + "_" + j); return t ? Ground.sample(t, u - j, i + 1 - v) : map ? map.ground(q[0], q[1]) : undefined; };
 }
+// Fine heights for one slope: Mapterhorn's terrain tiles (the countries' own laser surveys where they are open), a point about every 3 m.
+// Loaded only for the slope that is open; the phone keeps them. Without internet the coarser heights on the phone are used.
+const FZ = 14, FN = 512, tileAt = (la, lo) => { const k = 2 ** FZ * FN, r = la * Math.PI / 180; return [(lo + 180) / 360 * k, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * k]; }, fineTiles = new Map();
+function fineTile(k) {
+  if (!fineTiles.has(k)) { const p = (async () => { const r = await fetch("/net/fine/" + FZ + "_" + k); if (!r.ok) throw 0; const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), c = document.createElement("canvas"); c.width = c.height = FN; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, FN, FN).data, h = new Float32Array(FN * FN); for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768; return h; })(); p.catch(() => fineTiles.delete(k)); fineTiles.set(k, p); if (fineTiles.size > 24) fineTiles.delete(fineTiles.keys().next().value); }
+  return fineTiles.get(k);
+}
+/** (x, y) -> metres along a line, or null: not all of it could be loaded */
+async function fineHeights(P, line, s) {
+  const need = new Set(), L = s[s.length - 1]; for (let m = 0; m < L + 10; m += 10) { const q = P.ll(...Area.along(line, s, Math.min(m, L))), t = tileAt(q[0], q[1]); for (const a of [-1, 1]) for (const b of [-1, 1]) need.add(Math.floor((t[0] + a) / FN) + "_" + Math.floor((t[1] + b) / FN)); } if (need.size > 20) return null;
+  const got = new Map(); try { await Promise.all([...need].map(async (k) => got.set(k, await fineTile(k)))); } catch { return null; }
+  const g = (x, y) => { const i = Math.floor(x / FN), j = Math.floor(y / FN), t = got.get(i + "_" + j); return t ? t[(y - j * FN) * FN + (x - i * FN)] : NaN; };
+  return (x, y) => { const q = P.ll(x, y), t = tileAt(q[0], q[1]), X = t[0] - .5, Y = t[1] - .5, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j, h = (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; return h > -500 && h < 5000 ? h : undefined; };
+}
+/** the snow on it, estimated from the weather of the last week (Open-Meteo); only its middle is sent, to about a kilometre */
+async function snowOf(t) {
+  const m = t.P.ll(...Area.along(t.w.line, t.w.s, t.w.len / 2)), e = t.p ? Math.round((t.p.h[0] + t.p.h[t.p.n]) / 200) * 100 : Math.round((map.ground(...m) || 1500) / 100) * 100;
+  const r = await fetch("/net/snow?at=" + m[0].toFixed(2) + "," + m[1].toFixed(2) + "&high=" + e); if (!r.ok) throw 0; const h = (await r.json()).hourly, d = new Date(), z = (n) => String(n).padStart(2, "0"), i = h.time.indexOf(d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":00"); return Conditions.snow(h, i, { faces: Slope.faces(t.w.line) });
+}
 async function openSlope(r, spotted) {
   const t = U.sel = { slope: r, at: spotted || r.g[0], busy: true }; paintCard();
   try {
@@ -420,18 +449,21 @@ async function openSlope(r, spotted) {
     if (r.area) { const l = Slope.inside(r, o.runs, P); if (!l) { t.busy = false; if (U.sel === t) paintCard(); return; } if (U.sel === t) return void openSlope(l, spotted); return; }
     const ends = o.runs.filter((q) => !q.area).flatMap((q) => [q.g[0], q.g[q.g.length - 1]]).concat(r.g).map((g) => P.xy(g[0], g[1]));
     let h = await heights(P, ends), w = Slope.whole(r, o.runs, P, h); h = await heights(P, w.line); w = Slope.whole(r, o.runs, P, h);
-    t.w = w; t.P = P; t.p = Slope.profile(w.line, w.s, h); t.links = Slope.links(w, o, P, h); t.top = P.ll(...w.line[0]); t.race = w.runs.some(Area.race);
+    t.w = w; t.P = P; const fh = await fineHeights(P, w.line, w.s); t.p = fh && Slope.profile(w.line, w.s, fh, Slope.FINE); t.fine = !!t.p; if (!t.p) t.p = Slope.profile(w.line, w.s, h); t.links = Slope.links(w, o, P, h); t.top = P.ll(...w.line[0]); t.race = w.runs.some(Area.race);
   } catch { t.failed = true; }
-  t.busy = false; if (U.sel !== t) return; if (t.w && map && !U.route) { const l = t.w.line.map((p) => [...t.P.ll(p[0], p[1]), "run"]); U.lit = t; map.setRoute(l); paintCard(); return map.frameRoute(l, $("#mapCard").offsetHeight / map.H); } paintCard();
+  t.busy = false; if (t.w) snowOf(t).then((s) => { t.snow = s; }, () => {}).then(() => { t.asked = true; if (U.sel === t) paintCard(); }); if (U.sel !== t) return; if (t.w && map && !U.route) { const l = t.w.line.map((p) => [...t.P.ll(p[0], p[1]), "run"]); U.lit = t; map.setRoute(l); paintCard(); return map.frameRoute(l, $("#mapCard").offsetHeight / map.H); } paintCard();
 }
-const VW = 330, VH = 104, VD = 46;
+const VW = 330, VH = 104, VD = 64, PC = (d) => Math.round(Slope.pct(d)) + " %", BAND = ["easy", "intermediate", "advanced"], bandCol = (i) => (i === 2 ? "var(--fg)" : Map3D.runColour(BAND[i], light));
 /** the side view, and under it the steepness along the way */
 function slopeView(t) {
-  const p = t.p, span = Math.max(60, p.top - p.low), X = (i) => (i / p.n * VW).toFixed(1), Y = (h) => (6 + (p.top - h) / span * (VH - 12)).toFixed(1), most = Math.max(20, Math.ceil(Math.max(...p.deg) / 10) * 10), Z = (d) => (VD - Math.max(0, d) / most * VD).toFixed(1), path = (l, f) => l.map((v, i) => (i ? "L" : "M") + X(i) + "," + f(v)).join("");
-  const hill = path(p.h, Y), deg = path(p.deg, Z), a = Math.max(0, p.steep.at - 50) / p.len * VW, b = Math.min(p.len, p.steep.at + 50) / p.len * VW, col = Map3D.runColour(t.slope.diff, light), dark = /^(advanced|expert|extreme)$/.test(t.slope.diff);
+  const p = t.p, span = Math.max(60, p.top - p.low), X = (i) => (i / p.n * VW).toFixed(1), Y = (h) => (6 + (p.top - h) / span * (VH - 12)).toFixed(1), most = Math.max(30, Math.ceil(Slope.pct(Math.max(...p.deg)) / 10) * 10), Z = (d) => (VD - Math.max(0, Slope.pct(d)) / most * VD).toFixed(1), path = (l, f) => l.map((v, i) => (i ? "L" : "M") + X(i) + "," + f(v)).join("");
+  const hill = path(p.h, Y), deg = path(p.deg, Z), a = Math.max(0, p.steep.at - p.over / 2) / p.len * VW, b = Math.min(p.len, p.steep.at + p.over / 2) / p.len * VW, col = Map3D.runColour(t.slope.diff, light), dark = /^(advanced|expert|extreme)$/.test(t.slope.diff);
+  // the steepness, coloured like the slope it would be there
+  const col3 = ["", "", ""]; for (let i = 0; i < p.n;) { const k = Slope.band((p.deg[i] + p.deg[i + 1]) / 2); let j = i + 1; while (j < p.n && Slope.band((p.deg[j] + p.deg[j + 1]) / 2) === k) j++; let d = "M" + X(i) + "," + VD; for (let q = i; q <= j; q++) d += "L" + X(q) + "," + Z(p.deg[q]); col3[k] += d + "L" + X(j) + "," + VD + "Z"; i = j; }
+  const lines = [25, 40].filter((v) => v < most).map((v) => `<path class="grid" d="M0,${(VD - v / most * VD).toFixed(1)}H${VW}" vector-effect="non-scaling-stroke"/>`).join("");
   return `<div class="side" id="sl"><div class="lab"><span>Side view</span><span>${txt(high(p.h[0]))} to ${txt(high(p.h[p.n]))}</span></div><svg viewBox="0 0 ${VW} ${VH}" preserveAspectRatio="none" style="height:${VH}px" role="img" aria-label="Side view from ${txt(high(p.h[0]))} down to ${txt(high(p.h[p.n]))}"><path class="hill" d="${hill}L${VW},${VH}L0,${VH}Z"/><path class="edge" d="${hill}" style="stroke:${dark || !col ? "var(--fg)" : col}" vector-effect="non-scaling-stroke"/></svg>
-    <div class="lab"><span>Steepness</span><span>up to ${most}°</span></div><svg viewBox="0 0 ${VW} ${VD}" preserveAspectRatio="none" style="height:${VD}px" role="img" aria-label="Steepness along the way, at most ${Math.round(p.steep.deg)} degrees over 100 metres"><rect class="most" x="${a.toFixed(1)}" width="${Math.max(2, b - a).toFixed(1)}" y="0" height="${VD}"/><path class="hill" d="${deg}L${VW},${VD}L0,${VD}Z"/><path class="deg" d="${deg}" vector-effect="non-scaling-stroke"/></svg>
-    <div class="ax"><span>Top</span><span>${txt(far(p.len))}</span></div></div>`;
+    <div class="lab"><span>Steepness</span><span>at most ${PC(p.steep.deg)}</span></div><svg viewBox="0 0 ${VW} ${VD}" preserveAspectRatio="none" style="height:${VD}px" role="img" aria-label="Steepness along the way, at most ${Math.round(Slope.pct(p.steep.deg))} percent over ${p.over} metres"><rect class="most" x="${a.toFixed(1)}" width="${Math.max(2, b - a).toFixed(1)}" y="0" height="${VD}"/>${col3.map((d, i) => (d ? `<path class="band" d="${d}" style="fill:${bandCol(i)}"/>` : "")).join("")}${lines}<path class="deg" d="${deg}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="ax"><span>Top</span><span>lines at 25 and 40 %</span><span>${txt(far(p.len))}</span></div></div>`;
 }
 const KM = (m) => (m < 950 && !U.mph ? Math.round(m / 10) * 10 + " m" : txt(far(m)));
 function linkRow(q, k, i) {
@@ -441,14 +473,23 @@ function linkRow(q, k, i) {
   const more = k !== "way" ? "" : ", after " + KM(q.m) + (q.here === "top" ? ", ends here" : q.here === "foot" ? ", starts here" : q.here === "off" ? ", turns off" : q.here === "joins" ? ", joins" : ""), in_ = `${q.kind === "slope" ? sign({ names: [no], diff: q.diff }) : `<span class="k">${q.kind === "lift" ? IC.lift : IC.pin}</span>`}<div>${esc(name)}${s + more ? `<small>${esc(s ? s + more : more.replace(/^, a/, "A"))}</small>` : ""}</div>`;
   return q.kind === "slope" ? `<button class="row" data-sl="${k}${i}">${in_}${ON}</button>` : `<div class="row">${in_}</div>`;
 }
+function steepFacts(t, row) {
+  const p = t.p, m = Slope.parts(p), both = (d) => PC(d) + " (" + Math.round(d) + "°)", i = Math.round(p.steep.at / p.step);
+  return row("Steepest " + p.over + " m", both(p.steep.deg) + "<br><small>after " + KM(p.steep.at) + ", at " + txt(high(p.h[i])) + "</small>") + row("On average", both(p.mean))
+    + ["Up to 25 %", "25 to 40 %", "Over 40 %"].map((n, k) => (m[k] >= 10 ? row(`<i class="d" style="background:${bandCol(k)}"></i>${n}`, KM(m[k])) : "")).join("");
+}
+function snowFacts(t) {
+  const s = t.snow; if (!s) return t.asked ? "" : "<h4>Snow now</h4><p>Looking at the weather of the last days</p>";
+  return `<h4>Snow now, estimated</h4><p><b>${s.name}.</b> ${s.why}${s.later ? ` Probably ${s.later.name.toLowerCase()} from ${s.later.at}.` : ""}</p><p>${[s.temp + " °C", s.fresh > 0 ? s.fresh + " cm new in 24 hours" : "no new snow in 24 hours", s.depth != null ? "about " + s.depth + " cm of natural snow" : ""].filter(Boolean).join(", ")}</p>`;
+}
 function slopeCard(t) {
   const r = t.slope, q = Ways.slope(r.name, r.ref, r.diff), all = U.live && U.live.d && U.live.d.slopes || [], n = all.filter((s) => !s.off && (s.no || s.name) && (s.no && q.no ? s.no === q.no : s.name && s.name === q.name)).length;
-  const key = [t.busy, !!t.w, t.failed, n, U.mph, t.more].join(); if (t.key !== key) {
+  const key = [t.busy, !!t.w, t.failed, n, U.mph, t.more, t.asked, !!t.snow, light].join(); if (t.key !== key) {
     t.key = key; const p = t.p, list = (k, h) => { const l = t.links[k], some = k === "way" && !t.more ? l.slice(0, 5) : l.slice(0, 14); return l.length ? `<h4>${h}</h4>${some.map((x) => linkRow(x, k, l.indexOf(x))).join("")}${some.length < l.length && !t.more ? `<button class="link left" data-sl="more">Show ${l.length - some.length} more</button>` : ""}` : ""; }, row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
     t.html = `<div class="hd">${sign({ names: [q.no], diff: r.diff })}<div><h3>${esc(slopeName(r))}</h3><p>${[LEVEL[r.diff] || "Slope", t.race || Area.race(r) ? "race track" : "", t.w ? txt(far(t.w.len)) : "", p ? txt(high(Math.max(0, p.drop))) + " down" : ""].filter(Boolean).join(", ")}${n ? "<br>Today: " + (n === 1 ? "once" : n + " times") : ""}</p></div><button class="ic" data-a="unsel" aria-label="Close">${IC.x}</button></div>`
       + (t.busy ? "<p>Working out its side view</p>" : t.failed ? "<p>The map around this slope couldn't be loaded.</p>" : r.area ? "<p>The map only has this slope's outline, so there is no side view of it.</p>" : "")
-      + (t.w ? (p ? slopeView(t) + `<div class="facts"><dl>${row("Steepest 100 m", Math.round(p.steep.deg) + "° (" + Math.round(Math.tan(p.steep.deg / 57.2958) * 100) + " %)")}${row("On average", Math.round(p.mean) + "° (" + Math.round(Math.tan(p.mean / 57.2958) * 100) + " %)")}${row("Leads towards the", Slope.faces(t.w.line))}${p.up > 25 ? row("Uphill on the way", "about " + txt(high(Math.round(p.up / 5) * 5))) : ""}</dl></div>` : "<p>The mountain's heights aren't here yet, so there is no side view.</p>") + list("from", "Where it begins") + list("way", "On the way") + list("to", "Where it leads") : "")
-      + `<button class="go" data-a="rto">Route to its start</button><button class="link" data-a="rfrom">Start a route here</button>${t.w ? `<div class="src">Worked out from the map and its heights, a point about every 25 m, so short steps can be steeper.${t.race ? " Known as a race track by its name." : ""} Whether it is open isn't known. © OpenStreetMap contributors</div>` : ""}`;
+      + (t.w ? (p ? slopeView(t) + `<div class="facts"><dl>${steepFacts(t, row)}${row("Leads towards the", Slope.faces(t.w.line))}${p.up > 25 ? row("Uphill on the way", "about " + txt(high(Math.round(p.up / 5) * 5))) : ""}</dl></div>` : "<p>The mountain's heights aren't here yet, so there is no side view.</p>") + snowFacts(t) + list("from", "Where it begins") + list("way", "On the way") + list("to", "Where it leads") : "")
+      + `<button class="go" data-a="rto">Route to its start</button><button class="link" data-a="rfrom">Start a route here</button>${t.w ? `<div class="src">${t.fine ? "Steepness worked out every 10 m from fine heights, over 30 m. A sign at the slope may use a shorter piece." : "The fine heights aren't here (no internet), so this uses a point about every 25 m: short steep pieces look gentler than they are."}${t.snow ? " The snow is estimated from the weather at this height and the way the slope faces; grooming and artificial snow aren't known." : ""}${t.race ? " Known as a race track by its name." : ""} Whether it is open isn't known. © OpenStreetMap contributors${t.fine ? ', heights <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>' : ""}${t.snow ? ', weather <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>' : ""}</div>` : ""}`;
   }
   card(t.html, "slope" + r.key); const el = $("#sl"); if (el) touchSide(el, t);
 }
@@ -458,7 +499,7 @@ function touchSide(el, t) {
   const show = (e) => {
     const t = el._t, r = el.querySelector("svg").getBoundingClientRect(), b = el.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), q = Slope.at(t.p, f), o = r.left - b.left, g = t.P.ll(...Area.along(t.w.line, t.w.s, f * t.w.len));
     if (!tip) { tip = document.createElement("div"); tip.className = "tip"; ln = document.createElement("div"); ln.className = "ln"; tip._own = ln._own = true; el.append(ln, tip); }
-    tip.textContent = `${KM(q.m)} · ${txt(high(q.h))} · ${Math.round(q.deg)}°`; const w = tip.offsetWidth / 2; tip.style.left = o + Math.max(w, Math.min(r.width - w, f * r.width)) + "px"; ln.style.left = o + f * r.width + "px"; if (map) map.mark(g[0], g[1]);
+    tip.textContent = `${KM(q.m)} · ${txt(high(q.h))} · ${PC(q.deg)} (${Math.round(q.deg)}°)`; const w = tip.offsetWidth / 2; tip.style.left = o + Math.max(w, Math.min(r.width - w, f * r.width)) + "px"; ln.style.left = o + f * r.width + "px"; if (map) map.mark(g[0], g[1]);
   };
   const hide = () => { if (tip) { tip.remove(); ln.remove(); tip = ln = null; } if (map) map.mark(null); };
   el.onpointerdown = show; el.onpointermove = (e) => { if (e.pointerType === "mouse" || e.buttons) show(e); }; el.onpointerup = (e) => { if (e.pointerType !== "mouse") hide(); }; el.onpointerleave = el.onpointercancel = hide;
@@ -527,6 +568,16 @@ function ski(r) {
 const harder = (s) => { const lv = U.route.level, m = new Map(); for (const t of s.steps) if (t.kind === "run" && t.level > lv) m.set(t.level, (m.get(t.level) || 0) + t.len); return [...m].sort((a, b) => a[0] - b[0]).map(([l, x]) => far(x) + " " + LEVELS[l][1].toLowerCase()).join(", "); };
 const COLOUR = { novice: "green", easy: "blue", intermediate: "red", advanced: "black", expert: "black", extreme: "black", freeride: "ski route" };
 /** what the voice says for a step */
+/** which way to turn where a step begins, from the way before and after it: "left", "right" or "" (straight on, or unclear) */
+function turnAt(line, i) {
+  const go = (d, want) => { let m = 0, k = i; while (line[k + d] && m < want) { m += Math.hypot(line[k + d][0] - line[k][0], line[k + d][1] - line[k][1]); k += d; } return m >= 15 ? [(line[k][0] - line[i][0]) * d, (line[k][1] - line[i][1]) * d] : null; };
+  const a = line[i] && go(-1, 40), b = line[i] && go(1, 50); if (!a || !b) return ""; const w = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) * 57.2958; return Math.abs(w) < 35 || Math.abs(w) > 150 ? "" : w > 0 ? "left" : "right";
+}
+/** the same step when it begins, after it was announced: short, "Left here, slope 12." */
+function nowStep(t, side) {
+  const n = t.kind === "lift" ? t.name || "the " + (KINDS[t.type] || "lift").toLowerCase() : t.kind === "run" ? (/^\d+[a-z]?$/i.test(t.name || t.ref || "") ? "slope " + (t.name || t.ref) : t.name || t.ref || "the " + ((COLOUR[t.diff] || "") + " slope").trim()) : ""; if (!n) return "";
+  return t.kind === "lift" ? "Here's " + n + "." : side ? side[0].toUpperCase() + side.slice(1) + " here, " + n + "." : "This is " + n + ".";
+}
 function sayStep(t, lv) {
   // as somebody next to you would say it: "Take the Gratbahn chairlift.", "Take slope 12, the red one."
   if (t.kind === "lift") { const k = (KINDS[t.type] || "lift").toLowerCase(); return "Take the " + (t.name ? t.name + (/bahn|lift|gondel|télé|gondola|express/i.test(t.name) && t.type !== "chair_lift" ? "" : " " + k) : k) + (t.down ? " down" : "") + "."; }
@@ -539,7 +590,7 @@ function sayStep(t, lv) {
 /** the plan for the voice (Nav.kt): the way's points and where each step begins on it */
 function navGo(r) {
   const s = r.res; if (!s || !r.P || !api.navStart) return;
-  api.navStart(JSON.stringify({ to: r.to ? r.to.name : "your goal", secs: s.secs, pts: s.line.map((p) => r.P.ll(p[0], p[1]).map((v) => +v.toFixed(6))), steps: s.steps.map((t) => ({ at: Math.max(0, t.i0 || 0), say: sayStep(t, r.level) })) }));
+  api.navStart(JSON.stringify({ to: r.to ? r.to.name : "your goal", secs: s.secs, pts: s.line.map((p) => r.P.ll(p[0], p[1]).map((v) => +v.toFixed(6))), steps: s.steps.map((t, k) => { const i = Math.max(0, t.i0 || 0), side = k && t.kind === "run" ? turnAt(s.line, i) : "", m = t.kind === "lift" ? Math.round(t.secs / 60) : 0, say = sayStep(t, r.level); return { at: i, say: (side ? "Go " + side + " and t" + say.slice(1) : say) + (m > 2 ? " It's about " + m + " minutes up." : ""), now: nowStep(t, side) }; }) }));
   U.nav = { on: true }; paintRoute();
 }
 function drawRoute(frame) {
@@ -766,7 +817,7 @@ function frontSheet() {
 const LAND = { GB: "British", US: "American", AU: "Australian", IN: "Indian", IE: "Irish", CA: "Canadian", NZ: "New Zealand", ZA: "South African", NG: "Nigerian" };
 function voiceNames(l) { const n = {}; return l.map((v) => { const k = LAND[v.country] || "English"; n[k] = (n[k] || 0) + 1; return k + " " + n[k]; }); }
 function voiceSheet() {
-  U.sheet = "voice"; const o = U.voices = ask("voices") || {}, l = o.list || [], names = voiceNames(l), first = l.find((v) => !v.net) || l[0], now = l.some((v) => v.id === o.now) ? o.now : first && first.id;
+  U.sheet = "voice"; const o = U.voices = ask("voices") || {}, l = o.list || [], names = voiceNames(l), first = l[0], now = l.some((v) => v.id === o.now) ? o.now : first && first.id;
   sheet(`${top("Voice")}<div class="gh">Press one to hear it. The best ones are at the top.</div>
   ${!o.ready ? '<div class="note">Asking the phone for its voices</div>' : !l.length ? '<div class="note bad">This phone has no English voice yet. Get one in the voice settings.</div>' : l.map((v, i) => `<button class="row" data-voice="${esc(v.id)}" aria-pressed="${v.id === now}"><div>${esc(names[i])}${v.net ? "<small>Needs internet: the sentence goes to the maker of the voice, Google for example</small>" : ""}</div>${v.id === now ? TICK : ""}</button>`).join("")}
   <h2 hidden></h2>${act1("Get more voices", 'data-a="voiceset"')}<div class="foot">Opens Android's own voice settings. Under the settings of the speech engine you can install voices; the newer ones sound much more like a person.</div>`);
