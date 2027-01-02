@@ -1,0 +1,6 @@
+/* The window of the animated guides, and their light look on the website (guide.css knows the light look of the apps as html.light) */
+#guideDialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 14px 16px 18px; border: 0; border-radius: 14px; background: #000; color: #fff; overflow: auto; font-family: system-ui, Roboto, "Segoe UI", sans-serif; } #guideDialog::backdrop { background: rgba(0,0,0,.45); }
+.gd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; } .gd-top h2 { margin: 0; font-size: 17px; font-weight: 600; } .gd-close { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #409cff; font: inherit; font-size: 17px; cursor: pointer; }
+[data-theme="light"] #guideDialog { background: #f2f2f7; color: #000; } [data-theme="light"] .gd-close { color: #0066d6; }
+[data-theme="light"] .gu { --g-page: #fff; --g-card: #f2f2f7; --g-soft: #e5e5ea; --g-fg: #000; --g-quiet: #6c6c70; --g-line: rgba(60,60,67,.18); --g-blue: #0066d6; --g-main: #0066d6; --g-dot: rgba(60,60,67,.28); --g-ring: rgba(60,60,67,.6); }
+[data-theme="light"] .gu-bars i:not(.on), [data-theme="light"] .gu-row:not(.on) > .gu-sw { background: #d1d1d6; }

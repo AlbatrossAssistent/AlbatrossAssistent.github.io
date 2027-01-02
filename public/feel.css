@@ -1,0 +1,52 @@
+/* Colour and feedback (feel.js): each tool keeps one colour everywhere, messages say by colour how it went, a press spreads. */
+:root { --ok-ink: #14803F; --bad-ink: #C0251B; }
+[data-theme="dark"] { --ok-ink: #3DDC84; --bad-ink: #FF6B5E; }
+
+/* ---------- one colour per tool: the same in the menu and on Home ---------- */
+#goHome { --c: #007AFF; } #newChat { --c: #007AFF; } #goJarvis { --c: #AF52DE; } #goLearning { --c: #4361EE; } #goNotes { --c: #F08C00; } #goMail { --c: #0A84FF; }
+#goHub { --c: #F76707; } #goMonitor { --c: #1098AD; } #goTasks { --c: #2B8A3E; } #goLog { --c: #A0693A; } #goShortcuts { --c: #F03E5F; } #goAigames { --c: #D6336C; }
+#goPlayground { --c: #7048E8; } #goBoard { --c: #0CA678; } #goVault { --c: #C98A00; } #goRemote { --c: #5E5CE6; } #goVSCode { --c: #1C7ED6; } #goSpare { --c: #12A594; }
+#goHost { --c: #30A46C; } #goList { --c: #5856D6; } #goTools { --c: #E8590C; } #openSettings { --c: #6B7684; }
+[data-go="playground"] { --c: #7048E8; } [data-go="board"] { --c: #0CA678; } [data-go="vault"] { --c: #E0A100; } [data-go="tasks"] { --c: #37B24D; } [data-go="log"] { --c: #B07B4A; }
+[data-go="sunline"] { --c: #FF6B35; } [data-go="vscode"] { --c: #1C7ED6; } [data-go="sidepanel"] { --c: #12A594; } [data-go="nightjar"] { --c: #6741D9; } [data-go="cards"] { --c: #D6336C; }
+[data-go="party"] { --c: #F06595; } [data-go="cc"] { --c: #0C8599; }
+:root aside .side-btn:not(.power-form *) svg, #sidebar .side-btn:not(.on) svg.gi { color: var(--c, var(--accent)); }
+[data-theme="dark"] aside .side-btn:not(.power-form *) svg, [data-theme="dark"] #sidebar .side-btn:not(.on) svg.gi { color: color-mix(in srgb, var(--c, var(--accent)) 72%, #fff); }
+:root #sidebar .side-btn.on:not(.power-form *), :root[data-theme="dark"] #sidebar .side-btn.on:not(.power-form *) { background: color-mix(in srgb, var(--c, var(--accent)) 20%, var(--fill)); box-shadow: inset 3px 0 0 var(--c, var(--accent)); }
+#sidebar .side-btn { transition: background .15s, transform .12s, box-shadow .15s; }
+
+/* what goes with a message: each button its colour, stronger once it is on */
+#webBtn { --c: #0C8599; } #imgBtn { --c: #E64980; } #screenBtn { --c: #5E5CE6; } #attachBtn { --c: #E8590C; }
+:is(#webBtn, #imgBtn, #screenBtn, #attachBtn) svg { color: color-mix(in srgb, var(--c) 78%, var(--fg)); }
+[data-theme="dark"] :is(#webBtn, #imgBtn, #screenBtn, #attachBtn) svg { color: color-mix(in srgb, var(--c) 62%, #fff); }
+:is(#webBtn, #imgBtn)[aria-pressed="true"] { background: var(--c); }
+:is(#webBtn, #imgBtn)[aria-pressed="true"] svg, [data-theme="dark"] :is(#webBtn, #imgBtn)[aria-pressed="true"] svg { color: #fff; }
+
+/* ---------- messages ---------- */
+.toast[data-kind]::before { content: ""; display: inline-block; width: 18px; height: 18px; margin: -3px 9px -4px -3px; border-radius: 50%; background: var(--k) var(--m) center / 14px no-repeat; }
+.toast[data-kind="info"] { --k: var(--accent); --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M12 11v6M12 6.6v.1'/%3E%3C/svg%3E"); }
+.toast[data-kind="ok"] { --k: #1F9D55; --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 12.5l4.2 4.2L18.5 8'/%3E%3C/svg%3E"); }
+.toast[data-kind="bad"] { --k: #D93A2B; --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M12 6v7M12 17.4v.1'/%3E%3C/svg%3E"); }
+.toast[data-kind].show { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 55%, transparent), 0 10px 30px color-mix(in srgb, var(--k) 26%, transparent); background-image: linear-gradient(color-mix(in srgb, var(--k) 12%, transparent), color-mix(in srgb, var(--k) 12%, transparent)); }
+
+/* the check on a button that worked is green now, not black or white (button-feedback/tap.js sets its two colours) */
+.tap-confirmed > .tap-check { --tap-fill: #1F9D55 !important; --tap-ink: #fff !important; }
+
+/* ---------- the press ---------- */
+.feel-press { position: fixed; left: 0; top: 0; margin: 0; padding: 0; overflow: hidden; pointer-events: none; z-index: 400; }
+.feel-press i { position: absolute; border-radius: 50%; background: var(--press, var(--accent)); animation: feel-press .5s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes feel-press { from { transform: scale(.06); opacity: .38; } 55% { opacity: .24; } to { transform: scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .toast[data-kind="ok"].show::before { animation: feel-pop .42s cubic-bezier(.3,1.7,.5,1) both; }
+  .toast[data-kind="bad"].show { animation: feel-shake .38s ease both; }
+  /* while the AI works, a ring in moving colours goes round the button that stops it */
+  body.ai-busy #send { animation: feel-ring 1.8s linear infinite; }
+}
+@keyframes feel-pop { from { transform: scale(.2); } to { transform: scale(1); } }
+@keyframes feel-shake { 0%, 100% { translate: 0; } 20% { translate: -7px; } 45% { translate: 6px; } 70% { translate: -3px; } }
+@keyframes feel-ring { 0%, 100% { box-shadow: 0 0 0 3px #007AFF66, 0 0 16px #007AFF77; } 33% { box-shadow: 0 0 0 5px #AF52DE66, 0 0 20px #AF52DE77; } 66% { box-shadow: 0 0 0 4px #FF2D5566, 0 0 18px #FF2D5577; } }
+.feel-try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* the box in the settings: one card, like its neighbours */
+#feelBox > label.check { padding: 10px 14px; margin: 0; border: 0; background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 12px; }
+#feelBox > .range-row { padding: 2px 14px; }
+#feelBox { display: grid; gap: 8px; }
