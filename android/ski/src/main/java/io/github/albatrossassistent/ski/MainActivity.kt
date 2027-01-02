@@ -287,7 +287,22 @@ class MainActivity : Activity() {
             if (p.size == 3 && p[1] == "ground" && (p[2] == "index" || p[2] == "all" || GROUND.matches(p[2]))) return World.ground(c, p[2])?.let { ok(if (!GROUND.matches(p[2])) "application/json" else "application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             if (p.size == 3 && p[1] == "land" && GROUND.matches(p[2])) return World.land(c, p[2])?.let { ok("application/octet-stream", ByteArrayInputStream(it)) } ?: fail(404)
             if (p.size == 3 && p[1] == "fine" && FINE.matches(p[2])) return fine(p[2])?.let { ok("image/webp", ByteArrayInputStream(it)) } ?: fail(404)
+            if (p.size == 3 && p[1] == "live" && LIVE.matches(p[2])) return live(p[2])?.let { ok("application/json", ByteArrayInputStream(it)) } ?: fail(404)
             return web(u, p)
+        }
+        /** the ski areas' own reports (LiftRadar): "index", or one area's lifts as "at_hintertux". Read at most once an hour; without reception the last one,
+            which live.js only uses while it is from today or yesterday */
+        private fun live(name: String): ByteArray? {
+            val dir = java.io.File(c.cacheDir, "live").apply { mkdirs() }; val f = java.io.File(dir, "$name.json"); val age = System.currentTimeMillis() - f.lastModified(); if (f.length() > 0 && age in 0 until 3_600_000) return f.readBytes()
+            return try {
+                val h = URL("https://liftradar.eu/json/" + (if (name == "index") "index.json" else name.replaceFirst('_', '/') + ".details.json")).openConnection() as HttpURLConnection
+                h.connectTimeout = 10_000; h.readTimeout = 20_000; h.setRequestProperty("User-Agent", "MoonbaseSki/${Update.version(c)} (Android; github.com/albatrossassistent)")
+                if (h.responseCode != 200) { h.disconnect(); throw java.io.IOException("no report") }
+                val b = h.inputStream.use { it.readBytes() }; if (b.size > 8_000_000) throw java.io.IOException("too long")
+                val t = java.io.File(dir, "$name.${Thread.currentThread().id}"); t.writeBytes(b); t.renameTo(f)
+                dir.listFiles()?.takeIf { it.size > 80 }?.sortedBy { it.lastModified() }?.take(20)?.forEach { it.delete() }
+                b
+            } catch (_: java.io.IOException) { f.takeIf { it.length() > 0 }?.readBytes() }
         }
         /** fine heights around an opened slope (Mapterhorn): kept on the phone, the oldest go when there are more than 400 */
         private fun fine(name: String): ByteArray? {
@@ -338,10 +353,11 @@ class MainActivity : Activity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"                // Google keeps this name free for apps' own pages
-        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "ways.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "slope.js", "conditions.js", "lifts.json", "pass.js", "fx.js", "struck.js", "guide.js", "guide.css", "guides.js", "guides.css", "guides-de.js", "europe.png")
+        private val FILES = setOf("index.html", "ski.css", "three.min.js", "area.js", "ground.js", "analyze.js", "travel.js", "ways.js", "morph.js", "map3d.js", "scenery.js", "places.js", "map.css", "app.js", "route.js", "slope.js", "conditions.js", "live.js", "lifts.json", "pass.js", "fx.js", "struck.js", "guide.js", "guide.css", "guides.js", "guides.css", "guides-de.js", "europe.png")
         /** lifts and slopes in pieces (eu/: Europe, with huts and sights), made every week by tools/ski-data.js */
         const val BEGIN = "io.github.albatrossassistent.ski.BEGIN"
         const val PIECES = "https://raw.githubusercontent.com/AlbatrossAssistent/AlbatrossAssistent.github.io/ski-data/"
+        private val LIVE = Regex("index|[a-z]{2}_[a-z0-9-]{1,80}")
         private val TIME = Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""")
         private val PLACE = Regex("""-?\d{1,2}(\.\d{1,6})?,-?\d{1,3}(\.\d{1,6})?""")
         private val PIECE = Regex("""-?\d{1,3}_-?\d{1,3}""")

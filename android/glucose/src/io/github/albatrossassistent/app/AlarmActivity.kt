@@ -22,12 +22,21 @@ import android.widget.TextView
 // The low alarm (under 70 for an hour) blinks: the page flashes between bright red and dark red until it is stopped.
 open class AlarmActivity : Activity() {
     companion object { const val CLOSE = "io.github.albatrossassistent.app.ALARM_CLOSE" }
-    private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Glucose.ALARM_UPDATE) showValue() else finish() } }
+    private val closer = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Glucose.ALARM_UPDATE) showValue() else if (i.getLongExtra("at", Long.MAX_VALUE) >= intent.getLongExtra("at", 0)) finish() } }
+    // the page is already open and an alarm rings again: the same one goes on as it is, another one (or a real one after a test) is drawn anew.
+    // Otherwise its Stop would be for the alarm before
+    private var drawn = ""
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        setIntent(i)
+        if (drawn != what()) recreate()
+    }
+    private fun what() = if (intent.getBooleanExtra("preview", false)) "preview" else if (intent.getBooleanExtra("test", false)) "test" + intent.getBooleanExtra("low", false) else Glucose.ringingKey(this)
     private var sugarShortcut = false
     private val silent get() = this is SilentActivity
     private var test = false
     private var preview = false
-    private fun stopNow() { if (preview) { finish(); return }; if (test) sendBroadcast(Intent(this, GlucoseReceiver::class.java).setAction("testdone")) else Glucose.stop(this); finish() }
+    private fun stopNow() { if (preview) { finish(); return }; if (test && !Glucose.alarming(this)) Glucose.finishTest(this) else Glucose.stop(this); finish() }
     private fun keyStop() = Glucose.prefs(this).getBoolean("keyStop", true)
     private val power = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!silent && keyStop() && !isFinishing) stopNow() } }
     private var look = org.json.JSONObject()
@@ -69,6 +78,7 @@ open class AlarmActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         preview = intent.getBooleanExtra("preview", false)
+        drawn = what()
         if (silent && !preview && !Glucose.silentAlarmActive(this)) { finish(); return }
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(!silent) }
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or (if (silent) 0 else WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON))
@@ -276,7 +286,7 @@ open class AlarmActivity : Activity() {
     private fun holdFeel(v: Button) = v.setOnTouchListener { _, e ->
         when (e.actionMasked) {
             // one steady buzz for as long as the finger stays down (the alarm's own vibration waits meanwhile, see Glucose.holding)
-            android.view.MotionEvent.ACTION_DOWN -> { Glucose.holding = true; runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 10_000), 0), touchAttrs) } }
+            android.view.MotionEvent.ACTION_DOWN -> { v.parent?.requestDisallowInterceptTouchEvent(true); Glucose.holding = true; runCatching { @Suppress("DEPRECATION") vib().vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 10_000), 0), touchAttrs) } }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { Glucose.holding = false; runCatching { vib().cancel() } }
         }
         false

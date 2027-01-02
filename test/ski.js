@@ -339,6 +339,17 @@ test("steepness in percent: a short steep piece isn't averaged away with fine he
   const a = Slope.profile(line, s, height), b = Slope.profile(line, s, height, Slope.FINE), pc = (p) => Math.round(Slope.pct(p.steep.deg)); assert.ok(pc(a) < 50, "over 100 m: " + pc(a)); assert.ok(pc(b) >= 64 && pc(b) <= 70, "over 30 m: " + pc(b)); close(b.steep.at, 480, 15);
   const m = Slope.parts(b); close(m[0], 440, 30); close(m[1], 500, 40); close(m[2], 60, 30); close(m[0] + m[1] + m[2], 1000, 1);
 });
+test("the ski areas' reports: the nearest snow, the right lift, and nothing that is old or unclear", () => {
+  const L = require(A + "live.js"), now = new Date("2027-01-02T12:00:00+01:00"), t = "2027-01-02T09:41:00+01:00", at = [47.06, 11.67];
+  const area = (name, lat, o) => ({ name, id: name, country: "at", location: { lat, lon: 11.67 }, status: "open", checked_at: t, snow: { mountain_cm: 180, valley_cm: null, fresh_cm: 5 }, ...o });
+  const s = L.snow([area("far", 47.12), area("near", 47.07)], at, now); assert.equal(s.name, "near"); assert.equal(s.top, 180); assert.match(s.when, /^at \d+:41$/);
+  assert.equal(L.snow([area("old", 47.07, { checked_at: "2026-12-30T09:41:00+01:00" }), area("none", 47.07, { status: "no_report" }), area("empty", 47.07, { snow: {} }), area("away", 47.5)], at, now), null); assert.equal(L.snow(null, at, now), null);
+  const d = (lifts, o) => [{ fetched_at: t, updated_at: null, source: "https://www.intermaps.com/", lifts, ...o }], l = { name: "Gefrorene Wand 3b", type: "chair_lift", len: 845 }, q = { name: "2er Gefrorene Wand 3b", type: "chairlift", status: "closed", map_length_m: 850 };
+  const r = L.lift(d([q]), l, now); assert.equal(r.open, false); assert.equal(r.url, "intermaps.com"); assert.equal(L.lift(d([{ ...q, name: "Gefrorene Wand", type: "gondola", status: "open", map_length_m: 2100 }, q]), l, now).open, false);
+  for (const bad of [[{ ...q, status: "unknown" }], [{ ...q, type: "gondola" }], [{ ...q, map_length_m: 1400 }], [{ ...q, name: "Kaserer 2" }], [q, { ...q, status: "open" }]]) assert.equal(L.lift(d(bad), l, now), null, JSON.stringify(bad));
+  assert.equal(L.lift(d([q], { updated_at: "2026-12-18T17:20:00+01:00" }), l, now), null); assert.equal(L.lift(d([q], { fetched_at: "2026-12-30T09:41:00+01:00" }), l, now), null); assert.equal(L.lift(d(null), l, now), null);
+  assert.ok(L.same("Roßkirplbahn", "4SK Rosskirpl")); assert.ok(L.same("Châtelet", "Chatelet.")); assert.equal(L.same("Olperer 1", "Olperer 2"), 0); assert.equal(L.same("", "x"), 0);
+});
 test("opening hours as the map writes them, usual hours, waiting times and a ride's time", () => {
   const C = require(A + "conditions.js"), d = (s) => new Date(s), h = (t, s) => { const r = C.hours(t, d(s)); return r && r.open.map((x) => x.join("-")).join(); }, fri = "2027-01-01T11:00", sat = "2027-07-17T11:00";
   assert.equal(h("08:30-16:00", fri), "510-960"); assert.equal(h("Mo-Su 09:00-16:00,17:00-21:00", fri), "540-960,1020-1260"); assert.equal(h("PH,Mo-Su 09:00 – 15:45", fri), "540-945"); assert.equal(h("Mo-Th 09:00-16:00; Fr-Su 09:00-18:00", fri), "540-1080");

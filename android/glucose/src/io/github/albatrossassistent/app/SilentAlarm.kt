@@ -45,6 +45,7 @@ object SilentAlarm {
         if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else c.registerReceiver(receiver, filter)
         screenOn = receiver
+        AlarmKeys.sounding(c)
         val effect = VibrationEffect.createWaveform(longArrayOf(0, 400, 250, 400, 3000), 0)
         @Suppress("DEPRECATION")
         c.getSystemService(Vibrator::class.java).vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())

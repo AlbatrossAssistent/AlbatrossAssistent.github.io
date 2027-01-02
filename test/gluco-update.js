@@ -36,3 +36,12 @@ test("the update notification looks at Gluco's own version file (its package end
   assert.equal(id, "glucoapp");
   assert.match(src, /takeIf \{ it == "gluco" \|\| it == "glucoapp" \}/);
 });
+test("a ringing alarm can always be stopped: the sound itself takes the volume buttons, and an old page can't close a new one", () => {
+  const dir = path.join(root, "glucose/src/io/github/albatrossassistent/app"), read = (f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/\r\n/g, "\n"), g = read("Glucose.kt"), k = read("AlarmKeys.kt"), a = read("AlarmActivity.kt");
+  assert.match(k, /setCallback\(/);                                                  // without a callback Android drops the presses
+  assert.match(k, /onAdjustVolume\(direction: Int\) \{ if \(direction != 0\) Glucose\.volumeShortcut/);
+  assert.match(/private fun play\([\s\S]*?\n    \}\n/.exec(g)[0], /AlarmKeys\.sounding\(c\)[\s\S]*finally[\s\S]*AlarmKeys\.quiet\(\)/);
+  assert.match(/private fun endPresentation[\s\S]*?\n    \}\n/.exec(g)[0], /AlarmKeys\.stopped\(\)[\s\S]*putExtra\("at"/);
+  assert.match(/fun volumeShortcut[\s\S]*?\n    \}\n/.exec(g)[0], /if \(!test && !alarming\(c\)\) return false/);
+  assert.match(a, /getLongExtra\("at", Long\.MAX_VALUE\) >= intent\.getLongExtra\("at", 0\)/); assert.match(a, /override fun onNewIntent/);
+});

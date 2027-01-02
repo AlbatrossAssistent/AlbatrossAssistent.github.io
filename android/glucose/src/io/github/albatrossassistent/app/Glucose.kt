@@ -673,7 +673,9 @@ object Glucose {
         SilentAlarm.stop(c)
         hush(c)
         NotificationManagerCompat.from(c).cancel(NOTE_ALARM)
-        c.sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(c.packageName))
+        AlarmKeys.stopped()
+        // with its time: a page opened after this (one alarm taking over from another) is not the one meant
+        c.sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(c.packageName).putExtra("at", android.os.SystemClock.elapsedRealtimeNanos()))
     }
     private var highWorker: Thread? = null
     fun highSoundActive(c: Context) = GlucoseHost.notificationOnlyHigh && (testKey == "high" ||
@@ -700,11 +702,31 @@ object Glucose {
         }.also { it.start() }
     }
 
-    fun volumeShortcut(c: Context, down: Boolean): Boolean {
-        if ((!highSoundActive(c) && !silentAlarmActive(c)) || !prefs(c).getBoolean("keyStop", true)) return false
-        if (down && alarming(c) && low(c) && ownNow(c) == null)
-            prefs(c).edit().putLong("sugarEatenAt", System.currentTimeMillis()).apply()
-        stop(c)
+    /** do the volume buttons do anything for the alarm that rings (or the test)? */
+    fun keysStop(c: Context): Boolean {
+        val l = look(c, testKey ?: ringingKey(c))
+        return prefs(c).getBoolean("keyStop", true) || listOf("volUp", "volDown").any { k -> l?.optString(k).orEmpty().let { it.isNotEmpty() && it != "default" && it != "none" } }
+    }
+    /** a volume button while an alarm rings, wherever the phone is: what the alarm's design says, or as usual stop it. false: the button is the phone's own */
+    @Synchronized fun volumeShortcut(c: Context, down: Boolean): Boolean {
+        val test = testKey != null && !alarming(c)
+        if (!test && !alarming(c)) return false
+        val sugarEaten = { if (!test) prefs(c).edit().putLong("sugarEatenAt", System.currentTimeMillis()).apply() }
+        val l = look(c, if (test) testKey!! else ringingKey(c))
+        val map = l?.optString(if (down) "volDown" else "volUp").orEmpty()
+        if (map.isEmpty() || map == "default") {
+            if (!prefs(c).getBoolean("keyStop", true)) return false
+            if (down && !test && low(c) && ownNow(c) == null) sugarEaten()
+            stop(c); return true
+        }
+        val own = if (map.length == 2 && map[0] == 'b') l?.optJSONArray("buttons")?.optJSONObject(map[1] - '1') else null
+        when (val action = if (own != null) own.optString("action") else map) {
+            "stop" -> stop(c)
+            "sugar" -> { sugarEaten(); stop(c) }
+            "snooze" -> if (test) stop(c) else snooze(c, own?.optInt("min", 30) ?: 30)
+            "silence", "dial", "camaps", "gluco" -> if (test) stop(c) else silence(c)      // opening something needs its page: here only the sound goes
+            else -> return action == "none"
+        }
         return true
     }
 
@@ -827,10 +849,10 @@ object Glucose {
         val lo = if (test) testLow else low(c); val nd = !test && nodata(c); val now = nowText(c)
         val gone = (System.currentTimeMillis() - prefs(c).getLong("lastAt", 0)) / MIN
         val own = if (test || nd) null else ownNow(c)
-        val silent = silentAlarmActive(c)
+        val silent = silentAlarmActive(c); val at = android.os.SystemClock.elapsedRealtimeNanos()
         val screenless = GlucoseHost.notificationOnlyHigh && (if (test) testKey == "high" else ringingKey(c) == "high")
         val text = if (own != null) ownText(c, own) + "." else if (!test && falling(c)) "Glucose is falling at least ${rateText(c, fallRate(c).toDouble())} per minute." else if (nd) "No reading from CamAPS FX for ${gone / 60} h ${gone % 60} min. Check the sensor and CamAPS FX." else if (test) "This is a test of the diabetes alarm." else if (lo && urgent(c)) "Under ${fmt(c, URGENT)} ${unitName(c)}: urgent low. Eat or drink something sugary now." else if (lo) "Under ${fmt(c, UNDER)} ${unitName(c)}" + (if (UNDER_MIN > 0) " for ${dur(UNDER_MIN)}." else ".") else "Above ${fmt(c, HIGH)} ${unitName(c)}" + (if (HOLD_MIN > 0) " for ${dur(HOLD_MIN)}" else "") + " and not coming down."
-        val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+        val full = PendingIntent.getActivity(c, 1, Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).putExtra("at", at).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stopPi = PendingIntent.getBroadcast(c, 2, Intent(c, GlucoseReceiver::class.java).setAction(if (test) "testdone" else "stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // the banner Android shows while the phone is in use is small and doesn't expand by itself: so the number is drawn large in it
@@ -862,7 +884,7 @@ object Glucose {
         try { NotificationManagerCompat.from(c).notify(NOTE_ALARM, n) } catch (_: SecurityException) {}
         // Android shows a full-screen intent only on a locked or dark screen; while the phone is in use it is just a banner. So the page
         // is opened directly too: Android allows that when Albatross Gluco's always-on service is on, or the app is open (else it is ignored)
-        if (!quietly && !screenless && !silent) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
+        if (!quietly && !screenless && !silent) try { c.startActivity(Intent(c, AlarmActivity::class.java).putExtra("test", test).putExtra("low", lo).putExtra("at", at).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) } catch (_: Exception) {}
     }
 
     // The alarm sounds, picked separately for the high alarm (and no sensor) and the low ones (Albatross → This phone → Diabetes
@@ -917,12 +939,14 @@ object Glucose {
         }
         // the alarm's design: only the screen lights up, or vibration only; "Sound off" pressed. The urgent low always sounds.
         val ringKey = testKey ?: ringingKey(c)
+        val keys = preview == null
         val ring = if (preview != null || ringKey == "urgent") "sound" else look(c, ringKey)?.optString("ring").orEmpty()
         if (preview == null && (ring == "light" || (prefs(c).getBoolean("hushed", false) && alarming(c)))) { playing.set(false); return }
         val am = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
         val vol = am.getStreamVolume(AudioManager.STREAM_ALARM)
         var filter = -1
+        if (keys) AlarmKeys.sounding(c)
         try {
             if (preview == null && prefs(c).getBoolean("dnd", true) && nm.isNotificationPolicyAccessGranted && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 filter = nm.currentInterruptionFilter; nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
@@ -950,6 +974,7 @@ object Glucose {
         } finally {
             try { am.setStreamVolume(AudioManager.STREAM_ALARM, vol, 0) } catch (_: Exception) {}
             if (filter > 0) try { nm.setInterruptionFilter(filter) } catch (_: Exception) {}
+            if (keys) AlarmKeys.quiet()
             playing.set(false)
         }
     }
